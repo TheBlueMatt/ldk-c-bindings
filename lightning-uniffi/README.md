@@ -17,6 +17,10 @@ iteratively. Currently mapped:
  * Exported non-generic structs (and enums which cannot be mapped as plain enums) as uniffi
    `Object`s wrapping the underlying native Rust type by value.
  * Exported enums where no variant has a field as plain (mirrored) uniffi `Enum`s.
+ * Exported enums with fields as mirrored uniffi `Enum`s with fields, where every field is
+   mappable (pattern-matchable in foreign languages, eg `Balance`, `PaymentPurpose`, `Retry`).
+   Enums whose fields cannot (yet) be mapped remain opaque `Object`s. Note that mirrored enums
+   lose any inherent methods and serialization support the native enum has.
  * Well-known rust-bitcoin and rust-lightning types (secp keys/signatures, `Txid`, `ScriptBuf`,
    `PaymentHash`, etc.) as uniffi "custom types", passed over the FFI as their canonical byte
    encodings (see `src/custom_types.rs`).
@@ -35,7 +39,8 @@ iteratively. Currently mapped:
 Not yet mapped (roughly in planned order):
 
  * Methods taking `&mut self` or `self` (requires an interior-mutability strategy).
- * Field-bearing enums as uniffi enums with mapped fields.
+ * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
+   to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
  * Traits as uniffi callback interfaces (`#[uniffi::export(with_foreign)]`), required for
    `ChannelManager` and the other generic machinery.
  * Generic types, resolved to concrete trait-object parameters like the C bindings do.

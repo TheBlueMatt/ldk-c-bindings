@@ -2712,7 +2712,7 @@ fn main() {
 
 	// If we were given a uniffi output directory, build the parallel uniffi-exported crate.
 	if args.len() == 6 {
-		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast);
+		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
 		uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &args[5]);
 	}
 

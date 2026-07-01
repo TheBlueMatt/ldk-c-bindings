@@ -63,6 +63,11 @@ pub struct UniffiTypes<'a> {
 	/// Enums with only unit (field-less) variants, which are mapped as plain uniffi enums,
 	/// mirroring the native enum.
 	pub unit_enums: HashMap<String, &'a syn::ItemEnum>,
+	/// Enums with (mappable) fields, which are mapped as uniffi enums with fields, mirroring the
+	/// native enum. The value indicates whether converting the mirrored enum back into the
+	/// native one is fallible (ie whether any field requires a length-checked byte array
+	/// conversion).
+	pub mirror_enums: HashMap<String, bool>,
 }
 
 /// Well-known (mostly rust-bitcoin) types which we map into uniffi as "custom types" wrapping a
@@ -129,10 +134,52 @@ fn is_unit_enum(e: &syn::ItemEnum) -> bool {
 	true
 }
 
+/// Returns true if all variants of the given enum are exported (and it thus may be mirrorable).
+fn all_variants_exported(e: &syn::ItemEnum) -> bool {
+	for var in e.variants.iter() {
+		match export_status(&var.attrs) {
+			ExportStatus::Export => {},
+			_ => return false,
+		}
+	}
+	true
+}
+
+/// Returns true if the given type (or a generic argument of it) resolves to one of the given
+/// candidate paths. Used to prevent mirrored enums from referencing each other, which would
+/// require a fixed-point iteration to map consistently.
+fn ty_references_candidate(ty: &syn::Type, resolver: &ImportResolver, candidates: &HashSet<String>) -> bool {
+	match ty {
+		syn::Type::Path(p) => {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				if candidates.contains(&resolved) { return true; }
+			}
+			for seg in p.path.segments.iter() {
+				if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+					for arg in args.args.iter() {
+						if let syn::GenericArgument::Type(t) = arg {
+							if ty_references_candidate(t, resolver, candidates) { return true; }
+						}
+					}
+				}
+			}
+			false
+		},
+		syn::Type::Reference(r) => ty_references_candidate(&r.elem, resolver, candidates),
+		syn::Type::Slice(s) => ty_references_candidate(&s.elem, resolver, candidates),
+		syn::Type::Array(a) => ty_references_candidate(&a.elem, resolver, candidates),
+		syn::Type::Tuple(t) => t.elems.iter().any(|e| ty_references_candidate(e, resolver, candidates)),
+		_ => false,
+	}
+}
+
 /// Walk the FullLibraryAST, deciding how types will be mapped in the uniffi crate.
-pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST) -> UniffiTypes<'a> {
+pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes) -> UniffiTypes<'a> {
 	let mut objects = HashMap::new();
 	let mut unit_enums = HashMap::new();
+	// Enums which we may be able to mirror as uniffi enums with fields, if all their fields turn
+	// out to be mappable (decided in the second pass below, once all types are known).
+	let mut mirror_candidates = Vec::new();
 	// Idents of all mapped types. uniffi exposes types in a single flat namespace, so mapped type
 	// names must be unique crate-wide. This already (mostly) holds as the C bindings flatten
 	// names into a single namespace as well, but we check and skip dupes defensively.
@@ -168,6 +215,11 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST) -> UniffiTypes<'a> {
 					if !is_enum_opaque(e) && is_unit_enum(e) {
 						unit_enums.insert(path, e);
 					} else {
+						if !is_enum_opaque(e) && all_variants_exported(e) {
+							mirror_candidates.push((module.clone(), path.clone(), e));
+						}
+						// Enums which cannot be mirrored (decided below) are mapped as objects,
+						// so insert all of them here and remove the mirrorable ones later.
 						objects.insert(path, &e.ident);
 					}
 				},
@@ -175,7 +227,45 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST) -> UniffiTypes<'a> {
 			}
 		}
 	}
-	UniffiTypes { objects, unit_enums }
+
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new() };
+
+	// Now that all types are known, decide which mirror candidates have fully-mappable fields.
+	// Note that candidates referencing other candidates are left mapped as objects - mapping
+	// them as mirrored enums would require deciding all candidates as a fixed-point iteration.
+	let candidate_paths: HashSet<String> = mirror_candidates.iter().map(|(_, path, _)| path.clone()).collect();
+	let mut decisions = Vec::new();
+	for (module, path, e) in mirror_candidates.iter() {
+		let items = &ast_storage.modules.get(module).unwrap().items;
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, items);
+		let mut mappable = true;
+		let mut fallible = false;
+		'variants: for var in e.variants.iter() {
+			for field in var.fields.iter() {
+				match export_status(&field.attrs) {
+					ExportStatus::Export => {},
+					_ => { mappable = false; break 'variants; },
+				}
+				if ty_references_candidate(&field.ty, &resolver, &candidate_paths) {
+					mappable = false;
+					break 'variants;
+				}
+				match map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true) {
+					Some(conv) => fallible |= conv.from_conv_fallible(),
+					None => { mappable = false; break 'variants; },
+				}
+			}
+		}
+		if mappable {
+			decisions.push((path.clone(), fallible));
+		}
+	}
+	for (path, fallible) in decisions {
+		uniffi.objects.remove(&path);
+		uniffi.mirror_enums.insert(path, fallible);
+	}
+	uniffi
 }
 
 /// Describes how a (field) type is converted from the native type to a uniffi-exportable one.
@@ -197,6 +287,9 @@ enum FieldConv {
 	Obj(String),
 	/// A mirrored unit enum
 	UnitEnum(String),
+	/// A mirrored enum with fields. The bool indicates whether conversion into the native enum
+	/// is fallible.
+	MirrorEnum(String, bool),
 	/// An Option of a convertible type
 	Opt(Box<FieldConv>),
 	/// A Vec of a convertible type
@@ -214,6 +307,7 @@ impl FieldConv {
 			FieldConv::CloneNative(path) => path.clone(),
 			FieldConv::Obj(path) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::UnitEnum(path) => format!("crate::{}", path),
+			FieldConv::MirrorEnum(path, _) => format!("crate::{}", path),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
 		}
@@ -230,6 +324,7 @@ impl FieldConv {
 			FieldConv::CloneNative(_) => format!("Clone::clone({})", expr),
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: Clone::clone({}) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
+			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native({})", path, expr),
 			FieldConv::Opt(inner) => format!("{}.as_ref().map(|inner_val| {})", expr, inner.conv_expr("inner_val")),
 			FieldConv::List(inner) => format!("{}.iter().map(|inner_val| {}).collect()", expr, inner.conv_expr("inner_val")),
 		}
@@ -247,6 +342,7 @@ impl FieldConv {
 			FieldConv::CloneNative(_) => expr.to_owned(),
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
+			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::Opt(inner) => format!("{}.map(|inner_ret| {})", expr, inner.to_owned_expr("inner_ret")),
 			FieldConv::List(inner) => format!("{}.into_iter().map(|inner_ret| {}).collect()", expr, inner.to_owned_expr("inner_ret")),
 		}
@@ -256,6 +352,7 @@ impl FieldConv {
 	fn from_conv_fallible(&self) -> bool {
 		match self {
 			FieldConv::ByteArr => true,
+			FieldConv::MirrorEnum(_, fallible) => *fallible,
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.from_conv_fallible(),
 			_ => false,
 		}
@@ -274,6 +371,8 @@ impl FieldConv {
 			FieldConv::CloneNative(_) => expr.to_owned(),
 			FieldConv::Obj(_) => format!("Clone::clone(&{}.inner)", expr),
 			FieldConv::UnitEnum(_) => format!("{}.into_native()", expr),
+			FieldConv::MirrorEnum(_, fallible) =>
+				format!("{}.into_native(){}", expr, if *fallible { "?" } else { "" }),
 			FieldConv::Opt(inner) => {
 				if inner.from_conv_fallible() {
 					format!("{}.map(|inner_arg| -> Result<_, crate::LdkError> {{ Ok({}) }}).transpose()?", expr, inner.from_conv_expr("inner_arg"))
@@ -347,6 +446,8 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 						Some(FieldConv::CloneNative(canonical_path.to_owned()))
 					} else if uniffi.unit_enums.contains_key(&resolved) {
 						Some(FieldConv::UnitEnum(resolved))
+					} else if let Some(fallible) = uniffi.mirror_enums.get(&resolved) {
+						Some(FieldConv::MirrorEnum(resolved, *fallible))
 					} else if uniffi.objects.contains_key(&resolved) &&
 							(!require_clonable_objs || crate_types.is_clonable(&format!("crate::{}", resolved))) {
 						Some(FieldConv::Obj(resolved))
@@ -1011,6 +1112,133 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 	writeln!(w, "}}").unwrap();
 }
 
+/// Writes out a uniffi enum with fields mirroring the native enum at module::(e.ident), with
+/// conversion functions to and from the native type.
+fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let native_path = format!("{}::{}", module, e.ident);
+	let fallible = *uniffi.mirror_enums.get(&native_path).unwrap();
+
+	let field_conv = |field: &syn::Field| {
+		map_field_ty(&field.ty, resolver, crate_types, uniffi, true)
+			.expect("mirror enum fields were checked to be mappable")
+	};
+
+	writeln!(w, "").unwrap();
+	writeln_docs(w, &e.attrs, "");
+	// Note that we cannot derive Debug/PartialEq as mapped object fields do not implement them.
+	writeln!(w, "#[derive(Clone, uniffi::Enum)]").unwrap();
+	writeln!(w, "pub enum {} {{", e.ident).unwrap();
+	for var in e.variants.iter() {
+		writeln_docs(w, &var.attrs, "\t");
+		match &var.fields {
+			syn::Fields::Unit => writeln!(w, "\t{},", var.ident).unwrap(),
+			syn::Fields::Named(fields) => {
+				writeln!(w, "\t{} {{", var.ident).unwrap();
+				for field in fields.named.iter() {
+					writeln_docs(w, &field.attrs, "\t\t");
+					writeln!(w, "\t\t{}: {},", field.ident.as_ref().unwrap(), field_conv(field).uniffi_ty()).unwrap();
+				}
+				writeln!(w, "\t}},").unwrap();
+			},
+			syn::Fields::Unnamed(fields) => {
+				write!(w, "\t{}(", var.ident).unwrap();
+				for (idx, field) in fields.unnamed.iter().enumerate() {
+					if idx != 0 { write!(w, ", ").unwrap(); }
+					write!(w, "{}", field_conv(field).uniffi_ty()).unwrap();
+				}
+				writeln!(w, "),").unwrap();
+			},
+		}
+	}
+	writeln!(w, "}}").unwrap();
+
+	writeln!(w, "impl {} {{", e.ident).unwrap();
+	writeln!(w, "\t#[allow(unused)]").unwrap();
+	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_path).unwrap();
+	writeln!(w, "\t\tmatch native {{").unwrap();
+	for var in e.variants.iter() {
+		match &var.fields {
+			syn::Fields::Unit => {
+				writeln!(w, "\t\t\t{}::{} => {}::{},", native_path, var.ident, e.ident, var.ident).unwrap();
+			},
+			syn::Fields::Named(fields) => {
+				// The native enum (or variant) may be marked non_exhaustive, so include a `..`
+				// in the (otherwise-complete) pattern.
+				write!(w, "\t\t\t{}::{} {{ ", native_path, var.ident).unwrap();
+				for field in fields.named.iter() {
+					write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
+				}
+				writeln!(w, ".. }} => {}::{} {{", e.ident, var.ident).unwrap();
+				for field in fields.named.iter() {
+					let ident = field.ident.as_ref().unwrap();
+					writeln!(w, "\t\t\t\t{}: {},", ident, field_conv(field).conv_expr(&format!("{}", ident))).unwrap();
+				}
+				writeln!(w, "\t\t\t}},").unwrap();
+			},
+			syn::Fields::Unnamed(fields) => {
+				write!(w, "\t\t\t{}::{}(", native_path, var.ident).unwrap();
+				for (idx, _) in fields.unnamed.iter().enumerate() {
+					write!(w, "orig_{}, ", ('a' as u8 + idx as u8) as char).unwrap();
+				}
+				write!(w, "..) => {}::{}(", e.ident, var.ident).unwrap();
+				for (idx, field) in fields.unnamed.iter().enumerate() {
+					if idx != 0 { write!(w, ", ").unwrap(); }
+					write!(w, "{}", field_conv(field).conv_expr(&format!("orig_{}", ('a' as u8 + idx as u8) as char))).unwrap();
+				}
+				writeln!(w, "),").unwrap();
+			},
+		}
+	}
+	writeln!(w, "\t\t\t#[allow(unreachable_patterns)]").unwrap();
+	writeln!(w, "\t\t\t_ => unreachable!(\"all variants of {} are mapped\"),", e.ident).unwrap();
+	writeln!(w, "\t\t}}").unwrap();
+	writeln!(w, "\t}}").unwrap();
+
+	writeln!(w, "\t#[allow(unused)]").unwrap();
+	if fallible {
+		writeln!(w, "\tpub(crate) fn into_native(self) -> Result<{}, crate::LdkError> {{", native_path).unwrap();
+	} else {
+		writeln!(w, "\tpub(crate) fn into_native(self) -> {} {{", native_path).unwrap();
+	}
+	writeln!(w, "\t\tmatch self {{").unwrap();
+	let (ok_pfx, ok_sfx) = if fallible { ("Ok(", ")") } else { ("", "") };
+	for var in e.variants.iter() {
+		match &var.fields {
+			syn::Fields::Unit => {
+				writeln!(w, "\t\t\t{}::{} => {}{}::{}{},", e.ident, var.ident, ok_pfx, native_path, var.ident, ok_sfx).unwrap();
+			},
+			syn::Fields::Named(fields) => {
+				write!(w, "\t\t\t{}::{} {{ ", e.ident, var.ident).unwrap();
+				for field in fields.named.iter() {
+					write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
+				}
+				writeln!(w, "}} => {}{}::{} {{", ok_pfx, native_path, var.ident).unwrap();
+				for field in fields.named.iter() {
+					let ident = field.ident.as_ref().unwrap();
+					writeln!(w, "\t\t\t\t{}: {},", ident, field_conv(field).from_conv_expr(&format!("{}", ident))).unwrap();
+				}
+				writeln!(w, "\t\t\t}}{},", ok_sfx).unwrap();
+			},
+			syn::Fields::Unnamed(fields) => {
+				write!(w, "\t\t\t{}::{}(", e.ident, var.ident).unwrap();
+				for (idx, _) in fields.unnamed.iter().enumerate() {
+					if idx != 0 { write!(w, ", ").unwrap(); }
+					write!(w, "orig_{}", ('a' as u8 + idx as u8) as char).unwrap();
+				}
+				write!(w, ") => {}{}::{}(", ok_pfx, native_path, var.ident).unwrap();
+				for (idx, field) in fields.unnamed.iter().enumerate() {
+					if idx != 0 { write!(w, ", ").unwrap(); }
+					write!(w, "{}", field_conv(field).from_conv_expr(&format!("orig_{}", ('a' as u8 + idx as u8) as char))).unwrap();
+				}
+				writeln!(w, "){},", ok_sfx).unwrap();
+			},
+		}
+	}
+	writeln!(w, "\t\t}}").unwrap();
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "}}").unwrap();
+}
+
 /// Writes out the (static) custom_types module, which registers uniffi "custom type" mappings
 /// for well-known types, passing each over the FFI as its canonical byte encoding (see
 /// well_known_custom_type for the mapping of source types to these).
@@ -1328,6 +1556,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						let path = format!("{}::{}", module, e.ident);
 						if uniffi.unit_enums.contains_key(&path) {
 							writeln_uniffi_unit_enum(&mut out, &e, module);
+						} else if uniffi.mirror_enums.contains_key(&path) {
+							writeln_uniffi_mirror_enum(&mut out, &e, module, &resolver, crate_types, uniffi);
 						} else if uniffi.objects.contains_key(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, methods, module, &resolver, crate_types, uniffi);
