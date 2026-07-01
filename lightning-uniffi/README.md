@@ -41,6 +41,13 @@ iteratively. Currently mapped:
    and `FutureCallback`). For each, a `*Adapter` struct implements the native rust-lightning
    trait for (possibly-foreign) implementations, for use by the generic machinery as it gets
    mapped.
+ * Generic types whose type parameters are all `Deref`s to either mapped traits (substituted
+   with the trait's adapter) or to other mapped generic types (substituted with the shared
+   native object). Such objects hold their native type via an `Arc` so they can be shared
+   between the pieces of machinery consuming them. This currently covers the gossip/scoring
+   stack: `NetworkGraph`, `P2PGossipSync`, `ProbabilisticScorer`, `CombinedScorer`, and
+   `RapidGossipSync` - eg `NetworkGraph("bitcoin", logger)` works from any foreign language
+   with a foreign `Logger`.
 
 Not yet mapped (roughly in planned order):
 
@@ -49,9 +56,11 @@ Not yet mapped (roughly in planned order):
    to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
  * Traits with associated types, non-trivial supertraits, `Result`-returning methods (foreign
    errors cannot yet be mapped into native error types), or methods returning references.
- * Generic types, resolved to concrete trait-object (adapter) parameters like the C bindings do.
-   This is the big one - `ChannelManager`, `ChainMonitor`, `NetworkGraph`, `PeerManager`, and
-   the rest of the core machinery are all generic over their trait parameters.
+ * The remaining generic machinery: `ChannelManager`, `ChainMonitor`, `PeerManager`,
+   `OnionMessenger`, etc. These require mapping their (much more complex) trait parameters -
+   signers (`EcdsaChannelSigner` and friends, with associated types), `Watch`/`Persist` (generic
+   over the signer), `EntropySource` (fallible byte-array returns), `EventHandler`
+   (Result-returning callbacks), and the message handler traits.
 
 ## Building
 
