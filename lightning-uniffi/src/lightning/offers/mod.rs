@@ -1,0 +1,23 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Implementation of Lightning Offers
+//! ([BOLT 12](https://github.com/lightning/bolts/blob/master/12-offer-encoding.md)).
+//!
+//! Offers are a flexible protocol for Lightning payments.
+pub mod offer;
+pub mod flow;
+pub mod async_receive_offer_cache;
+pub mod invoice;
+pub mod invoice_error;
+pub mod invoice_request;
+pub mod merkle;
+pub mod nonce;
+pub mod parse;
+pub mod refund;
+pub mod static_invoice;

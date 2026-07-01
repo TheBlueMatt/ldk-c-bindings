@@ -1,0 +1,31 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Utilities for strings.
+
+/// Struct to `Display` fields in a safe way using `PrintableString`
+#[derive(uniffi::Object)]
+pub struct UntrustedString {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning_types::string::UntrustedString,
+}
+#[uniffi::export]
+impl UntrustedString {
+	/// Serialize the UntrustedString object into a byte array which can be read by UntrustedString::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UntrustedString from a byte array, created by UntrustedString::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::string::UntrustedString as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UntrustedString { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}

@@ -1,0 +1,166 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Parsing and formatting for bech32 message encoding.
+
+/// Error when parsing a bech32 encoded message using [`str::parse`].
+#[derive(uniffi::Object)]
+pub struct Bolt12ParseError {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::parse::Bolt12ParseError,
+}
+
+/// Error when interpreting a TLV stream as a specific type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Bolt12SemanticError {
+	/// The current system time is past the offer or invoice's expiration.
+	AlreadyExpired,
+	/// The provided chain hash does not correspond to a supported chain.
+	UnsupportedChain,
+	/// A chain was provided but was not expected.
+	UnexpectedChain,
+	/// An amount was expected but was missing.
+	MissingAmount,
+	/// The amount exceeded the total bitcoin supply or didn't match an expected amount.
+	InvalidAmount,
+	/// The currency code did not contain valid ASCII uppercase letters.
+	InvalidCurrencyCode,
+	/// An amount was provided but was not sufficient in value.
+	InsufficientAmount,
+	/// An amount was provided but was not expected.
+	UnexpectedAmount,
+	/// A currency was provided that is not supported.
+	UnsupportedCurrency,
+	/// A feature was required but is unknown.
+	UnknownRequiredFeatures,
+	/// Features were provided but were not expected.
+	UnexpectedFeatures,
+	/// A required description was not provided.
+	MissingDescription,
+	/// An issuer's signing pubkey was not provided.
+	MissingIssuerSigningPubkey,
+	/// An issuer's signing pubkey was provided but was not expected.
+	UnexpectedIssuerSigningPubkey,
+	/// A quantity was expected but was missing.
+	MissingQuantity,
+	/// An unsupported quantity was provided.
+	InvalidQuantity,
+	/// A quantity or quantity bounds was provided but was not expected.
+	UnexpectedQuantity,
+	/// Metadata could not be used to verify the offers message.
+	InvalidMetadata,
+	/// Metadata was provided but was not expected.
+	UnexpectedMetadata,
+	/// Payer metadata was expected but was missing.
+	MissingPayerMetadata,
+	/// A payer signing pubkey was expected but was missing.
+	MissingPayerSigningPubkey,
+	/// The payment id for a refund or request is already in use.
+	DuplicatePaymentId,
+	/// Blinded paths were expected but were missing.
+	MissingPaths,
+	/// Blinded paths were provided but were not expected.
+	UnexpectedPaths,
+	/// The blinded payinfo given does not match the number of blinded path hops.
+	InvalidPayInfo,
+	/// An invoice creation time was expected but was missing.
+	MissingCreationTime,
+	/// An invoice payment hash was expected but was missing.
+	MissingPaymentHash,
+	/// An invoice payment hash was provided but was not expected.
+	UnexpectedPaymentHash,
+	/// A signing pubkey was not provided.
+	MissingSigningPubkey,
+	/// A signing pubkey was provided but a different one was expected.
+	InvalidSigningPubkey,
+	/// A signature was expected but was missing.
+	MissingSignature,
+	/// A Human Readable Name was provided but was not expected (i.e. was included in a
+	/// [`Refund`]).
+	///
+	/// [`Refund`]: super::refund::Refund
+	UnexpectedHumanReadableName,
+}
+impl Bolt12SemanticError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::offers::parse::Bolt12SemanticError) -> Self {
+		match native {
+			lightning::offers::parse::Bolt12SemanticError::AlreadyExpired => Bolt12SemanticError::AlreadyExpired,
+			lightning::offers::parse::Bolt12SemanticError::UnsupportedChain => Bolt12SemanticError::UnsupportedChain,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedChain => Bolt12SemanticError::UnexpectedChain,
+			lightning::offers::parse::Bolt12SemanticError::MissingAmount => Bolt12SemanticError::MissingAmount,
+			lightning::offers::parse::Bolt12SemanticError::InvalidAmount => Bolt12SemanticError::InvalidAmount,
+			lightning::offers::parse::Bolt12SemanticError::InvalidCurrencyCode => Bolt12SemanticError::InvalidCurrencyCode,
+			lightning::offers::parse::Bolt12SemanticError::InsufficientAmount => Bolt12SemanticError::InsufficientAmount,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedAmount => Bolt12SemanticError::UnexpectedAmount,
+			lightning::offers::parse::Bolt12SemanticError::UnsupportedCurrency => Bolt12SemanticError::UnsupportedCurrency,
+			lightning::offers::parse::Bolt12SemanticError::UnknownRequiredFeatures => Bolt12SemanticError::UnknownRequiredFeatures,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedFeatures => Bolt12SemanticError::UnexpectedFeatures,
+			lightning::offers::parse::Bolt12SemanticError::MissingDescription => Bolt12SemanticError::MissingDescription,
+			lightning::offers::parse::Bolt12SemanticError::MissingIssuerSigningPubkey => Bolt12SemanticError::MissingIssuerSigningPubkey,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedIssuerSigningPubkey => Bolt12SemanticError::UnexpectedIssuerSigningPubkey,
+			lightning::offers::parse::Bolt12SemanticError::MissingQuantity => Bolt12SemanticError::MissingQuantity,
+			lightning::offers::parse::Bolt12SemanticError::InvalidQuantity => Bolt12SemanticError::InvalidQuantity,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedQuantity => Bolt12SemanticError::UnexpectedQuantity,
+			lightning::offers::parse::Bolt12SemanticError::InvalidMetadata => Bolt12SemanticError::InvalidMetadata,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedMetadata => Bolt12SemanticError::UnexpectedMetadata,
+			lightning::offers::parse::Bolt12SemanticError::MissingPayerMetadata => Bolt12SemanticError::MissingPayerMetadata,
+			lightning::offers::parse::Bolt12SemanticError::MissingPayerSigningPubkey => Bolt12SemanticError::MissingPayerSigningPubkey,
+			lightning::offers::parse::Bolt12SemanticError::DuplicatePaymentId => Bolt12SemanticError::DuplicatePaymentId,
+			lightning::offers::parse::Bolt12SemanticError::MissingPaths => Bolt12SemanticError::MissingPaths,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedPaths => Bolt12SemanticError::UnexpectedPaths,
+			lightning::offers::parse::Bolt12SemanticError::InvalidPayInfo => Bolt12SemanticError::InvalidPayInfo,
+			lightning::offers::parse::Bolt12SemanticError::MissingCreationTime => Bolt12SemanticError::MissingCreationTime,
+			lightning::offers::parse::Bolt12SemanticError::MissingPaymentHash => Bolt12SemanticError::MissingPaymentHash,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedPaymentHash => Bolt12SemanticError::UnexpectedPaymentHash,
+			lightning::offers::parse::Bolt12SemanticError::MissingSigningPubkey => Bolt12SemanticError::MissingSigningPubkey,
+			lightning::offers::parse::Bolt12SemanticError::InvalidSigningPubkey => Bolt12SemanticError::InvalidSigningPubkey,
+			lightning::offers::parse::Bolt12SemanticError::MissingSignature => Bolt12SemanticError::MissingSignature,
+			lightning::offers::parse::Bolt12SemanticError::UnexpectedHumanReadableName => Bolt12SemanticError::UnexpectedHumanReadableName,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Bolt12SemanticError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::offers::parse::Bolt12SemanticError {
+		match self {
+			Bolt12SemanticError::AlreadyExpired => lightning::offers::parse::Bolt12SemanticError::AlreadyExpired,
+			Bolt12SemanticError::UnsupportedChain => lightning::offers::parse::Bolt12SemanticError::UnsupportedChain,
+			Bolt12SemanticError::UnexpectedChain => lightning::offers::parse::Bolt12SemanticError::UnexpectedChain,
+			Bolt12SemanticError::MissingAmount => lightning::offers::parse::Bolt12SemanticError::MissingAmount,
+			Bolt12SemanticError::InvalidAmount => lightning::offers::parse::Bolt12SemanticError::InvalidAmount,
+			Bolt12SemanticError::InvalidCurrencyCode => lightning::offers::parse::Bolt12SemanticError::InvalidCurrencyCode,
+			Bolt12SemanticError::InsufficientAmount => lightning::offers::parse::Bolt12SemanticError::InsufficientAmount,
+			Bolt12SemanticError::UnexpectedAmount => lightning::offers::parse::Bolt12SemanticError::UnexpectedAmount,
+			Bolt12SemanticError::UnsupportedCurrency => lightning::offers::parse::Bolt12SemanticError::UnsupportedCurrency,
+			Bolt12SemanticError::UnknownRequiredFeatures => lightning::offers::parse::Bolt12SemanticError::UnknownRequiredFeatures,
+			Bolt12SemanticError::UnexpectedFeatures => lightning::offers::parse::Bolt12SemanticError::UnexpectedFeatures,
+			Bolt12SemanticError::MissingDescription => lightning::offers::parse::Bolt12SemanticError::MissingDescription,
+			Bolt12SemanticError::MissingIssuerSigningPubkey => lightning::offers::parse::Bolt12SemanticError::MissingIssuerSigningPubkey,
+			Bolt12SemanticError::UnexpectedIssuerSigningPubkey => lightning::offers::parse::Bolt12SemanticError::UnexpectedIssuerSigningPubkey,
+			Bolt12SemanticError::MissingQuantity => lightning::offers::parse::Bolt12SemanticError::MissingQuantity,
+			Bolt12SemanticError::InvalidQuantity => lightning::offers::parse::Bolt12SemanticError::InvalidQuantity,
+			Bolt12SemanticError::UnexpectedQuantity => lightning::offers::parse::Bolt12SemanticError::UnexpectedQuantity,
+			Bolt12SemanticError::InvalidMetadata => lightning::offers::parse::Bolt12SemanticError::InvalidMetadata,
+			Bolt12SemanticError::UnexpectedMetadata => lightning::offers::parse::Bolt12SemanticError::UnexpectedMetadata,
+			Bolt12SemanticError::MissingPayerMetadata => lightning::offers::parse::Bolt12SemanticError::MissingPayerMetadata,
+			Bolt12SemanticError::MissingPayerSigningPubkey => lightning::offers::parse::Bolt12SemanticError::MissingPayerSigningPubkey,
+			Bolt12SemanticError::DuplicatePaymentId => lightning::offers::parse::Bolt12SemanticError::DuplicatePaymentId,
+			Bolt12SemanticError::MissingPaths => lightning::offers::parse::Bolt12SemanticError::MissingPaths,
+			Bolt12SemanticError::UnexpectedPaths => lightning::offers::parse::Bolt12SemanticError::UnexpectedPaths,
+			Bolt12SemanticError::InvalidPayInfo => lightning::offers::parse::Bolt12SemanticError::InvalidPayInfo,
+			Bolt12SemanticError::MissingCreationTime => lightning::offers::parse::Bolt12SemanticError::MissingCreationTime,
+			Bolt12SemanticError::MissingPaymentHash => lightning::offers::parse::Bolt12SemanticError::MissingPaymentHash,
+			Bolt12SemanticError::UnexpectedPaymentHash => lightning::offers::parse::Bolt12SemanticError::UnexpectedPaymentHash,
+			Bolt12SemanticError::MissingSigningPubkey => lightning::offers::parse::Bolt12SemanticError::MissingSigningPubkey,
+			Bolt12SemanticError::InvalidSigningPubkey => lightning::offers::parse::Bolt12SemanticError::InvalidSigningPubkey,
+			Bolt12SemanticError::MissingSignature => lightning::offers::parse::Bolt12SemanticError::MissingSignature,
+			Bolt12SemanticError::UnexpectedHumanReadableName => lightning::offers::parse::Bolt12SemanticError::UnexpectedHumanReadableName,
+		}
+	}
+}

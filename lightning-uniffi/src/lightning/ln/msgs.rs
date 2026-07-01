@@ -1,0 +1,3450 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Wire messages, traits representing wire message handlers, and a few error types live here.
+//!
+//! For a normal node you probably don't need to use anything here, however, if you wish to split a
+//! node into an internet-facing route/message socket handling daemon and a separate daemon (or
+//! server entirely) which handles only channel-related messages you may wish to implement
+//! [`ChannelMessageHandler`] yourself and use it to re-serialize messages and pass them across
+//! daemons/servers.
+//!
+//! Note that if you go with such an architecture (instead of passing raw socket events to a
+//! non-internet-facing system) you trust the frontend internet-facing system to not lie about the
+//! source `node_id` of the message, however this does allow you to significantly reduce bandwidth
+//! between the systems as routing messages can represent a significant chunk of bandwidth usage
+//! (especially for non-channel-publicly-announcing nodes). As an alternate design which avoids
+//! this issue, if you have sufficient bidirectional bandwidth between your systems, you may send
+//! raw socket events into your non-internet-facing system and then send routing events back to
+//! track the network on the less-secure system.
+
+/// An error in decoding a message or struct.
+#[derive(uniffi::Object)]
+pub struct DecodeError {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::DecodeError,
+}
+
+/// An [`init`] message to be sent to or received from a peer.
+///
+/// [`init`]: https://github.com/lightning/bolts/blob/master/01-messaging.md#the-init-message
+#[derive(uniffi::Object)]
+pub struct Init {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::Init,
+}
+#[uniffi::export]
+impl Init {
+	/// Serialize the Init object into a byte array which can be read by Init::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Init from a byte array, created by Init::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::Init as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Init { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Indicates chains the sender is interested in.
+	///
+	/// If there are no common chains, the connection will be closed.
+	pub fn get_networks(&self) -> Option<Vec<bitcoin::constants::ChainHash>> {
+		let inner_val = &self.inner.networks;
+		inner_val.as_ref().map(|inner_val| inner_val.iter().map(|inner_val| Clone::clone(inner_val)).collect())
+	}
+	/// The receipient's network address.
+	///
+	/// This adds the option to report a remote IP address back to a connecting peer using the init
+	/// message. A node can decide to use that information to discover a potential update to its
+	/// public IPv4 address (NAT) and use that for a [`NodeAnnouncement`] update message containing
+	/// the new address.
+	pub fn get_remote_network_address(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+		let inner_val = &self.inner.remote_network_address;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) }))
+	}
+}
+
+/// An [`error`] message to be sent to or received from a peer.
+///
+/// [`error`]: https://github.com/lightning/bolts/blob/master/01-messaging.md#the-error-and-warning-messages
+#[derive(uniffi::Object)]
+pub struct ErrorMessage {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ErrorMessage,
+}
+#[uniffi::export]
+impl ErrorMessage {
+	/// Constructs a new ErrorMessage given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, data_arg: String) -> Self {
+		Self { inner: lightning::ln::msgs::ErrorMessage {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			data: data_arg,
+		} }
+	}
+	/// Serialize the ErrorMessage object into a byte array which can be read by ErrorMessage::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ErrorMessage from a byte array, created by ErrorMessage::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ErrorMessage as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ErrorMessage { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID involved in the error.
+	///
+	/// All-0s indicates a general error unrelated to a specific channel, after which all channels
+	/// with the sending peer should be closed.
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// A possibly human-readable error description.
+	///
+	/// The string should be sanitized before it is used (e.g., emitted to logs or printed to
+	/// `stdout`). Otherwise, a well crafted error message may trigger a security vulnerability in
+	/// the terminal emulator or the logging subsystem.
+	pub fn get_data(&self) -> String {
+		let inner_val = &self.inner.data;
+		inner_val.clone()
+	}
+}
+
+/// A [`warning`] message to be sent to or received from a peer.
+///
+/// [`warning`]: https://github.com/lightning/bolts/blob/master/01-messaging.md#the-error-and-warning-messages
+#[derive(uniffi::Object)]
+pub struct WarningMessage {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::WarningMessage,
+}
+#[uniffi::export]
+impl WarningMessage {
+	/// Constructs a new WarningMessage given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, data_arg: String) -> Self {
+		Self { inner: lightning::ln::msgs::WarningMessage {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			data: data_arg,
+		} }
+	}
+	/// Serialize the WarningMessage object into a byte array which can be read by WarningMessage::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a WarningMessage from a byte array, created by WarningMessage::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::WarningMessage as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(WarningMessage { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID involved in the warning.
+	///
+	/// All-0s indicates a warning unrelated to a specific channel.
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// A possibly human-readable warning description.
+	///
+	/// The string should be sanitized before it is used (e.g. emitted to logs or printed to
+	/// stdout). Otherwise, a well crafted error message may trigger a security vulnerability in
+	/// the terminal emulator or the logging subsystem.
+	pub fn get_data(&self) -> String {
+		let inner_val = &self.inner.data;
+		inner_val.clone()
+	}
+}
+
+/// A [`ping`] message to be sent to or received from a peer.
+///
+/// [`ping`]: https://github.com/lightning/bolts/blob/master/01-messaging.md#the-ping-and-pong-messages
+#[derive(uniffi::Object)]
+pub struct Ping {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::Ping,
+}
+#[uniffi::export]
+impl Ping {
+	/// Constructs a new Ping given each field
+	#[uniffi::constructor]
+	pub fn new(ponglen_arg: u16, byteslen_arg: u16) -> Self {
+		Self { inner: lightning::ln::msgs::Ping {
+			ponglen: ponglen_arg,
+			byteslen: byteslen_arg,
+		} }
+	}
+	/// Serialize the Ping object into a byte array which can be read by Ping::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Ping from a byte array, created by Ping::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::Ping as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Ping { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The desired response length.
+	pub fn get_ponglen(&self) -> u16 {
+		let inner_val = &self.inner.ponglen;
+		*inner_val
+	}
+	/// The ping packet size.
+	///
+	/// This field is not sent on the wire. byteslen zeros are sent.
+	pub fn get_byteslen(&self) -> u16 {
+		let inner_val = &self.inner.byteslen;
+		*inner_val
+	}
+}
+
+/// A [`pong`] message to be sent to or received from a peer.
+///
+/// [`pong`]: https://github.com/lightning/bolts/blob/master/01-messaging.md#the-ping-and-pong-messages
+#[derive(uniffi::Object)]
+pub struct Pong {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::Pong,
+}
+#[uniffi::export]
+impl Pong {
+	/// Constructs a new Pong given each field
+	#[uniffi::constructor]
+	pub fn new(byteslen_arg: u16) -> Self {
+		Self { inner: lightning::ln::msgs::Pong {
+			byteslen: byteslen_arg,
+		} }
+	}
+	/// Serialize the Pong object into a byte array which can be read by Pong::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Pong from a byte array, created by Pong::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::Pong as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Pong { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The pong packet size.
+	///
+	/// This field is not sent on the wire. byteslen zeros are sent.
+	pub fn get_byteslen(&self) -> u16 {
+		let inner_val = &self.inner.byteslen;
+		*inner_val
+	}
+}
+
+/// Contains fields that are both common to [`open_channel`] and [`open_channel2`] messages.
+///
+/// [`open_channel`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-open_channel-message
+/// [`open_channel2`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-open_channel2-message
+#[derive(uniffi::Object)]
+pub struct CommonOpenChannelFields {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::CommonOpenChannelFields,
+}
+#[uniffi::export]
+impl CommonOpenChannelFields {
+	/// The genesis hash of the blockchain where the channel is to be opened
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// A temporary channel ID
+	/// For V2 channels: derived using a zeroed out value for the channel acceptor's revocation basepoint
+	/// For V1 channels: a temporary channel ID, until the funding outpoint is announced
+	pub fn get_temporary_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.temporary_channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// For V1 channels: The channel value
+	/// For V2 channels: Part of the channel value contributed by the channel initiator
+	pub fn get_funding_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.funding_satoshis;
+		*inner_val
+	}
+	/// The threshold below which outputs on transactions broadcast by the channel initiator will be
+	/// omitted
+	pub fn get_dust_limit_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.dust_limit_satoshis;
+		*inner_val
+	}
+	/// The maximum inbound HTLC value in flight towards channel initiator, in milli-satoshi
+	pub fn get_max_htlc_value_in_flight_msat(&self) -> u64 {
+		let inner_val = &self.inner.max_htlc_value_in_flight_msat;
+		*inner_val
+	}
+	/// The minimum HTLC size incoming to channel initiator, in milli-satoshi
+	pub fn get_htlc_minimum_msat(&self) -> u64 {
+		let inner_val = &self.inner.htlc_minimum_msat;
+		*inner_val
+	}
+	/// The feerate for the commitment transaction set by the channel initiator until updated by
+	/// [`UpdateFee`]
+	pub fn get_commitment_feerate_sat_per_1000_weight(&self) -> u32 {
+		let inner_val = &self.inner.commitment_feerate_sat_per_1000_weight;
+		*inner_val
+	}
+	/// The number of blocks which the counterparty will have to wait to claim on-chain funds if they
+	/// broadcast a commitment transaction
+	pub fn get_to_self_delay(&self) -> u16 {
+		let inner_val = &self.inner.to_self_delay;
+		*inner_val
+	}
+	/// The maximum number of inbound HTLCs towards channel initiator
+	pub fn get_max_accepted_htlcs(&self) -> u16 {
+		let inner_val = &self.inner.max_accepted_htlcs;
+		*inner_val
+	}
+	/// The channel initiator's key controlling the funding transaction
+	pub fn get_funding_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.funding_pubkey;
+		Clone::clone(inner_val)
+	}
+	/// Used to derive a revocation key for transactions broadcast by counterparty
+	pub fn get_revocation_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.revocation_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// A payment key to channel initiator for transactions broadcast by counterparty
+	pub fn get_payment_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.payment_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// Used to derive a payment key to channel initiator for transactions broadcast by channel
+	/// initiator
+	pub fn get_delayed_payment_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.delayed_payment_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// Used to derive an HTLC payment key to channel initiator
+	pub fn get_htlc_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.htlc_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// The first to-be-broadcast-by-channel-initiator transaction's per commitment point
+	pub fn get_first_per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.first_per_commitment_point;
+		Clone::clone(inner_val)
+	}
+	/// The channel flags to be used
+	pub fn get_channel_flags(&self) -> u8 {
+		let inner_val = &self.inner.channel_flags;
+		*inner_val
+	}
+	/// Optionally, a request to pre-set the to-channel-initiator output's scriptPubkey for when we
+	/// collaboratively close
+	pub fn get_shutdown_scriptpubkey(&self) -> Option<bitcoin::script::ScriptBuf> {
+		let inner_val = &self.inner.shutdown_scriptpubkey;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// A subset of [`CommonOpenChannelFields`], containing various parameters which are set by the
+/// channel initiator and which are not part of the channel funding transaction.
+#[derive(uniffi::Object)]
+pub struct ChannelParameters {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ChannelParameters,
+}
+#[uniffi::export]
+impl ChannelParameters {
+	/// Constructs a new ChannelParameters given each field
+	#[uniffi::constructor]
+	pub fn new(dust_limit_satoshis_arg: u64, max_htlc_value_in_flight_msat_arg: u64, htlc_minimum_msat_arg: u64, commitment_feerate_sat_per_1000_weight_arg: u32, to_self_delay_arg: u16, max_accepted_htlcs_arg: u16) -> Self {
+		Self { inner: lightning::ln::msgs::ChannelParameters {
+			dust_limit_satoshis: dust_limit_satoshis_arg,
+			max_htlc_value_in_flight_msat: max_htlc_value_in_flight_msat_arg,
+			htlc_minimum_msat: htlc_minimum_msat_arg,
+			commitment_feerate_sat_per_1000_weight: commitment_feerate_sat_per_1000_weight_arg,
+			to_self_delay: to_self_delay_arg,
+			max_accepted_htlcs: max_accepted_htlcs_arg,
+		} }
+	}
+	/// The threshold below which outputs on transactions broadcast by the channel initiator will be
+	/// omitted.
+	pub fn get_dust_limit_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.dust_limit_satoshis;
+		*inner_val
+	}
+	/// The maximum inbound HTLC value in flight towards channel initiator, in milli-satoshi
+	pub fn get_max_htlc_value_in_flight_msat(&self) -> u64 {
+		let inner_val = &self.inner.max_htlc_value_in_flight_msat;
+		*inner_val
+	}
+	/// The minimum HTLC size for HTLCs towards the channel initiator, in milli-satoshi
+	pub fn get_htlc_minimum_msat(&self) -> u64 {
+		let inner_val = &self.inner.htlc_minimum_msat;
+		*inner_val
+	}
+	/// The feerate for the commitment transaction set by the channel initiator until updated by
+	/// [`UpdateFee`]
+	pub fn get_commitment_feerate_sat_per_1000_weight(&self) -> u32 {
+		let inner_val = &self.inner.commitment_feerate_sat_per_1000_weight;
+		*inner_val
+	}
+	/// The number of blocks which the non-channel-initator will have to wait to claim on-chain
+	/// funds if they broadcast a commitment transaction.
+	pub fn get_to_self_delay(&self) -> u16 {
+		let inner_val = &self.inner.to_self_delay;
+		*inner_val
+	}
+	/// The maximum number of pending HTLCs towards the channel initiator.
+	pub fn get_max_accepted_htlcs(&self) -> u16 {
+		let inner_val = &self.inner.max_accepted_htlcs;
+		*inner_val
+	}
+}
+
+/// An [`open_channel`] message to be sent to or received from a peer.
+///
+/// Used in V1 channel establishment
+///
+/// [`open_channel`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-open_channel-message
+#[derive(uniffi::Object)]
+pub struct OpenChannel {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::OpenChannel,
+}
+#[uniffi::export]
+impl OpenChannel {
+	/// Constructs a new OpenChannel given each field
+	#[uniffi::constructor]
+	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonOpenChannelFields>, push_msat_arg: u64, channel_reserve_satoshis_arg: u64) -> Self {
+		Self { inner: lightning::ln::msgs::OpenChannel {
+			common_fields: Clone::clone(&common_fields_arg.inner),
+			push_msat: push_msat_arg,
+			channel_reserve_satoshis: channel_reserve_satoshis_arg,
+		} }
+	}
+	/// Serialize the OpenChannel object into a byte array which can be read by OpenChannel::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a OpenChannel from a byte array, created by OpenChannel::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::OpenChannel as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(OpenChannel { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Common fields of `open_channel(2)`-like messages
+	pub fn get_common_fields(&self) -> std::sync::Arc<crate::lightning::ln::msgs::CommonOpenChannelFields> {
+		let inner_val = &self.inner.common_fields;
+		std::sync::Arc::new(crate::lightning::ln::msgs::CommonOpenChannelFields { inner: Clone::clone(inner_val) })
+	}
+	/// The amount to push to the counterparty as part of the open, in milli-satoshi
+	pub fn get_push_msat(&self) -> u64 {
+		let inner_val = &self.inner.push_msat;
+		*inner_val
+	}
+	/// The minimum value unencumbered by HTLCs for the counterparty to keep in the channel
+	pub fn get_channel_reserve_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.channel_reserve_satoshis;
+		*inner_val
+	}
+}
+
+/// An [`open_channel2`] message to be sent by or received from the channel initiator.
+///
+/// Used in V2 channel establishment
+///
+/// [`open_channel2`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-open_channel2-message
+#[derive(uniffi::Object)]
+pub struct OpenChannelV2 {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::OpenChannelV2,
+}
+#[uniffi::export]
+impl OpenChannelV2 {
+	/// Serialize the OpenChannelV2 object into a byte array which can be read by OpenChannelV2::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a OpenChannelV2 from a byte array, created by OpenChannelV2::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::OpenChannelV2 as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(OpenChannelV2 { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Common fields of `open_channel(2)`-like messages
+	pub fn get_common_fields(&self) -> std::sync::Arc<crate::lightning::ln::msgs::CommonOpenChannelFields> {
+		let inner_val = &self.inner.common_fields;
+		std::sync::Arc::new(crate::lightning::ln::msgs::CommonOpenChannelFields { inner: Clone::clone(inner_val) })
+	}
+	/// The feerate for the funding transaction set by the channel initiator
+	pub fn get_funding_feerate_sat_per_1000_weight(&self) -> u32 {
+		let inner_val = &self.inner.funding_feerate_sat_per_1000_weight;
+		*inner_val
+	}
+	/// The locktime for the funding transaction
+	pub fn get_locktime(&self) -> u32 {
+		let inner_val = &self.inner.locktime;
+		*inner_val
+	}
+	/// The second to-be-broadcast-by-channel-initiator transaction's per commitment point
+	pub fn get_second_per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.second_per_commitment_point;
+		Clone::clone(inner_val)
+	}
+}
+
+/// Contains fields that are both common to [`accept_channel`] and [`accept_channel2`] messages.
+///
+/// [`accept_channel`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-accept_channel-message
+/// [`accept_channel2`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-accept_channel2-message
+#[derive(uniffi::Object)]
+pub struct CommonAcceptChannelFields {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::CommonAcceptChannelFields,
+}
+#[uniffi::export]
+impl CommonAcceptChannelFields {
+	/// The same `temporary_channel_id` received from the initiator's `open_channel2` or `open_channel` message.
+	pub fn get_temporary_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.temporary_channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The threshold below which outputs on transactions broadcast by the channel acceptor will be
+	/// omitted
+	pub fn get_dust_limit_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.dust_limit_satoshis;
+		*inner_val
+	}
+	/// The maximum inbound HTLC value in flight towards sender, in milli-satoshi
+	pub fn get_max_htlc_value_in_flight_msat(&self) -> u64 {
+		let inner_val = &self.inner.max_htlc_value_in_flight_msat;
+		*inner_val
+	}
+	/// The minimum HTLC size incoming to channel acceptor, in milli-satoshi
+	pub fn get_htlc_minimum_msat(&self) -> u64 {
+		let inner_val = &self.inner.htlc_minimum_msat;
+		*inner_val
+	}
+	/// Minimum depth of the funding transaction before the channel is considered open
+	pub fn get_minimum_depth(&self) -> u32 {
+		let inner_val = &self.inner.minimum_depth;
+		*inner_val
+	}
+	/// The number of blocks which the counterparty will have to wait to claim on-chain funds if they
+	/// broadcast a commitment transaction
+	pub fn get_to_self_delay(&self) -> u16 {
+		let inner_val = &self.inner.to_self_delay;
+		*inner_val
+	}
+	/// The maximum number of inbound HTLCs towards channel acceptor
+	pub fn get_max_accepted_htlcs(&self) -> u16 {
+		let inner_val = &self.inner.max_accepted_htlcs;
+		*inner_val
+	}
+	/// The channel acceptor's key controlling the funding transaction
+	pub fn get_funding_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.funding_pubkey;
+		Clone::clone(inner_val)
+	}
+	/// Used to derive a revocation key for transactions broadcast by counterparty
+	pub fn get_revocation_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.revocation_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// A payment key to channel acceptor for transactions broadcast by counterparty
+	pub fn get_payment_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.payment_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// Used to derive a payment key to channel acceptor for transactions broadcast by channel
+	/// acceptor
+	pub fn get_delayed_payment_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.delayed_payment_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// Used to derive an HTLC payment key to channel acceptor for transactions broadcast by counterparty
+	pub fn get_htlc_basepoint(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.htlc_basepoint;
+		Clone::clone(inner_val)
+	}
+	/// The first to-be-broadcast-by-channel-acceptor transaction's per commitment point
+	pub fn get_first_per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.first_per_commitment_point;
+		Clone::clone(inner_val)
+	}
+	/// Optionally, a request to pre-set the to-channel-acceptor output's scriptPubkey for when we
+	/// collaboratively close
+	pub fn get_shutdown_scriptpubkey(&self) -> Option<bitcoin::script::ScriptBuf> {
+		let inner_val = &self.inner.shutdown_scriptpubkey;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// An [`accept_channel`] message to be sent to or received from a peer.
+///
+/// Used in V1 channel establishment
+///
+/// [`accept_channel`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-accept_channel-message
+#[derive(uniffi::Object)]
+pub struct AcceptChannel {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::AcceptChannel,
+}
+#[uniffi::export]
+impl AcceptChannel {
+	/// Constructs a new AcceptChannel given each field
+	#[uniffi::constructor]
+	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonAcceptChannelFields>, channel_reserve_satoshis_arg: u64) -> Self {
+		Self { inner: lightning::ln::msgs::AcceptChannel {
+			common_fields: Clone::clone(&common_fields_arg.inner),
+			channel_reserve_satoshis: channel_reserve_satoshis_arg,
+		} }
+	}
+	/// Serialize the AcceptChannel object into a byte array which can be read by AcceptChannel::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a AcceptChannel from a byte array, created by AcceptChannel::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::AcceptChannel as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(AcceptChannel { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Common fields of `accept_channel(2)`-like messages
+	pub fn get_common_fields(&self) -> std::sync::Arc<crate::lightning::ln::msgs::CommonAcceptChannelFields> {
+		let inner_val = &self.inner.common_fields;
+		std::sync::Arc::new(crate::lightning::ln::msgs::CommonAcceptChannelFields { inner: Clone::clone(inner_val) })
+	}
+	/// The minimum value unencumbered by HTLCs for the counterparty to keep in the channel
+	pub fn get_channel_reserve_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.channel_reserve_satoshis;
+		*inner_val
+	}
+}
+
+/// An [`accept_channel2`] message to be sent by or received from the channel accepter.
+///
+/// Used in V2 channel establishment
+///
+/// [`accept_channel2`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-accept_channel2-message
+#[derive(uniffi::Object)]
+pub struct AcceptChannelV2 {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::AcceptChannelV2,
+}
+#[uniffi::export]
+impl AcceptChannelV2 {
+	/// Serialize the AcceptChannelV2 object into a byte array which can be read by AcceptChannelV2::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a AcceptChannelV2 from a byte array, created by AcceptChannelV2::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::AcceptChannelV2 as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(AcceptChannelV2 { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Common fields of `accept_channel(2)`-like messages
+	pub fn get_common_fields(&self) -> std::sync::Arc<crate::lightning::ln::msgs::CommonAcceptChannelFields> {
+		let inner_val = &self.inner.common_fields;
+		std::sync::Arc::new(crate::lightning::ln::msgs::CommonAcceptChannelFields { inner: Clone::clone(inner_val) })
+	}
+	/// Part of the channel value contributed by the channel acceptor
+	pub fn get_funding_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.funding_satoshis;
+		*inner_val
+	}
+	/// The second to-be-broadcast-by-channel-acceptor transaction's per commitment point
+	pub fn get_second_per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.second_per_commitment_point;
+		Clone::clone(inner_val)
+	}
+}
+
+/// A [`funding_created`] message to be sent to or received from a peer.
+///
+/// Used in V1 channel establishment
+///
+/// [`funding_created`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-funding_created-message
+#[derive(uniffi::Object)]
+pub struct FundingCreated {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::FundingCreated,
+}
+#[uniffi::export]
+impl FundingCreated {
+	/// Constructs a new FundingCreated given each field
+	#[uniffi::constructor]
+	pub fn new(temporary_channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, funding_txid_arg: bitcoin::hash_types::Txid, funding_output_index_arg: u16, signature_arg: bitcoin::secp256k1::ecdsa::Signature) -> Self {
+		Self { inner: lightning::ln::msgs::FundingCreated {
+			temporary_channel_id: Clone::clone(&temporary_channel_id_arg.inner),
+			funding_txid: funding_txid_arg,
+			funding_output_index: funding_output_index_arg,
+			signature: signature_arg,
+		} }
+	}
+	/// Serialize the FundingCreated object into a byte array which can be read by FundingCreated::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a FundingCreated from a byte array, created by FundingCreated::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::FundingCreated as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(FundingCreated { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// A temporary channel ID, until the funding is established
+	pub fn get_temporary_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.temporary_channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The funding transaction ID
+	pub fn get_funding_txid(&self) -> bitcoin::hash_types::Txid {
+		let inner_val = &self.inner.funding_txid;
+		Clone::clone(inner_val)
+	}
+	/// The specific output index funding this channel
+	pub fn get_funding_output_index(&self) -> u16 {
+		let inner_val = &self.inner.funding_output_index;
+		*inner_val
+	}
+	/// The signature of the channel initiator (funder) on the initial commitment transaction
+	pub fn get_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.signature;
+		Clone::clone(inner_val)
+	}
+}
+
+/// A [`funding_signed`] message to be sent to or received from a peer.
+///
+/// Used in V1 channel establishment
+///
+/// [`funding_signed`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-funding_signed-message
+#[derive(uniffi::Object)]
+pub struct FundingSigned {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::FundingSigned,
+}
+#[uniffi::export]
+impl FundingSigned {
+	/// Constructs a new FundingSigned given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, signature_arg: bitcoin::secp256k1::ecdsa::Signature) -> Self {
+		Self { inner: lightning::ln::msgs::FundingSigned {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			signature: signature_arg,
+		} }
+	}
+	/// Serialize the FundingSigned object into a byte array which can be read by FundingSigned::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a FundingSigned from a byte array, created by FundingSigned::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::FundingSigned as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(FundingSigned { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The signature of the channel acceptor (fundee) on the initial commitment transaction
+	pub fn get_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.signature;
+		Clone::clone(inner_val)
+	}
+}
+
+/// A [`channel_ready`] message to be sent to or received from a peer.
+///
+/// [`channel_ready`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-channel_ready-message
+#[derive(uniffi::Object)]
+pub struct ChannelReady {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ChannelReady,
+}
+#[uniffi::export]
+impl ChannelReady {
+	/// Constructs a new ChannelReady given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, next_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, short_channel_id_alias_arg: Option<u64>) -> Self {
+		Self { inner: lightning::ln::msgs::ChannelReady {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			next_per_commitment_point: next_per_commitment_point_arg,
+			short_channel_id_alias: short_channel_id_alias_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Serialize the ChannelReady object into a byte array which can be read by ChannelReady::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ChannelReady from a byte array, created by ChannelReady::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ChannelReady as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelReady { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The per-commitment point of the second commitment transaction
+	pub fn get_next_per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.next_per_commitment_point;
+		Clone::clone(inner_val)
+	}
+	/// If set, provides a `short_channel_id` alias for this channel.
+	///
+	/// The sender will accept payments to be forwarded over this SCID and forward them to this
+	/// messages' recipient.
+	pub fn get_short_channel_id_alias(&self) -> Option<u64> {
+		let inner_val = &self.inner.short_channel_id_alias;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+}
+
+/// An `stfu` (quiescence) message to be sent by or received from the stfu initiator.
+///
+#[derive(uniffi::Object)]
+pub struct Stfu {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::Stfu,
+}
+#[uniffi::export]
+impl Stfu {
+	/// Constructs a new Stfu given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, initiator_arg: bool) -> Self {
+		Self { inner: lightning::ln::msgs::Stfu {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			initiator: initiator_arg,
+		} }
+	}
+	/// Serialize the Stfu object into a byte array which can be read by Stfu::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Stfu from a byte array, created by Stfu::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::Stfu as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Stfu { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID where quiescence is intended
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// Initiator flag, true if initiating, false if replying to an stfu.
+	pub fn get_initiator(&self) -> bool {
+		let inner_val = &self.inner.initiator;
+		*inner_val
+	}
+}
+
+/// A `splice_init` message to be sent by or received from the stfu initiator (splice initiator).
+///
+#[derive(uniffi::Object)]
+pub struct SpliceInit {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::SpliceInit,
+}
+#[uniffi::export]
+impl SpliceInit {
+	/// Serialize the SpliceInit object into a byte array which can be read by SpliceInit::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a SpliceInit from a byte array, created by SpliceInit::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::SpliceInit as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(SpliceInit { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID where splicing is intended
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The amount the splice initiator is intending to add to its channel balance (splice-in)
+	/// or remove from its channel balance (splice-out).
+	pub fn get_funding_contribution_satoshis(&self) -> i64 {
+		let inner_val = &self.inner.funding_contribution_satoshis;
+		*inner_val
+	}
+	/// The feerate for the new funding transaction, set by the splice initiator
+	pub fn get_funding_feerate_per_kw(&self) -> u32 {
+		let inner_val = &self.inner.funding_feerate_per_kw;
+		*inner_val
+	}
+	/// The locktime for the new funding transaction
+	pub fn get_locktime(&self) -> u32 {
+		let inner_val = &self.inner.locktime;
+		*inner_val
+	}
+	/// The key of the sender (splice initiator) controlling the new funding transaction
+	pub fn get_funding_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.funding_pubkey;
+		Clone::clone(inner_val)
+	}
+}
+
+/// A `splice_ack` message to be received by or sent to the splice initiator.
+///
+#[derive(uniffi::Object)]
+pub struct SpliceAck {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::SpliceAck,
+}
+#[uniffi::export]
+impl SpliceAck {
+	/// Serialize the SpliceAck object into a byte array which can be read by SpliceAck::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a SpliceAck from a byte array, created by SpliceAck::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::SpliceAck as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(SpliceAck { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID where splicing is intended
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The amount the splice acceptor is intending to add to its channel balance (splice-in)
+	/// or remove from its channel balance (splice-out).
+	pub fn get_funding_contribution_satoshis(&self) -> i64 {
+		let inner_val = &self.inner.funding_contribution_satoshis;
+		*inner_val
+	}
+	/// The key of the sender (splice acceptor) controlling the new funding transaction
+	pub fn get_funding_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.funding_pubkey;
+		Clone::clone(inner_val)
+	}
+}
+
+/// A `splice_locked` message to be sent to or received from a peer.
+///
+#[derive(uniffi::Object)]
+pub struct SpliceLocked {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::SpliceLocked,
+}
+#[uniffi::export]
+impl SpliceLocked {
+	/// Constructs a new SpliceLocked given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, splice_txid_arg: bitcoin::hash_types::Txid) -> Self {
+		Self { inner: lightning::ln::msgs::SpliceLocked {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			splice_txid: splice_txid_arg,
+		} }
+	}
+	/// Serialize the SpliceLocked object into a byte array which can be read by SpliceLocked::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a SpliceLocked from a byte array, created by SpliceLocked::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::SpliceLocked as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(SpliceLocked { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The ID of the new funding transaction that has been locked
+	pub fn get_splice_txid(&self) -> bitcoin::hash_types::Txid {
+		let inner_val = &self.inner.splice_txid;
+		Clone::clone(inner_val)
+	}
+}
+
+/// A [`tx_add_input`] message for adding an input during interactive transaction construction
+///
+/// [`tx_add_input`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_add_input-message
+#[derive(uniffi::Object)]
+pub struct TxAddInput {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxAddInput,
+}
+#[uniffi::export]
+impl TxAddInput {
+	/// Serialize the TxAddInput object into a byte array which can be read by TxAddInput::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxAddInput from a byte array, created by TxAddInput::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxAddInput as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxAddInput { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// A randomly chosen unique identifier for this input, which is even for initiators and odd for
+	/// non-initiators.
+	pub fn get_serial_id(&self) -> u64 {
+		let inner_val = &self.inner.serial_id;
+		*inner_val
+	}
+	/// The index of the output being spent
+	pub fn get_prevtx_out(&self) -> u32 {
+		let inner_val = &self.inner.prevtx_out;
+		*inner_val
+	}
+	/// The sequence number of this input
+	pub fn get_sequence(&self) -> u32 {
+		let inner_val = &self.inner.sequence;
+		*inner_val
+	}
+	/// The ID of the previous funding transaction, when it is being added as an input during splicing
+	pub fn get_shared_input_txid(&self) -> Option<bitcoin::hash_types::Txid> {
+		let inner_val = &self.inner.shared_input_txid;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// A [`tx_add_output`] message for adding an output during interactive transaction construction.
+///
+/// [`tx_add_output`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_add_output-message
+#[derive(uniffi::Object)]
+pub struct TxAddOutput {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxAddOutput,
+}
+#[uniffi::export]
+impl TxAddOutput {
+	/// Constructs a new TxAddOutput given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, serial_id_arg: u64, sats_arg: u64, script_arg: bitcoin::script::ScriptBuf) -> Self {
+		Self { inner: lightning::ln::msgs::TxAddOutput {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			serial_id: serial_id_arg,
+			sats: sats_arg,
+			script: script_arg,
+		} }
+	}
+	/// Serialize the TxAddOutput object into a byte array which can be read by TxAddOutput::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxAddOutput from a byte array, created by TxAddOutput::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxAddOutput as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxAddOutput { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// A randomly chosen unique identifier for this output, which is even for initiators and odd for
+	/// non-initiators.
+	pub fn get_serial_id(&self) -> u64 {
+		let inner_val = &self.inner.serial_id;
+		*inner_val
+	}
+	/// The satoshi value of the output
+	pub fn get_sats(&self) -> u64 {
+		let inner_val = &self.inner.sats;
+		*inner_val
+	}
+	/// The scriptPubKey for the output
+	pub fn get_script(&self) -> bitcoin::script::ScriptBuf {
+		let inner_val = &self.inner.script;
+		Clone::clone(inner_val)
+	}
+}
+
+/// A [`tx_remove_input`] message for removing an input during interactive transaction construction.
+///
+/// [`tx_remove_input`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_remove_input-and-tx_remove_output-messages
+#[derive(uniffi::Object)]
+pub struct TxRemoveInput {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxRemoveInput,
+}
+#[uniffi::export]
+impl TxRemoveInput {
+	/// Constructs a new TxRemoveInput given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, serial_id_arg: u64) -> Self {
+		Self { inner: lightning::ln::msgs::TxRemoveInput {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			serial_id: serial_id_arg,
+		} }
+	}
+	/// Serialize the TxRemoveInput object into a byte array which can be read by TxRemoveInput::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxRemoveInput from a byte array, created by TxRemoveInput::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxRemoveInput as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxRemoveInput { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The serial ID of the input to be removed
+	pub fn get_serial_id(&self) -> u64 {
+		let inner_val = &self.inner.serial_id;
+		*inner_val
+	}
+}
+
+/// A [`tx_remove_output`] message for removing an output during interactive transaction construction.
+///
+/// [`tx_remove_output`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_remove_input-and-tx_remove_output-messages
+#[derive(uniffi::Object)]
+pub struct TxRemoveOutput {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxRemoveOutput,
+}
+#[uniffi::export]
+impl TxRemoveOutput {
+	/// Constructs a new TxRemoveOutput given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, serial_id_arg: u64) -> Self {
+		Self { inner: lightning::ln::msgs::TxRemoveOutput {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			serial_id: serial_id_arg,
+		} }
+	}
+	/// Serialize the TxRemoveOutput object into a byte array which can be read by TxRemoveOutput::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxRemoveOutput from a byte array, created by TxRemoveOutput::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxRemoveOutput as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxRemoveOutput { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The serial ID of the output to be removed
+	pub fn get_serial_id(&self) -> u64 {
+		let inner_val = &self.inner.serial_id;
+		*inner_val
+	}
+}
+
+/// [`A tx_complete`] message signalling the conclusion of a peer's transaction contributions during
+/// interactive transaction construction.
+///
+/// [`tx_complete`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_complete-message
+#[derive(uniffi::Object)]
+pub struct TxComplete {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxComplete,
+}
+#[uniffi::export]
+impl TxComplete {
+	/// Constructs a new TxComplete given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>) -> Self {
+		Self { inner: lightning::ln::msgs::TxComplete {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+		} }
+	}
+	/// Serialize the TxComplete object into a byte array which can be read by TxComplete::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxComplete from a byte array, created by TxComplete::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxComplete as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxComplete { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// A [`tx_signatures`] message containing the sender's signatures for a transaction constructed with
+/// interactive transaction construction.
+///
+/// [`tx_signatures`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_signatures-message
+#[derive(uniffi::Object)]
+pub struct TxSignatures {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxSignatures,
+}
+#[uniffi::export]
+impl TxSignatures {
+	/// Serialize the TxSignatures object into a byte array which can be read by TxSignatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxSignatures from a byte array, created by TxSignatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxSignatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxSignatures { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The TXID
+	pub fn get_tx_hash(&self) -> bitcoin::hash_types::Txid {
+		let inner_val = &self.inner.tx_hash;
+		Clone::clone(inner_val)
+	}
+	/// Optional signature for the shared input -- the previous funding outpoint -- signed by both peers
+	pub fn get_shared_input_signature(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.shared_input_signature;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// A [`tx_init_rbf`] message which initiates a replacement of the transaction after it's been
+/// completed.
+///
+/// [`tx_init_rbf`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_init_rbf-message
+#[derive(uniffi::Object)]
+pub struct TxInitRbf {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxInitRbf,
+}
+#[uniffi::export]
+impl TxInitRbf {
+	/// Constructs a new TxInitRbf given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, locktime_arg: u32, feerate_sat_per_1000_weight_arg: u32, funding_output_contribution_arg: Option<i64>) -> Self {
+		Self { inner: lightning::ln::msgs::TxInitRbf {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			locktime: locktime_arg,
+			feerate_sat_per_1000_weight: feerate_sat_per_1000_weight_arg,
+			funding_output_contribution: funding_output_contribution_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Serialize the TxInitRbf object into a byte array which can be read by TxInitRbf::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxInitRbf from a byte array, created by TxInitRbf::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxInitRbf as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxInitRbf { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The locktime of the transaction
+	pub fn get_locktime(&self) -> u32 {
+		let inner_val = &self.inner.locktime;
+		*inner_val
+	}
+	/// The feerate of the transaction
+	pub fn get_feerate_sat_per_1000_weight(&self) -> u32 {
+		let inner_val = &self.inner.feerate_sat_per_1000_weight;
+		*inner_val
+	}
+	/// The number of satoshis the sender will contribute to or, if negative, remove from
+	/// (e.g. splice-out) the funding output of the transaction
+	pub fn get_funding_output_contribution(&self) -> Option<i64> {
+		let inner_val = &self.inner.funding_output_contribution;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+}
+
+/// A [`tx_ack_rbf`] message which acknowledges replacement of the transaction after it's been
+/// completed.
+///
+/// [`tx_ack_rbf`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_ack_rbf-message
+#[derive(uniffi::Object)]
+pub struct TxAckRbf {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxAckRbf,
+}
+#[uniffi::export]
+impl TxAckRbf {
+	/// Constructs a new TxAckRbf given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, funding_output_contribution_arg: Option<i64>) -> Self {
+		Self { inner: lightning::ln::msgs::TxAckRbf {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			funding_output_contribution: funding_output_contribution_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Serialize the TxAckRbf object into a byte array which can be read by TxAckRbf::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxAckRbf from a byte array, created by TxAckRbf::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxAckRbf as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxAckRbf { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The number of satoshis the sender will contribute to or, if negative, remove from
+	/// (e.g. splice-out) the funding output of the transaction
+	pub fn get_funding_output_contribution(&self) -> Option<i64> {
+		let inner_val = &self.inner.funding_output_contribution;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+}
+
+/// A [`tx_abort`] message which signals the cancellation of an in-progress transaction negotiation.
+///
+/// [`tx_abort`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#the-tx_abort-message
+#[derive(uniffi::Object)]
+pub struct TxAbort {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TxAbort,
+}
+#[uniffi::export]
+impl TxAbort {
+	/// Constructs a new TxAbort given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, data_arg: Vec<u8>) -> Self {
+		Self { inner: lightning::ln::msgs::TxAbort {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			data: data_arg,
+		} }
+	}
+	/// Serialize the TxAbort object into a byte array which can be read by TxAbort::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TxAbort from a byte array, created by TxAbort::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TxAbort as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TxAbort { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// Message data
+	pub fn get_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.data;
+		inner_val.clone()
+	}
+}
+
+/// A [`shutdown`] message to be sent to or received from a peer.
+///
+/// [`shutdown`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#closing-initiation-shutdown
+#[derive(uniffi::Object)]
+pub struct Shutdown {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::Shutdown,
+}
+#[uniffi::export]
+impl Shutdown {
+	/// Constructs a new Shutdown given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, scriptpubkey_arg: bitcoin::script::ScriptBuf) -> Self {
+		Self { inner: lightning::ln::msgs::Shutdown {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			scriptpubkey: scriptpubkey_arg,
+		} }
+	}
+	/// Serialize the Shutdown object into a byte array which can be read by Shutdown::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Shutdown from a byte array, created by Shutdown::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::Shutdown as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Shutdown { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The destination of this peer's funds on closing.
+	///
+	/// Must be in one of these forms: P2PKH, P2SH, P2WPKH, P2WSH, P2TR.
+	pub fn get_scriptpubkey(&self) -> bitcoin::script::ScriptBuf {
+		let inner_val = &self.inner.scriptpubkey;
+		Clone::clone(inner_val)
+	}
+}
+
+/// The minimum and maximum fees which the sender is willing to place on the closing transaction.
+///
+/// This is provided in [`ClosingSigned`] by both sides to indicate the fee range they are willing
+/// to use.
+#[derive(uniffi::Object)]
+pub struct ClosingSignedFeeRange {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ClosingSignedFeeRange,
+}
+#[uniffi::export]
+impl ClosingSignedFeeRange {
+	/// Constructs a new ClosingSignedFeeRange given each field
+	#[uniffi::constructor]
+	pub fn new(min_fee_satoshis_arg: u64, max_fee_satoshis_arg: u64) -> Self {
+		Self { inner: lightning::ln::msgs::ClosingSignedFeeRange {
+			min_fee_satoshis: min_fee_satoshis_arg,
+			max_fee_satoshis: max_fee_satoshis_arg,
+		} }
+	}
+	/// Serialize the ClosingSignedFeeRange object into a byte array which can be read by ClosingSignedFeeRange::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ClosingSignedFeeRange from a byte array, created by ClosingSignedFeeRange::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ClosingSignedFeeRange as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ClosingSignedFeeRange { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The minimum absolute fee, in satoshis, which the sender is willing to place on the closing
+	/// transaction.
+	pub fn get_min_fee_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.min_fee_satoshis;
+		*inner_val
+	}
+	/// The maximum absolute fee, in satoshis, which the sender is willing to place on the closing
+	/// transaction.
+	pub fn get_max_fee_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.max_fee_satoshis;
+		*inner_val
+	}
+}
+
+/// A [`closing_signed`] message to be sent to or received from a peer.
+///
+/// [`closing_signed`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#closing-negotiation-closing_signed
+#[derive(uniffi::Object)]
+pub struct ClosingSigned {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ClosingSigned,
+}
+#[uniffi::export]
+impl ClosingSigned {
+	/// Constructs a new ClosingSigned given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, fee_satoshis_arg: u64, signature_arg: bitcoin::secp256k1::ecdsa::Signature, fee_range_arg: Option<std::sync::Arc<crate::lightning::ln::msgs::ClosingSignedFeeRange>>) -> Self {
+		Self { inner: lightning::ln::msgs::ClosingSigned {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			fee_satoshis: fee_satoshis_arg,
+			signature: signature_arg,
+			fee_range: fee_range_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+		} }
+	}
+	/// Serialize the ClosingSigned object into a byte array which can be read by ClosingSigned::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ClosingSigned from a byte array, created by ClosingSigned::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ClosingSigned as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ClosingSigned { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The proposed total fee for the closing transaction
+	pub fn get_fee_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.fee_satoshis;
+		*inner_val
+	}
+	/// A signature on the closing transaction
+	pub fn get_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.signature;
+		Clone::clone(inner_val)
+	}
+	/// The minimum and maximum fees which the sender is willing to accept, provided only by new
+	/// nodes.
+	pub fn get_fee_range(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ClosingSignedFeeRange>> {
+		let inner_val = &self.inner.fee_range;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSignedFeeRange { inner: Clone::clone(inner_val) }))
+	}
+}
+
+/// A [`closing_complete`] message to be sent to or received from a peer.
+///
+/// [`closing_complete`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#closing-negotiation-closing_complete-and-closing_sig
+#[derive(uniffi::Object)]
+pub struct ClosingComplete {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ClosingComplete,
+}
+#[uniffi::export]
+impl ClosingComplete {
+	/// Constructs a new ClosingComplete given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, closer_scriptpubkey_arg: bitcoin::script::ScriptBuf, closee_scriptpubkey_arg: bitcoin::script::ScriptBuf, fee_satoshis_arg: u64, locktime_arg: u32, closer_output_only_arg: Option<bitcoin::secp256k1::ecdsa::Signature>, closee_output_only_arg: Option<bitcoin::secp256k1::ecdsa::Signature>, closer_and_closee_outputs_arg: Option<bitcoin::secp256k1::ecdsa::Signature>) -> Self {
+		Self { inner: lightning::ln::msgs::ClosingComplete {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			closer_scriptpubkey: closer_scriptpubkey_arg,
+			closee_scriptpubkey: closee_scriptpubkey_arg,
+			fee_satoshis: fee_satoshis_arg,
+			locktime: locktime_arg,
+			closer_output_only: closer_output_only_arg.map(|inner_arg| inner_arg),
+			closee_output_only: closee_output_only_arg.map(|inner_arg| inner_arg),
+			closer_and_closee_outputs: closer_and_closee_outputs_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Serialize the ClosingComplete object into a byte array which can be read by ClosingComplete::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ClosingComplete from a byte array, created by ClosingComplete::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ClosingComplete as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ClosingComplete { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID.
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The destination of the closer's funds on closing.
+	pub fn get_closer_scriptpubkey(&self) -> bitcoin::script::ScriptBuf {
+		let inner_val = &self.inner.closer_scriptpubkey;
+		Clone::clone(inner_val)
+	}
+	/// The destination of the closee's funds on closing.
+	pub fn get_closee_scriptpubkey(&self) -> bitcoin::script::ScriptBuf {
+		let inner_val = &self.inner.closee_scriptpubkey;
+		Clone::clone(inner_val)
+	}
+	/// The proposed total fee for the closing transaction.
+	pub fn get_fee_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.fee_satoshis;
+		*inner_val
+	}
+	/// The locktime of the closing transaction.
+	pub fn get_locktime(&self) -> u32 {
+		let inner_val = &self.inner.locktime;
+		*inner_val
+	}
+	/// A signature on the closing transaction omitting the `closee` output.
+	pub fn get_closer_output_only(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.closer_output_only;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// A signature on the closing transaction omitting the `closer` output.
+	pub fn get_closee_output_only(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.closee_output_only;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// A signature on the closing transaction covering both `closer` and `closee` outputs.
+	pub fn get_closer_and_closee_outputs(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.closer_and_closee_outputs;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// A [`closing_sig`] message to be sent to or received from a peer.
+///
+/// [`closing_sig`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#closing-negotiation-closing_complete-and-closing_sig
+#[derive(uniffi::Object)]
+pub struct ClosingSig {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ClosingSig,
+}
+#[uniffi::export]
+impl ClosingSig {
+	/// Constructs a new ClosingSig given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, closer_scriptpubkey_arg: bitcoin::script::ScriptBuf, closee_scriptpubkey_arg: bitcoin::script::ScriptBuf, fee_satoshis_arg: u64, locktime_arg: u32, closer_output_only_arg: Option<bitcoin::secp256k1::ecdsa::Signature>, closee_output_only_arg: Option<bitcoin::secp256k1::ecdsa::Signature>, closer_and_closee_outputs_arg: Option<bitcoin::secp256k1::ecdsa::Signature>) -> Self {
+		Self { inner: lightning::ln::msgs::ClosingSig {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			closer_scriptpubkey: closer_scriptpubkey_arg,
+			closee_scriptpubkey: closee_scriptpubkey_arg,
+			fee_satoshis: fee_satoshis_arg,
+			locktime: locktime_arg,
+			closer_output_only: closer_output_only_arg.map(|inner_arg| inner_arg),
+			closee_output_only: closee_output_only_arg.map(|inner_arg| inner_arg),
+			closer_and_closee_outputs: closer_and_closee_outputs_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Serialize the ClosingSig object into a byte array which can be read by ClosingSig::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ClosingSig from a byte array, created by ClosingSig::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ClosingSig as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ClosingSig { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID.
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The destination of the closer's funds on closing.
+	pub fn get_closer_scriptpubkey(&self) -> bitcoin::script::ScriptBuf {
+		let inner_val = &self.inner.closer_scriptpubkey;
+		Clone::clone(inner_val)
+	}
+	/// The destination of the closee's funds on closing.
+	pub fn get_closee_scriptpubkey(&self) -> bitcoin::script::ScriptBuf {
+		let inner_val = &self.inner.closee_scriptpubkey;
+		Clone::clone(inner_val)
+	}
+	/// The proposed total fee for the closing transaction.
+	pub fn get_fee_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.fee_satoshis;
+		*inner_val
+	}
+	/// The locktime of the closing transaction.
+	pub fn get_locktime(&self) -> u32 {
+		let inner_val = &self.inner.locktime;
+		*inner_val
+	}
+	/// A signature on the closing transaction omitting the `closee` output.
+	pub fn get_closer_output_only(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.closer_output_only;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// A signature on the closing transaction omitting the `closer` output.
+	pub fn get_closee_output_only(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.closee_output_only;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// A signature on the closing transaction covering both `closer` and `closee` outputs.
+	pub fn get_closer_and_closee_outputs(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.closer_and_closee_outputs;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// A [`start_batch`] message to be sent to group together multiple channel messages as a single
+/// logical message.
+///
+/// [`start_batch`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#batching-channel-messages
+#[derive(uniffi::Object)]
+pub struct StartBatch {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::StartBatch,
+}
+#[uniffi::export]
+impl StartBatch {
+	/// Constructs a new StartBatch given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, batch_size_arg: u16, message_type_arg: Option<u16>) -> Self {
+		Self { inner: lightning::ln::msgs::StartBatch {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			batch_size: batch_size_arg,
+			message_type: message_type_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Serialize the StartBatch object into a byte array which can be read by StartBatch::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a StartBatch from a byte array, created by StartBatch::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::StartBatch as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(StartBatch { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID of all messages in the batch.
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The number of messages to follow.
+	pub fn get_batch_size(&self) -> u16 {
+		let inner_val = &self.inner.batch_size;
+		*inner_val
+	}
+	/// The type of all messages expected in the batch.
+	pub fn get_message_type(&self) -> Option<u16> {
+		let inner_val = &self.inner.message_type;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+}
+
+/// An [`update_add_htlc`] message to be sent to or received from a peer.
+///
+/// [`update_add_htlc`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#adding-an-htlc-update_add_htlc
+#[derive(uniffi::Object)]
+pub struct UpdateAddHTLC {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UpdateAddHTLC,
+}
+#[uniffi::export]
+impl UpdateAddHTLC {
+	/// Serialize the UpdateAddHTLC object into a byte array which can be read by UpdateAddHTLC::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UpdateAddHTLC from a byte array, created by UpdateAddHTLC::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UpdateAddHTLC as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UpdateAddHTLC { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The HTLC ID
+	pub fn get_htlc_id(&self) -> u64 {
+		let inner_val = &self.inner.htlc_id;
+		*inner_val
+	}
+	/// The HTLC value in milli-satoshi
+	pub fn get_amount_msat(&self) -> u64 {
+		let inner_val = &self.inner.amount_msat;
+		*inner_val
+	}
+	/// The payment hash, the pre-image of which controls HTLC redemption
+	pub fn get_payment_hash(&self) -> lightning_types::payment::PaymentHash {
+		let inner_val = &self.inner.payment_hash;
+		Clone::clone(inner_val)
+	}
+	/// The expiry height of the HTLC
+	pub fn get_cltv_expiry(&self) -> u32 {
+		let inner_val = &self.inner.cltv_expiry;
+		*inner_val
+	}
+	/// The extra fee skimmed by the sender of this message. See
+	/// [`ChannelConfig::accept_underpaying_htlcs`].
+	///
+	/// [`ChannelConfig::accept_underpaying_htlcs`]: crate::util::config::ChannelConfig::accept_underpaying_htlcs
+	pub fn get_skimmed_fee_msat(&self) -> Option<u64> {
+		let inner_val = &self.inner.skimmed_fee_msat;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The onion routing packet with encrypted data for the next hop.
+	pub fn get_onion_routing_packet(&self) -> std::sync::Arc<crate::lightning::ln::msgs::OnionPacket> {
+		let inner_val = &self.inner.onion_routing_packet;
+		std::sync::Arc::new(crate::lightning::ln::msgs::OnionPacket { inner: Clone::clone(inner_val) })
+	}
+	/// Provided if we are relaying or receiving a payment within a blinded path, to decrypt the onion
+	/// routing packet and the recipient-provided encrypted payload within.
+	pub fn get_blinding_point(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let inner_val = &self.inner.blinding_point;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// An [`onion message`] to be sent to or received from a peer.
+///
+/// [`onion message`]: https://github.com/lightning/bolts/blob/master/04-onion-routing.md#onion-messages
+#[derive(uniffi::Object)]
+pub struct OnionMessage {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::OnionMessage,
+}
+#[uniffi::export]
+impl OnionMessage {
+	/// Constructs a new OnionMessage given each field
+	#[uniffi::constructor]
+	pub fn new(blinding_point_arg: bitcoin::secp256k1::PublicKey, onion_routing_packet_arg: std::sync::Arc<crate::lightning::onion_message::packet::Packet>) -> Self {
+		Self { inner: lightning::ln::msgs::OnionMessage {
+			blinding_point: blinding_point_arg,
+			onion_routing_packet: Clone::clone(&onion_routing_packet_arg.inner),
+		} }
+	}
+	/// Serialize the OnionMessage object into a byte array which can be read by OnionMessage::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a OnionMessage from a byte array, created by OnionMessage::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::OnionMessage as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(OnionMessage { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Used in decrypting the onion packet's payload.
+	pub fn get_blinding_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.blinding_point;
+		Clone::clone(inner_val)
+	}
+	/// The full onion packet including hop data, pubkey, and hmac
+	pub fn get_onion_routing_packet(&self) -> std::sync::Arc<crate::lightning::onion_message::packet::Packet> {
+		let inner_val = &self.inner.onion_routing_packet;
+		std::sync::Arc::new(crate::lightning::onion_message::packet::Packet { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// An [`update_fulfill_htlc`] message to be sent to or received from a peer.
+///
+/// [`update_fulfill_htlc`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#removing-an-htlc-update_fulfill_htlc-update_fail_htlc-and-update_fail_malformed_htlc
+#[derive(uniffi::Object)]
+pub struct UpdateFulfillHTLC {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UpdateFulfillHTLC,
+}
+#[uniffi::export]
+impl UpdateFulfillHTLC {
+	/// Constructs a new UpdateFulfillHTLC given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, htlc_id_arg: u64, payment_preimage_arg: lightning_types::payment::PaymentPreimage, attribution_data_arg: Option<std::sync::Arc<crate::lightning::ln::onion_utils::AttributionData>>) -> Self {
+		Self { inner: lightning::ln::msgs::UpdateFulfillHTLC {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			htlc_id: htlc_id_arg,
+			payment_preimage: payment_preimage_arg,
+			attribution_data: attribution_data_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+		} }
+	}
+	/// Serialize the UpdateFulfillHTLC object into a byte array which can be read by UpdateFulfillHTLC::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UpdateFulfillHTLC from a byte array, created by UpdateFulfillHTLC::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UpdateFulfillHTLC as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UpdateFulfillHTLC { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The HTLC ID
+	pub fn get_htlc_id(&self) -> u64 {
+		let inner_val = &self.inner.htlc_id;
+		*inner_val
+	}
+	/// The pre-image of the payment hash, allowing HTLC redemption
+	pub fn get_payment_preimage(&self) -> lightning_types::payment::PaymentPreimage {
+		let inner_val = &self.inner.payment_preimage;
+		Clone::clone(inner_val)
+	}
+	/// Optional field for attribution data that allows the sender to receive per hop HTLC hold times.
+	pub fn get_attribution_data(&self) -> Option<std::sync::Arc<crate::lightning::ln::onion_utils::AttributionData>> {
+		let inner_val = &self.inner.attribution_data;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::onion_utils::AttributionData { inner: Clone::clone(inner_val) }))
+	}
+}
+
+/// A [`peer_storage`] message that can be sent to or received from a peer.
+///
+/// This message is used to distribute backup data to peers.
+/// If data is lost or corrupted, users can retrieve it through [`PeerStorageRetrieval`]
+/// to recover critical information, such as channel states, for fund recovery.
+///
+/// [`peer_storage`] is used to send our own encrypted backup data to a peer.
+///
+/// [`peer_storage`]: https://github.com/lightning/bolts/pull/1110
+#[derive(uniffi::Object)]
+pub struct PeerStorage {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::PeerStorage,
+}
+#[uniffi::export]
+impl PeerStorage {
+	/// Constructs a new PeerStorage given each field
+	#[uniffi::constructor]
+	pub fn new(data_arg: Vec<u8>) -> Self {
+		Self { inner: lightning::ln::msgs::PeerStorage {
+			data: data_arg,
+		} }
+	}
+	/// Serialize the PeerStorage object into a byte array which can be read by PeerStorage::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a PeerStorage from a byte array, created by PeerStorage::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::PeerStorage as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(PeerStorage { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Our encrypted backup data included in the msg.
+	pub fn get_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.data;
+		inner_val.clone()
+	}
+}
+
+/// A [`peer_storage_retrieval`] message that can be sent to or received from a peer.
+///
+/// This message is sent to peers for whom we store backup data.
+/// If we receive this message, it indicates that the peer had stored our backup data.
+/// This data can be used for fund recovery in case of data loss.
+///
+/// [`peer_storage_retrieval`] is used to send the most recent backup of the peer.
+///
+/// [`peer_storage_retrieval`]: https://github.com/lightning/bolts/pull/1110
+#[derive(uniffi::Object)]
+pub struct PeerStorageRetrieval {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::PeerStorageRetrieval,
+}
+#[uniffi::export]
+impl PeerStorageRetrieval {
+	/// Constructs a new PeerStorageRetrieval given each field
+	#[uniffi::constructor]
+	pub fn new(data_arg: Vec<u8>) -> Self {
+		Self { inner: lightning::ln::msgs::PeerStorageRetrieval {
+			data: data_arg,
+		} }
+	}
+	/// Serialize the PeerStorageRetrieval object into a byte array which can be read by PeerStorageRetrieval::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a PeerStorageRetrieval from a byte array, created by PeerStorageRetrieval::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::PeerStorageRetrieval as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(PeerStorageRetrieval { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Most recent peer's data included in the msg.
+	pub fn get_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.data;
+		inner_val.clone()
+	}
+}
+
+/// An [`update_fail_htlc`] message to be sent to or received from a peer.
+///
+/// [`update_fail_htlc`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#removing-an-htlc-update_fulfill_htlc-update_fail_htlc-and-update_fail_malformed_htlc
+#[derive(uniffi::Object)]
+pub struct UpdateFailHTLC {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UpdateFailHTLC,
+}
+#[uniffi::export]
+impl UpdateFailHTLC {
+	/// Serialize the UpdateFailHTLC object into a byte array which can be read by UpdateFailHTLC::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UpdateFailHTLC from a byte array, created by UpdateFailHTLC::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UpdateFailHTLC as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UpdateFailHTLC { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The HTLC ID
+	pub fn get_htlc_id(&self) -> u64 {
+		let inner_val = &self.inner.htlc_id;
+		*inner_val
+	}
+	/// Optional field for the attribution data that allows the sender to pinpoint the failing node under all conditions
+	pub fn get_attribution_data(&self) -> Option<std::sync::Arc<crate::lightning::ln::onion_utils::AttributionData>> {
+		let inner_val = &self.inner.attribution_data;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::onion_utils::AttributionData { inner: Clone::clone(inner_val) }))
+	}
+}
+
+/// An [`update_fail_malformed_htlc`] message to be sent to or received from a peer.
+///
+/// [`update_fail_malformed_htlc`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#removing-an-htlc-update_fulfill_htlc-update_fail_htlc-and-update_fail_malformed_htlc
+#[derive(uniffi::Object)]
+pub struct UpdateFailMalformedHTLC {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UpdateFailMalformedHTLC,
+}
+#[uniffi::export]
+impl UpdateFailMalformedHTLC {
+	/// Serialize the UpdateFailMalformedHTLC object into a byte array which can be read by UpdateFailMalformedHTLC::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UpdateFailMalformedHTLC from a byte array, created by UpdateFailMalformedHTLC::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UpdateFailMalformedHTLC as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UpdateFailMalformedHTLC { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The HTLC ID
+	pub fn get_htlc_id(&self) -> u64 {
+		let inner_val = &self.inner.htlc_id;
+		*inner_val
+	}
+	/// The failure code
+	pub fn get_failure_code(&self) -> u16 {
+		let inner_val = &self.inner.failure_code;
+		*inner_val
+	}
+}
+
+/// A [`commitment_signed`] message to be sent to or received from a peer.
+///
+/// [`commitment_signed`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#committing-updates-so-far-commitment_signed
+#[derive(uniffi::Object)]
+pub struct CommitmentSigned {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::CommitmentSigned,
+}
+#[uniffi::export]
+impl CommitmentSigned {
+	/// Constructs a new CommitmentSigned given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, signature_arg: bitcoin::secp256k1::ecdsa::Signature, htlc_signatures_arg: Vec<bitcoin::secp256k1::ecdsa::Signature>, funding_txid_arg: Option<bitcoin::hash_types::Txid>) -> Self {
+		Self { inner: lightning::ln::msgs::CommitmentSigned {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			signature: signature_arg,
+			htlc_signatures: htlc_signatures_arg.into_iter().map(|inner_arg| inner_arg).collect(),
+			funding_txid: funding_txid_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Serialize the CommitmentSigned object into a byte array which can be read by CommitmentSigned::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a CommitmentSigned from a byte array, created by CommitmentSigned::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::CommitmentSigned as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(CommitmentSigned { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// A signature on the commitment transaction
+	pub fn get_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.signature;
+		Clone::clone(inner_val)
+	}
+	/// Signatures on the HTLC transactions
+	pub fn get_htlc_signatures(&self) -> Vec<bitcoin::secp256k1::ecdsa::Signature> {
+		let inner_val = &self.inner.htlc_signatures;
+		inner_val.iter().map(|inner_val| Clone::clone(inner_val)).collect()
+	}
+	/// The funding transaction, to discriminate among multiple pending funding transactions (e.g. in case of splicing)
+	pub fn get_funding_txid(&self) -> Option<bitcoin::hash_types::Txid> {
+		let inner_val = &self.inner.funding_txid;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}
+
+/// A [`revoke_and_ack`] message to be sent to or received from a peer.
+///
+/// [`revoke_and_ack`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#completing-the-transition-to-the-updated-state-revoke_and_ack
+#[derive(uniffi::Object)]
+pub struct RevokeAndACK {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::RevokeAndACK,
+}
+#[uniffi::export]
+impl RevokeAndACK {
+	/// Serialize the RevokeAndACK object into a byte array which can be read by RevokeAndACK::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a RevokeAndACK from a byte array, created by RevokeAndACK::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::RevokeAndACK as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(RevokeAndACK { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The secret corresponding to the per-commitment point
+	pub fn get_per_commitment_secret(&self) -> Vec<u8> {
+		let inner_val = &self.inner.per_commitment_secret;
+		inner_val.to_vec()
+	}
+	/// The next sender-broadcast commitment transaction's per-commitment point
+	pub fn get_next_per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.next_per_commitment_point;
+		Clone::clone(inner_val)
+	}
+}
+
+/// An [`update_fee`] message to be sent to or received from a peer
+///
+/// [`update_fee`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#updating-fees-update_fee
+#[derive(uniffi::Object)]
+pub struct UpdateFee {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UpdateFee,
+}
+#[uniffi::export]
+impl UpdateFee {
+	/// Constructs a new UpdateFee given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, feerate_per_kw_arg: u32) -> Self {
+		Self { inner: lightning::ln::msgs::UpdateFee {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			feerate_per_kw: feerate_per_kw_arg,
+		} }
+	}
+	/// Serialize the UpdateFee object into a byte array which can be read by UpdateFee::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UpdateFee from a byte array, created by UpdateFee::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UpdateFee as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UpdateFee { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// Fee rate per 1000-weight of the transaction
+	pub fn get_feerate_per_kw(&self) -> u32 {
+		let inner_val = &self.inner.feerate_per_kw;
+		*inner_val
+	}
+}
+
+/// A [`channel_reestablish`] message to be sent to or received from a peer.
+///
+/// [`channel_reestablish`]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#message-retransmission
+#[derive(uniffi::Object)]
+pub struct ChannelReestablish {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ChannelReestablish,
+}
+#[uniffi::export]
+impl ChannelReestablish {
+	/// Constructs a new ChannelReestablish given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, next_local_commitment_number_arg: u64, next_remote_commitment_number_arg: u64, your_last_per_commitment_secret_arg: Vec<u8>, my_current_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, next_funding_arg: Option<std::sync::Arc<crate::lightning::ln::msgs::NextFunding>>, my_current_funding_locked_arg: Option<std::sync::Arc<crate::lightning::ln::msgs::FundingLocked>>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: lightning::ln::msgs::ChannelReestablish {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			next_local_commitment_number: next_local_commitment_number_arg,
+			next_remote_commitment_number: next_remote_commitment_number_arg,
+			your_last_per_commitment_secret: your_last_per_commitment_secret_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+			my_current_per_commitment_point: my_current_per_commitment_point_arg,
+			next_funding: next_funding_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			my_current_funding_locked: my_current_funding_locked_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+		} })
+	}
+	/// Serialize the ChannelReestablish object into a byte array which can be read by ChannelReestablish::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ChannelReestablish from a byte array, created by ChannelReestablish::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ChannelReestablish as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelReestablish { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The next commitment number for the sender
+	pub fn get_next_local_commitment_number(&self) -> u64 {
+		let inner_val = &self.inner.next_local_commitment_number;
+		*inner_val
+	}
+	/// The next commitment number for the recipient
+	pub fn get_next_remote_commitment_number(&self) -> u64 {
+		let inner_val = &self.inner.next_remote_commitment_number;
+		*inner_val
+	}
+	/// Proof that the sender knows the per-commitment secret of a specific commitment transaction
+	/// belonging to the recipient
+	pub fn get_your_last_per_commitment_secret(&self) -> Vec<u8> {
+		let inner_val = &self.inner.your_last_per_commitment_secret;
+		inner_val.to_vec()
+	}
+	/// The sender's per-commitment point for their current commitment transaction
+	pub fn get_my_current_per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.my_current_per_commitment_point;
+		Clone::clone(inner_val)
+	}
+	/// The next funding transaction ID
+	///
+	/// Allows peers to finalize the signing steps of an interactive transaction construction, or
+	/// safely abort that transaction if it was not signed by one of the peers, who has thus already
+	/// removed it from its state.
+	///
+	/// If we've sent `commtiment_signed` for an interactively constructed transaction
+	/// during a signing session, but have not received `tx_signatures` we MUST set `next_funding`
+	/// to the txid of that interactive transaction, else we MUST NOT set it.
+	///
+	/// See the spec for further details on this:
+	///   * `channel_reestablish`-sending node: https:///github.com/lightning/bolts/blob/247e83d/02-peer-protocol.md?plain=1#L2466-L2470
+	///   * `channel_reestablish`-receiving node: https:///github.com/lightning/bolts/blob/247e83d/02-peer-protocol.md?plain=1#L2520-L2531
+	pub fn get_next_funding(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NextFunding>> {
+		let inner_val = &self.inner.next_funding;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::NextFunding { inner: Clone::clone(inner_val) }))
+	}
+	/// The last funding txid sent by the sending node, which may be:
+	/// - the txid of the last `splice_locked` it sent, otherwise
+	/// - the txid of the funding transaction if it sent `channel_ready`, or else
+	/// - `None` if it has never sent `channel_ready` or `splice_locked`
+	///
+	/// Also contains a bitfield indicating which messages should be retransmitted.
+	pub fn get_my_current_funding_locked(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::FundingLocked>> {
+		let inner_val = &self.inner.my_current_funding_locked;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::FundingLocked { inner: Clone::clone(inner_val) }))
+	}
+}
+
+/// Information exchanged during channel reestablishment about the next funding from interactive
+/// transaction construction.
+#[derive(uniffi::Object)]
+pub struct NextFunding {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::NextFunding,
+}
+#[uniffi::export]
+impl NextFunding {
+	/// Constructs a new NextFunding given each field
+	#[uniffi::constructor]
+	pub fn new(txid_arg: bitcoin::hash_types::Txid, retransmit_flags_arg: u8) -> Self {
+		Self { inner: lightning::ln::msgs::NextFunding {
+			txid: txid_arg,
+			retransmit_flags: retransmit_flags_arg,
+		} }
+	}
+	/// Serialize the NextFunding object into a byte array which can be read by NextFunding::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a NextFunding from a byte array, created by NextFunding::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::NextFunding as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(NextFunding { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The txid of the interactive transaction construction.
+	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
+		let inner_val = &self.inner.txid;
+		Clone::clone(inner_val)
+	}
+	/// A bitfield indicating which messages should be retransmitted by the receiving node.
+	///
+	/// See [`NextFundingFlag`] for details.
+	pub fn get_retransmit_flags(&self) -> u8 {
+		let inner_val = &self.inner.retransmit_flags;
+		*inner_val
+	}
+}
+
+/// Bit positions used in [`NextFunding::retransmit_flags`] for requesting message retransmission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum NextFundingFlag {
+	/// Retransmit `commitment_signed`.
+	CommitmentSigned,
+}
+impl NextFundingFlag {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::msgs::NextFundingFlag) -> Self {
+		match native {
+			lightning::ln::msgs::NextFundingFlag::CommitmentSigned => NextFundingFlag::CommitmentSigned,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of NextFundingFlag are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::ln::msgs::NextFundingFlag {
+		match self {
+			NextFundingFlag::CommitmentSigned => lightning::ln::msgs::NextFundingFlag::CommitmentSigned,
+		}
+	}
+}
+
+/// Information exchanged during channel reestablishment about the last funding locked.
+#[derive(uniffi::Object)]
+pub struct FundingLocked {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::FundingLocked,
+}
+#[uniffi::export]
+impl FundingLocked {
+	/// Constructs a new FundingLocked given each field
+	#[uniffi::constructor]
+	pub fn new(txid_arg: bitcoin::hash_types::Txid, retransmit_flags_arg: u8) -> Self {
+		Self { inner: lightning::ln::msgs::FundingLocked {
+			txid: txid_arg,
+			retransmit_flags: retransmit_flags_arg,
+		} }
+	}
+	/// Serialize the FundingLocked object into a byte array which can be read by FundingLocked::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a FundingLocked from a byte array, created by FundingLocked::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::FundingLocked as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(FundingLocked { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The last txid sent by the sending node, which may be either from the last `splice_locked` or
+	/// for the initial funding transaction if it sent `channel_ready`.
+	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
+		let inner_val = &self.inner.txid;
+		Clone::clone(inner_val)
+	}
+	/// A bitfield indicating which messages should be retransmitted by the receiving node.
+	///
+	/// See [`FundingLockedFlags`] for details.
+	pub fn get_retransmit_flags(&self) -> u8 {
+		let inner_val = &self.inner.retransmit_flags;
+		*inner_val
+	}
+}
+
+/// Bit positions used in [`FundingLocked::retransmit_flags`] for requesting message retransmission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FundingLockedFlags {
+	/// Retransmit `announcement_signatures`.
+	AnnouncementSignatures,
+}
+impl FundingLockedFlags {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::msgs::FundingLockedFlags) -> Self {
+		match native {
+			lightning::ln::msgs::FundingLockedFlags::AnnouncementSignatures => FundingLockedFlags::AnnouncementSignatures,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of FundingLockedFlags are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::ln::msgs::FundingLockedFlags {
+		match self {
+			FundingLockedFlags::AnnouncementSignatures => lightning::ln::msgs::FundingLockedFlags::AnnouncementSignatures,
+		}
+	}
+}
+
+/// An [`announcement_signatures`] message to be sent to or received from a peer.
+///
+/// [`announcement_signatures`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-announcement_signatures-message
+#[derive(uniffi::Object)]
+pub struct AnnouncementSignatures {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::AnnouncementSignatures,
+}
+#[uniffi::export]
+impl AnnouncementSignatures {
+	/// Constructs a new AnnouncementSignatures given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, short_channel_id_arg: u64, node_signature_arg: bitcoin::secp256k1::ecdsa::Signature, bitcoin_signature_arg: bitcoin::secp256k1::ecdsa::Signature) -> Self {
+		Self { inner: lightning::ln::msgs::AnnouncementSignatures {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			short_channel_id: short_channel_id_arg,
+			node_signature: node_signature_arg,
+			bitcoin_signature: bitcoin_signature_arg,
+		} }
+	}
+	/// Serialize the AnnouncementSignatures object into a byte array which can be read by AnnouncementSignatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a AnnouncementSignatures from a byte array, created by AnnouncementSignatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::AnnouncementSignatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(AnnouncementSignatures { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel ID
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_val = &self.inner.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The short channel ID
+	pub fn get_short_channel_id(&self) -> u64 {
+		let inner_val = &self.inner.short_channel_id;
+		*inner_val
+	}
+	/// A signature by the node key
+	pub fn get_node_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.node_signature;
+		Clone::clone(inner_val)
+	}
+	/// A signature by the funding key
+	pub fn get_bitcoin_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.bitcoin_signature;
+		Clone::clone(inner_val)
+	}
+}
+
+/// An address which can be used to connect to a remote peer.
+#[derive(uniffi::Object)]
+pub struct SocketAddress {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::SocketAddress,
+}
+#[uniffi::export]
+impl SocketAddress {
+	/// Serialize the SocketAddress object into a byte array which can be read by SocketAddress::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a SocketAddress from a byte array, created by SocketAddress::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::SocketAddress as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(SocketAddress { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// [`SocketAddress`] error variants
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SocketAddressParseError {
+	/// Socket address (IPv4/IPv6) parsing error
+	SocketAddrParse,
+	/// Invalid input format
+	InvalidInput,
+	/// Invalid port
+	InvalidPort,
+	/// Invalid onion v3 address
+	InvalidOnionV3,
+}
+impl SocketAddressParseError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::msgs::SocketAddressParseError) -> Self {
+		match native {
+			lightning::ln::msgs::SocketAddressParseError::SocketAddrParse => SocketAddressParseError::SocketAddrParse,
+			lightning::ln::msgs::SocketAddressParseError::InvalidInput => SocketAddressParseError::InvalidInput,
+			lightning::ln::msgs::SocketAddressParseError::InvalidPort => SocketAddressParseError::InvalidPort,
+			lightning::ln::msgs::SocketAddressParseError::InvalidOnionV3 => SocketAddressParseError::InvalidOnionV3,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SocketAddressParseError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::ln::msgs::SocketAddressParseError {
+		match self {
+			SocketAddressParseError::SocketAddrParse => lightning::ln::msgs::SocketAddressParseError::SocketAddrParse,
+			SocketAddressParseError::InvalidInput => lightning::ln::msgs::SocketAddressParseError::InvalidInput,
+			SocketAddressParseError::InvalidPort => lightning::ln::msgs::SocketAddressParseError::InvalidPort,
+			SocketAddressParseError::InvalidOnionV3 => lightning::ln::msgs::SocketAddressParseError::InvalidOnionV3,
+		}
+	}
+}
+
+/// Represents the set of gossip messages that require a signature from a node's identity key.
+#[derive(uniffi::Object)]
+pub struct UnsignedGossipMessage {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UnsignedGossipMessage,
+}
+#[uniffi::export]
+impl UnsignedGossipMessage {
+	/// Serialize the UnsignedGossipMessage object into a byte array which can be read by UnsignedGossipMessage::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+}
+
+/// The unsigned part of a [`node_announcement`] message.
+///
+/// [`node_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-node_announcement-message
+#[derive(uniffi::Object)]
+pub struct UnsignedNodeAnnouncement {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UnsignedNodeAnnouncement,
+}
+#[uniffi::export]
+impl UnsignedNodeAnnouncement {
+	/// Serialize the UnsignedNodeAnnouncement object into a byte array which can be read by UnsignedNodeAnnouncement::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UnsignedNodeAnnouncement from a byte array, created by UnsignedNodeAnnouncement::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UnsignedNodeAnnouncement as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UnsignedNodeAnnouncement { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// A strictly monotonic announcement counter, with gaps allowed
+	pub fn get_timestamp(&self) -> u32 {
+		let inner_val = &self.inner.timestamp;
+		*inner_val
+	}
+	/// The `node_id` this announcement originated from (don't rebroadcast the `node_announcement` back
+	/// to this node).
+	pub fn get_node_id(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+		let inner_val = &self.inner.node_id;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: Clone::clone(inner_val) })
+	}
+	/// An RGB color for UI purposes
+	pub fn get_rgb(&self) -> Vec<u8> {
+		let inner_val = &self.inner.rgb;
+		inner_val.to_vec()
+	}
+	/// An alias, for UI purposes.
+	///
+	/// This should be sanitized before use. There is no guarantee of uniqueness.
+	pub fn get_alias(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeAlias> {
+		let inner_val = &self.inner.alias;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: Clone::clone(inner_val) })
+	}
+	/// List of addresses on which this node is reachable
+	pub fn get_addresses(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+		let inner_val = &self.inner.addresses;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) })).collect()
+	}
+	/// Excess address data which was signed as a part of the message which we do not (yet) understand how
+	/// to decode.
+	///
+	/// This is stored to ensure forward-compatibility as new address types are added to the lightning gossip protocol.
+	pub fn get_excess_address_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.excess_address_data;
+		inner_val.clone()
+	}
+	/// Excess data which was signed as a part of the message which we do not (yet) understand how
+	/// to decode.
+	///
+	/// This is stored to ensure forward-compatibility as new fields are added to the lightning gossip protocol.
+	pub fn get_excess_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.excess_data;
+		inner_val.clone()
+	}
+}
+
+/// A [`node_announcement`] message to be sent to or received from a peer.
+///
+/// [`node_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-node_announcement-message
+#[derive(uniffi::Object)]
+pub struct NodeAnnouncement {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::NodeAnnouncement,
+}
+#[uniffi::export]
+impl NodeAnnouncement {
+	/// Constructs a new NodeAnnouncement given each field
+	#[uniffi::constructor]
+	pub fn new(signature_arg: bitcoin::secp256k1::ecdsa::Signature, contents_arg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedNodeAnnouncement>) -> Self {
+		Self { inner: lightning::ln::msgs::NodeAnnouncement {
+			signature: signature_arg,
+			contents: Clone::clone(&contents_arg.inner),
+		} }
+	}
+	/// Serialize the NodeAnnouncement object into a byte array which can be read by NodeAnnouncement::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a NodeAnnouncement from a byte array, created by NodeAnnouncement::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::NodeAnnouncement as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(NodeAnnouncement { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The signature by the node key
+	pub fn get_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.signature;
+		Clone::clone(inner_val)
+	}
+	/// The actual content of the announcement
+	pub fn get_contents(&self) -> std::sync::Arc<crate::lightning::ln::msgs::UnsignedNodeAnnouncement> {
+		let inner_val = &self.inner.contents;
+		std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// The unsigned part of a [`channel_announcement`] message.
+///
+/// [`channel_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_announcement-message
+#[derive(uniffi::Object)]
+pub struct UnsignedChannelAnnouncement {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UnsignedChannelAnnouncement,
+}
+#[uniffi::export]
+impl UnsignedChannelAnnouncement {
+	/// Serialize the UnsignedChannelAnnouncement object into a byte array which can be read by UnsignedChannelAnnouncement::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UnsignedChannelAnnouncement from a byte array, created by UnsignedChannelAnnouncement::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UnsignedChannelAnnouncement as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UnsignedChannelAnnouncement { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The genesis hash of the blockchain where the channel is to be opened
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// The short channel ID
+	pub fn get_short_channel_id(&self) -> u64 {
+		let inner_val = &self.inner.short_channel_id;
+		*inner_val
+	}
+	/// One of the two `node_id`s which are endpoints of this channel
+	pub fn get_node_id_1(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+		let inner_val = &self.inner.node_id_1;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: Clone::clone(inner_val) })
+	}
+	/// The other of the two `node_id`s which are endpoints of this channel
+	pub fn get_node_id_2(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+		let inner_val = &self.inner.node_id_2;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: Clone::clone(inner_val) })
+	}
+	/// The funding key for the first node
+	pub fn get_bitcoin_key_1(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+		let inner_val = &self.inner.bitcoin_key_1;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: Clone::clone(inner_val) })
+	}
+	/// The funding key for the second node
+	pub fn get_bitcoin_key_2(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+		let inner_val = &self.inner.bitcoin_key_2;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: Clone::clone(inner_val) })
+	}
+	/// Excess data which was signed as a part of the message which we do not (yet) understand how
+	/// to decode.
+	///
+	/// This is stored to ensure forward-compatibility as new fields are added to the lightning gossip protocol.
+	pub fn get_excess_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.excess_data;
+		inner_val.clone()
+	}
+}
+
+/// A [`channel_announcement`] message to be sent to or received from a peer.
+///
+/// [`channel_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_announcement-message
+#[derive(uniffi::Object)]
+pub struct ChannelAnnouncement {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ChannelAnnouncement,
+}
+#[uniffi::export]
+impl ChannelAnnouncement {
+	/// Constructs a new ChannelAnnouncement given each field
+	#[uniffi::constructor]
+	pub fn new(node_signature_1_arg: bitcoin::secp256k1::ecdsa::Signature, node_signature_2_arg: bitcoin::secp256k1::ecdsa::Signature, bitcoin_signature_1_arg: bitcoin::secp256k1::ecdsa::Signature, bitcoin_signature_2_arg: bitcoin::secp256k1::ecdsa::Signature, contents_arg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelAnnouncement>) -> Self {
+		Self { inner: lightning::ln::msgs::ChannelAnnouncement {
+			node_signature_1: node_signature_1_arg,
+			node_signature_2: node_signature_2_arg,
+			bitcoin_signature_1: bitcoin_signature_1_arg,
+			bitcoin_signature_2: bitcoin_signature_2_arg,
+			contents: Clone::clone(&contents_arg.inner),
+		} }
+	}
+	/// Serialize the ChannelAnnouncement object into a byte array which can be read by ChannelAnnouncement::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ChannelAnnouncement from a byte array, created by ChannelAnnouncement::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ChannelAnnouncement as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelAnnouncement { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Authentication of the announcement by the first public node
+	pub fn get_node_signature_1(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.node_signature_1;
+		Clone::clone(inner_val)
+	}
+	/// Authentication of the announcement by the second public node
+	pub fn get_node_signature_2(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.node_signature_2;
+		Clone::clone(inner_val)
+	}
+	/// Proof of funding UTXO ownership by the first public node
+	pub fn get_bitcoin_signature_1(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.bitcoin_signature_1;
+		Clone::clone(inner_val)
+	}
+	/// Proof of funding UTXO ownership by the second public node
+	pub fn get_bitcoin_signature_2(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.bitcoin_signature_2;
+		Clone::clone(inner_val)
+	}
+	/// The actual announcement
+	pub fn get_contents(&self) -> std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelAnnouncement> {
+		let inner_val = &self.inner.contents;
+		std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// The unsigned part of a [`channel_update`] message.
+///
+/// [`channel_update`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
+#[derive(uniffi::Object)]
+pub struct UnsignedChannelUpdate {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::UnsignedChannelUpdate,
+}
+#[uniffi::export]
+impl UnsignedChannelUpdate {
+	/// Constructs a new UnsignedChannelUpdate given each field
+	#[uniffi::constructor]
+	pub fn new(chain_hash_arg: bitcoin::constants::ChainHash, short_channel_id_arg: u64, timestamp_arg: u32, message_flags_arg: u8, channel_flags_arg: u8, cltv_expiry_delta_arg: u16, htlc_minimum_msat_arg: u64, htlc_maximum_msat_arg: u64, fee_base_msat_arg: u32, fee_proportional_millionths_arg: u32, excess_data_arg: Vec<u8>) -> Self {
+		Self { inner: lightning::ln::msgs::UnsignedChannelUpdate {
+			chain_hash: chain_hash_arg,
+			short_channel_id: short_channel_id_arg,
+			timestamp: timestamp_arg,
+			message_flags: message_flags_arg,
+			channel_flags: channel_flags_arg,
+			cltv_expiry_delta: cltv_expiry_delta_arg,
+			htlc_minimum_msat: htlc_minimum_msat_arg,
+			htlc_maximum_msat: htlc_maximum_msat_arg,
+			fee_base_msat: fee_base_msat_arg,
+			fee_proportional_millionths: fee_proportional_millionths_arg,
+			excess_data: excess_data_arg,
+		} }
+	}
+	/// Serialize the UnsignedChannelUpdate object into a byte array which can be read by UnsignedChannelUpdate::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a UnsignedChannelUpdate from a byte array, created by UnsignedChannelUpdate::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::UnsignedChannelUpdate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(UnsignedChannelUpdate { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The genesis hash of the blockchain where the channel is to be opened
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// The short channel ID
+	pub fn get_short_channel_id(&self) -> u64 {
+		let inner_val = &self.inner.short_channel_id;
+		*inner_val
+	}
+	/// A strictly monotonic announcement counter, with gaps allowed, specific to this channel
+	pub fn get_timestamp(&self) -> u32 {
+		let inner_val = &self.inner.timestamp;
+		*inner_val
+	}
+	/// Flags pertaining to this message.
+	pub fn get_message_flags(&self) -> u8 {
+		let inner_val = &self.inner.message_flags;
+		*inner_val
+	}
+	/// Flags pertaining to the channel, including to which direction in the channel this update
+	/// applies and whether the direction is currently able to forward HTLCs.
+	pub fn get_channel_flags(&self) -> u8 {
+		let inner_val = &self.inner.channel_flags;
+		*inner_val
+	}
+	/// The number of blocks such that if:
+	/// `incoming_htlc.cltv_expiry < outgoing_htlc.cltv_expiry + cltv_expiry_delta`
+	/// then we need to fail the HTLC backwards. When forwarding an HTLC, `cltv_expiry_delta` determines
+	/// the outgoing HTLC's minimum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
+	/// `cltv_expiry` of 100000, and the node we're forwarding to has a `cltv_expiry_delta` value of 10,
+	/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at least 100010 before
+	/// forwarding. Note that the HTLC sender is the one who originally sets this value when
+	/// constructing the route.
+	pub fn get_cltv_expiry_delta(&self) -> u16 {
+		let inner_val = &self.inner.cltv_expiry_delta;
+		*inner_val
+	}
+	/// The minimum HTLC size incoming to sender, in milli-satoshi
+	pub fn get_htlc_minimum_msat(&self) -> u64 {
+		let inner_val = &self.inner.htlc_minimum_msat;
+		*inner_val
+	}
+	/// The maximum HTLC value incoming to sender, in milli-satoshi.
+	///
+	/// This used to be optional.
+	pub fn get_htlc_maximum_msat(&self) -> u64 {
+		let inner_val = &self.inner.htlc_maximum_msat;
+		*inner_val
+	}
+	/// The base HTLC fee charged by sender, in milli-satoshi
+	pub fn get_fee_base_msat(&self) -> u32 {
+		let inner_val = &self.inner.fee_base_msat;
+		*inner_val
+	}
+	/// The amount to fee multiplier, in micro-satoshi
+	pub fn get_fee_proportional_millionths(&self) -> u32 {
+		let inner_val = &self.inner.fee_proportional_millionths;
+		*inner_val
+	}
+	/// Excess data which was signed as a part of the message which we do not (yet) understand how
+	/// to decode.
+	///
+	/// This is stored to ensure forward-compatibility as new fields are added to the lightning gossip protocol.
+	pub fn get_excess_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.excess_data;
+		inner_val.clone()
+	}
+}
+
+/// A [`channel_update`] message to be sent to or received from a peer.
+///
+/// [`channel_update`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
+#[derive(uniffi::Object)]
+pub struct ChannelUpdate {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ChannelUpdate,
+}
+#[uniffi::export]
+impl ChannelUpdate {
+	/// Constructs a new ChannelUpdate given each field
+	#[uniffi::constructor]
+	pub fn new(signature_arg: bitcoin::secp256k1::ecdsa::Signature, contents_arg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelUpdate>) -> Self {
+		Self { inner: lightning::ln::msgs::ChannelUpdate {
+			signature: signature_arg,
+			contents: Clone::clone(&contents_arg.inner),
+		} }
+	}
+	/// Serialize the ChannelUpdate object into a byte array which can be read by ChannelUpdate::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ChannelUpdate from a byte array, created by ChannelUpdate::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ChannelUpdate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelUpdate { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// A signature of the channel update
+	pub fn get_signature(&self) -> bitcoin::secp256k1::ecdsa::Signature {
+		let inner_val = &self.inner.signature;
+		Clone::clone(inner_val)
+	}
+	/// The actual channel update
+	pub fn get_contents(&self) -> std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelUpdate> {
+		let inner_val = &self.inner.contents;
+		std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// A [`query_channel_range`] message is used to query a peer for channel
+/// UTXOs in a range of blocks. The recipient of a query makes a best
+/// effort to reply to the query using one or more [`ReplyChannelRange`]
+/// messages.
+///
+/// [`query_channel_range`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-query_channel_range-and-reply_channel_range-messages
+#[derive(uniffi::Object)]
+pub struct QueryChannelRange {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::QueryChannelRange,
+}
+#[uniffi::export]
+impl QueryChannelRange {
+	/// Constructs a new QueryChannelRange given each field
+	#[uniffi::constructor]
+	pub fn new(chain_hash_arg: bitcoin::constants::ChainHash, first_blocknum_arg: u32, number_of_blocks_arg: u32) -> Self {
+		Self { inner: lightning::ln::msgs::QueryChannelRange {
+			chain_hash: chain_hash_arg,
+			first_blocknum: first_blocknum_arg,
+			number_of_blocks: number_of_blocks_arg,
+		} }
+	}
+	/// Serialize the QueryChannelRange object into a byte array which can be read by QueryChannelRange::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a QueryChannelRange from a byte array, created by QueryChannelRange::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::QueryChannelRange as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(QueryChannelRange { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The genesis hash of the blockchain being queried
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// The height of the first block for the channel UTXOs being queried
+	pub fn get_first_blocknum(&self) -> u32 {
+		let inner_val = &self.inner.first_blocknum;
+		*inner_val
+	}
+	/// The number of blocks to include in the query results
+	pub fn get_number_of_blocks(&self) -> u32 {
+		let inner_val = &self.inner.number_of_blocks;
+		*inner_val
+	}
+}
+
+/// A [`reply_channel_range`] message is a reply to a [`QueryChannelRange`]
+/// message.
+///
+/// Multiple `reply_channel_range` messages can be sent in reply
+/// to a single [`QueryChannelRange`] message. The query recipient makes a
+/// best effort to respond based on their local network view which may
+/// not be a perfect view of the network. The `short_channel_id`s in the
+/// reply are encoded. We only support `encoding_type=0` uncompressed
+/// serialization and do not support `encoding_type=1` zlib serialization.
+///
+/// [`reply_channel_range`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-query_channel_range-and-reply_channel_range-messages
+#[derive(uniffi::Object)]
+pub struct ReplyChannelRange {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ReplyChannelRange,
+}
+#[uniffi::export]
+impl ReplyChannelRange {
+	/// Constructs a new ReplyChannelRange given each field
+	#[uniffi::constructor]
+	pub fn new(chain_hash_arg: bitcoin::constants::ChainHash, first_blocknum_arg: u32, number_of_blocks_arg: u32, sync_complete_arg: bool, short_channel_ids_arg: Vec<u64>) -> Self {
+		Self { inner: lightning::ln::msgs::ReplyChannelRange {
+			chain_hash: chain_hash_arg,
+			first_blocknum: first_blocknum_arg,
+			number_of_blocks: number_of_blocks_arg,
+			sync_complete: sync_complete_arg,
+			short_channel_ids: short_channel_ids_arg.into_iter().map(|inner_arg| inner_arg).collect(),
+		} }
+	}
+	/// Serialize the ReplyChannelRange object into a byte array which can be read by ReplyChannelRange::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ReplyChannelRange from a byte array, created by ReplyChannelRange::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ReplyChannelRange as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ReplyChannelRange { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The genesis hash of the blockchain being queried
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// The height of the first block in the range of the reply
+	pub fn get_first_blocknum(&self) -> u32 {
+		let inner_val = &self.inner.first_blocknum;
+		*inner_val
+	}
+	/// The number of blocks included in the range of the reply
+	pub fn get_number_of_blocks(&self) -> u32 {
+		let inner_val = &self.inner.number_of_blocks;
+		*inner_val
+	}
+	/// True when this is the final reply for a query
+	pub fn get_sync_complete(&self) -> bool {
+		let inner_val = &self.inner.sync_complete;
+		*inner_val
+	}
+	/// The `short_channel_id`s in the channel range
+	pub fn get_short_channel_ids(&self) -> Vec<u64> {
+		let inner_val = &self.inner.short_channel_ids;
+		inner_val.iter().map(|inner_val| *inner_val).collect()
+	}
+}
+
+/// A [`query_short_channel_ids`] message is used to query a peer for
+/// routing gossip messages related to one or more `short_channel_id`s.
+///
+/// The query recipient will reply with the latest, if available,
+/// [`ChannelAnnouncement`], [`ChannelUpdate`] and [`NodeAnnouncement`] messages
+/// it maintains for the requested `short_channel_id`s followed by a
+/// [`ReplyShortChannelIdsEnd`] message. The `short_channel_id`s sent in
+/// this query are encoded. We only support `encoding_type=0` uncompressed
+/// serialization and do not support `encoding_type=1` zlib serialization.
+///
+/// [`query_short_channel_ids`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-query_short_channel_idsreply_short_channel_ids_end-messages
+#[derive(uniffi::Object)]
+pub struct QueryShortChannelIds {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::QueryShortChannelIds,
+}
+#[uniffi::export]
+impl QueryShortChannelIds {
+	/// Constructs a new QueryShortChannelIds given each field
+	#[uniffi::constructor]
+	pub fn new(chain_hash_arg: bitcoin::constants::ChainHash, short_channel_ids_arg: Vec<u64>) -> Self {
+		Self { inner: lightning::ln::msgs::QueryShortChannelIds {
+			chain_hash: chain_hash_arg,
+			short_channel_ids: short_channel_ids_arg.into_iter().map(|inner_arg| inner_arg).collect(),
+		} }
+	}
+	/// Serialize the QueryShortChannelIds object into a byte array which can be read by QueryShortChannelIds::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a QueryShortChannelIds from a byte array, created by QueryShortChannelIds::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::QueryShortChannelIds as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(QueryShortChannelIds { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The genesis hash of the blockchain being queried
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// The short_channel_ids that are being queried
+	pub fn get_short_channel_ids(&self) -> Vec<u64> {
+		let inner_val = &self.inner.short_channel_ids;
+		inner_val.iter().map(|inner_val| *inner_val).collect()
+	}
+}
+
+/// A [`reply_short_channel_ids_end`] message is sent as a reply to a
+/// message. The query recipient makes a best
+/// effort to respond based on their local network view which may not be
+/// a perfect view of the network.
+///
+/// [`reply_short_channel_ids_end`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-query_short_channel_idsreply_short_channel_ids_end-messages
+#[derive(uniffi::Object)]
+pub struct ReplyShortChannelIdsEnd {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ReplyShortChannelIdsEnd,
+}
+#[uniffi::export]
+impl ReplyShortChannelIdsEnd {
+	/// Constructs a new ReplyShortChannelIdsEnd given each field
+	#[uniffi::constructor]
+	pub fn new(chain_hash_arg: bitcoin::constants::ChainHash, full_information_arg: bool) -> Self {
+		Self { inner: lightning::ln::msgs::ReplyShortChannelIdsEnd {
+			chain_hash: chain_hash_arg,
+			full_information: full_information_arg,
+		} }
+	}
+	/// Serialize the ReplyShortChannelIdsEnd object into a byte array which can be read by ReplyShortChannelIdsEnd::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ReplyShortChannelIdsEnd from a byte array, created by ReplyShortChannelIdsEnd::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::ReplyShortChannelIdsEnd as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ReplyShortChannelIdsEnd { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The genesis hash of the blockchain that was queried
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// Indicates if the query recipient maintains up-to-date channel
+	/// information for the `chain_hash`
+	pub fn get_full_information(&self) -> bool {
+		let inner_val = &self.inner.full_information;
+		*inner_val
+	}
+}
+
+/// A [`gossip_timestamp_filter`] message is used by a node to request
+/// gossip relay for messages in the requested time range when the
+/// `gossip_queries` feature has been negotiated.
+///
+/// [`gossip_timestamp_filter`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-gossip_timestamp_filter-message
+#[derive(uniffi::Object)]
+pub struct GossipTimestampFilter {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::GossipTimestampFilter,
+}
+#[uniffi::export]
+impl GossipTimestampFilter {
+	/// Constructs a new GossipTimestampFilter given each field
+	#[uniffi::constructor]
+	pub fn new(chain_hash_arg: bitcoin::constants::ChainHash, first_timestamp_arg: u32, timestamp_range_arg: u32) -> Self {
+		Self { inner: lightning::ln::msgs::GossipTimestampFilter {
+			chain_hash: chain_hash_arg,
+			first_timestamp: first_timestamp_arg,
+			timestamp_range: timestamp_range_arg,
+		} }
+	}
+	/// Serialize the GossipTimestampFilter object into a byte array which can be read by GossipTimestampFilter::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a GossipTimestampFilter from a byte array, created by GossipTimestampFilter::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::GossipTimestampFilter as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(GossipTimestampFilter { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The genesis hash of the blockchain for channel and node information
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let inner_val = &self.inner.chain_hash;
+		Clone::clone(inner_val)
+	}
+	/// The starting unix timestamp
+	pub fn get_first_timestamp(&self) -> u32 {
+		let inner_val = &self.inner.first_timestamp;
+		*inner_val
+	}
+	/// The range of information in seconds
+	pub fn get_timestamp_range(&self) -> u32 {
+		let inner_val = &self.inner.timestamp_range;
+		*inner_val
+	}
+}
+
+/// Used to put an error message in a [`LightningError`].
+#[derive(uniffi::Object)]
+pub struct ErrorAction {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::ErrorAction,
+}
+
+/// An Err type for failure to process messages.
+#[derive(uniffi::Object)]
+pub struct LightningError {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::LightningError,
+}
+#[uniffi::export]
+impl LightningError {
+	/// Constructs a new LightningError given each field
+	#[uniffi::constructor]
+	pub fn new(err_arg: String, action_arg: std::sync::Arc<crate::lightning::ln::msgs::ErrorAction>) -> Self {
+		Self { inner: lightning::ln::msgs::LightningError {
+			err: err_arg,
+			action: Clone::clone(&action_arg.inner),
+		} }
+	}
+	/// A human-readable message describing the error
+	pub fn get_err(&self) -> String {
+		let inner_val = &self.inner.err;
+		inner_val.clone()
+	}
+	/// The action which should be taken against the offending peer.
+	pub fn get_action(&self) -> std::sync::Arc<crate::lightning::ln::msgs::ErrorAction> {
+		let inner_val = &self.inner.action;
+		std::sync::Arc::new(crate::lightning::ln::msgs::ErrorAction { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// Struct used to return values from [`RevokeAndACK`] messages, containing a bunch of commitment
+/// transaction updates if they were pending.
+#[derive(uniffi::Object)]
+pub struct CommitmentUpdate {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::CommitmentUpdate,
+}
+#[uniffi::export]
+impl CommitmentUpdate {
+	/// Constructs a new CommitmentUpdate given each field
+	#[uniffi::constructor]
+	pub fn new(update_add_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>>, update_fulfill_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateFulfillHTLC>>, update_fail_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateFailHTLC>>, update_fail_malformed_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateFailMalformedHTLC>>, update_fee_arg: Option<std::sync::Arc<crate::lightning::ln::msgs::UpdateFee>>, commitment_signed_arg: Vec<std::sync::Arc<crate::lightning::ln::msgs::CommitmentSigned>>) -> Self {
+		Self { inner: lightning::ln::msgs::CommitmentUpdate {
+			update_add_htlcs: update_add_htlcs_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+			update_fulfill_htlcs: update_fulfill_htlcs_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+			update_fail_htlcs: update_fail_htlcs_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+			update_fail_malformed_htlcs: update_fail_malformed_htlcs_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+			update_fee: update_fee_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			commitment_signed: commitment_signed_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+		} }
+	}
+	/// `update_add_htlc` messages which should be sent
+	pub fn get_update_add_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>> {
+		let inner_val = &self.inner.update_add_htlcs;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::UpdateAddHTLC { inner: Clone::clone(inner_val) })).collect()
+	}
+	/// `update_fulfill_htlc` messages which should be sent
+	pub fn get_update_fulfill_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateFulfillHTLC>> {
+		let inner_val = &self.inner.update_fulfill_htlcs;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFulfillHTLC { inner: Clone::clone(inner_val) })).collect()
+	}
+	/// `update_fail_htlc` messages which should be sent
+	pub fn get_update_fail_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateFailHTLC>> {
+		let inner_val = &self.inner.update_fail_htlcs;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailHTLC { inner: Clone::clone(inner_val) })).collect()
+	}
+	/// `update_fail_malformed_htlc` messages which should be sent
+	pub fn get_update_fail_malformed_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::UpdateFailMalformedHTLC>> {
+		let inner_val = &self.inner.update_fail_malformed_htlcs;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailMalformedHTLC { inner: Clone::clone(inner_val) })).collect()
+	}
+	/// An `update_fee` message which should be sent
+	pub fn get_update_fee(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::UpdateFee>> {
+		let inner_val = &self.inner.update_fee;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFee { inner: Clone::clone(inner_val) }))
+	}
+	/// `commitment_signed` messages which should be sent
+	pub fn get_commitment_signed(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::CommitmentSigned>> {
+		let inner_val = &self.inner.commitment_signed;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentSigned { inner: Clone::clone(inner_val) })).collect()
+	}
+}
+
+/// An event generated by a [`BaseMessageHandler`] which indicates a message should be sent to a
+/// peer (or broadcast to most peers).
+///
+/// These events are handled by [`PeerManager::process_events`] if you are using a [`PeerManager`].
+///
+/// [`PeerManager::process_events`]: crate::ln::peer_handler::PeerManager::process_events
+/// [`PeerManager`]: crate::ln::peer_handler::PeerManager
+#[derive(uniffi::Object)]
+pub struct MessageSendEvent {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::MessageSendEvent,
+}
+
+/// Information communicated in the onion to the recipient for multi-part tracking and proof that
+/// the payment is associated with an invoice.
+#[derive(uniffi::Object)]
+pub struct FinalOnionHopData {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::FinalOnionHopData,
+}
+#[uniffi::export]
+impl FinalOnionHopData {
+	/// Constructs a new FinalOnionHopData given each field
+	#[uniffi::constructor]
+	pub fn new(payment_secret_arg: lightning_types::payment::PaymentSecret, total_msat_arg: u64) -> Self {
+		Self { inner: lightning::ln::msgs::FinalOnionHopData {
+			payment_secret: payment_secret_arg,
+			total_msat: total_msat_arg,
+		} }
+	}
+	/// Serialize the FinalOnionHopData object into a byte array which can be read by FinalOnionHopData::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a FinalOnionHopData from a byte array, created by FinalOnionHopData::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::FinalOnionHopData as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(FinalOnionHopData { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// When sending a multi-part payment, this secret is used to identify a payment across HTLCs.
+	/// Because it is generated by the recipient and included in the invoice, it also provides
+	/// proof to the recipient that the payment was sent by someone with the generated invoice.
+	pub fn get_payment_secret(&self) -> lightning_types::payment::PaymentSecret {
+		let inner_val = &self.inner.payment_secret;
+		Clone::clone(inner_val)
+	}
+	/// The intended total amount that this payment is for.
+	///
+	/// Message serialization may panic if this value is more than 21 million Bitcoin.
+	pub fn get_total_msat(&self) -> u64 {
+		let inner_val = &self.inner.total_msat;
+		*inner_val
+	}
+}
+
+/// BOLT 4 onion packet including hop data for the next peer.
+#[derive(uniffi::Object)]
+pub struct OnionPacket {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::OnionPacket,
+}
+#[uniffi::export]
+impl OnionPacket {
+	/// Serialize the OnionPacket object into a byte array which can be read by OnionPacket::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a OnionPacket from a byte array, created by OnionPacket::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::OnionPacket as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(OnionPacket { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// BOLT 4 version number.
+	pub fn get_version(&self) -> u8 {
+		let inner_val = &self.inner.version;
+		*inner_val
+	}
+	/// 1300 bytes encrypted payload for the next hop.
+	pub fn get_hop_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.hop_data;
+		inner_val.to_vec()
+	}
+	/// HMAC to verify the integrity of hop_data.
+	pub fn get_hmac(&self) -> Vec<u8> {
+		let inner_val = &self.inner.hmac;
+		inner_val.to_vec()
+	}
+}
+
+/// BOLT 4 onion packet including hop data for the next peer.
+#[derive(uniffi::Object)]
+pub struct TrampolineOnionPacket {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::ln::msgs::TrampolineOnionPacket,
+}
+#[uniffi::export]
+impl TrampolineOnionPacket {
+	/// Constructs a new TrampolineOnionPacket given each field
+	#[uniffi::constructor]
+	pub fn new(version_arg: u8, public_key_arg: bitcoin::secp256k1::PublicKey, hop_data_arg: Vec<u8>, hmac_arg: Vec<u8>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: lightning::ln::msgs::TrampolineOnionPacket {
+			version: version_arg,
+			public_key: public_key_arg,
+			hop_data: hop_data_arg,
+			hmac: hmac_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+		} })
+	}
+	/// Serialize the TrampolineOnionPacket object into a byte array which can be read by TrampolineOnionPacket::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a TrampolineOnionPacket from a byte array, created by TrampolineOnionPacket::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::msgs::TrampolineOnionPacket as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(TrampolineOnionPacket { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Bolt 04 version number
+	pub fn get_version(&self) -> u8 {
+		let inner_val = &self.inner.version;
+		*inner_val
+	}
+	/// A random sepc256k1 point, used to build the ECDH shared secret to decrypt hop_data
+	pub fn get_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.public_key;
+		Clone::clone(inner_val)
+	}
+	/// Encrypted payload for the next hop
+	pub fn get_hop_data(&self) -> Vec<u8> {
+		let inner_val = &self.inner.hop_data;
+		inner_val.clone()
+	}
+	/// HMAC to verify the integrity of hop_data
+	pub fn get_hmac(&self) -> Vec<u8> {
+		let inner_val = &self.inner.hmac;
+		inner_val.to_vec()
+	}
+}

@@ -1,0 +1,970 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Various user-configurable channel limits and settings which ChannelManager
+//! applies for you.
+
+/// Configuration we set when applicable.
+///
+/// `Default::default()` provides sane defaults.
+#[derive(uniffi::Object)]
+pub struct ChannelHandshakeConfig {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::ChannelHandshakeConfig,
+}
+#[uniffi::export]
+impl ChannelHandshakeConfig {
+	/// Constructs a new ChannelHandshakeConfig given each field
+	#[uniffi::constructor]
+	pub fn new(minimum_depth_arg: u32, our_to_self_delay_arg: u16, our_htlc_minimum_msat_arg: u64, max_inbound_htlc_value_in_flight_percent_of_channel_arg: u8, negotiate_scid_privacy_arg: bool, announce_for_forwarding_arg: bool, commit_upfront_shutdown_pubkey_arg: bool, their_channel_reserve_proportional_millionths_arg: u32, negotiate_anchors_zero_fee_htlc_tx_arg: bool, negotiate_anchor_zero_fee_commitments_arg: bool, our_max_accepted_htlcs_arg: u16) -> Self {
+		Self { inner: lightning::util::config::ChannelHandshakeConfig {
+			minimum_depth: minimum_depth_arg,
+			our_to_self_delay: our_to_self_delay_arg,
+			our_htlc_minimum_msat: our_htlc_minimum_msat_arg,
+			max_inbound_htlc_value_in_flight_percent_of_channel: max_inbound_htlc_value_in_flight_percent_of_channel_arg,
+			negotiate_scid_privacy: negotiate_scid_privacy_arg,
+			announce_for_forwarding: announce_for_forwarding_arg,
+			commit_upfront_shutdown_pubkey: commit_upfront_shutdown_pubkey_arg,
+			their_channel_reserve_proportional_millionths: their_channel_reserve_proportional_millionths_arg,
+			negotiate_anchors_zero_fee_htlc_tx: negotiate_anchors_zero_fee_htlc_tx_arg,
+			negotiate_anchor_zero_fee_commitments: negotiate_anchor_zero_fee_commitments_arg,
+			our_max_accepted_htlcs: our_max_accepted_htlcs_arg,
+		} }
+	}
+	/// Confirmations we will wait for before considering the channel locked in.
+	/// Applied only for inbound channels (see [`ChannelHandshakeLimits::max_minimum_depth`] for the
+	/// equivalent limit applied to outbound channels).
+	///
+	/// Also used when splicing the channel for the number of confirmations needed before sending a
+	/// `splice_locked` message to the counterparty. The spliced funds are considered locked in when
+	/// both parties have exchanged `splice_locked`.
+	///
+	/// A lower-bound of `1` is applied, requiring all channels to have a confirmed commitment
+	/// transaction before operation. If you wish to accept channels with zero confirmations, see
+	/// [`UserConfig::manually_accept_inbound_channels`] and
+	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`].
+	///
+	/// Default value: `6`
+	///
+	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
+	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer_0conf
+	pub fn get_minimum_depth(&self) -> u32 {
+		let inner_val = &self.inner.minimum_depth;
+		*inner_val
+	}
+	/// Set to the number of blocks we require our counterparty to wait to claim their money (ie
+	/// the number of blocks we have to punish our counterparty if they broadcast a revoked
+	/// transaction).
+	///
+	/// This is one of the main parameters of our security model. We (or one of our watchtowers) MUST
+	/// be online to check for revoked transactions on-chain at least once every our_to_self_delay
+	/// blocks (minus some margin to allow us enough time to broadcast and confirm a transaction,
+	/// possibly with time in between to RBF the spending transaction).
+	///
+	/// Meanwhile, asking for a too high delay, we bother peer to freeze funds for nothing in
+	/// case of an honest unilateral channel close, which implicitly decrease the economic value of
+	/// our channel.
+	///
+	/// Default value: [`BREAKDOWN_TIMEOUT`] (We enforce it as a minimum at channel opening so you
+	/// can tweak config to ask for more security, not less.)
+	pub fn get_our_to_self_delay(&self) -> u16 {
+		let inner_val = &self.inner.our_to_self_delay;
+		*inner_val
+	}
+	/// Set to the smallest value HTLC we will accept to process.
+	///
+	/// This value is sent to our counterparty on channel-open and we close the channel any time
+	/// our counterparty misbehaves by sending us an HTLC with a value smaller than this.
+	///
+	/// Default value: `1` (If the value is less than `1`, it is ignored and set to `1`, as is
+	/// required by the protocol.
+	pub fn get_our_htlc_minimum_msat(&self) -> u64 {
+		let inner_val = &self.inner.our_htlc_minimum_msat;
+		*inner_val
+	}
+	/// Sets the percentage of the channel value we will cap the total value of outstanding inbound
+	/// HTLCs to.
+	///
+	/// This can be set to a value between 1-100, where the value corresponds to the percent of the
+	/// channel value in whole percentages.
+	///
+	/// Note that:
+	/// * If configured to another value than the default value `10`, any new channels created with
+	///   the non default value will cause versions of LDK prior to 0.0.104 to refuse to read the
+	///   `ChannelManager`.
+	///
+	/// * This caps the total value for inbound HTLCs in-flight only, and there's currently
+	///   no way to configure the cap for the total value of outbound HTLCs in-flight.
+	///
+	/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
+	///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
+	///   restrict exposure to loss due to being offline for too long.
+	///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
+	///   for more information.
+	///
+	/// Default value: `10`
+	///
+	/// Minimum value: `1` (Any values less will be treated as `1` instead.)
+	///
+	/// Maximum value: `100` (Any values larger will be treated as `100` instead.)
+	pub fn get_max_inbound_htlc_value_in_flight_percent_of_channel(&self) -> u8 {
+		let inner_val = &self.inner.max_inbound_htlc_value_in_flight_percent_of_channel;
+		*inner_val
+	}
+	/// If set, we attempt to negotiate the `scid_privacy` (referred to as `scid_alias` in the
+	/// BOLTs) option for outbound private channels. This provides better privacy by not including
+	/// our real on-chain channel UTXO in each invoice and requiring that our counterparty only
+	/// relay HTLCs to us using the channel's SCID alias.
+	///
+	/// If this option is set, channels may be created that will not be readable by LDK versions
+	/// prior to 0.0.106, causing [`ChannelManager`]'s read method to return a
+	/// [`DecodeError::InvalidValue`].
+	///
+	/// Note that setting this to true does *not* prevent us from opening channels with
+	/// counterparties that do not support the `scid_alias` option; we will simply fall back to a
+	/// private channel without that option.
+	///
+	/// Ignored if the channel is negotiated to be announced, see
+	/// [`ChannelHandshakeConfig::announce_for_forwarding`] and
+	/// [`ChannelHandshakeLimits::force_announced_channel_preference`] for more.
+	///
+	/// Default value: `false` (This value is likely to change to `true` in the future.)
+	///
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	/// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+	pub fn get_negotiate_scid_privacy(&self) -> bool {
+		let inner_val = &self.inner.negotiate_scid_privacy;
+		*inner_val
+	}
+	/// Set to announce the channel publicly and notify all nodes that they can route via this
+	/// channel.
+	///
+	/// This should only be set to true for nodes which expect to be online reliably.
+	///
+	/// As the node which funds a channel picks this value this will only apply for new outbound
+	/// channels unless [`ChannelHandshakeLimits::force_announced_channel_preference`] is set.
+	///
+	/// Default value: `false`
+	pub fn get_announce_for_forwarding(&self) -> bool {
+		let inner_val = &self.inner.announce_for_forwarding;
+		*inner_val
+	}
+	/// When set, we commit to an upfront shutdown_pubkey at channel open. If our counterparty
+	/// supports it, they will then enforce the mutual-close output to us matches what we provided
+	/// at intialization, preventing us from closing to an alternate pubkey.
+	///
+	/// This is set to true by default to provide a slight increase in security, though ultimately
+	/// any attacker who is able to take control of a channel can just as easily send the funds via
+	/// lightning payments, so we never require that our counterparties support this option.
+	///
+	/// The upfront key committed is provided from [`SignerProvider::get_shutdown_scriptpubkey`].
+	///
+	/// Default value: `true`
+	///
+	/// [`SignerProvider::get_shutdown_scriptpubkey`]: crate::sign::SignerProvider::get_shutdown_scriptpubkey
+	pub fn get_commit_upfront_shutdown_pubkey(&self) -> bool {
+		let inner_val = &self.inner.commit_upfront_shutdown_pubkey;
+		*inner_val
+	}
+	/// The Proportion of the channel value to configure as counterparty's channel reserve,
+	/// i.e., `their_channel_reserve_satoshis` for both outbound and inbound channels.
+	///
+	/// `their_channel_reserve_satoshis` is the minimum balance that the other node has to maintain
+	/// on their side, at all times.
+	/// This ensures that if our counterparty broadcasts a revoked state, we can punish them by
+	/// claiming at least this value on chain.
+	///
+	/// Channel reserve values greater than 30% could be considered highly unreasonable, since that
+	/// amount can never be used for payments.
+	/// Also, if our selected channel reserve for counterparty and counterparty's selected
+	/// channel reserve for us sum up to equal or greater than channel value, channel negotiations
+	/// will fail.
+	///
+	/// Note: Versions of LDK earlier than v0.0.104 will fail to read channels with any channel reserve
+	/// other than the default value.
+	///
+	/// Default value: `10_000` millionths (i.e., 1% of channel value)
+	///
+	/// Minimum value: If the calculated proportional value is less than `1000` sats, it will be
+	///                treated as `1000` sats instead, which is a safe implementation-specific lower
+	///                bound.
+	///
+	/// Maximum value: `1_000_000` (i.e., 100% of channel value. Any values larger than one million
+	///                will be treated as one million instead, although channel negotiations will
+	///                fail in that case.)
+	pub fn get_their_channel_reserve_proportional_millionths(&self) -> u32 {
+		let inner_val = &self.inner.their_channel_reserve_proportional_millionths;
+		*inner_val
+	}
+	/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx`option for all future
+	/// channels. This feature requires having a reserve of onchain funds readily available to bump
+	/// transactions in the event of a channel force close to avoid the possibility of losing funds.
+	///
+	/// Note that if you wish accept inbound channels with anchor outputs, you must enable
+	/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
+	/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
+	/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
+	/// channels featuring anchor outputs in the event of a force close.
+	///
+	/// If this option is set, channels may be created that will not be readable by LDK versions
+	/// prior to 0.0.116, causing [`ChannelManager`]'s read method to return a
+	/// [`DecodeError::InvalidValue`].
+	///
+	/// Note that setting this to true does *not* prevent us from opening channels with
+	/// counterparties that do not support the `anchors_zero_fee_htlc_tx` option; we will simply
+	/// fall back to a `static_remote_key` channel.
+	///
+	/// Default value: `false` (This value is likely to change to `true` in the future.)
+	///
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
+	/// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+	pub fn get_negotiate_anchors_zero_fee_htlc_tx(&self) -> bool {
+		let inner_val = &self.inner.negotiate_anchors_zero_fee_htlc_tx;
+		*inner_val
+	}
+	/// If set, we attempt to negotiate the `zero_fee_commitments` option for all future channels.
+	///
+	/// These channels operate very similarly to the `anchors_zero_fee_htlc` channels but rely on
+	/// [TRUC] to assign zero fee to the commitment transactions themselves, avoiding many protocol
+	/// edge-cases involving fee updates and greatly simplifying the concept of your \"balance\" in
+	/// lightning.
+	///
+	/// Like `anchors_zero_fee_htlc` channels, this feature requires having a reserve of onchain
+	/// funds readily available to bump transactions in the event of a channel force close to avoid
+	/// the possibility of losing funds.
+	///
+	/// Note that if you wish accept inbound channels with anchor outputs, you must enable
+	/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
+	/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
+	/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
+	/// channels featuring anchor outputs in the event of a force close.
+	///
+	/// If this option is set, channels may be created that will not be readable by LDK versions
+	/// prior to 0.2, causing [`ChannelManager`]'s read method to return a
+	/// [`DecodeError::InvalidValue`].
+	///
+	/// Note that setting this to true does *not* prevent us from opening channels with
+	/// counterparties that do not support the `zero_fee_commitments` option; we will simply fall
+	/// back to a `anchors_zero_fee_htlc` (if [`Self::negotiate_anchors_zero_fee_htlc_tx`]
+	/// is set) or `static_remote_key` channel.
+	///
+	/// For a force-close transaction to reach miners and get confirmed,
+	/// zero-fee commitment channels require a path from your Bitcoin node to miners that
+	/// relays TRUC transactions (BIP 431), P2A outputs, and Ephemeral Dust. Currently, only
+	/// nodes running Bitcoin Core v29 and above relay transactions with these features.
+	///
+	/// Default value: `false` (This value is likely to change to `true` in the future.)
+	///
+	/// [TRUC]: (https://bitcoinops.org/en/topics/version-3-transaction-relay/)
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
+	/// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+	pub fn get_negotiate_anchor_zero_fee_commitments(&self) -> bool {
+		let inner_val = &self.inner.negotiate_anchor_zero_fee_commitments;
+		*inner_val
+	}
+	/// The maximum number of HTLCs in-flight from our counterparty towards us at the same time.
+	///
+	/// Increasing the value can help improve liquidity and stability in
+	/// routing at the cost of higher long term disk / DB usage.
+	///
+	/// Note: Versions of LDK earlier than v0.0.115 will fail to read channels with a configuration
+	/// other than the default value.
+	///
+	/// Default value: `50`
+	///
+	/// Maximum value: depends on channel type, see docs on [`max_htlcs`] (any values over the
+	///                maximum will be silently reduced to the maximum).
+	///
+	/// [`max_htlcs`]: crate::ln::chan_utils::max_htlcs
+	pub fn get_our_max_accepted_htlcs(&self) -> u16 {
+		let inner_val = &self.inner.our_max_accepted_htlcs;
+		*inner_val
+	}
+}
+
+/// Optional channel limits which are applied during channel creation.
+///
+/// These limits are only applied to our counterparty's limits, not our own.
+///
+/// Use `0` or `<type>::max_value()` as appropriate to skip checking.
+///
+/// Provides sane defaults for most configurations.
+///
+/// Most additional limits are disabled except those with which specify a default in individual
+/// field documentation. Note that this may result in barely-usable channels, but since they
+/// are applied mostly only to incoming channels that's not much of a problem.
+#[derive(uniffi::Object)]
+pub struct ChannelHandshakeLimits {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::ChannelHandshakeLimits,
+}
+#[uniffi::export]
+impl ChannelHandshakeLimits {
+	/// Constructs a new ChannelHandshakeLimits given each field
+	#[uniffi::constructor]
+	pub fn new(min_funding_satoshis_arg: u64, max_funding_satoshis_arg: u64, max_htlc_minimum_msat_arg: u64, min_max_htlc_value_in_flight_msat_arg: u64, max_channel_reserve_satoshis_arg: u64, min_max_accepted_htlcs_arg: u16, max_minimum_depth_arg: u32, trust_own_funding_0conf_arg: bool, force_announced_channel_preference_arg: bool, their_to_self_delay_arg: u16) -> Self {
+		Self { inner: lightning::util::config::ChannelHandshakeLimits {
+			min_funding_satoshis: min_funding_satoshis_arg,
+			max_funding_satoshis: max_funding_satoshis_arg,
+			max_htlc_minimum_msat: max_htlc_minimum_msat_arg,
+			min_max_htlc_value_in_flight_msat: min_max_htlc_value_in_flight_msat_arg,
+			max_channel_reserve_satoshis: max_channel_reserve_satoshis_arg,
+			min_max_accepted_htlcs: min_max_accepted_htlcs_arg,
+			max_minimum_depth: max_minimum_depth_arg,
+			trust_own_funding_0conf: trust_own_funding_0conf_arg,
+			force_announced_channel_preference: force_announced_channel_preference_arg,
+			their_to_self_delay: their_to_self_delay_arg,
+		} }
+	}
+	/// Minimum allowed satoshis when a channel is funded. This is supplied by the sender and so
+	/// only applies to inbound channels.
+	///
+	/// Default value: `1000`
+	/// (Minimum of [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`])
+	pub fn get_min_funding_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.min_funding_satoshis;
+		*inner_val
+	}
+	/// Maximum allowed satoshis when a channel is funded. This is supplied by the sender and so
+	/// only applies to inbound channels.
+	///
+	/// Default value: `2^24 - 1`
+	pub fn get_max_funding_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.max_funding_satoshis;
+		*inner_val
+	}
+	/// The remote node sets a limit on the minimum size of HTLCs we can send to them. This allows
+	/// you to limit the maximum minimum-size they can require.
+	///
+	/// Default value: `u64::max_value`
+	pub fn get_max_htlc_minimum_msat(&self) -> u64 {
+		let inner_val = &self.inner.max_htlc_minimum_msat;
+		*inner_val
+	}
+	/// The remote node sets a limit on the maximum value of pending HTLCs to them at any given
+	/// time to limit their funds exposure to HTLCs. This allows you to set a minimum such value.
+	///
+	/// Default value: `0`
+	pub fn get_min_max_htlc_value_in_flight_msat(&self) -> u64 {
+		let inner_val = &self.inner.min_max_htlc_value_in_flight_msat;
+		*inner_val
+	}
+	/// The remote node will require we keep a certain amount in direct payment to ourselves at all
+	/// time, ensuring that we are able to be punished if we broadcast an old state. This allows to
+	/// you limit the amount which we will have to keep to ourselves (and cannot use for HTLCs).
+	///
+	/// Default value: `u64::max_value`.
+	pub fn get_max_channel_reserve_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.max_channel_reserve_satoshis;
+		*inner_val
+	}
+	/// The remote node sets a limit on the maximum number of pending HTLCs to them at any given
+	/// time. This allows you to set a minimum such value.
+	///
+	/// Default value: `0`
+	pub fn get_min_max_accepted_htlcs(&self) -> u16 {
+		let inner_val = &self.inner.min_max_accepted_htlcs;
+		*inner_val
+	}
+	/// Before a channel is usable the funding transaction will need to be confirmed by at least a
+	/// certain number of blocks, specified by the node which is not the funder (as the funder can
+	/// assume they aren't going to double-spend themselves).
+	/// This config allows you to set a limit on the maximum amount of time to wait.
+	///
+	/// Default value: `144`, or roughly one day and only applies to outbound channels
+	pub fn get_max_minimum_depth(&self) -> u32 {
+		let inner_val = &self.inner.max_minimum_depth;
+		*inner_val
+	}
+	/// Whether we implicitly trust funding transactions generated by us for our own outbound
+	/// channels to not be double-spent.
+	///
+	/// If this is set, we assume that our own funding transactions are *never* double-spent, and
+	/// thus we can trust them without any confirmations. This is generally a reasonable
+	/// assumption, given we're the only ones who could ever double-spend it (assuming we have sole
+	/// control of the signing keys).
+	///
+	/// You may wish to un-set this if you allow the user to (or do in an automated fashion)
+	/// double-spend the funding transaction to RBF with an alternative channel open.
+	///
+	/// This only applies if our counterparty set their confirmations-required value to `0`, and we
+	/// always trust our own funding transaction at `1` confirmation irrespective of this value.
+	/// Thus, this effectively acts as a `min_minimum_depth`, with the only possible values being
+	/// `true` (`0`) and `false` (`1`).
+	///
+	/// Default value: `true`
+	pub fn get_trust_own_funding_0conf(&self) -> bool {
+		let inner_val = &self.inner.trust_own_funding_0conf;
+		*inner_val
+	}
+	/// Set to force an incoming channel to match our announced channel preference in
+	/// [`ChannelHandshakeConfig::announce_for_forwarding`].
+	///
+	/// For a node which is not online reliably, this should be set to true and
+	/// [`ChannelHandshakeConfig::announce_for_forwarding`] set to false, ensuring that no announced (aka public)
+	/// channels will ever be opened.
+	///
+	/// Default value: `true`
+	pub fn get_force_announced_channel_preference(&self) -> bool {
+		let inner_val = &self.inner.force_announced_channel_preference;
+		*inner_val
+	}
+	/// Set to the amount of time we're willing to wait to claim money back to us.
+	///
+	/// Not checking this value would be a security issue, as our peer would be able to set it to
+	/// max relative lock-time (a year) and we would \"lose\" money as it would be locked for a long time.
+	///
+	/// Default value: `2016`, which we also enforce as a maximum value so you can tweak config to
+	/// reduce the loss of having useless locked funds (if your peer accepts)
+	pub fn get_their_to_self_delay(&self) -> u16 {
+		let inner_val = &self.inner.their_to_self_delay;
+		*inner_val
+	}
+}
+
+/// Options for how to set the max dust exposure allowed on a channel. See
+/// [`ChannelConfig::max_dust_htlc_exposure`] for details.
+#[derive(uniffi::Object)]
+pub struct MaxDustHTLCExposure {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::MaxDustHTLCExposure,
+}
+#[uniffi::export]
+impl MaxDustHTLCExposure {
+	/// Serialize the MaxDustHTLCExposure object into a byte array which can be read by MaxDustHTLCExposure::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a MaxDustHTLCExposure from a byte array, created by MaxDustHTLCExposure::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::util::config::MaxDustHTLCExposure as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(MaxDustHTLCExposure { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Options which apply on a per-channel basis and may change at runtime or based on negotiation
+/// with our counterparty.
+#[derive(uniffi::Object)]
+pub struct ChannelConfig {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::ChannelConfig,
+}
+#[uniffi::export]
+impl ChannelConfig {
+	/// Constructs a new ChannelConfig given each field
+	#[uniffi::constructor]
+	pub fn new(forwarding_fee_proportional_millionths_arg: u32, forwarding_fee_base_msat_arg: u32, cltv_expiry_delta_arg: u16, max_dust_htlc_exposure_arg: std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure>, force_close_avoidance_max_fee_satoshis_arg: u64, accept_underpaying_htlcs_arg: bool) -> Self {
+		Self { inner: lightning::util::config::ChannelConfig {
+			forwarding_fee_proportional_millionths: forwarding_fee_proportional_millionths_arg,
+			forwarding_fee_base_msat: forwarding_fee_base_msat_arg,
+			cltv_expiry_delta: cltv_expiry_delta_arg,
+			max_dust_htlc_exposure: Clone::clone(&max_dust_htlc_exposure_arg.inner),
+			force_close_avoidance_max_fee_satoshis: force_close_avoidance_max_fee_satoshis_arg,
+			accept_underpaying_htlcs: accept_underpaying_htlcs_arg,
+		} }
+	}
+	/// Serialize the ChannelConfig object into a byte array which can be read by ChannelConfig::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ChannelConfig from a byte array, created by ChannelConfig::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::util::config::ChannelConfig as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelConfig { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Amount (in millionths of a satoshi) charged per satoshi for payments forwarded outbound
+	/// over the channel.
+	/// This may be allowed to change at runtime in a later update, however doing so must result in
+	/// update messages sent to notify all nodes of our updated relay fee.
+	///
+	/// Default value: `0`
+	pub fn get_forwarding_fee_proportional_millionths(&self) -> u32 {
+		let inner_val = &self.inner.forwarding_fee_proportional_millionths;
+		*inner_val
+	}
+	/// Amount (in milli-satoshi) charged for payments forwarded outbound over the channel, in
+	/// excess of [`forwarding_fee_proportional_millionths`].
+	/// This may be allowed to change at runtime in a later update, however doing so must result in
+	/// update messages sent to notify all nodes of our updated relay fee.
+	///
+	/// The default value of a single satoshi roughly matches the market rate on many routing nodes
+	/// as of July 2021. Adjusting it upwards or downwards may change whether nodes route through
+	/// this node.
+	///
+	/// Default value: `1000`
+	///
+	/// [`forwarding_fee_proportional_millionths`]: ChannelConfig::forwarding_fee_proportional_millionths
+	pub fn get_forwarding_fee_base_msat(&self) -> u32 {
+		let inner_val = &self.inner.forwarding_fee_base_msat;
+		*inner_val
+	}
+	/// The difference in the CLTV value between incoming HTLCs and an outbound HTLC forwarded over
+	/// the channel this config applies to.
+	///
+	/// This is analogous to [`ChannelHandshakeConfig::our_to_self_delay`] but applies to in-flight
+	/// HTLC balance when a channel appears on-chain whereas
+	/// [`ChannelHandshakeConfig::our_to_self_delay`] applies to the remaining
+	/// (non-HTLC-encumbered) balance.
+	///
+	/// Thus, for HTLC-encumbered balances to be enforced on-chain when a channel is force-closed,
+	/// we (or one of our watchtowers) MUST be online to check for broadcast of the current
+	/// commitment transaction at least once per this many blocks (minus some margin to allow us
+	/// enough time to broadcast and confirm a transaction, possibly with time in between to RBF
+	/// the spending transaction).
+	///
+	/// Default value: `72` (12 hours at an average of 6 blocks/hour)
+	///
+	/// Minimum value: [`MIN_CLTV_EXPIRY_DELTA`] (Any values less than this will be treated as
+	///                [`MIN_CLTV_EXPIRY_DELTA`] instead.)
+	///
+	/// [`MIN_CLTV_EXPIRY_DELTA`]: crate::ln::channelmanager::MIN_CLTV_EXPIRY_DELTA
+	pub fn get_cltv_expiry_delta(&self) -> u16 {
+		let inner_val = &self.inner.cltv_expiry_delta;
+		*inner_val
+	}
+	/// Limit our total exposure to potential loss to on-chain fees on close, including in-flight
+	/// HTLCs which are burned to fees as they are too small to claim on-chain and fees on
+	/// commitment transaction(s) broadcasted by our counterparty in excess of our own fee estimate.
+	///
+	/// # HTLC-based Dust Exposure
+	///
+	/// When an HTLC present in one of our channels is below a \"dust\" threshold, the HTLC will
+	/// not be claimable on-chain, instead being turned into additional miner fees if either
+	/// party force-closes the channel. Because the threshold is per-HTLC, our total exposure
+	/// to such payments may be substantial if there are many dust HTLCs present when the
+	/// channel is force-closed.
+	///
+	/// The dust threshold for each HTLC is based on the `dust_limit_satoshis` for each party in a
+	/// channel negotiated throughout the channel open process, along with the fees required to have
+	/// a broadcastable HTLC spending transaction. When a channel supports anchor outputs
+	/// (specifically the zero fee HTLC transaction variant), this threshold no longer takes into
+	/// account the HTLC transaction fee as it is zero. Because of this, you may want to set this
+	/// value to a fixed limit for channels using anchor outputs, while the fee rate multiplier
+	/// variant is primarily intended for use with pre-anchor channels.
+	///
+	/// The selected limit is applied for sent, forwarded, and received HTLCs and limits the total
+	/// exposure across all three types per-channel.
+	///
+	/// # Transaction Fee Dust Exposure
+	///
+	/// Further, counterparties broadcasting a commitment transaction in a force-close may result
+	/// in other balance being burned to fees, and thus all fees on commitment and HTLC
+	/// transactions in excess of our local fee estimates are included in the dust calculation.
+	///
+	/// Because of this, another way to look at this limit is to divide it by 43,000 (or 218,750
+	/// for non-anchor channels) and see it as the maximum feerate disagreement (in sats/vB) per
+	/// non-dust HTLC we're allowed to have with our peers before risking a force-closure for
+	/// inbound channels.
+	///
+	/// Thus, for the default value of 10_000 * a current feerate estimate of 10 sat/vB (or 2,500
+	/// sat/KW), we risk force-closure if we disagree with our peer by:
+	/// * `10_000 * 2_500 / 43_000 / (483*2)` = 0.6 sat/vB for anchor channels with 483 HTLCs in
+	///   both directions (the maximum),
+	/// * `10_000 * 2_500 / 43_000 / (50*2)` = 5.8 sat/vB for anchor channels with 50 HTLCs in both
+	///   directions (the LDK default max from [`ChannelHandshakeConfig::our_max_accepted_htlcs`])
+	/// * `10_000 * 2_500 / 218_750 / (483*2)` = 0.1 sat/vB for non-anchor channels with 483 HTLCs
+	///   in both directions (the maximum),
+	/// * `10_000 * 2_500 / 218_750 / (50*2)` = 1.1 sat/vB for non-anchor channels with 50 HTLCs
+	///   in both (the LDK default maximum from [`ChannelHandshakeConfig::our_max_accepted_htlcs`])
+	///
+	/// Note that when using [`MaxDustHTLCExposure::FeeRateMultiplier`] this maximum disagreement
+	/// will scale linearly with increases (or decreases) in the our feerate estimates. Further,
+	/// for anchor channels we expect our counterparty to use a relatively low feerate estimate
+	/// while we use [`ConfirmationTarget::MaximumFeeEstimate`] (which should be relatively high)
+	/// and feerate disagreement force-closures should only occur when theirs is higher than ours.
+	///
+	/// Default value: [`MaxDustHTLCExposure::FeeRateMultiplier`] with a multiplier of `10_000`
+	///
+	/// [`ConfirmationTarget::MaximumFeeEstimate`]: crate::chain::chaininterface::ConfirmationTarget::MaximumFeeEstimate
+	pub fn get_max_dust_htlc_exposure(&self) -> std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure> {
+		let inner_val = &self.inner.max_dust_htlc_exposure;
+		std::sync::Arc::new(crate::lightning::util::config::MaxDustHTLCExposure { inner: Clone::clone(inner_val) })
+	}
+	/// The additional fee we're willing to pay to avoid waiting for the counterparty's
+	/// `to_self_delay` to reclaim funds.
+	///
+	/// When we close a channel cooperatively with our counterparty, we negotiate a fee for the
+	/// closing transaction which both sides find acceptable, ultimately paid by the channel
+	/// funder/initiator.
+	///
+	/// When we are the funder, because we have to pay the channel closing fee, we bound the
+	/// acceptable fee by our [`ChannelCloseMinimum`] and [`NonAnchorChannelFee`] fees, with the upper bound increased by
+	/// this value. Because the on-chain fee we'd pay to force-close the channel is kept near our
+	/// [`NonAnchorChannelFee`] feerate during normal operation, this value represents the additional fee we're
+	/// willing to pay in order to avoid waiting for our counterparty's to_self_delay to reclaim our
+	/// funds.
+	///
+	/// When we are not the funder, we require the closing transaction fee pay at least our
+	/// [`ChannelCloseMinimum`] fee estimate, but allow our counterparty to pay as much fee as they like.
+	/// Thus, this value is ignored when we are not the funder.
+	///
+	/// Default value: `1000`
+	///
+	/// [`NonAnchorChannelFee`]: crate::chain::chaininterface::ConfirmationTarget::NonAnchorChannelFee
+	/// [`ChannelCloseMinimum`]: crate::chain::chaininterface::ConfirmationTarget::ChannelCloseMinimum
+	pub fn get_force_close_avoidance_max_fee_satoshis(&self) -> u64 {
+		let inner_val = &self.inner.force_close_avoidance_max_fee_satoshis;
+		*inner_val
+	}
+	/// If set, allows this channel's counterparty to skim an additional fee off this node's inbound
+	/// HTLCs. Useful for liquidity providers to offload on-chain channel costs to end users.
+	///
+	/// Usage:
+	/// - The payee will set this option and set its invoice route hints to use [intercept scids]
+	///   generated by this channel's counterparty.
+	/// - The counterparty will get an [`HTLCIntercepted`] event upon payment forward, and call
+	///   [`forward_intercepted_htlc`] with less than the amount provided in
+	///   [`HTLCIntercepted::expected_outbound_amount_msat`]. The difference between the expected and
+	///   actual forward amounts is their fee. See
+	///   <https://github.com/BitcoinAndLightningLayerSpecs/lsp/tree/main/LSPS2#flow-lsp-trusts-client-model>
+	///   for how this feature may be used in the LSP use case.
+	///
+	/// # Note
+	/// It's important for payee wallet software to verify that [`PaymentClaimable::amount_msat`] is
+	/// as-expected if this feature is activated, otherwise they may lose money!
+	/// [`PaymentClaimable::counterparty_skimmed_fee_msat`] provides the fee taken by the
+	/// counterparty.
+	///
+	/// # Note
+	/// Switching this config flag on may break compatibility with versions of LDK prior to 0.0.116.
+	/// Unsetting this flag between restarts may lead to payment receive failures.
+	///
+	/// Default value: `false`
+	///
+	/// [intercept scids]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
+	/// [`forward_intercepted_htlc`]: crate::ln::channelmanager::ChannelManager::forward_intercepted_htlc
+	/// [`HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	/// [`HTLCIntercepted::expected_outbound_amount_msat`]: crate::events::Event::HTLCIntercepted::expected_outbound_amount_msat
+	/// [`PaymentClaimable::amount_msat`]: crate::events::Event::PaymentClaimable::amount_msat
+	/// [`PaymentClaimable::counterparty_skimmed_fee_msat`]: crate::events::Event::PaymentClaimable::counterparty_skimmed_fee_msat
+	pub fn get_accept_underpaying_htlcs(&self) -> bool {
+		let inner_val = &self.inner.accept_underpaying_htlcs;
+		*inner_val
+	}
+}
+
+/// A parallel struct to [`ChannelConfig`] to define partial updates.
+#[derive(uniffi::Object)]
+pub struct ChannelConfigUpdate {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::ChannelConfigUpdate,
+}
+#[uniffi::export]
+impl ChannelConfigUpdate {
+	/// Constructs a new ChannelConfigUpdate given each field
+	#[uniffi::constructor]
+	pub fn new(forwarding_fee_proportional_millionths_arg: Option<u32>, forwarding_fee_base_msat_arg: Option<u32>, cltv_expiry_delta_arg: Option<u16>, max_dust_htlc_exposure_msat_arg: Option<std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure>>, force_close_avoidance_max_fee_satoshis_arg: Option<u64>, accept_underpaying_htlcs_arg: Option<bool>) -> Self {
+		Self { inner: lightning::util::config::ChannelConfigUpdate {
+			forwarding_fee_proportional_millionths: forwarding_fee_proportional_millionths_arg.map(|inner_arg| inner_arg),
+			forwarding_fee_base_msat: forwarding_fee_base_msat_arg.map(|inner_arg| inner_arg),
+			cltv_expiry_delta: cltv_expiry_delta_arg.map(|inner_arg| inner_arg),
+			max_dust_htlc_exposure_msat: max_dust_htlc_exposure_msat_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			force_close_avoidance_max_fee_satoshis: force_close_avoidance_max_fee_satoshis_arg.map(|inner_arg| inner_arg),
+			accept_underpaying_htlcs: accept_underpaying_htlcs_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Amount (in millionths of a satoshi) charged per satoshi for payments forwarded outbound over the channel. See
+	/// [`ChannelConfig::forwarding_fee_proportional_millionths`].
+	pub fn get_forwarding_fee_proportional_millionths(&self) -> Option<u32> {
+		let inner_val = &self.inner.forwarding_fee_proportional_millionths;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// Amount (in milli-satoshi) charged for payments forwarded outbound over the channel. See
+	/// [`ChannelConfig::forwarding_fee_base_msat`].
+	pub fn get_forwarding_fee_base_msat(&self) -> Option<u32> {
+		let inner_val = &self.inner.forwarding_fee_base_msat;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The difference in the CLTV value between incoming HTLCs and an outbound HTLC forwarded over the channel this
+	/// config applies to. See [`ChannelConfig::cltv_expiry_delta`].
+	pub fn get_cltv_expiry_delta(&self) -> Option<u16> {
+		let inner_val = &self.inner.cltv_expiry_delta;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The total exposure we are willing to allow to dust HTLCs. See [`ChannelConfig::max_dust_htlc_exposure`].
+	pub fn get_max_dust_htlc_exposure_msat(&self) -> Option<std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure>> {
+		let inner_val = &self.inner.max_dust_htlc_exposure_msat;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::MaxDustHTLCExposure { inner: Clone::clone(inner_val) }))
+	}
+	/// The additional fee we're willing to pay to avoid waiting for the counterparty's `to_self_delay` to reclaim
+	/// funds. See [`ChannelConfig::force_close_avoidance_max_fee_satoshis`].
+	pub fn get_force_close_avoidance_max_fee_satoshis(&self) -> Option<u64> {
+		let inner_val = &self.inner.force_close_avoidance_max_fee_satoshis;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// If set, allows this channel's counterparty to skim an additional fee off this node's inbound HTLCs. See
+	/// [`ChannelConfig::accept_underpaying_htlcs`].
+	pub fn get_accept_underpaying_htlcs(&self) -> Option<bool> {
+		let inner_val = &self.inner.accept_underpaying_htlcs;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+}
+
+/// Top-level config which holds ChannelHandshakeLimits and ChannelConfig.
+///
+/// `Default::default()` provides sane defaults for most configurations
+/// (but currently with zero relay fees!)
+#[derive(uniffi::Object)]
+pub struct UserConfig {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::UserConfig,
+}
+#[uniffi::export]
+impl UserConfig {
+	/// Constructs a new UserConfig given each field
+	#[uniffi::constructor]
+	pub fn new(channel_handshake_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig>, channel_handshake_limits_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits>, channel_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelConfig>, accept_forwards_to_priv_channels_arg: bool, accept_inbound_channels_arg: bool, manually_accept_inbound_channels_arg: bool, accept_intercept_htlcs_arg: bool, manually_handle_bolt12_invoices_arg: bool, enable_htlc_hold_arg: bool, hold_outbound_htlcs_at_next_hop_arg: bool, reject_inbound_splices_arg: bool) -> Self {
+		Self { inner: lightning::util::config::UserConfig {
+			channel_handshake_config: Clone::clone(&channel_handshake_config_arg.inner),
+			channel_handshake_limits: Clone::clone(&channel_handshake_limits_arg.inner),
+			channel_config: Clone::clone(&channel_config_arg.inner),
+			accept_forwards_to_priv_channels: accept_forwards_to_priv_channels_arg,
+			accept_inbound_channels: accept_inbound_channels_arg,
+			manually_accept_inbound_channels: manually_accept_inbound_channels_arg,
+			accept_intercept_htlcs: accept_intercept_htlcs_arg,
+			manually_handle_bolt12_invoices: manually_handle_bolt12_invoices_arg,
+			enable_htlc_hold: enable_htlc_hold_arg,
+			hold_outbound_htlcs_at_next_hop: hold_outbound_htlcs_at_next_hop_arg,
+			reject_inbound_splices: reject_inbound_splices_arg,
+		} }
+	}
+	/// Channel handshake config that we propose to our counterparty.
+	pub fn get_channel_handshake_config(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig> {
+		let inner_val = &self.inner.channel_handshake_config;
+		std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeConfig { inner: Clone::clone(inner_val) })
+	}
+	/// Limits applied to our counterparty's proposed channel handshake config settings.
+	pub fn get_channel_handshake_limits(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits> {
+		let inner_val = &self.inner.channel_handshake_limits;
+		std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeLimits { inner: Clone::clone(inner_val) })
+	}
+	/// Channel config which affects behavior during channel lifetime.
+	pub fn get_channel_config(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelConfig> {
+		let inner_val = &self.inner.channel_config;
+		std::sync::Arc::new(crate::lightning::util::config::ChannelConfig { inner: Clone::clone(inner_val) })
+	}
+	/// If this is set to `false`, we will reject any HTLCs which were to be forwarded over private
+	/// channels. This prevents us from taking on HTLC-forwarding risk when we intend to run as a
+	/// node which is not online reliably.
+	///
+	/// For nodes which are not online reliably, you should set all channels to *not* be announced
+	/// (using [`ChannelHandshakeConfig::announce_for_forwarding`] and
+	/// [`ChannelHandshakeLimits::force_announced_channel_preference`]) and set this to `false` to
+	/// ensure you are not exposed to any forwarding risk.
+	///
+	/// Note that because you cannot change a channel's announced state after creation, there is no
+	/// way to disable forwarding on public channels retroactively. Thus, in order to change a node
+	/// from a publicly-announced forwarding node to a private non-forwarding node you must close
+	/// all your channels and open new ones. For privacy, you should also change your node_id
+	/// (swapping all private and public key material for new ones) at that time.
+	///
+	/// Note that this setting does not apply for intercepted payments that are surfaced via
+	/// [`Event::HTLCIntercepted`] and manually forwarded.
+	///
+	/// Default value: `false`
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	pub fn get_accept_forwards_to_priv_channels(&self) -> bool {
+		let inner_val = &self.inner.accept_forwards_to_priv_channels;
+		*inner_val
+	}
+	/// If this is set to `false`, we do not accept inbound requests to open a new channel.
+	///
+	/// Default value: `true`
+	pub fn get_accept_inbound_channels(&self) -> bool {
+		let inner_val = &self.inner.accept_inbound_channels;
+		*inner_val
+	}
+	/// If this is set to `true`, the user needs to manually accept inbound requests to open a new
+	/// channel.
+	///
+	/// When set to `true`, [`Event::OpenChannelRequest`] will be triggered once a request to open a
+	/// new inbound channel is received through a [`msgs::OpenChannel`] message. In that case, a
+	/// [`msgs::AcceptChannel`] message will not be sent back to the counterparty node unless the
+	/// user explicitly chooses to accept the request.
+	///
+	/// Default value: `false`
+	///
+	/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
+	/// [`msgs::OpenChannel`]: crate::ln::msgs::OpenChannel
+	/// [`msgs::AcceptChannel`]: crate::ln::msgs::AcceptChannel
+	pub fn get_manually_accept_inbound_channels(&self) -> bool {
+		let inner_val = &self.inner.manually_accept_inbound_channels;
+		*inner_val
+	}
+	///  If this is set to `true`, LDK will intercept HTLCs that are attempting to be forwarded over
+	///  fake short channel ids generated via [`ChannelManager::get_intercept_scid`]. Upon HTLC
+	///  intercept, LDK will generate an [`Event::HTLCIntercepted`] which MUST be handled by the user.
+	///
+	///  Setting this to `true` may break backwards compatibility with LDK versions < 0.0.113.
+	///
+	///  Default value: `false`
+	///
+	/// [`ChannelManager::get_intercept_scid`]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	pub fn get_accept_intercept_htlcs(&self) -> bool {
+		let inner_val = &self.inner.accept_intercept_htlcs;
+		*inner_val
+	}
+	/// If this is set to `true`, the user needs to manually pay [`Bolt12Invoice`]s when received.
+	///
+	/// When set to `true`, [`Event::InvoiceReceived`] will be generated for each received
+	/// [`Bolt12Invoice`] instead of being automatically paid after verification. Use
+	/// [`ChannelManager::send_payment_for_bolt12_invoice`] to pay the invoice or
+	/// [`ChannelManager::abandon_payment`] to abandon the associated payment.
+	///
+	/// Default value: `false`
+	///
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	/// [`Event::InvoiceReceived`]: crate::events::Event::InvoiceReceived
+	/// [`ChannelManager::send_payment_for_bolt12_invoice`]: crate::ln::channelmanager::ChannelManager::send_payment_for_bolt12_invoice
+	/// [`ChannelManager::abandon_payment`]: crate::ln::channelmanager::ChannelManager::abandon_payment
+	pub fn get_manually_handle_bolt12_invoices(&self) -> bool {
+		let inner_val = &self.inner.manually_handle_bolt12_invoices;
+		*inner_val
+	}
+	/// LDK supports a feature for always-online nodes such that these nodes can hold onto an HTLC
+	/// from an often-offline channel peer until the often-offline payment recipient sends an onion
+	/// message telling the always-online node to release the HTLC. If this is set to `true`, our node
+	/// will carry out this feature for channel peers that request it.
+	///
+	/// This should only be set to `true` for nodes which expect to be online reliably.
+	///
+	/// Setting this to `true` may break backwards compatibility with LDK versions < 0.2.
+	///
+	/// Default value: `false`
+	pub fn get_enable_htlc_hold(&self) -> bool {
+		let inner_val = &self.inner.enable_htlc_hold;
+		*inner_val
+	}
+	/// If this is set to true, then if we as an often-offline payer receive a [`StaticInvoice`] to
+	/// pay, we will attempt to hold the corresponding outbound HTLCs with our next-hop channel
+	/// counterparty(s) that support the `htlc_hold` feature. This allows our node to go offline once
+	/// the HTLCs are locked in even though the recipient may not yet be online to receive them.
+	///
+	/// This option is intended for usage by private nodes, and should NOT be set if we are an
+	/// announced node that is expected to be online at all times.
+	///
+	/// Setting this to `true` may lead to HTLC failures if downgrading to LDK versions < 0.2.
+	///
+	/// Default value: `false`
+	///
+	/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+	pub fn get_hold_outbound_htlcs_at_next_hop(&self) -> bool {
+		let inner_val = &self.inner.hold_outbound_htlcs_at_next_hop;
+		*inner_val
+	}
+	/// If this is set to `true`, then inbound channel splice requests will be rejected. This
+	/// ensures backwards compatibility is not broken with LDK versions < 0.2 while a splice is
+	/// pending.
+	///
+	/// Outbound channel splice requests (via [`ChannelManager::splice_channel`], an opt-in API) are
+	/// still allowed as users should be aware of the backwards compatibility risk prior to using
+	/// the functionality.
+	///
+	/// Default value: `true`
+	///
+	/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+	pub fn get_reject_inbound_splices(&self) -> bool {
+		let inner_val = &self.inner.reject_inbound_splices;
+		*inner_val
+	}
+}
+
+/// Config structure for overriding channel parameters.
+#[derive(uniffi::Object)]
+pub struct ChannelConfigOverrides {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::ChannelConfigOverrides,
+}
+#[uniffi::export]
+impl ChannelConfigOverrides {
+	/// Constructs a new ChannelConfigOverrides given each field
+	#[uniffi::constructor]
+	pub fn new(handshake_overrides_arg: Option<std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfigUpdate>>, update_overrides_arg: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>>) -> Self {
+		Self { inner: lightning::util::config::ChannelConfigOverrides {
+			handshake_overrides: handshake_overrides_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			update_overrides: update_overrides_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+		} }
+	}
+	/// Overrides for channel handshake parameters.
+	pub fn get_handshake_overrides(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfigUpdate>> {
+		let inner_val = &self.inner.handshake_overrides;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeConfigUpdate { inner: Clone::clone(inner_val) }))
+	}
+	/// Overrides for channel update parameters.
+	pub fn get_update_overrides(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>> {
+		let inner_val = &self.inner.update_overrides;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::ChannelConfigUpdate { inner: Clone::clone(inner_val) }))
+	}
+}
+
+/// Config structure for overriding channel handshake parameters.
+#[derive(uniffi::Object)]
+pub struct ChannelHandshakeConfigUpdate {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::config::ChannelHandshakeConfigUpdate,
+}
+#[uniffi::export]
+impl ChannelHandshakeConfigUpdate {
+	/// Constructs a new ChannelHandshakeConfigUpdate given each field
+	#[uniffi::constructor]
+	pub fn new(max_inbound_htlc_value_in_flight_percent_of_channel_arg: Option<u8>, htlc_minimum_msat_arg: Option<u64>, minimum_depth_arg: Option<u32>, to_self_delay_arg: Option<u16>, max_accepted_htlcs_arg: Option<u16>, channel_reserve_proportional_millionths_arg: Option<u32>) -> Self {
+		Self { inner: lightning::util::config::ChannelHandshakeConfigUpdate {
+			max_inbound_htlc_value_in_flight_percent_of_channel: max_inbound_htlc_value_in_flight_percent_of_channel_arg.map(|inner_arg| inner_arg),
+			htlc_minimum_msat: htlc_minimum_msat_arg.map(|inner_arg| inner_arg),
+			minimum_depth: minimum_depth_arg.map(|inner_arg| inner_arg),
+			to_self_delay: to_self_delay_arg.map(|inner_arg| inner_arg),
+			max_accepted_htlcs: max_accepted_htlcs_arg.map(|inner_arg| inner_arg),
+			channel_reserve_proportional_millionths: channel_reserve_proportional_millionths_arg.map(|inner_arg| inner_arg),
+		} }
+	}
+	/// Overrides the percentage of the channel value we will cap the total value of outstanding inbound HTLCs to. See
+	/// [`ChannelHandshakeConfig::max_inbound_htlc_value_in_flight_percent_of_channel`].
+	pub fn get_max_inbound_htlc_value_in_flight_percent_of_channel(&self) -> Option<u8> {
+		let inner_val = &self.inner.max_inbound_htlc_value_in_flight_percent_of_channel;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// Overrides the smallest value HTLC we will accept to process. See [`ChannelHandshakeConfig::our_htlc_minimum_msat`].
+	pub fn get_htlc_minimum_msat(&self) -> Option<u64> {
+		let inner_val = &self.inner.htlc_minimum_msat;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// Overrides confirmations we will wait for before considering the channel locked in. See
+	/// [`ChannelHandshakeConfig::minimum_depth`].
+	pub fn get_minimum_depth(&self) -> Option<u32> {
+		let inner_val = &self.inner.minimum_depth;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// Overrides the number of blocks we require our counterparty to wait to claim their money. See
+	/// [`ChannelHandshakeConfig::our_to_self_delay`].
+	pub fn get_to_self_delay(&self) -> Option<u16> {
+		let inner_val = &self.inner.to_self_delay;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The maximum number of HTLCs in-flight from our counterparty towards us at the same time. See
+	/// [`ChannelHandshakeConfig::our_max_accepted_htlcs`].
+	pub fn get_max_accepted_htlcs(&self) -> Option<u16> {
+		let inner_val = &self.inner.max_accepted_htlcs;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The Proportion of the channel value to configure as counterparty's channel reserve. See
+	/// [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`].
+	pub fn get_channel_reserve_proportional_millionths(&self) -> Option<u32> {
+		let inner_val = &self.inner.channel_reserve_proportional_millionths;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+}

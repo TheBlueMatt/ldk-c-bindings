@@ -1,0 +1,105 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Log traits live here, which are called throughout the library to provide useful information for
+//! debugging purposes.
+//!
+//! Log messages should be filtered client-side by implementing check against a given [`Record`]'s
+//! [`Level`] field. Each module may have its own Logger or share one.
+
+/// An enum representing the available verbosity levels of the logger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Level {
+	/// Designates extremely verbose information, including gossip-induced messages
+	Gossip,
+	/// Designates very low priority, often extremely verbose, information
+	Trace,
+	/// Designates lower priority information
+	Debug,
+	/// Designates useful information
+	Info,
+	/// Designates hazardous situations
+	Warn,
+	/// Designates very serious errors
+	Error,
+}
+impl Level {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::util::logger::Level) -> Self {
+		match native {
+			lightning::util::logger::Level::Gossip => Level::Gossip,
+			lightning::util::logger::Level::Trace => Level::Trace,
+			lightning::util::logger::Level::Debug => Level::Debug,
+			lightning::util::logger::Level::Info => Level::Info,
+			lightning::util::logger::Level::Warn => Level::Warn,
+			lightning::util::logger::Level::Error => Level::Error,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Level are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::util::logger::Level {
+		match self {
+			Level::Gossip => lightning::util::logger::Level::Gossip,
+			Level::Trace => lightning::util::logger::Level::Trace,
+			Level::Debug => lightning::util::logger::Level::Debug,
+			Level::Info => lightning::util::logger::Level::Info,
+			Level::Warn => lightning::util::logger::Level::Warn,
+			Level::Error => lightning::util::logger::Level::Error,
+		}
+	}
+}
+
+/// A Record, unit of logging output with Metadata to enable filtering
+/// Module_path, file, line to inform on log's source
+#[derive(uniffi::Object)]
+pub struct Record {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::logger::Record,
+}
+#[uniffi::export]
+impl Record {
+	/// The verbosity level of the message.
+	pub fn get_level(&self) -> crate::lightning::util::logger::Level {
+		let inner_val = &self.inner.level;
+		crate::lightning::util::logger::Level::from_native(inner_val)
+	}
+	/// The node id of the peer pertaining to the logged record.
+	///
+	/// Note that in some cases a [`Self::channel_id`] may be filled in but this may still be
+	/// `None`, depending on if the peer information is readily available in LDK when the log is
+	/// generated.
+	pub fn get_peer_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let inner_val = &self.inner.peer_id;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
+	/// the channel has been funded.
+	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		let inner_val = &self.inner.channel_id;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) }))
+	}
+	/// The message body.
+	pub fn get_args(&self) -> String {
+		let inner_val = &self.inner.args;
+		inner_val.clone()
+	}
+	/// The line containing the message.
+	pub fn get_line(&self) -> u32 {
+		let inner_val = &self.inner.line;
+		*inner_val
+	}
+	/// The payment hash.
+	///
+	/// Note that this is only filled in for logs pertaining to a specific payment, and will be
+	/// `None` for logs which are not directly related to a payment.
+	pub fn get_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		let inner_val = &self.inner.payment_hash;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+}

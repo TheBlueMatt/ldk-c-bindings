@@ -1,0 +1,98 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Creating blinded paths and related utilities live here.
+pub mod message;
+pub mod payment;
+
+/// The unblinded node in a blinded path.
+#[derive(uniffi::Object)]
+pub struct IntroductionNode {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::blinded_path::IntroductionNode,
+}
+
+/// The side of a channel that is the [`IntroductionNode`] in a blinded path. [BOLT 7] defines which
+/// nodes is which in the [`ChannelAnnouncement`] message.
+///
+/// [BOLT 7]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_announcement-message
+/// [`ChannelAnnouncement`]: crate::ln::msgs::ChannelAnnouncement
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Direction {
+	/// The lesser node id when compared lexicographically in ascending order.
+	NodeOne,
+	/// The greater node id when compared lexicographically in ascending order.
+	NodeTwo,
+}
+impl Direction {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::blinded_path::Direction) -> Self {
+		match native {
+			lightning::blinded_path::Direction::NodeOne => Direction::NodeOne,
+			lightning::blinded_path::Direction::NodeTwo => Direction::NodeTwo,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Direction are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::blinded_path::Direction {
+		match self {
+			Direction::NodeOne => lightning::blinded_path::Direction::NodeOne,
+			Direction::NodeTwo => lightning::blinded_path::Direction::NodeTwo,
+		}
+	}
+}
+
+/// A [`NodeIdLookUp`] that always returns `None`.
+#[derive(uniffi::Object)]
+pub struct EmptyNodeIdLookUp {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::blinded_path::EmptyNodeIdLookUp,
+}
+
+/// An encrypted payload and node id corresponding to a hop in a payment or onion message path, to
+/// be encoded in the sender's onion packet. These hops cannot be identified by outside observers
+/// and thus can be used to hide the identity of the recipient.
+#[derive(uniffi::Object)]
+pub struct BlindedHop {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::blinded_path::BlindedHop,
+}
+#[uniffi::export]
+impl BlindedHop {
+	/// Constructs a new BlindedHop given each field
+	#[uniffi::constructor]
+	pub fn new(blinded_node_id_arg: bitcoin::secp256k1::PublicKey, encrypted_payload_arg: Vec<u8>) -> Self {
+		Self { inner: lightning::blinded_path::BlindedHop {
+			blinded_node_id: blinded_node_id_arg,
+			encrypted_payload: encrypted_payload_arg,
+		} }
+	}
+	/// Serialize the BlindedHop object into a byte array which can be read by BlindedHop::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a BlindedHop from a byte array, created by BlindedHop::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::blinded_path::BlindedHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(BlindedHop { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The blinded node id of this hop in a blinded path.
+	pub fn get_blinded_node_id(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.blinded_node_id;
+		Clone::clone(inner_val)
+	}
+	/// The encrypted payload intended for this hop in a blinded path.
+	pub fn get_encrypted_payload(&self) -> Vec<u8> {
+		let inner_val = &self.inner.encrypted_payload;
+		inner_val.clone()
+	}
+}

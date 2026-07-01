@@ -1,0 +1,199 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Structs and traits which allow other parts of rust-lightning to interact with the blockchain.
+pub mod chaininterface;
+pub mod chainmonitor;
+pub mod channelmonitor;
+pub mod transaction;
+
+/// The best known block as identified by its hash and height.
+#[derive(uniffi::Object)]
+pub struct BestBlock {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::chain::BestBlock,
+}
+#[uniffi::export]
+impl BestBlock {
+	/// Constructs a new BestBlock given each field
+	#[uniffi::constructor]
+	pub fn new(block_hash_arg: bitcoin::hash_types::BlockHash, height_arg: u32) -> Self {
+		Self { inner: lightning::chain::BestBlock {
+			block_hash: block_hash_arg,
+			height: height_arg,
+		} }
+	}
+	/// Serialize the BestBlock object into a byte array which can be read by BestBlock::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a BestBlock from a byte array, created by BestBlock::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::chain::BestBlock as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(BestBlock { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The block's hash
+	pub fn get_block_hash(&self) -> bitcoin::hash_types::BlockHash {
+		let inner_val = &self.inner.block_hash;
+		Clone::clone(inner_val)
+	}
+	/// The height at which the block was confirmed.
+	pub fn get_height(&self) -> u32 {
+		let inner_val = &self.inner.height;
+		*inner_val
+	}
+}
+
+/// An enum representing the status of a channel monitor update persistence.
+///
+/// These are generally used as the return value for an implementation of [`Persist`] which is used
+/// as the storage layer for a [`ChainMonitor`]. See the docs on [`Persist`] for a high-level
+/// explanation of how to handle different cases.
+///
+/// While `UnrecoverableError` is provided as a failure variant, it is not truly \"handled\" on the
+/// calling side, and generally results in an immediate panic. For those who prefer to avoid
+/// panics, `InProgress` can be used and you can retry the update operation in the background or
+/// shut down cleanly.
+///
+/// Note that channels should generally *not* be force-closed after a persistence failure.
+/// Force-closing with the latest [`ChannelMonitorUpdate`] applied may result in a transaction
+/// being broadcast which can only be spent by the latest [`ChannelMonitor`]! Thus, if the
+/// latest [`ChannelMonitor`] is not durably persisted anywhere and exists only in memory, naively
+/// calling [`ChannelManager::force_close_broadcasting_latest_txn`] *may result in loss of funds*!
+///
+/// [`Persist`]: chainmonitor::Persist
+/// [`ChainMonitor`]: chainmonitor::ChainMonitor
+/// [`ChannelManager::force_close_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_broadcasting_latest_txn
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ChannelMonitorUpdateStatus {
+	/// The update has been durably persisted and all copies of the relevant [`ChannelMonitor`]
+	/// have been updated.
+	///
+	/// This includes performing any `fsync()` calls required to ensure the update is guaranteed to
+	/// be available on restart even if the application crashes.
+	///
+	/// If you return this variant, you cannot later return [`InProgress`] from the same instance of
+	/// [`Persist`]/[`Watch`] without first restarting.
+	///
+	/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
+	/// [`Persist`]: chainmonitor::Persist
+	Completed,
+	/// Indicates that the update will happen asynchronously in the background or that a transient
+	/// failure occurred which is being retried in the background and will eventually complete.
+	///
+	/// This will \"freeze\" a channel, preventing us from revoking old states or submitting a new
+	/// commitment transaction to the counterparty. Once the update(s) which are `InProgress` have
+	/// been completed, a [`MonitorEvent::Completed`] can be used to restore the channel to an
+	/// operational state.
+	///
+	/// Even when a channel has been \"frozen\", updates to the [`ChannelMonitor`] can continue to
+	/// occur (e.g. if an inbound HTLC which we forwarded was claimed upstream, resulting in us
+	/// attempting to claim it on this channel) and those updates must still be persisted.
+	///
+	/// No updates to the channel will be made which could invalidate other [`ChannelMonitor`]s
+	/// until a [`MonitorEvent::Completed`] is provided, even if you return no error on a later
+	/// monitor update for the same channel.
+	///
+	/// For deployments where a copy of [`ChannelMonitor`]s and other local state are backed up in
+	/// a remote location (with local copies persisted immediately), it is anticipated that all
+	/// updates will return [`InProgress`] until the remote copies could be updated.
+	///
+	/// Note that while fully asynchronous persistence of [`ChannelMonitor`] data is generally
+	/// reliable, this feature is considered beta, and a handful of edge-cases remain. Until the
+	/// remaining cases are fixed, in rare cases, *using this feature may lead to funds loss*.
+	///
+	/// If you return this variant, you cannot later return [`Completed`] from the same instance of
+	/// [`Persist`]/[`Watch`] without first restarting.
+	///
+	/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
+	/// [`Completed`]: ChannelMonitorUpdateStatus::Completed
+	/// [`Persist`]: chainmonitor::Persist
+	InProgress,
+	/// Indicates that an update has failed and will not complete at any point in the future.
+	///
+	/// Currently returning this variant will cause LDK to immediately panic to encourage immediate
+	/// shutdown. In the future this may be updated to disconnect peers and refuse to continue
+	/// normal operation without a panic.
+	///
+	/// Applications which wish to perform an orderly shutdown after failure should consider
+	/// returning [`InProgress`] instead and simply shut down without ever marking the update
+	/// complete.
+	///
+	/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
+	UnrecoverableError,
+}
+impl ChannelMonitorUpdateStatus {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::chain::ChannelMonitorUpdateStatus) -> Self {
+		match native {
+			lightning::chain::ChannelMonitorUpdateStatus::Completed => ChannelMonitorUpdateStatus::Completed,
+			lightning::chain::ChannelMonitorUpdateStatus::InProgress => ChannelMonitorUpdateStatus::InProgress,
+			lightning::chain::ChannelMonitorUpdateStatus::UnrecoverableError => ChannelMonitorUpdateStatus::UnrecoverableError,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of ChannelMonitorUpdateStatus are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::chain::ChannelMonitorUpdateStatus {
+		match self {
+			ChannelMonitorUpdateStatus::Completed => lightning::chain::ChannelMonitorUpdateStatus::Completed,
+			ChannelMonitorUpdateStatus::InProgress => lightning::chain::ChannelMonitorUpdateStatus::InProgress,
+			ChannelMonitorUpdateStatus::UnrecoverableError => lightning::chain::ChannelMonitorUpdateStatus::UnrecoverableError,
+		}
+	}
+}
+
+/// A transaction output watched by a [`ChannelMonitor`] for spends on-chain.
+///
+/// Used to convey to a [`Filter`] such an output with a given spending condition. Any transaction
+/// spending the output must be given to [`ChannelMonitor::block_connected`] either directly or via
+/// [`Confirm::transactions_confirmed`].
+///
+/// If `block_hash` is `Some`, this indicates the output was created in the corresponding block and
+/// may have been spent there. See [`Filter::register_output`] for details.
+///
+/// Depending on your block source, you may need one or both of either [`Self::outpoint`] or
+/// [`Self::script_pubkey`].
+///
+/// [`ChannelMonitor`]: channelmonitor::ChannelMonitor
+/// [`ChannelMonitor::block_connected`]: channelmonitor::ChannelMonitor::block_connected
+#[derive(uniffi::Object)]
+pub struct WatchedOutput {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::chain::WatchedOutput,
+}
+#[uniffi::export]
+impl WatchedOutput {
+	/// Constructs a new WatchedOutput given each field
+	#[uniffi::constructor]
+	pub fn new(block_hash_arg: Option<bitcoin::hash_types::BlockHash>, outpoint_arg: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>, script_pubkey_arg: bitcoin::script::ScriptBuf) -> Self {
+		Self { inner: lightning::chain::WatchedOutput {
+			block_hash: block_hash_arg.map(|inner_arg| inner_arg),
+			outpoint: Clone::clone(&outpoint_arg.inner),
+			script_pubkey: script_pubkey_arg,
+		} }
+	}
+	/// First block where the transaction output may have been spent.
+	pub fn get_block_hash(&self) -> Option<bitcoin::hash_types::BlockHash> {
+		let inner_val = &self.inner.block_hash;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// Outpoint identifying the transaction output.
+	pub fn get_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
+		let inner_val = &self.inner.outpoint;
+		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: Clone::clone(inner_val) })
+	}
+	/// Spending condition of the transaction output.
+	pub fn get_script_pubkey(&self) -> bitcoin::script::ScriptBuf {
+		let inner_val = &self.inner.script_pubkey;
+		Clone::clone(inner_val)
+	}
+}

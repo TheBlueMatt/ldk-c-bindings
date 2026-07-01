@@ -1,0 +1,131 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! LDK sends, receives, and forwards onion messages via this [`OnionMessenger`], which lives here,
+//! as well as various types, traits, and utilities that it uses.
+
+/// The `Responder` struct creates an appropriate [`ResponseInstruction`] for responding to a
+/// message.
+#[derive(uniffi::Object)]
+pub struct Responder {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::Responder,
+}
+#[uniffi::export]
+impl Responder {
+	/// Serialize the Responder object into a byte array which can be read by Responder::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Responder from a byte array, created by Responder::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::onion_message::messenger::Responder as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Responder { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Instructions for how and where to send the response to an onion message.
+#[derive(uniffi::Object)]
+pub struct ResponseInstruction {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::ResponseInstruction,
+}
+
+/// Instructions for how and where to send a message.
+#[derive(uniffi::Object)]
+pub struct MessageSendInstructions {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::MessageSendInstructions,
+}
+
+/// A special [`MessageRouter`] that performs no routing and does not create blinded paths.
+/// Its purpose is to enable the creation of [`Offer`]s and [`Refund`]s without blinded paths,
+/// where the user's `node_id` is used directly as the [`Destination`].
+///
+/// # Note
+/// [`NullMessageRouter`] **must not** be used as the type parameter for [`ChannelManager`],
+/// since [`ChannelManager`] requires a functioning [`MessageRouter`] to create blinded paths,
+/// which are necessary for constructing reply paths in onion message communication.
+/// However, [`NullMessageRouter`] *can* still be passed as an argument to [`ChannelManager`]
+/// methods that accepts a [`MessageRouter`], such as [`ChannelManager::create_offer_builder_using_router`],
+/// when blinded paths are not needed.
+///
+/// [`Offer`]: crate::offers::offer::Offer
+/// [`Refund`]: crate::offers::refund::Refund
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+/// [`ChannelManager::create_offer_builder_using_router`]: crate::ln::channelmanager::ChannelManager::create_offer_builder_using_router
+#[derive(uniffi::Object)]
+pub struct NullMessageRouter {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::NullMessageRouter,
+}
+
+/// A path for sending an [`OnionMessage`].
+#[derive(uniffi::Object)]
+pub struct OnionMessagePath {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::OnionMessagePath,
+}
+#[uniffi::export]
+impl OnionMessagePath {
+	/// Constructs a new OnionMessagePath given each field
+	#[uniffi::constructor]
+	pub fn new(intermediate_nodes_arg: Vec<bitcoin::secp256k1::PublicKey>, destination_arg: std::sync::Arc<crate::lightning::onion_message::messenger::Destination>, first_node_addresses_arg: Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>>) -> Self {
+		Self { inner: lightning::onion_message::messenger::OnionMessagePath {
+			intermediate_nodes: intermediate_nodes_arg.into_iter().map(|inner_arg| inner_arg).collect(),
+			destination: Clone::clone(&destination_arg.inner),
+			first_node_addresses: first_node_addresses_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+		} }
+	}
+	/// Nodes on the path between the sender and the destination.
+	pub fn get_intermediate_nodes(&self) -> Vec<bitcoin::secp256k1::PublicKey> {
+		let inner_val = &self.inner.intermediate_nodes;
+		inner_val.iter().map(|inner_val| Clone::clone(inner_val)).collect()
+	}
+	/// The recipient of the message.
+	pub fn get_destination(&self) -> std::sync::Arc<crate::lightning::onion_message::messenger::Destination> {
+		let inner_val = &self.inner.destination;
+		std::sync::Arc::new(crate::lightning::onion_message::messenger::Destination { inner: Clone::clone(inner_val) })
+	}
+	/// Addresses that may be used to connect to [`OnionMessagePath::first_node`].
+	///
+	/// Only needs to be filled in if a connection to the node is required and it is not a known peer.
+	/// [`OnionMessenger`] may use this to initiate such a connection.
+	pub fn get_first_node_addresses(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+		let inner_val = &self.inner.first_node_addresses;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) })).collect()
+	}
+}
+
+/// The destination of an onion message.
+#[derive(uniffi::Object)]
+pub struct Destination {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::Destination,
+}
+
+/// Result of successfully [sending an onion message].
+///
+/// [sending an onion message]: OnionMessenger::send_onion_message
+#[derive(uniffi::Object)]
+pub struct SendSuccess {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::SendSuccess,
+}
+
+/// Errors that may occur when [sending an onion message].
+///
+/// [sending an onion message]: OnionMessenger::send_onion_message
+#[derive(uniffi::Object)]
+pub struct SendError {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::onion_message::messenger::SendError,
+}

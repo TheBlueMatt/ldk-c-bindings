@@ -1,0 +1,364 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Utilities for scoring payment channels.
+//!
+//! [`ProbabilisticScorer`] may be given to [`find_route`] to score payment channels during path
+//! finding when a custom [`ScoreLookUp`] implementation is not needed.
+//!
+//! # Example
+//!
+//! ```
+//! # extern crate bitcoin;
+//! #
+//! # use lightning::routing::gossip::NetworkGraph;
+//! # use lightning::routing::router::{RouteParameters, find_route};
+//! # use lightning::routing::scoring::{ProbabilisticScorer, ProbabilisticScoringFeeParameters, ProbabilisticScoringDecayParameters};
+//! # use lightning::sign::KeysManager;
+//! # use lightning::util::logger::{Logger, Record};
+//! # use bitcoin::secp256k1::PublicKey;
+//! #
+//! # struct FakeLogger {};
+//! # impl Logger for FakeLogger {
+//! #     fn log(&self, record: Record) { unimplemented!() }
+//! # }
+//! # fn find_scored_route(payer: PublicKey, route_params: RouteParameters, network_graph: NetworkGraph<&FakeLogger>) {
+//! # let logger = FakeLogger {};
+//! #
+//! // Use the default channel penalties.
+//! let params = ProbabilisticScoringFeeParameters::default();
+//! let decay_params = ProbabilisticScoringDecayParameters::default();
+//! let scorer = ProbabilisticScorer::new(decay_params, &network_graph, &logger);
+//!
+//! // Or use custom channel penalties.
+//! let params = ProbabilisticScoringFeeParameters {
+//! \tliquidity_penalty_multiplier_msat: 2 * 1000,
+//! \t..ProbabilisticScoringFeeParameters::default()
+//! };
+//! let decay_params = ProbabilisticScoringDecayParameters::default();
+//! let scorer = ProbabilisticScorer::new(decay_params, &network_graph, &logger);
+//! # let random_seed_bytes = [42u8; 32];
+//!
+//! let route = find_route(&payer, &route_params, &network_graph, None, &logger, &scorer, &params, &random_seed_bytes);
+//! # }
+//! ```
+//!
+//! [`find_route`]: crate::routing::router::find_route
+
+/// Proposed use of a channel passed as a parameter to [`ScoreLookUp::channel_penalty_msat`].
+#[derive(uniffi::Object)]
+pub struct ChannelUsage {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::routing::scoring::ChannelUsage,
+}
+#[uniffi::export]
+impl ChannelUsage {
+	/// Constructs a new ChannelUsage given each field
+	#[uniffi::constructor]
+	pub fn new(amount_msat_arg: u64, inflight_htlc_msat_arg: u64, effective_capacity_arg: std::sync::Arc<crate::lightning::routing::gossip::EffectiveCapacity>) -> Self {
+		Self { inner: lightning::routing::scoring::ChannelUsage {
+			amount_msat: amount_msat_arg,
+			inflight_htlc_msat: inflight_htlc_msat_arg,
+			effective_capacity: Clone::clone(&effective_capacity_arg.inner),
+		} }
+	}
+	/// The amount to send through the channel, denominated in millisatoshis.
+	pub fn get_amount_msat(&self) -> u64 {
+		let inner_val = &self.inner.amount_msat;
+		*inner_val
+	}
+	/// Total amount, denominated in millisatoshis, already allocated to send through the channel
+	/// as part of a multi-path payment.
+	pub fn get_inflight_htlc_msat(&self) -> u64 {
+		let inner_val = &self.inner.inflight_htlc_msat;
+		*inner_val
+	}
+	/// The effective capacity of the channel.
+	pub fn get_effective_capacity(&self) -> std::sync::Arc<crate::lightning::routing::gossip::EffectiveCapacity> {
+		let inner_val = &self.inner.effective_capacity;
+		std::sync::Arc::new(crate::lightning::routing::gossip::EffectiveCapacity { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// [`ScoreLookUp`] implementation that uses a fixed penalty.
+#[derive(uniffi::Object)]
+pub struct FixedPenaltyScorer {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::routing::scoring::FixedPenaltyScorer,
+}
+#[uniffi::export]
+impl FixedPenaltyScorer {
+	/// Serialize the FixedPenaltyScorer object into a byte array which can be read by FixedPenaltyScorer::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+}
+
+/// Container for live and historical liquidity bounds for each channel.
+#[derive(uniffi::Object)]
+pub struct ChannelLiquidities {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::routing::scoring::ChannelLiquidities,
+}
+#[uniffi::export]
+impl ChannelLiquidities {
+	/// Serialize the ChannelLiquidities object into a byte array which can be read by ChannelLiquidities::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a ChannelLiquidities from a byte array, created by ChannelLiquidities::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::routing::scoring::ChannelLiquidities as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelLiquidities { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Parameters for configuring [`ProbabilisticScorer`].
+///
+/// Used to configure base, liquidity, and amount penalties, the sum of which comprises the channel
+/// penalty (i.e., the amount in msats willing to be paid to avoid routing through the channel).
+///
+/// The penalty applied to any channel by the [`ProbabilisticScorer`] is the sum of each of the
+/// parameters here.
+#[derive(uniffi::Object)]
+pub struct ProbabilisticScoringFeeParameters {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::routing::scoring::ProbabilisticScoringFeeParameters,
+}
+#[uniffi::export]
+impl ProbabilisticScoringFeeParameters {
+	/// A fixed penalty in msats to apply to each channel.
+	///
+	/// In testing, a value of roughly 1/10th of [`historical_liquidity_penalty_multiplier_msat`]
+	/// (implying scaling all estimated probabilities down by a factor of ~79%) resulted in the
+	/// most accurate total success probabilities.
+	///
+	/// Default value: 1,024 msat (i.e. we're willing to pay 1 sat to avoid each additional hop).
+	///
+	/// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
+	pub fn get_base_penalty_msat(&self) -> u64 {
+		let inner_val = &self.inner.base_penalty_msat;
+		*inner_val
+	}
+	/// A multiplier used with the payment amount to calculate a fixed penalty applied to each
+	/// channel, in excess of the [`base_penalty_msat`].
+	///
+	/// The purpose of the amount penalty is to avoid having fees dominate the channel cost (i.e.,
+	/// fees plus penalty) for large payments. The penalty is computed as the product of this
+	/// multiplier and `2^30`ths of the payment amount.
+	///
+	/// ie `base_penalty_amount_multiplier_msat * amount_msat / 2^30`
+	///
+	/// In testing, a value of roughly ~100x (1/10th * 2^10) of
+	/// [`historical_liquidity_penalty_amount_multiplier_msat`] (implying scaling all estimated
+	/// probabilities down by a factor of ~79%) resulted in the most accurate total success
+	/// probabilities.
+	///
+	/// Default value: 131,072 msat (i.e. we're willing to pay 0.125bps to avoid each additional
+	///                              hop).
+	///
+	/// [`base_penalty_msat`]: Self::base_penalty_msat
+	/// [`historical_liquidity_penalty_amount_multiplier_msat`]: Self::historical_liquidity_penalty_amount_multiplier_msat
+	pub fn get_base_penalty_amount_multiplier_msat(&self) -> u64 {
+		let inner_val = &self.inner.base_penalty_amount_multiplier_msat;
+		*inner_val
+	}
+	/// A multiplier used in conjunction with the negative `log10` of the channel's success
+	/// probability for a payment, as determined by our latest estimates of the channel's
+	/// liquidity, to determine the liquidity penalty.
+	///
+	/// The penalty is based in part on the knowledge learned from prior successful and unsuccessful
+	/// payments. This knowledge is decayed over time based on [`liquidity_offset_half_life`]. The
+	/// penalty is effectively limited to `2 * liquidity_penalty_multiplier_msat` (corresponding to
+	/// lower bounding the success probability to `0.01`) when the amount falls within the
+	/// uncertainty bounds of the channel liquidity balance. Amounts above the upper bound will
+	/// result in a `u64::max_value` penalty, however.
+	///
+	/// `-log10(success_probability) * liquidity_penalty_multiplier_msat`
+	///
+	/// In testing, this scoring model performs much worse than the historical scoring model
+	/// configured with the [`historical_liquidity_penalty_multiplier_msat`] and thus is disabled
+	/// by default.
+	///
+	/// Default value: 0 msat
+	///
+	/// [`liquidity_offset_half_life`]: ProbabilisticScoringDecayParameters::liquidity_offset_half_life
+	/// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
+	pub fn get_liquidity_penalty_multiplier_msat(&self) -> u64 {
+		let inner_val = &self.inner.liquidity_penalty_multiplier_msat;
+		*inner_val
+	}
+	/// A multiplier used in conjunction with the payment amount and the negative `log10` of the
+	/// channel's success probability for the total amount flowing over a channel, as determined by
+	/// our latest estimates of the channel's liquidity, to determine the amount penalty.
+	///
+	/// The purpose of the amount penalty is to avoid having fees dominate the channel cost (i.e.,
+	/// fees plus penalty) for large payments. The penalty is computed as the product of this
+	/// multiplier and `2^20`ths of the payment amount, weighted by the negative `log10` of the
+	/// success probability.
+	///
+	/// `-log10(success_probability) * liquidity_penalty_amount_multiplier_msat * amount_msat / 2^20`
+	///
+	/// In practice, this means for 0.1 success probability (`-log10(0.1) == 1`) each `2^20`th of
+	/// the amount will result in a penalty of the multiplier. And, as the success probability
+	/// decreases, the negative `log10` weighting will increase dramatically. For higher success
+	/// probabilities, the multiplier will have a decreasing effect as the negative `log10` will
+	/// fall below `1`.
+	///
+	/// In testing, this scoring model performs much worse than the historical scoring model
+	/// configured with the [`historical_liquidity_penalty_amount_multiplier_msat`] and thus is
+	/// disabled by default.
+	///
+	/// Default value: 0 msat
+	///
+	/// [`historical_liquidity_penalty_amount_multiplier_msat`]: Self::historical_liquidity_penalty_amount_multiplier_msat
+	pub fn get_liquidity_penalty_amount_multiplier_msat(&self) -> u64 {
+		let inner_val = &self.inner.liquidity_penalty_amount_multiplier_msat;
+		*inner_val
+	}
+	/// A multiplier used in conjunction with the negative `log10` of the channel's success
+	/// probability for the payment, as determined based on the history of our estimates of the
+	/// channel's available liquidity, to determine a penalty.
+	///
+	/// This penalty is similar to [`liquidity_penalty_multiplier_msat`], however, instead of using
+	/// only our latest estimate for the current liquidity available in the channel, it estimates
+	/// success probability based on the estimated liquidity available in the channel through
+	/// history. Specifically, every time we update our liquidity bounds on a given channel, we
+	/// track which of several buckets those bounds fall into, exponentially decaying the
+	/// probability of each bucket as new samples are added.
+	///
+	/// Default value: 10,000 msat (i.e. willing to pay 1 sat to avoid an 80% probability channel,
+	///                            or 6 sats to avoid a 25% probability channel).
+	///
+	/// [`liquidity_penalty_multiplier_msat`]: Self::liquidity_penalty_multiplier_msat
+	pub fn get_historical_liquidity_penalty_multiplier_msat(&self) -> u64 {
+		let inner_val = &self.inner.historical_liquidity_penalty_multiplier_msat;
+		*inner_val
+	}
+	/// A multiplier used in conjunction with the payment amount and the negative `log10` of the
+	/// channel's success probability for the total amount flowing over a channel, as determined
+	/// based on the history of our estimates of the channel's available liquidity, to determine a
+	/// penalty.
+	///
+	/// The purpose of the amount penalty is to avoid having fees dominate the channel cost for
+	/// large payments. The penalty is computed as the product of this multiplier and `2^20`ths
+	/// of the payment amount, weighted by the negative `log10` of the success probability.
+	///
+	/// This penalty is similar to [`liquidity_penalty_amount_multiplier_msat`], however, instead
+	/// of using only our latest estimate for the current liquidity available in the channel, it
+	/// estimates success probability based on the estimated liquidity available in the channel
+	/// through history. Specifically, every time we update our liquidity bounds on a given
+	/// channel, we track which of several buckets those bounds fall into, exponentially decaying
+	/// the probability of each bucket as new samples are added.
+	///
+	/// Default value: 1,250 msat (i.e. willing to pay about 0.125 bps per hop to avoid 78%
+	///                            probability channels, or 0.5bps to avoid a 38% probability
+	///                            channel).
+	///
+	/// [`liquidity_penalty_amount_multiplier_msat`]: Self::liquidity_penalty_amount_multiplier_msat
+	pub fn get_historical_liquidity_penalty_amount_multiplier_msat(&self) -> u64 {
+		let inner_val = &self.inner.historical_liquidity_penalty_amount_multiplier_msat;
+		*inner_val
+	}
+	/// This penalty is applied when `htlc_maximum_msat` is equal to or larger than half of the
+	/// channel's capacity, (ie. htlc_maximum_msat >= 0.5 * channel_capacity) which makes us
+	/// prefer nodes with a smaller `htlc_maximum_msat`. We treat such nodes preferentially
+	/// as this makes balance discovery attacks harder to execute, thereby creating an incentive
+	/// to restrict `htlc_maximum_msat` and improve privacy.
+	///
+	/// Default value: 250 msat
+	pub fn get_anti_probing_penalty_msat(&self) -> u64 {
+		let inner_val = &self.inner.anti_probing_penalty_msat;
+		*inner_val
+	}
+	/// This penalty is applied when the total amount flowing over a channel exceeds our current
+	/// estimate of the channel's available liquidity. The total amount is the amount of the
+	/// current HTLC plus any HTLCs which we've sent over the same channel.
+	///
+	/// Note that in this case all other penalties, including the
+	/// [`liquidity_penalty_multiplier_msat`] and [`liquidity_penalty_amount_multiplier_msat`]-based
+	/// penalties, as well as the [`base_penalty_msat`] and the [`anti_probing_penalty_msat`], if
+	/// applicable, are still included in the overall penalty.
+	///
+	/// If you wish to avoid creating paths with such channels entirely, setting this to a value of
+	/// `u64::max_value()` will guarantee that.
+	///
+	/// Default value: 1_0000_0000_000 msat (1 Bitcoin)
+	///
+	/// [`liquidity_penalty_multiplier_msat`]: Self::liquidity_penalty_multiplier_msat
+	/// [`liquidity_penalty_amount_multiplier_msat`]: Self::liquidity_penalty_amount_multiplier_msat
+	/// [`base_penalty_msat`]: Self::base_penalty_msat
+	/// [`anti_probing_penalty_msat`]: Self::anti_probing_penalty_msat
+	pub fn get_considered_impossible_penalty_msat(&self) -> u64 {
+		let inner_val = &self.inner.considered_impossible_penalty_msat;
+		*inner_val
+	}
+	/// In order to calculate most of the scores above, we must first convert a lower and upper
+	/// bound on the available liquidity in a channel into the probability that we think a payment
+	/// will succeed. That probability is derived from a Probability Density Function for where we
+	/// think the liquidity in a channel likely lies, given such bounds.
+	///
+	/// If this flag is set, that PDF is simply a constant - we assume that the actual available
+	/// liquidity in a channel is just as likely to be at any point between our lower and upper
+	/// bounds.
+	///
+	/// If this flag is *not* set, that PDF is `(x - 0.5*capacity) ^ 2`. That is, we use an
+	/// exponential curve which expects the liquidity of a channel to lie \"at the edges\". This
+	/// matches experimental results - most routing nodes do not aggressively rebalance their
+	/// channels and flows in the network are often unbalanced, leaving liquidity usually
+	/// unavailable.
+	///
+	/// Thus, for the \"best\" routes, leave this flag `false`. However, the flag does imply a number
+	/// of floating-point multiplications in the hottest routing code, which may lead to routing
+	/// performance degradation on some machines.
+	///
+	/// Default value: false
+	pub fn get_linear_success_probability(&self) -> bool {
+		let inner_val = &self.inner.linear_success_probability;
+		*inner_val
+	}
+	/// In order to ensure we have knowledge for as many paths as possible, when probing it makes
+	/// sense to bias away from channels for which we have very recent data.
+	///
+	/// This value is a penalty that is applied based on the last time that we updated the bounds
+	/// on the available liquidity in a channel. The specified value is the maximum penalty that
+	/// will be applied.
+	///
+	/// It obviously does not make sense to assign a non-0 value here unless you are using the
+	/// pathfinding result for background probing.
+	///
+	/// Specifically, the following penalty is applied
+	/// `probing_diversity_penalty_msat * max(0, (86400 - current time + last update))^2 / 86400^2` is
+	///
+	/// As this is a maximum value, when setting this you should consider it in relation to the
+	/// other values set to ensure that, at maximum, we strongly avoid paths which we recently
+	/// tried (similar to if they have a low success probability). For example, you might set this
+	/// to be the sum of [`Self::base_penalty_msat`] and
+	/// [`Self::historical_liquidity_penalty_multiplier_msat`] (plus some multiple of their
+	/// corresponding `amount_multiplier`s).
+	///
+	/// Default value: 0
+	pub fn get_probing_diversity_penalty_msat(&self) -> u64 {
+		let inner_val = &self.inner.probing_diversity_penalty_msat;
+		*inner_val
+	}
+}
+
+/// Parameters for configuring [`ProbabilisticScorer`].
+///
+/// Used to configure decay parameters that are static throughout the lifetime of the scorer.
+/// these decay parameters affect the score of the channel penalty and are not changed on a
+/// per-route penalty cost call.
+#[derive(uniffi::Object)]
+pub struct ProbabilisticScoringDecayParameters {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::routing::scoring::ProbabilisticScoringDecayParameters,
+}

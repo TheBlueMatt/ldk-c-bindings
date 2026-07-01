@@ -1,0 +1,121 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! A very simple serialization framework which is used to serialize/deserialize messages as well
+//! as [`ChannelManager`]s and [`ChannelMonitor`]s.
+//!
+//! [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+//! [`ChannelMonitor`]: crate::chain::channelmonitor::ChannelMonitor
+
+/// Lightning TLV uses a custom variable-length integer called `BigSize`. It is similar to Bitcoin's
+/// variable-length integers except that it is serialized in big-endian instead of little-endian.
+///
+/// Like Bitcoin's variable-length integer, it exhibits ambiguity in that certain values can be
+/// encoded in several different ways, which we must check for at deserialization-time. Thus, if
+/// you're looking for an example of a variable-length integer to use for your own project, move
+/// along, this is a rather poor design.
+#[derive(uniffi::Object)]
+pub struct BigSize {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::ser::BigSize,
+}
+#[uniffi::export]
+impl BigSize {
+	/// Constructs a new BigSize given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: u64) -> Self {
+		Self { inner: lightning::util::ser::BigSize(
+			a_arg,
+		) }
+	}
+	/// Serialize the BigSize object into a byte array which can be read by BigSize::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a BigSize from a byte array, created by BigSize::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::util::ser::BigSize as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(BigSize { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	pub fn get_a(&self) -> u64 {
+		let inner_val = &self.inner.0;
+		*inner_val
+	}
+}
+
+/// The lightning protocol uses u16s for lengths in most cases. As our serialization framework
+/// primarily targets that, we must as well. However, because we may serialize objects that have
+/// more than 65K entries, we need to be able to store larger values. Thus, we define a variable
+/// length integer here that is backwards-compatible for values < 0xffff. We treat 0xffff as
+/// \"read eight more bytes\".
+///
+/// To ensure we only have one valid encoding per value, we add 0xffff to values written as eight
+/// bytes. Thus, 0xfffe is serialized as 0xfffe, whereas 0xffff is serialized as
+/// 0xffff0000000000000000 (i.e. read-eight-bytes then zero).
+#[derive(uniffi::Object)]
+pub struct CollectionLength {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::ser::CollectionLength,
+}
+#[uniffi::export]
+impl CollectionLength {
+	/// Constructs a new CollectionLength given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: u64) -> Self {
+		Self { inner: lightning::util::ser::CollectionLength(
+			a_arg,
+		) }
+	}
+	/// Serialize the CollectionLength object into a byte array which can be read by CollectionLength::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a CollectionLength from a byte array, created by CollectionLength::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::util::ser::CollectionLength as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(CollectionLength { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	pub fn get_a(&self) -> u64 {
+		let inner_val = &self.inner.0;
+		*inner_val
+	}
+}
+
+/// Represents a hostname for serialization purposes.
+/// Only the character set and length will be validated.
+/// The character set consists of ASCII alphanumeric characters, hyphens, and periods.
+/// Its length is guaranteed to be representable by a single byte.
+/// This serialization is used by [`BOLT 7`] hostnames.
+///
+/// [`BOLT 7`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md
+#[derive(uniffi::Object)]
+pub struct Hostname {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::util::ser::Hostname,
+}
+#[uniffi::export]
+impl Hostname {
+	/// Serialize the Hostname object into a byte array which can be read by Hostname::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Hostname from a byte array, created by Hostname::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::util::ser::Hostname as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Hostname { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}

@@ -1,0 +1,213 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Data structures and encoding for `offer` messages.
+//!
+//! An [`Offer`] represents an \"offer to be paid.\" It is typically constructed by a merchant and
+//! published as a QR code to be scanned by a customer. The customer uses the offer to request an
+//! invoice from the merchant to be paid.
+//!
+//! # Example
+//!
+//! ```
+//! extern crate bitcoin;
+//! extern crate core;
+//! extern crate lightning;
+//!
+//! use core::convert::TryFrom;
+//! use core::num::NonZeroU64;
+//! use core::time::Duration;
+//!
+//! use bitcoin::secp256k1::{Keypair, PublicKey, Secp256k1, SecretKey};
+//! use lightning::offers::offer::{Offer, OfferBuilder, Quantity};
+//! use lightning::offers::parse::Bolt12ParseError;
+//! use lightning::util::ser::{Readable, Writeable};
+//!
+//! # use lightning::blinded_path::message::BlindedMessagePath;
+//! # #[cfg(feature = \"std\")]
+//! # use std::time::SystemTime;
+//! #
+//! # fn create_blinded_path() -> BlindedMessagePath { unimplemented!() }
+//! # fn create_another_blinded_path() -> BlindedMessagePath { unimplemented!() }
+//! #
+//! # #[cfg(feature = \"std\")]
+//! # fn build() -> Result<(), Bolt12ParseError> {
+//! let secp_ctx = Secp256k1::new();
+//! let keys = Keypair::from_secret_key(&secp_ctx, &SecretKey::from_slice(&[42; 32]).unwrap());
+//! let pubkey = PublicKey::from(keys);
+//!
+//! let expiration = SystemTime::now() + Duration::from_secs(24 * 60 * 60);
+//! let offer = OfferBuilder::new(pubkey)
+//!     .description(\"coffee, large\".to_string())
+//!     .amount_msats(20_000)
+//!     .supported_quantity(Quantity::Unbounded)
+//!     .absolute_expiry(expiration.duration_since(SystemTime::UNIX_EPOCH).unwrap())
+//!     .issuer(\"Foo Bar\".to_string())
+//!     .path(create_blinded_path())
+//!     .path(create_another_blinded_path())
+//!     .build()?;
+//!
+//! // Encode as a bech32 string for use in a QR code.
+//! let encoded_offer = offer.to_string();
+//!
+//! // Parse from a bech32 string after scanning from a QR code.
+//! let offer = encoded_offer.parse::<Offer>()?;
+//!
+//! // Encode offer as raw bytes.
+//! let mut bytes = Vec::new();
+//! offer.write(&mut bytes).unwrap();
+//!
+//! // Decode raw bytes into an offer.
+//! let offer = Offer::try_from(bytes)?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Note
+//!
+//! If constructing an [`Offer`] for use with a [`ChannelManager`], use
+//! [`ChannelManager::create_offer_builder`] instead of [`OfferBuilder::new`].
+//!
+//! [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+//! [`ChannelManager::create_offer_builder`]: crate::ln::channelmanager::ChannelManager::create_offer_builder
+
+/// An identifier for an [`Offer`] built using [`DerivedMetadata`].
+#[derive(uniffi::Object)]
+pub struct OfferId {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::offer::OfferId,
+}
+#[uniffi::export]
+impl OfferId {
+	/// Constructs a new OfferId given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: Vec<u8>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: lightning::offers::offer::OfferId(
+			a_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+		) })
+	}
+	/// Serialize the OfferId object into a byte array which can be read by OfferId::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a OfferId from a byte array, created by OfferId::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::offer::OfferId as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(OfferId { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	pub fn get_a(&self) -> Vec<u8> {
+		let inner_val = &self.inner.0;
+		inner_val.to_vec()
+	}
+}
+
+/// An [`Offer`] which was fetched from a human readable name, ie through BIP 353.
+#[derive(uniffi::Object)]
+pub struct OfferFromHrn {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::offer::OfferFromHrn,
+}
+#[uniffi::export]
+impl OfferFromHrn {
+	/// Constructs a new OfferFromHrn given each field
+	#[uniffi::constructor]
+	pub fn new(offer_arg: std::sync::Arc<crate::lightning::offers::offer::Offer>, hrn_arg: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) -> Self {
+		Self { inner: lightning::offers::offer::OfferFromHrn {
+			offer: Clone::clone(&offer_arg.inner),
+			hrn: Clone::clone(&hrn_arg.inner),
+		} }
+	}
+	/// The offer itself.
+	///
+	/// When you resolve this into an [`InvoiceRequestBuilder`] you *must* call
+	/// [`InvoiceRequestBuilder::sourced_from_human_readable_name`].
+	///
+	/// If you call [`Self::request_invoice`] rather than [`Offer::request_invoice`] this will be
+	/// handled for you.
+	pub fn get_offer(&self) -> std::sync::Arc<crate::lightning::offers::offer::Offer> {
+		let inner_val = &self.inner.offer;
+		std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: Clone::clone(inner_val) })
+	}
+	/// The human readable name which was resolved to fetch the [`Self::offer`].
+	pub fn get_hrn(&self) -> std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName> {
+		let inner_val = &self.inner.hrn;
+		std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// An `Offer` is a potentially long-lived proposal for payment of a good or service.
+///
+/// An offer is a precursor to an [`InvoiceRequest`]. A merchant publishes an offer from which a
+/// customer may request an [`Bolt12Invoice`] for a specific quantity and using an amount sufficient
+/// to cover that quantity (i.e., at least `quantity * amount`). See [`Offer::amount`].
+///
+/// Offers may be denominated in currency other than bitcoin but are ultimately paid using the
+/// latter.
+///
+/// Through the use of [`BlindedMessagePath`]s, offers provide recipient privacy.
+///
+/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+#[derive(uniffi::Object)]
+pub struct Offer {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::offer::Offer,
+}
+#[uniffi::export]
+impl Offer {
+	/// Serialize the Offer object into a byte array which can be read by Offer::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a Offer from a byte array, created by Offer::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::offer::Offer as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Offer { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// The minimum amount required for an item in an [`Offer`], denominated in either bitcoin or
+/// another currency.
+#[derive(uniffi::Object)]
+pub struct Amount {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::offer::Amount,
+}
+
+/// An ISO 4217 three-letter currency code (e.g., USD).
+///
+/// Currency codes must be exactly 3 ASCII uppercase letters.
+#[derive(uniffi::Object)]
+pub struct CurrencyCode {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::offer::CurrencyCode,
+}
+
+/// Quantity of items supported by an [`Offer`].
+#[derive(uniffi::Object)]
+pub struct Quantity {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::offer::Quantity,
+}
+
+/// An error indicating that a currency code is invalid.
+///
+/// A valid currency code must follow the ISO 4217 standard:
+/// - Exactly 3 characters in length.
+/// - Consist only of uppercase ASCII letters (A–Z).
+#[derive(uniffi::Object)]
+pub struct CurrencyCodeError {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::offer::CurrencyCodeError,
+}

@@ -1,0 +1,184 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Data structures and encoding for `invoice_request` messages.
+//!
+//! An [`InvoiceRequest`] can be built from a parsed [`Offer`] as an \"offer to be paid\". It is
+//! typically constructed by a customer and sent to the merchant who had published the corresponding
+//! offer. The recipient of the request responds with a [`Bolt12Invoice`].
+//!
+//! For an \"offer for money\" (e.g., refund, ATM withdrawal), where an offer doesn't exist as a
+//! precursor, see [`Refund`].
+//!
+//! [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+//! [`Refund`]: crate::offers::refund::Refund
+//!
+//! ```
+//! extern crate bitcoin;
+//! extern crate lightning;
+//!
+//! use bitcoin::network::Network;
+//! use bitcoin::secp256k1::{Keypair, PublicKey, Secp256k1, SecretKey};
+//! use lightning::ln::channelmanager::PaymentId;
+//! use lightning::ln::inbound_payment::ExpandedKey;
+//! use lightning::types::features::OfferFeatures;
+//! use lightning::offers::invoice_request::UnsignedInvoiceRequest;
+//! # use lightning::offers::nonce::Nonce;
+//! use lightning::offers::offer::Offer;
+//! # use lightning::sign::EntropySource;
+//! use lightning::util::ser::Writeable;
+//!
+//! # struct FixedEntropy;
+//! # impl EntropySource for FixedEntropy {
+//! #     fn get_secure_random_bytes(&self) -> [u8; 32] {
+//! #         [42; 32]
+//! #     }
+//! # }
+//! # fn parse() -> Result<(), lightning::offers::parse::Bolt12ParseError> {
+//! let expanded_key = ExpandedKey::new([42; 32]);
+//! # let entropy = FixedEntropy {};
+//! # let nonce = Nonce::from_entropy_source(&entropy);
+//! let secp_ctx = Secp256k1::new();
+//! let payment_id = PaymentId([1; 32]);
+//! let mut buffer = Vec::new();
+//!
+//! # use lightning::offers::invoice_request::InvoiceRequestBuilder;
+//! # <InvoiceRequestBuilder<_>>::from(
+//! \"lno1qcp4256ypq\"
+//!     .parse::<Offer>()?
+//!     .request_invoice(&expanded_key, nonce, &secp_ctx, payment_id)?
+//! # )
+//!     .chain(Network::Testnet)?
+//!     .amount_msats(1000)?
+//!     .quantity(5)?
+//!     .payer_note(\"foo\".to_string())
+//!     .build_and_sign()?
+//!     .write(&mut buffer)
+//!     .unwrap();
+//! # Ok(())
+//! # }
+//! ```
+
+/// A semantically valid [`InvoiceRequest`] that hasn't been signed.
+///
+/// # Serialization
+///
+/// This is serialized as a TLV stream, which includes TLV records from the originating message. As
+/// such, it may include unknown, odd TLV records.
+#[derive(uniffi::Object)]
+pub struct UnsignedInvoiceRequest {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::invoice_request::UnsignedInvoiceRequest,
+}
+#[uniffi::export]
+impl UnsignedInvoiceRequest {
+	/// Serialize the UnsignedInvoiceRequest object into a byte array which can be read by UnsignedInvoiceRequest::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+}
+
+/// An `InvoiceRequest` is a request for a [`Bolt12Invoice`] formulated from an [`Offer`].
+///
+/// An offer may provide choices such as quantity, amount, chain, features, etc. An invoice request
+/// specifies these such that its recipient can send an invoice for payment.
+///
+/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+/// [`Offer`]: crate::offers::offer::Offer
+#[derive(uniffi::Object)]
+pub struct InvoiceRequest {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::invoice_request::InvoiceRequest,
+}
+#[uniffi::export]
+impl InvoiceRequest {
+	/// Serialize the InvoiceRequest object into a byte array which can be read by InvoiceRequest::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a InvoiceRequest from a byte array, created by InvoiceRequest::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::invoice_request::InvoiceRequest as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(InvoiceRequest { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// An [`InvoiceRequest`] that has been verified by [`InvoiceRequest::verify_using_metadata`] or
+/// [`InvoiceRequest::verify_using_recipient_data`] and exposes different ways to respond depending
+/// on whether the signing keys were derived.
+#[derive(uniffi::Object)]
+pub struct VerifiedInvoiceRequest {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::invoice_request::VerifiedInvoiceRequest,
+}
+#[uniffi::export]
+impl VerifiedInvoiceRequest {
+	/// The identifier of the [`Offer`] for which the [`InvoiceRequest`] was made.
+	pub fn get_offer_id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
+		let inner_val = &self.inner.offer_id;
+		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: Clone::clone(inner_val) })
+	}
+}
+
+/// Fields sent in an [`InvoiceRequest`] message to include in [`PaymentContext::Bolt12Offer`].
+///
+/// [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
+#[derive(uniffi::Object)]
+pub struct InvoiceRequestFields {
+	/// The underlying native Rust object
+	pub(crate) inner: lightning::offers::invoice_request::InvoiceRequestFields,
+}
+#[uniffi::export]
+impl InvoiceRequestFields {
+	/// Constructs a new InvoiceRequestFields given each field
+	#[uniffi::constructor]
+	pub fn new(payer_signing_pubkey_arg: bitcoin::secp256k1::PublicKey, quantity_arg: Option<u64>, payer_note_truncated_arg: Option<std::sync::Arc<crate::lightning_types::string::UntrustedString>>, human_readable_name_arg: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) -> Self {
+		Self { inner: lightning::offers::invoice_request::InvoiceRequestFields {
+			payer_signing_pubkey: payer_signing_pubkey_arg,
+			quantity: quantity_arg.map(|inner_arg| inner_arg),
+			payer_note_truncated: payer_note_truncated_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			human_readable_name: human_readable_name_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+		} }
+	}
+	/// Serialize the InvoiceRequestFields object into a byte array which can be read by InvoiceRequestFields::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Read a InvoiceRequestFields from a byte array, created by InvoiceRequestFields::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::invoice_request::InvoiceRequestFields as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(InvoiceRequestFields { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// A possibly transient pubkey used to sign the invoice request.
+	pub fn get_payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let inner_val = &self.inner.payer_signing_pubkey;
+		Clone::clone(inner_val)
+	}
+	/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
+	pub fn get_quantity(&self) -> Option<u64> {
+		let inner_val = &self.inner.quantity;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// A payer-provided note which will be seen by the recipient and reflected back in the invoice
+	/// response. Truncated to [`PAYER_NOTE_LIMIT`] characters.
+	pub fn get_payer_note_truncated(&self) -> Option<std::sync::Arc<crate::lightning_types::string::UntrustedString>> {
+		let inner_val = &self.inner.payer_note_truncated;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: Clone::clone(inner_val) }))
+	}
+	/// The Human Readable Name which the sender indicated they were paying to.
+	pub fn get_human_readable_name(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
+		let inner_val = &self.inner.human_readable_name;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: Clone::clone(inner_val) }))
+	}
+}
