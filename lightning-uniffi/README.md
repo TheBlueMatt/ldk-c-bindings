@@ -35,16 +35,23 @@ iteratively. Currently mapped:
    flattened to a Debug-formatted `LdkError::Other`). Associated functions returning `Self` are
    exported as named constructors. Where a native method's name conflicts with a synthesized
    method, the native method wins.
+ * Traits whose methods are all mappable (and whose supertraits are limited to
+   Send/Sync/Clone/Debug) as uniffi callback interfaces, implementable in foreign languages
+   (currently `Logger`, `FeeEstimator`, `BroadcasterInterface`, `UtxoLookup`, `NodeIdLookUp`,
+   and `FutureCallback`). For each, a `*Adapter` struct implements the native rust-lightning
+   trait for (possibly-foreign) implementations, for use by the generic machinery as it gets
+   mapped.
 
 Not yet mapped (roughly in planned order):
 
  * Methods taking `&mut self` or `self` (requires an interior-mutability strategy).
  * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
    to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
- * Traits as uniffi callback interfaces (`#[uniffi::export(with_foreign)]`), required for
-   `ChannelManager` and the other generic machinery.
- * Generic types, resolved to concrete trait-object parameters like the C bindings do.
- * Free-standing functions.
+ * Traits with associated types, non-trivial supertraits, `Result`-returning methods (foreign
+   errors cannot yet be mapped into native error types), or methods returning references.
+ * Generic types, resolved to concrete trait-object (adapter) parameters like the C bindings do.
+   This is the big one - `ChannelManager`, `ChainMonitor`, `NetworkGraph`, `PeerManager`, and
+   the rest of the core machinery are all generic over their trait parameters.
 
 ## Building
 
