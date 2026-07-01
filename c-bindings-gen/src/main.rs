@@ -31,6 +31,7 @@ use syn::parse_quote;
 
 mod types;
 mod blocks;
+mod uniffi_gen;
 use types::*;
 use blocks::*;
 
@@ -2659,8 +2660,8 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 
 fn main() {
 	let args: Vec<String> = env::args().collect();
-	if args.len() != 5 {
-		eprintln!("Usage: target/dir derived_templates.rs extra/includes.h extra/cpp/includes.hpp");
+	if args.len() != 5 && args.len() != 6 {
+		eprintln!("Usage: target/dir derived_templates.rs extra/includes.h extra/cpp/includes.hpp [uniffi/src/dir]");
 		process::exit(1);
 	}
 
@@ -2708,6 +2709,12 @@ fn main() {
 
 	// ... finally, do the actual file conversion/mapping, writing out types as we go.
 	convert_file(&libast, &libtypes, &args[1], &mut header_file, &mut cpp_header_file);
+
+	// If we were given a uniffi output directory, build the parallel uniffi-exported crate.
+	if args.len() == 6 {
+		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast);
+		uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &args[5]);
+	}
 
 	// For container templates which we created while walking the crate, make sure we add C++
 	// mapped types so that C++ users can utilize the auto-destructors available.

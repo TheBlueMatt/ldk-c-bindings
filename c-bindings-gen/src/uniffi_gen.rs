@@ -1,0 +1,832 @@
+// This file is Copyright its original authors, visible in version control
+// history.
+//
+// This file is licensed under the Apache License, Version 2.0 <LICENSE-APACHE>
+// or the MIT license <LICENSE-MIT>, at your option.
+// You may not use this file except in accordance with one or both of these
+// licenses.
+
+//! Converts a rust crate into a rust crate containing a number of uniffi-exported wrapper
+//! objects, in parallel to the C-exported wrappers built in main.rs.
+//!
+//! This is currently substantially less complete than the C bindings, mapping (working towards
+//! full coverage iteratively):
+//!  * structs (and enums which are not mapped as plain uniffi enums) as uniffi `Object`s wrapping
+//!    the underlying native Rust type,
+//!  * enums where all variants have no fields as plain (mirrored) uniffi `Enum`s,
+//!  * (de)serialization of objects as `write` methods and `read` constructors where the native
+//!    type implements the relevant `lightning::util::ser` traits,
+//!  * getters for public fields of objects where the field type is trivially mappable (ints,
+//!    bools, Strings, byte arrays/Vecs, other mapped objects or enums, and Options/Vecs thereof).
+
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
+
+use proc_macro2::TokenTree;
+
+use crate::types::*;
+use crate::blocks::writeln_docs;
+
+/// Writes out the docs for a module as `//!`-style inner docs, irrespective of whether they were
+/// written as outer docs (on the `mod` item) or inner docs (in the module body) upstream. This is
+/// needed as we write module docs at the top of a fresh file, where outer (`///`) docs would
+/// otherwise have no item to document.
+fn writeln_mod_docs<W: Write>(w: &mut W, attrs: &[syn::Attribute]) {
+	for attr in attrs.iter() {
+		let tokens_clone = attr.tokens.clone();
+		let mut token_iter = tokens_clone.into_iter();
+		if let Some(token) = token_iter.next() {
+			match token {
+				TokenTree::Punct(c) if c.as_char() == '=' => {
+					// syn gets '=' from '///' or '//!' as it is syntax for #[doc = ""]
+				},
+				_ => continue,
+			}
+		} else { continue; }
+		match token_iter.next().unwrap() {
+			TokenTree::Literal(lit) => {
+				// Drop the first and last chars from lit as they are always "
+				let doc = format!("{}", lit).trim().replace("\n", "\n//!");
+				writeln!(w, "//!{}", &doc[1..doc.len() - 1]).unwrap();
+			},
+			_ => unimplemented!(),
+		}
+	}
+}
+
+/// Tracking of the types which we will map in the uniffi crate, keyed by the (resolved) native
+/// path of the type being mapped.
+pub struct UniffiTypes<'a> {
+	/// Types which are mapped as uniffi Objects (opaque wrappers around the native type). This
+	/// includes structs as well as enums which we cannot map as a plain uniffi enum.
+	pub objects: HashMap<String, &'a syn::Ident>,
+	/// Enums with only unit (field-less) variants, which are mapped as plain uniffi enums,
+	/// mirroring the native enum.
+	pub unit_enums: HashMap<String, &'a syn::ItemEnum>,
+}
+
+/// Well-known (mostly rust-bitcoin) types which we map into uniffi as "custom types" wrapping a
+/// byte Vec (see the generated bitcoin_types.rs). Maps the resolved path of the type as it
+/// appears in the source to the canonical rust path which we use in generated code, plus the
+/// (unique) name the type is exposed under in uniffi's namespace.
+fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static str)> {
+	match resolved_path {
+		"secp256k1::PublicKey"|"bitcoin::secp256k1::PublicKey" =>
+			Some(("bitcoin::secp256k1::PublicKey", "PublicKey")),
+		"bitcoin::secp256k1::SecretKey" =>
+			Some(("bitcoin::secp256k1::SecretKey", "SecretKey")),
+		"bitcoin::secp256k1::ecdsa::Signature" =>
+			Some(("bitcoin::secp256k1::ecdsa::Signature", "ECDSASignature")),
+		"bitcoin::secp256k1::schnorr::Signature" =>
+			Some(("bitcoin::secp256k1::schnorr::Signature", "SchnorrSignature")),
+		"bitcoin::Txid"|"bitcoin::hash_types::Txid" =>
+			Some(("bitcoin::hash_types::Txid", "Txid")),
+		"bitcoin::BlockHash"|"bitcoin::hash_types::BlockHash" =>
+			Some(("bitcoin::hash_types::BlockHash", "BlockHash")),
+		"bitcoin::hashes::sha256::Hash" =>
+			Some(("bitcoin::hashes::sha256::Hash", "Sha256Hash")),
+		"bitcoin::constants::ChainHash"|"bitcoin::blockdata::constants::ChainHash" =>
+			Some(("bitcoin::constants::ChainHash", "ChainHash")),
+		"bitcoin::ScriptBuf"|"bitcoin::script::ScriptBuf"|"bitcoin::blockdata::script::ScriptBuf" =>
+			Some(("bitcoin::script::ScriptBuf", "ScriptBuf")),
+		// rust-lightning newtypes wrapping [u8; 32] which are deliberately not exported to
+		// bindings (mapped as raw bytes in the C bindings as well).
+		"lightning::types::payment::PaymentHash"|"lightning_types::payment::PaymentHash" =>
+			Some(("lightning_types::payment::PaymentHash", "PaymentHash")),
+		"lightning::types::payment::PaymentPreimage"|"lightning_types::payment::PaymentPreimage" =>
+			Some(("lightning_types::payment::PaymentPreimage", "PaymentPreimage")),
+		"lightning::types::payment::PaymentSecret"|"lightning_types::payment::PaymentSecret" =>
+			Some(("lightning_types::payment::PaymentSecret", "PaymentSecret")),
+		"lightning::ln::channelmanager::PaymentId" =>
+			Some(("lightning::ln::channelmanager::PaymentId", "PaymentId")),
+		"lightning::ln::channelmanager::InterceptId" =>
+			Some(("lightning::ln::channelmanager::InterceptId", "InterceptId")),
+		"lightning::chain::ClaimId" =>
+			Some(("lightning::chain::ClaimId", "ClaimId")),
+		_ => None,
+	}
+}
+
+/// The names which well_known_custom_type types are exposed under in uniffi's flat namespace.
+/// Mapped types with conflicting names must be skipped.
+fn well_known_custom_type_names() -> &'static [&'static str] {
+	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash",
+	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
+	  "PaymentId", "InterceptId", "ClaimId"]
+}
+
+/// Returns true if the given enum can be mapped as a plain (mirrored) uniffi enum, ie if all its
+/// variants are exported and have no fields.
+fn is_unit_enum(e: &syn::ItemEnum) -> bool {
+	if e.variants.is_empty() { return false; }
+	for var in e.variants.iter() {
+		if let syn::Fields::Unit = var.fields {} else { return false; }
+		match export_status(&var.attrs) {
+			ExportStatus::Export => {},
+			_ => return false,
+		}
+	}
+	true
+}
+
+/// Walk the FullLibraryAST, deciding how types will be mapped in the uniffi crate.
+pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST) -> UniffiTypes<'a> {
+	let mut objects = HashMap::new();
+	let mut unit_enums = HashMap::new();
+	// Idents of all mapped types. uniffi exposes types in a single flat namespace, so mapped type
+	// names must be unique crate-wide. This already (mostly) holds as the C bindings flatten
+	// names into a single namespace as well, but we check and skip dupes defensively.
+	let mut claimed_idents = HashSet::new();
+	for name in well_known_custom_type_names() {
+		claimed_idents.insert(name.to_string());
+	}
+
+	for (module, astmod) in ast_storage.modules.iter() {
+		for item in astmod.items.iter() {
+			match item {
+				syn::Item::Struct(s) => {
+					if let syn::Visibility::Public(_) = s.vis {} else { continue; }
+					if export_status(&s.attrs) != ExportStatus::Export { continue; }
+					// Generic types (incl. lifetime-generic ones) require resolving the generics
+					// to concrete types, which we don't yet support.
+					if !s.generics.params.is_empty() { continue; }
+					if !claimed_idents.insert(format!("{}", s.ident)) {
+						eprintln!("Skipping uniffi mapping of {}::{} as another type with the same name exists", module, s.ident);
+						continue;
+					}
+					objects.insert(format!("{}::{}", module, s.ident), &s.ident);
+				},
+				syn::Item::Enum(e) => {
+					if let syn::Visibility::Public(_) = e.vis {} else { continue; }
+					if export_status(&e.attrs) != ExportStatus::Export { continue; }
+					if !e.generics.params.is_empty() { continue; }
+					if !claimed_idents.insert(format!("{}", e.ident)) {
+						eprintln!("Skipping uniffi mapping of {}::{} as another type with the same name exists", module, e.ident);
+						continue;
+					}
+					let path = format!("{}::{}", module, e.ident);
+					if !is_enum_opaque(e) && is_unit_enum(e) {
+						unit_enums.insert(path, e);
+					} else {
+						objects.insert(path, &e.ident);
+					}
+				},
+				_ => {},
+			}
+		}
+	}
+	UniffiTypes { objects, unit_enums }
+}
+
+/// Describes how a (field) type is converted from the native type to a uniffi-exportable one.
+enum FieldConv {
+	/// A primitive which can simply be copied (u8, u16, u32, u64, i8..i64, f32, f64, bool)
+	Prim(String),
+	/// A usize, which we map to u64 for FFI purposes
+	UsizeAsU64,
+	/// A String, cloned across the FFI boundary
+	Str,
+	/// A fixed-length byte array ([u8; N]), mapped as Vec<u8>
+	ByteArr,
+	/// A Vec<u8>
+	Bytes,
+	/// A well-known type which is registered with uniffi as a "custom type" (passed over the FFI
+	/// as a byte Vec, see the generated bitcoin_types.rs), used in its native form here.
+	CloneNative(String),
+	/// Another mapped object type (which is clonable), passed as an Arc'd wrapper object
+	Obj(String),
+	/// A mirrored unit enum
+	UnitEnum(String),
+	/// An Option of a convertible type
+	Opt(Box<FieldConv>),
+	/// A Vec of a convertible type
+	List(Box<FieldConv>),
+}
+
+impl FieldConv {
+	/// The uniffi-exportable Rust type we map to
+	fn uniffi_ty(&self) -> String {
+		match self {
+			FieldConv::Prim(p) => p.clone(),
+			FieldConv::UsizeAsU64 => "u64".to_owned(),
+			FieldConv::Str => "String".to_owned(),
+			FieldConv::ByteArr|FieldConv::Bytes => "Vec<u8>".to_owned(),
+			FieldConv::CloneNative(path) => path.clone(),
+			FieldConv::Obj(path) => format!("std::sync::Arc<crate::{}>", path),
+			FieldConv::UnitEnum(path) => format!("crate::{}", path),
+			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
+			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
+		}
+	}
+	/// An expression converting `expr` (which evaluates to a reference to the native type) into
+	/// the mapped type returned by uniffi_ty.
+	fn conv_expr(&self, expr: &str) -> String {
+		match self {
+			FieldConv::Prim(_) => format!("*{}", expr),
+			FieldConv::UsizeAsU64 => format!("(*{}) as u64", expr),
+			FieldConv::Str => format!("{}.clone()", expr),
+			FieldConv::ByteArr => format!("{}.to_vec()", expr),
+			FieldConv::Bytes => format!("{}.clone()", expr),
+			FieldConv::CloneNative(_) => format!("Clone::clone({})", expr),
+			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: Clone::clone({}) }})", path, expr),
+			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
+			FieldConv::Opt(inner) => format!("{}.as_ref().map(|inner_val| {})", expr, inner.conv_expr("inner_val")),
+			FieldConv::List(inner) => format!("{}.iter().map(|inner_val| {}).collect()", expr, inner.conv_expr("inner_val")),
+		}
+	}
+	/// Returns true if from_conv_expr for this conversion (or a subconversion) requires a
+	/// `Result<_, crate::LdkError>`-returning context (ie uses the `?` operator).
+	fn from_conv_fallible(&self) -> bool {
+		match self {
+			FieldConv::ByteArr => true,
+			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.from_conv_fallible(),
+			_ => false,
+		}
+	}
+	/// An expression converting `expr` (which evaluates to an owned instance of the mapped type
+	/// returned by uniffi_ty) back into the native type. If from_conv_fallible returns true the
+	/// expression uses the `?` operator and must be written in a
+	/// `Result<_, crate::LdkError>`-returning context.
+	fn from_conv_expr(&self, expr: &str) -> String {
+		match self {
+			FieldConv::Prim(_) => expr.to_owned(),
+			FieldConv::UsizeAsU64 => format!("{} as usize", expr),
+			FieldConv::Str => expr.to_owned(),
+			FieldConv::ByteArr => format!("{}.try_into().map_err(|_| crate::LdkError::Decode {{ msg: \"byte array of invalid length\".to_owned() }})?", expr),
+			FieldConv::Bytes => expr.to_owned(),
+			FieldConv::CloneNative(_) => expr.to_owned(),
+			FieldConv::Obj(_) => format!("Clone::clone(&{}.inner)", expr),
+			FieldConv::UnitEnum(_) => format!("{}.into_native()", expr),
+			FieldConv::Opt(inner) => {
+				if inner.from_conv_fallible() {
+					format!("{}.map(|inner_arg| -> Result<_, crate::LdkError> {{ Ok({}) }}).transpose()?", expr, inner.from_conv_expr("inner_arg"))
+				} else {
+					format!("{}.map(|inner_arg| {})", expr, inner.from_conv_expr("inner_arg"))
+				}
+			},
+			FieldConv::List(inner) => {
+				if inner.from_conv_fallible() {
+					format!("{}.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> {{ Ok({}) }}).collect::<Result<Vec<_>, crate::LdkError>>()?", expr, inner.from_conv_expr("inner_arg"))
+				} else {
+					format!("{}.into_iter().map(|inner_arg| {}).collect()", expr, inner.from_conv_expr("inner_arg"))
+				}
+			},
+		}
+	}
+}
+
+/// Extracts the first generic type argument of the last path segment, if any (eg the T in
+/// Option<T>).
+fn first_type_arg(path: &syn::Path) -> Option<&syn::Type> {
+	if let syn::PathArguments::AngleBracketed(args) = &path.segments.last().unwrap().arguments {
+		for arg in args.args.iter() {
+			if let syn::GenericArgument::Type(t) = arg {
+				return Some(t);
+			}
+		}
+	}
+	None
+}
+
+/// Maps a native field type into a FieldConv describing how we map it into the uniffi crate, or
+/// None if we cannot (yet) map fields of this type.
+fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<FieldConv> {
+	match ty {
+		syn::Type::Path(p) => {
+			if p.qself.is_some() { return None; }
+			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+			match &resolved as &str {
+				"u8"|"u16"|"u32"|"u64"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
+					Some(FieldConv::Prim(resolved)),
+				"usize" => Some(FieldConv::UsizeAsU64),
+				"String" => Some(FieldConv::Str),
+				"Vec" => {
+					let inner = first_type_arg(&p.path)?;
+					if let syn::Type::Path(inner_p) = inner {
+						if inner_p.qself.is_none() {
+							if let Some(inner_resolved) = resolver.maybe_resolve_path(&inner_p.path, None) {
+								if inner_resolved == "u8" { return Some(FieldConv::Bytes); }
+							}
+						}
+					}
+					map_field_ty(inner, resolver, crate_types, uniffi).map(|c| FieldConv::List(Box::new(c)))
+				},
+				"Option" => {
+					let inner = first_type_arg(&p.path)?;
+					map_field_ty(inner, resolver, crate_types, uniffi).map(|c| FieldConv::Opt(Box::new(c)))
+				},
+				_ => {
+					if let Some((canonical_path, _)) = well_known_custom_type(&resolved) {
+						Some(FieldConv::CloneNative(canonical_path.to_owned()))
+					} else if uniffi.unit_enums.contains_key(&resolved) {
+						Some(FieldConv::UnitEnum(resolved))
+					} else if uniffi.objects.contains_key(&resolved) && crate_types.is_clonable(&format!("crate::{}", resolved)) {
+						Some(FieldConv::Obj(resolved))
+					} else { None }
+				},
+			}
+		},
+		syn::Type::Array(arr) => {
+			if let syn::Type::Path(elem_p) = &*arr.elem {
+				if elem_p.qself.is_none() {
+					if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
+						if elem_resolved == "u8" { return Some(FieldConv::ByteArr); }
+					}
+				}
+			}
+			None
+		},
+		_ => None,
+	}
+}
+
+/// Returns true if the given attribute list includes the given (single-ident) attribute, eg
+/// #[non_exhaustive].
+fn has_attr(attrs: &[syn::Attribute], attr_name: &str) -> bool {
+	attrs.iter().any(|attr| {
+		if let Some(seg) = attr.path.segments.last() {
+			format!("{}", seg.ident) == attr_name && attr.path.segments.len() == 1
+		} else { false }
+	})
+}
+
+/// Writes out a `new` constructor (into the given method block buffer) which takes each field of
+/// the struct, if all fields are public, exported, and mappable (and the struct is not marked
+/// non_exhaustive, which prevents literal construction from another crate).
+fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::Attribute], fields: &syn::Fields, native_path: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	if has_attr(attrs, "non_exhaustive") { return; }
+
+	// (arg_name, field_initializer_prefix, conv)
+	let mut field_convs = Vec::new();
+	let named;
+	match fields {
+		syn::Fields::Named(f) => {
+			named = true;
+			for field in f.named.iter() {
+				if let syn::Visibility::Public(_) = field.vis {} else { return; }
+				if export_status(&field.attrs) != ExportStatus::Export { return; }
+				let field_name = format!("{}", field.ident.as_ref().unwrap());
+				match map_field_ty(&field.ty, resolver, crate_types, uniffi) {
+					Some(conv) => field_convs.push((format!("{}_arg", field_name), format!("{}: ", field_name), conv)),
+					None => return,
+				}
+			}
+		},
+		syn::Fields::Unnamed(f) => {
+			named = false;
+			for (idx, field) in f.unnamed.iter().enumerate() {
+				if let syn::Visibility::Public(_) = field.vis {} else { return; }
+				if export_status(&field.attrs) != ExportStatus::Export { return; }
+				let field_name = format!("{}", ('a' as u8 + idx as u8) as char);
+				match map_field_ty(&field.ty, resolver, crate_types, uniffi) {
+					Some(conv) => field_convs.push((format!("{}_arg", field_name), "".to_owned(), conv)),
+					None => return,
+				}
+			}
+		},
+		syn::Fields::Unit => return,
+	}
+	if field_convs.is_empty() { return; }
+
+	let fallible = field_convs.iter().any(|(_, _, conv)| conv.from_conv_fallible());
+
+	writeln!(methods, "\t/// Constructs a new {} given each field", ident).unwrap();
+	writeln!(methods, "\t#[uniffi::constructor]").unwrap();
+	write!(methods, "\tpub fn new(").unwrap();
+	for (idx, (arg_name, _, conv)) in field_convs.iter().enumerate() {
+		if idx != 0 { write!(methods, ", ").unwrap(); }
+		write!(methods, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
+	}
+	if fallible {
+		writeln!(methods, ") -> Result<Self, crate::LdkError> {{").unwrap();
+	} else {
+		writeln!(methods, ") -> Self {{").unwrap();
+	}
+	let (self_pfx, self_sfx) = if fallible { ("Ok(", ")") } else { ("", "") };
+	if named {
+		writeln!(methods, "\t\t{}Self {{ inner: {} {{", self_pfx, native_path).unwrap();
+		for (arg_name, field_pfx, conv) in field_convs.iter() {
+			writeln!(methods, "\t\t\t{}{},", field_pfx, conv.from_conv_expr(arg_name)).unwrap();
+		}
+		writeln!(methods, "\t\t}} }}{}", self_sfx).unwrap();
+	} else {
+		writeln!(methods, "\t\t{}Self {{ inner: {}(", self_pfx, native_path).unwrap();
+		for (arg_name, _, conv) in field_convs.iter() {
+			writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
+		}
+		writeln!(methods, "\t\t) }}{}", self_sfx).unwrap();
+	}
+	writeln!(methods, "\t}}").unwrap();
+}
+
+/// Writes out getter methods (into the given method block buffer) for any fields of the given
+/// struct which we know how to map.
+fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let mut write_getter = |getter_name: &str, accessor: &str, field: &syn::Field| {
+		if let syn::Visibility::Public(_) = field.vis {} else { return; }
+		if export_status(&field.attrs) != ExportStatus::Export { return; }
+		if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi) {
+			writeln_docs(methods, &field.attrs, "\t");
+			writeln!(methods, "\tpub fn get_{}(&self) -> {} {{", getter_name, conv.uniffi_ty()).unwrap();
+			writeln!(methods, "\t\tlet inner_val = &self.inner.{};", accessor).unwrap();
+			writeln!(methods, "\t\t{}", conv.conv_expr("inner_val")).unwrap();
+			writeln!(methods, "\t}}").unwrap();
+		}
+	};
+	match fields {
+		syn::Fields::Named(fields) => {
+			for field in fields.named.iter() {
+				if let Some(ident) = &field.ident {
+					write_getter(&format!("{}", ident), &format!("{}", ident), field);
+				}
+			}
+		},
+		syn::Fields::Unnamed(fields) => {
+			for (idx, field) in fields.unnamed.iter().enumerate() {
+				let name = format!("{}", ('a' as u8 + idx as u8) as char);
+				write_getter(&name, &format!("{}", idx), field);
+			}
+		},
+		syn::Fields::Unit => {},
+	}
+}
+
+/// Writes out a uniffi Object wrapping the native type at module::ident, with (de)serialization
+/// methods (if the native type is serializable) and getters for any mappable fields.
+fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let native_path = format!("{}::{}", module, ident);
+	writeln!(w, "").unwrap();
+	writeln_docs(w, attrs, "");
+	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
+	writeln!(w, "pub struct {} {{", ident).unwrap();
+	writeln!(w, "\t/// The underlying native Rust object").unwrap();
+	writeln!(w, "\tpub(crate) inner: {},", native_path).unwrap();
+	writeln!(w, "}}").unwrap();
+
+	let mut methods = Vec::new();
+
+	if let Some(fields) = fields {
+		write_constructor(&mut methods, ident, attrs, fields, &native_path, resolver, crate_types, uniffi);
+	}
+
+	let impl_list = crate_types.trait_impls.get(&native_path);
+	let impls_writeable = impl_list.map(|traits|
+		traits.iter().any(|t| t == "lightning::util::ser::Writeable")).unwrap_or(false);
+	// Note that LengthReadable has a blanket impl for all Readable types, so we can always
+	// deserialize via LengthReadable::read_from_fixed_length_buffer.
+	let impls_readable = impl_list.map(|traits|
+		traits.iter().any(|t| t == "lightning::util::ser::Readable" || t == "lightning::util::ser::LengthReadable")).unwrap_or(false);
+
+	if impls_writeable {
+		writeln!(&mut methods, "\t/// Serialize the {} object into a byte array which can be read by {}::read", ident, ident).unwrap();
+		writeln!(&mut methods, "\tpub fn write(&self) -> Vec<u8> {{").unwrap();
+		writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&self.inner)").unwrap();
+		writeln!(&mut methods, "\t}}").unwrap();
+	}
+	if impls_readable {
+		writeln!(&mut methods, "\t/// Read a {} from a byte array, created by {}::write", ident, ident).unwrap();
+		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
+		writeln!(&mut methods, "\tpub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {{").unwrap();
+		writeln!(&mut methods, "\t\tmatch <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {{", native_path).unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({} {{ inner: res }}),", ident).unwrap();
+		writeln!(&mut methods, "\t\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+		writeln!(&mut methods, "\t\t}}").unwrap();
+		writeln!(&mut methods, "\t}}").unwrap();
+	}
+	if let Some(fields) = fields {
+		write_getters(&mut methods, fields, resolver, crate_types, uniffi);
+	}
+
+	if !methods.is_empty() {
+		writeln!(w, "#[uniffi::export]").unwrap();
+		writeln!(w, "impl {} {{", ident).unwrap();
+		w.write_all(&methods).unwrap();
+		writeln!(w, "}}").unwrap();
+	}
+}
+
+/// Writes out a plain uniffi enum mirroring the native enum at module::(e.ident), with conversion
+/// functions to and from the native type.
+fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str) {
+	let native_path = format!("{}::{}", module, e.ident);
+	writeln!(w, "").unwrap();
+	writeln_docs(w, &e.attrs, "");
+	writeln!(w, "#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]").unwrap();
+	writeln!(w, "pub enum {} {{", e.ident).unwrap();
+	for var in e.variants.iter() {
+		writeln_docs(w, &var.attrs, "\t");
+		writeln!(w, "\t{},", var.ident).unwrap();
+	}
+	writeln!(w, "}}").unwrap();
+	writeln!(w, "impl {} {{", e.ident).unwrap();
+	writeln!(w, "\t#[allow(unused)]").unwrap();
+	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_path).unwrap();
+	writeln!(w, "\t\tmatch native {{").unwrap();
+	for var in e.variants.iter() {
+		writeln!(w, "\t\t\t{}::{} => {}::{},", native_path, var.ident, e.ident, var.ident).unwrap();
+	}
+	// The native enum may be marked non_exhaustive, in which case we are required to have a
+	// wildcard match arm (which we never expect to hit as we mirror all variants).
+	writeln!(w, "\t\t\t#[allow(unreachable_patterns)]").unwrap();
+	writeln!(w, "\t\t\t_ => unreachable!(\"all variants of {} are mapped\"),", e.ident).unwrap();
+	writeln!(w, "\t\t}}").unwrap();
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "\t#[allow(unused)]").unwrap();
+	writeln!(w, "\tpub(crate) fn into_native(&self) -> {} {{", native_path).unwrap();
+	writeln!(w, "\t\tmatch self {{").unwrap();
+	for var in e.variants.iter() {
+		writeln!(w, "\t\t\t{}::{} => {}::{},", e.ident, var.ident, native_path, var.ident).unwrap();
+	}
+	writeln!(w, "\t\t}}").unwrap();
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "}}").unwrap();
+}
+
+/// Writes out the (static) custom_types module, which registers uniffi "custom type" mappings
+/// for well-known types, passing each over the FFI as its canonical byte encoding (see
+/// well_known_custom_type for the mapping of source types to these).
+fn write_custom_types_mod(out_dir: &str) {
+	let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
+		.open(format!("{}/custom_types.rs", out_dir)).expect("Unable to open new src file");
+	write!(out, r#"// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! uniffi "custom type" declarations for well-known rust-bitcoin and rust-lightning types,
+//! passing each over the FFI as its canonical byte encoding.
+
+use bitcoin::hashes::Hash;
+
+/// A secp256k1 public key, passed across the FFI in its 33-byte compressed encoding.
+pub use bitcoin::secp256k1::PublicKey;
+uniffi::custom_type!(PublicKey, Vec<u8>, {{
+	remote,
+	lower: |key| key.serialize().to_vec(),
+	try_lift: |v| Ok(bitcoin::secp256k1::PublicKey::from_slice(&v[..])?),
+}});
+
+/// A secp256k1 secret key, passed across the FFI as 32 bytes.
+pub use bitcoin::secp256k1::SecretKey;
+uniffi::custom_type!(SecretKey, Vec<u8>, {{
+	remote,
+	lower: |key| key.secret_bytes().to_vec(),
+	try_lift: |v| Ok(bitcoin::secp256k1::SecretKey::from_slice(&v[..])?),
+}});
+
+/// A secp256k1 ECDSA signature, passed across the FFI in its 64-byte compact encoding.
+pub use bitcoin::secp256k1::ecdsa::Signature as ECDSASignature;
+uniffi::custom_type!(ECDSASignature, Vec<u8>, {{
+	remote,
+	lower: |sig| sig.serialize_compact().to_vec(),
+	try_lift: |v| Ok(bitcoin::secp256k1::ecdsa::Signature::from_compact(&v[..])?),
+}});
+
+/// A secp256k1 schnorr signature, passed across the FFI as 64 bytes.
+pub use bitcoin::secp256k1::schnorr::Signature as SchnorrSignature;
+uniffi::custom_type!(SchnorrSignature, Vec<u8>, {{
+	remote,
+	lower: |sig| sig.serialize().to_vec(),
+	try_lift: |v| Ok(bitcoin::secp256k1::schnorr::Signature::from_slice(&v[..])?),
+}});
+
+/// A bitcoin transaction ID, passed across the FFI as 32 bytes (in "rust-bitcoin order", ie
+/// reversed from the usual block-explorer hex ordering).
+pub use bitcoin::hash_types::Txid;
+uniffi::custom_type!(Txid, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::hash_types::Txid::from_byte_array(arr))
+	}},
+}});
+
+/// A bitcoin block hash, passed across the FFI as 32 bytes (in "rust-bitcoin order", ie
+/// reversed from the usual block-explorer hex ordering).
+pub use bitcoin::hash_types::BlockHash;
+uniffi::custom_type!(BlockHash, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::hash_types::BlockHash::from_byte_array(arr))
+	}},
+}});
+
+/// A SHA-256 hash, passed across the FFI as 32 bytes.
+pub use bitcoin::hashes::sha256::Hash as Sha256Hash;
+uniffi::custom_type!(Sha256Hash, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::hashes::sha256::Hash::from_byte_array(arr))
+	}},
+}});
+
+/// The hash of the genesis block of a chain, identifying the chain, passed across the FFI as
+/// 32 bytes.
+pub use bitcoin::constants::ChainHash;
+uniffi::custom_type!(ChainHash, Vec<u8>, {{
+	remote,
+	lower: |hash| AsRef::<[u8; 32]>::as_ref(&hash).to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::constants::ChainHash::from(arr))
+	}},
+}});
+
+/// A bitcoin script, passed across the FFI as its raw bytes.
+pub use bitcoin::script::ScriptBuf;
+uniffi::custom_type!(ScriptBuf, Vec<u8>, {{
+	remote,
+	lower: |script| script.into_bytes(),
+	try_lift: |v| Ok(bitcoin::script::ScriptBuf::from_bytes(v)),
+}});
+
+/// The hash of a lightning payment, passed across the FFI as 32 bytes.
+pub use lightning_types::payment::PaymentHash;
+uniffi::custom_type!(PaymentHash, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.0.to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(lightning_types::payment::PaymentHash(arr))
+	}},
+}});
+
+/// The preimage to the hash of a lightning payment, ie the value which unlocks funds locked in
+/// an HTLC, passed across the FFI as 32 bytes.
+pub use lightning_types::payment::PaymentPreimage;
+uniffi::custom_type!(PaymentPreimage, Vec<u8>, {{
+	remote,
+	lower: |preimage| preimage.0.to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(lightning_types::payment::PaymentPreimage(arr))
+	}},
+}});
+
+/// The secret included in a lightning payment's onion to authenticate the recipient, passed
+/// across the FFI as 32 bytes.
+pub use lightning_types::payment::PaymentSecret;
+uniffi::custom_type!(PaymentSecret, Vec<u8>, {{
+	remote,
+	lower: |secret| secret.0.to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(lightning_types::payment::PaymentSecret(arr))
+	}},
+}});
+
+/// A user-provided identifier of a lightning payment, passed across the FFI as 32 bytes.
+pub use lightning::ln::channelmanager::PaymentId;
+uniffi::custom_type!(PaymentId, Vec<u8>, {{
+	remote,
+	lower: |id| id.0.to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(lightning::ln::channelmanager::PaymentId(arr))
+	}},
+}});
+
+/// An identifier for an intercepted HTLC, passed across the FFI as 32 bytes.
+pub use lightning::ln::channelmanager::InterceptId;
+uniffi::custom_type!(InterceptId, Vec<u8>, {{
+	remote,
+	lower: |id| id.0.to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(lightning::ln::channelmanager::InterceptId(arr))
+	}},
+}});
+
+/// An identifier for a claim of funds on-chain, passed across the FFI as 32 bytes.
+pub use lightning::chain::ClaimId;
+uniffi::custom_type!(ClaimId, Vec<u8>, {{
+	remote,
+	lower: |id| id.0.to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(lightning::chain::ClaimId(arr))
+	}},
+}});
+"#).unwrap();
+	out.flush().unwrap();
+}
+
+/// Writes out the uniffi crate's source, mirroring the module structure of the original
+/// crate(s).
+pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, out_dir: &str) {
+	fn create_dir_recursive(path: &std::path::Path) {
+		match std::fs::create_dir(path) {
+			Ok(_) => {},
+			Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {},
+			Err(_) => {
+				create_dir_recursive(path.parent().unwrap());
+				std::fs::create_dir(path).expect("Failed to create output dir");
+			},
+		}
+	}
+
+	for (module, astmod) in libast.modules.iter() {
+		let ASTModule { ref attrs, ref items, ref submods } = astmod;
+
+		let new_file_path = if submods.is_empty() {
+			format!("{}/{}.rs", out_dir, module.replace("::", "/"))
+		} else if module != "" {
+			format!("{}/{}/mod.rs", out_dir, module.replace("::", "/"))
+		} else {
+			format!("{}/lib.rs", out_dir)
+		};
+		create_dir_recursive((&new_file_path.as_ref() as &std::path::Path).parent().unwrap());
+
+		let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
+			.open(new_file_path).expect("Unable to open new src file");
+
+		writeln!(out, "// This file is Copyright its original authors, visible in version control").unwrap();
+		writeln!(out, "// history and in the source files from which this was generated.").unwrap();
+		writeln!(out, "//").unwrap();
+		writeln!(out, "// This file is licensed under the license available in the LICENSE or LICENSE.md").unwrap();
+		writeln!(out, "// file in the root of this repository or, if no such file exists, the same").unwrap();
+		writeln!(out, "// license as that which applies to the original source files from which this").unwrap();
+		writeln!(out, "// source was automatically generated.").unwrap();
+		writeln!(out, "").unwrap();
+
+		writeln_mod_docs(&mut out, &attrs);
+
+		if module == "" {
+			writeln!(out, "//! Multi-language bindings to the LDK, exported via uniffi.").unwrap();
+			writeln!(out, "#![allow(unknown_lints)]").unwrap();
+			writeln!(out, "#![allow(non_camel_case_types)]").unwrap();
+			writeln!(out, "#![allow(non_snake_case)]").unwrap();
+			writeln!(out, "#![allow(unused_imports)]").unwrap();
+			writeln!(out, "#![allow(unused_variables)]").unwrap();
+			writeln!(out, "#![allow(unused_mut)]").unwrap();
+			writeln!(out, "#![allow(unused_parens)]").unwrap();
+			writeln!(out, "#![allow(unused_unsafe)]").unwrap();
+			writeln!(out, "#![allow(unused_braces)]").unwrap();
+			writeln!(out, "#![allow(dead_code)]").unwrap();
+			writeln!(out, "").unwrap();
+			writeln!(out, "uniffi::setup_scaffolding!(\"ldk\");").unwrap();
+			writeln!(out, "").unwrap();
+			writeln!(out, "/// A general error which occurred when interacting with the LDK API.").unwrap();
+			writeln!(out, "#[derive(Clone, Debug, uniffi::Error)]").unwrap();
+			writeln!(out, "pub enum LdkError {{").unwrap();
+			writeln!(out, "\t/// A failure to deserialize an object from its byte-encoded form.").unwrap();
+			writeln!(out, "\tDecode {{").unwrap();
+			writeln!(out, "\t\t/// A human-readable description of the error.").unwrap();
+			writeln!(out, "\t\tmsg: String,").unwrap();
+			writeln!(out, "\t}},").unwrap();
+			writeln!(out, "}}").unwrap();
+			writeln!(out, "impl core::fmt::Display for LdkError {{").unwrap();
+			writeln!(out, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
+			writeln!(out, "\t\tmatch self {{").unwrap();
+			writeln!(out, "\t\t\tLdkError::Decode {{ msg }} => write!(f, \"failed to decode object: {{}}\", msg),").unwrap();
+			writeln!(out, "\t\t}}").unwrap();
+			writeln!(out, "\t}}").unwrap();
+			writeln!(out, "}}").unwrap();
+			writeln!(out, "impl std::error::Error for LdkError {{}}").unwrap();
+			writeln!(out, "").unwrap();
+			writeln!(out, "pub mod version;").unwrap();
+			writeln!(out, "pub mod custom_types;").unwrap();
+
+			write_custom_types_mod(out_dir);
+		}
+
+		for m in submods {
+			writeln!(out, "pub mod {};", m).unwrap();
+		}
+
+		if module != "" {
+			let orig_crate = module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(orig_crate, libast, module, items);
+
+			for item in items.iter() {
+				match item {
+					syn::Item::Struct(s) => {
+						let path = format!("{}::{}", module, s.ident);
+						if uniffi.objects.contains_key(&path) {
+							writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), module, &resolver, crate_types, uniffi);
+						}
+					},
+					syn::Item::Enum(e) => {
+						let path = format!("{}::{}", module, e.ident);
+						if uniffi.unit_enums.contains_key(&path) {
+							writeln_uniffi_unit_enum(&mut out, &e, module);
+						} else if uniffi.objects.contains_key(&path) {
+							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, module, &resolver, crate_types, uniffi);
+						}
+					},
+					_ => {},
+				}
+			}
+		}
+
+		out.flush().unwrap();
+	}
+}
