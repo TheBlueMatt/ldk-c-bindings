@@ -26,11 +26,15 @@ iteratively. Currently mapped:
    mappable types - ints, bools, `String`s, byte arrays/`Vec`s, the well-known types above, other
    mapped objects and enums, and `Option`s/`Vec`s thereof.
  * `new` constructors taking each field, for structs where every field is public and mappable.
+ * Inherent `&self` methods and free-standing functions whose argument and return types are all
+   mappable (including `&T` arguments, `&[T]` slices, and `Result`s - errors are currently
+   flattened to a Debug-formatted `LdkError::Other`). Associated functions returning `Self` are
+   exported as named constructors. Where a native method's name conflicts with a synthesized
+   method, the native method wins.
 
 Not yet mapped (roughly in planned order):
 
- * Methods on objects (requires a full argument/return type mapper and an interior-mutability
-   strategy for methods taking `&mut self` or `self`).
+ * Methods taking `&mut self` or `self` (requires an interior-mutability strategy).
  * Field-bearing enums as uniffi enums with mapped fields.
  * Traits as uniffi callback interfaces (`#[uniffi::export(with_foreign)]`), required for
    `ChannelManager` and the other generic machinery.

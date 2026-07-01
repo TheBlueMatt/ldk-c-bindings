@@ -234,6 +234,23 @@ impl FieldConv {
 			FieldConv::List(inner) => format!("{}.iter().map(|inner_val| {}).collect()", expr, inner.conv_expr("inner_val")),
 		}
 	}
+	/// An expression converting `expr` (which evaluates to an owned instance of the native type)
+	/// into the mapped type returned by uniffi_ty. Unlike conv_expr, never requires the native
+	/// type be clonable.
+	fn to_owned_expr(&self, expr: &str) -> String {
+		match self {
+			FieldConv::Prim(_) => expr.to_owned(),
+			FieldConv::UsizeAsU64 => format!("{} as u64", expr),
+			FieldConv::Str => expr.to_owned(),
+			FieldConv::ByteArr => format!("{}.to_vec()", expr),
+			FieldConv::Bytes => expr.to_owned(),
+			FieldConv::CloneNative(_) => expr.to_owned(),
+			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, expr),
+			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
+			FieldConv::Opt(inner) => format!("{}.map(|inner_ret| {})", expr, inner.to_owned_expr("inner_ret")),
+			FieldConv::List(inner) => format!("{}.into_iter().map(|inner_ret| {}).collect()", expr, inner.to_owned_expr("inner_ret")),
+		}
+	}
 	/// Returns true if from_conv_expr for this conversion (or a subconversion) requires a
 	/// `Result<_, crate::LdkError>`-returning context (ie uses the `?` operator).
 	fn from_conv_fallible(&self) -> bool {
@@ -290,7 +307,11 @@ fn first_type_arg(path: &syn::Path) -> Option<&syn::Type> {
 
 /// Maps a native field type into a FieldConv describing how we map it into the uniffi crate, or
 /// None if we cannot (yet) map fields of this type.
-fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<FieldConv> {
+///
+/// If require_clonable_objs is set, mapped object types are only returned if the native type is
+/// clonable (required anywhere the conversion may need to clone the native object, ie anywhere
+/// other than owned-return-value conversions).
+fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, require_clonable_objs: bool) -> Option<FieldConv> {
 	match ty {
 		syn::Type::Path(p) => {
 			if p.qself.is_some() { return None; }
@@ -298,6 +319,12 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			match &resolved as &str {
 				"u8"|"u16"|"u32"|"u64"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
 					Some(FieldConv::Prim(resolved)),
+				// uniffi natively supports Duration and SystemTime (both of which are Copy), so
+				// simply pass them through.
+				"core::time::Duration"|"std::time::Duration" =>
+					Some(FieldConv::Prim("std::time::Duration".to_owned())),
+				"std::time::SystemTime" =>
+					Some(FieldConv::Prim("std::time::SystemTime".to_owned())),
 				"usize" => Some(FieldConv::UsizeAsU64),
 				"String" => Some(FieldConv::Str),
 				"Vec" => {
@@ -309,18 +336,19 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 							}
 						}
 					}
-					map_field_ty(inner, resolver, crate_types, uniffi).map(|c| FieldConv::List(Box::new(c)))
+					map_field_ty(inner, resolver, crate_types, uniffi, require_clonable_objs).map(|c| FieldConv::List(Box::new(c)))
 				},
 				"Option" => {
 					let inner = first_type_arg(&p.path)?;
-					map_field_ty(inner, resolver, crate_types, uniffi).map(|c| FieldConv::Opt(Box::new(c)))
+					map_field_ty(inner, resolver, crate_types, uniffi, require_clonable_objs).map(|c| FieldConv::Opt(Box::new(c)))
 				},
 				_ => {
 					if let Some((canonical_path, _)) = well_known_custom_type(&resolved) {
 						Some(FieldConv::CloneNative(canonical_path.to_owned()))
 					} else if uniffi.unit_enums.contains_key(&resolved) {
 						Some(FieldConv::UnitEnum(resolved))
-					} else if uniffi.objects.contains_key(&resolved) && crate_types.is_clonable(&format!("crate::{}", resolved)) {
+					} else if uniffi.objects.contains_key(&resolved) &&
+							(!require_clonable_objs || crate_types.is_clonable(&format!("crate::{}", resolved))) {
 						Some(FieldConv::Obj(resolved))
 					} else { None }
 				},
@@ -337,6 +365,194 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			None
 		},
 		_ => None,
+	}
+}
+
+/// Describes how a native function argument is mapped from a uniffi-exportable type.
+enum ArgConv {
+	/// The native function takes the type by value
+	Owned(FieldConv),
+	/// The native function takes a reference to the type
+	Ref(FieldConv),
+	/// The native function takes a slice of the (infallibly-convertible) type
+	RefSlice(FieldConv),
+}
+
+impl ArgConv {
+	/// The uniffi-exportable Rust type of the argument
+	fn uniffi_ty(&self) -> String {
+		match self {
+			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.uniffi_ty(),
+			ArgConv::RefSlice(conv) => format!("Vec<{}>", conv.uniffi_ty()),
+		}
+	}
+	/// Returns true if conv_expr uses the `?` operator
+	fn fallible(&self) -> bool {
+		match self {
+			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.from_conv_fallible(),
+			ArgConv::RefSlice(_) => false,
+		}
+	}
+	/// An expression converting the owned uniffi argument `arg` into what the native fn expects
+	fn conv_expr(&self, arg: &str) -> String {
+		match self {
+			ArgConv::Owned(conv) => conv.from_conv_expr(arg),
+			ArgConv::Ref(conv) => match conv {
+				// Borrow the native object out of the wrapper directly, no clone required
+				FieldConv::Obj(_) => format!("&{}.inner", arg),
+				// No conversion needed, just borrow (&String coerces to &str, &Vec<u8> to &[u8])
+				FieldConv::Prim(_)|FieldConv::Str|FieldConv::Bytes|FieldConv::CloneNative(_) =>
+					format!("&{}", arg),
+				_ => format!("&({})", conv.from_conv_expr(arg)),
+			},
+			ArgConv::RefSlice(conv) =>
+				format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr("inner_arg")),
+		}
+	}
+}
+
+/// Maps a native function argument type into an ArgConv, or None if we cannot (yet) map
+/// arguments of this type.
+fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<ArgConv> {
+	match ty {
+		syn::Type::Reference(r) => {
+			if r.mutability.is_some() { return None; }
+			match &*r.elem {
+				syn::Type::Slice(s) => {
+					if let syn::Type::Path(elem_p) = &*s.elem {
+						if elem_p.qself.is_none() {
+							if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
+								if elem_resolved == "u8" { return Some(ArgConv::Ref(FieldConv::Bytes)); }
+							}
+						}
+					}
+					let inner = map_field_ty(&s.elem, resolver, crate_types, uniffi, true)?;
+					if inner.from_conv_fallible() { return None; }
+					Some(ArgConv::RefSlice(inner))
+				},
+				syn::Type::Path(p) if p.qself.is_none() => {
+					let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+					if resolved == "str" {
+						return Some(ArgConv::Ref(FieldConv::Str));
+					}
+					// References to mapped objects can be passed by borrowing the wrapped native
+					// object directly, without requiring the native type be clonable.
+					if uniffi.objects.contains_key(&resolved) && well_known_custom_type(&resolved).is_none() {
+						return Some(ArgConv::Ref(FieldConv::Obj(resolved)));
+					}
+					Some(ArgConv::Ref(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?))
+				},
+				_ => Some(ArgConv::Ref(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?)),
+			}
+		},
+		_ => Some(ArgConv::Owned(map_field_ty(ty, resolver, crate_types, uniffi, true)?)),
+	}
+}
+
+/// Describes how a native function return value is mapped into a uniffi-exportable type.
+enum RetKind {
+	/// The native function returns nothing (or the unit type)
+	Unit,
+	/// The native function returns the type by value
+	Owned(FieldConv),
+	/// The native function returns a reference, which we clone out of
+	RefClone(FieldConv),
+	/// The native function returns a Result with the given mapped ok type (never itself a
+	/// ResultOk). The error type is mapped by Debug-formatting it into an LdkError.
+	ResultOk(Box<RetKind>),
+}
+
+impl RetKind {
+	/// The uniffi-exportable Rust type of the return value, not accounting for Result-wrapping
+	/// (None for Unit).
+	fn uniffi_ok_ty(&self) -> Option<String> {
+		match self {
+			RetKind::Unit => None,
+			RetKind::Owned(conv)|RetKind::RefClone(conv) => Some(conv.uniffi_ty()),
+			RetKind::ResultOk(inner) => inner.uniffi_ok_ty(),
+		}
+	}
+	fn is_result(&self) -> bool {
+		if let RetKind::ResultOk(_) = self { true } else { false }
+	}
+	/// An expression converting `expr` (the ok-path native return value, or a reference thereto
+	/// for RefClone) into the mapped type. Not used for Unit.
+	fn ok_conv_expr(&self, expr: &str) -> String {
+		match self {
+			RetKind::Unit => "()".to_owned(),
+			RetKind::Owned(conv) => conv.to_owned_expr(expr),
+			RetKind::RefClone(conv) => conv.conv_expr(expr),
+			RetKind::ResultOk(inner) => inner.ok_conv_expr(expr),
+		}
+	}
+}
+
+/// Maps a native function return type into a RetKind, or None if we cannot (yet) map return
+/// values of this type.
+fn map_ret_ty(ret: &syn::ReturnType, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<RetKind> {
+	let ty = match ret {
+		syn::ReturnType::Default => return Some(RetKind::Unit),
+		syn::ReturnType::Type(_, ty) => &**ty,
+	};
+	map_ret_ty_intern(ty, resolver, crate_types, uniffi, true)
+}
+fn map_ret_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, allow_result: bool) -> Option<RetKind> {
+	match ty {
+		syn::Type::Tuple(tup) if tup.elems.is_empty() => Some(RetKind::Unit),
+		syn::Type::Reference(r) => {
+			if r.mutability.is_some() { return None; }
+			Some(RetKind::RefClone(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?))
+		},
+		syn::Type::Path(p) => {
+			if p.qself.is_some() { return None; }
+			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+			if resolved == "Result" {
+				if !allow_result { return None; }
+				let ok_ty = first_type_arg(&p.path)?;
+				let inner = map_ret_ty_intern(ok_ty, resolver, crate_types, uniffi, false)?;
+				return Some(RetKind::ResultOk(Box::new(inner)));
+			}
+			Some(RetKind::Owned(map_field_ty(ty, resolver, crate_types, uniffi, false)?))
+		},
+		_ => Some(RetKind::Owned(map_field_ty(ty, resolver, crate_types, uniffi, false)?)),
+	}
+}
+
+/// Clones the given type, substituting (top-level or generic-argument) `Self` paths with the
+/// given native type path.
+fn subst_self(ty: &syn::Type, self_path: &str) -> syn::Type {
+	let mut ty = ty.clone();
+	subst_self_in_place(&mut ty, self_path);
+	ty
+}
+fn subst_self_in_place(ty: &mut syn::Type, self_path: &str) {
+	match ty {
+		syn::Type::Path(p) => {
+			if p.qself.is_none() && p.path.segments.len() == 1 &&
+					format!("{}", p.path.segments[0].ident) == "Self" &&
+					p.path.segments[0].arguments == syn::PathArguments::None {
+				*ty = syn::parse_str(self_path).expect("native paths are valid types");
+				return;
+			}
+			for seg in p.path.segments.iter_mut() {
+				if let syn::PathArguments::AngleBracketed(args) = &mut seg.arguments {
+					for arg in args.args.iter_mut() {
+						if let syn::GenericArgument::Type(t) = arg {
+							subst_self_in_place(t, self_path);
+						}
+					}
+				}
+			}
+		},
+		syn::Type::Reference(r) => subst_self_in_place(&mut r.elem, self_path),
+		syn::Type::Slice(s) => subst_self_in_place(&mut s.elem, self_path),
+		syn::Type::Array(a) => subst_self_in_place(&mut a.elem, self_path),
+		syn::Type::Tuple(t) => {
+			for elem in t.elems.iter_mut() {
+				subst_self_in_place(elem, self_path);
+			}
+		},
+		_ => {},
 	}
 }
 
@@ -366,7 +582,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 				if let syn::Visibility::Public(_) = field.vis {} else { return; }
 				if export_status(&field.attrs) != ExportStatus::Export { return; }
 				let field_name = format!("{}", field.ident.as_ref().unwrap());
-				match map_field_ty(&field.ty, resolver, crate_types, uniffi) {
+				match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 					Some(conv) => field_convs.push((format!("{}_arg", field_name), format!("{}: ", field_name), conv)),
 					None => return,
 				}
@@ -378,7 +594,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 				if let syn::Visibility::Public(_) = field.vis {} else { return; }
 				if export_status(&field.attrs) != ExportStatus::Export { return; }
 				let field_name = format!("{}", ('a' as u8 + idx as u8) as char);
-				match map_field_ty(&field.ty, resolver, crate_types, uniffi) {
+				match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 					Some(conv) => field_convs.push((format!("{}_arg", field_name), "".to_owned(), conv)),
 					None => return,
 				}
@@ -421,11 +637,12 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 
 /// Writes out getter methods (into the given method block buffer) for any fields of the given
 /// struct which we know how to map.
-fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let mut write_getter = |getter_name: &str, accessor: &str, field: &syn::Field| {
 		if let syn::Visibility::Public(_) = field.vis {} else { return; }
 		if export_status(&field.attrs) != ExportStatus::Export { return; }
-		if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi) {
+		if used_names.contains(&format!("get_{}", getter_name)) { return; }
+		if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 			writeln_docs(methods, &field.attrs, "\t");
 			writeln!(methods, "\tpub fn get_{}(&self) -> {} {{", getter_name, conv.uniffi_ty()).unwrap();
 			writeln!(methods, "\t\tlet inner_val = &self.inner.{};", accessor).unwrap();
@@ -451,9 +668,246 @@ fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, resolver: &ImportR
 	}
 }
 
+/// Writes out a uniffi-exported wrapper (into the method block buffer) for the given native
+/// inherent method, if its receiver, argument, and return types are all mappable. No-receiver
+/// associated functions returning Self are mapped as named constructors; other associated
+/// functions and methods taking `self`/`&mut self` are not (yet) mappable. Returns the name of
+/// the emitted method if one was written.
+fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
+	if export_status(&m.attrs) != ExportStatus::Export { return None; }
+	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
+			m.sig.variadic.is_some() {
+		return None;
+	}
+	// Generic methods (other than lifetime-generic ones) cannot be mapped
+	for param in m.sig.generics.params.iter() {
+		if let syn::GenericParam::Lifetime(_) = param {} else { return None; }
+	}
+	if m.sig.generics.where_clause.is_some() { return None; }
+
+	let name = format!("{}", m.sig.ident);
+	if used_names.contains(&name) {
+		eprintln!("Skipping uniffi mapping of duplicate method {}::{}", native_path, name);
+		return None;
+	}
+
+	let mut have_receiver = false;
+	let mut args = Vec::new();
+	for inp in m.sig.inputs.iter() {
+		match inp {
+			syn::FnArg::Receiver(recv) => {
+				// Methods taking `self` or `&mut self` require an interior-mutability strategy
+				// which we don't (yet) have, so only map `&self` methods.
+				if recv.reference.is_none() || recv.mutability.is_some() { return None; }
+				have_receiver = true;
+			},
+			syn::FnArg::Typed(arg) => {
+				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
+					format!("{}", id.ident)
+				} else { return None; };
+				let arg_ty = subst_self(&arg.ty, native_path);
+				args.push((arg_name, map_arg_ty(&arg_ty, resolver, crate_types, uniffi)?));
+			},
+		}
+	}
+
+	let ret = match &m.sig.output {
+		syn::ReturnType::Default => RetKind::Unit,
+		syn::ReturnType::Type(_, ty) => {
+			let ret_ty = subst_self(&ty, native_path);
+			map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, true)?
+		},
+	};
+
+	let is_ctor = !have_receiver;
+	if is_ctor {
+		// Associated functions can only be mapped if they return Self (as named constructors)
+		let inner = if let RetKind::ResultOk(inner) = &ret { &**inner } else { &ret };
+		match inner {
+			RetKind::Owned(FieldConv::Obj(path)) if path == native_path => {},
+			_ => return None,
+		}
+	}
+
+	let args_fallible = args.iter().any(|(_, conv)| conv.fallible());
+	let fallible = args_fallible || ret.is_result();
+
+	writeln_docs(methods, &m.attrs, "\t");
+	if is_ctor {
+		writeln!(methods, "\t#[uniffi::constructor]").unwrap();
+	}
+	write!(methods, "\tpub fn {}(", name).unwrap();
+	let mut first_arg = true;
+	if have_receiver {
+		write!(methods, "&self").unwrap();
+		first_arg = false;
+	}
+	for (arg_name, conv) in args.iter() {
+		if !first_arg { write!(methods, ", ").unwrap(); }
+		first_arg = false;
+		write!(methods, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
+	}
+	write!(methods, ")").unwrap();
+	let ok_ty = if is_ctor { Some("Self".to_owned()) } else { ret.uniffi_ok_ty() };
+	if fallible {
+		write!(methods, " -> Result<{}, crate::LdkError>", ok_ty.unwrap_or_else(|| "()".to_owned())).unwrap();
+	} else if let Some(ty) = &ok_ty {
+		write!(methods, " -> {}", ty).unwrap();
+	}
+	writeln!(methods, " {{").unwrap();
+
+	write!(methods, "\t\tlet mut ret = ").unwrap();
+	if have_receiver {
+		write!(methods, "self.inner.{}(", m.sig.ident).unwrap();
+	} else {
+		write!(methods, "{}::{}(", native_path, m.sig.ident).unwrap();
+	}
+	for (idx, (arg_name, conv)) in args.iter().enumerate() {
+		if idx != 0 { write!(methods, ", ").unwrap(); }
+		write!(methods, "{}", conv.conv_expr(arg_name)).unwrap();
+	}
+	writeln!(methods, ");").unwrap();
+
+	match &ret {
+		RetKind::ResultOk(inner) => {
+			writeln!(methods, "\t\tmatch ret {{").unwrap();
+			let ok_expr = if is_ctor {
+				"Self { inner: res }".to_owned()
+			} else if let RetKind::Unit = &**inner {
+				"()".to_owned()
+			} else {
+				inner.ok_conv_expr("res")
+			};
+			writeln!(methods, "\t\t\tOk(res) => Ok({}),", ok_expr).unwrap();
+			writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(methods, "\t\t}}").unwrap();
+		},
+		RetKind::Unit => {
+			if fallible {
+				writeln!(methods, "\t\tlet _ = ret;").unwrap();
+				writeln!(methods, "\t\tOk(())").unwrap();
+			} else {
+				writeln!(methods, "\t\tret").unwrap();
+			}
+		},
+		_ => {
+			let ok_expr = if is_ctor {
+				"Self { inner: ret }".to_owned()
+			} else {
+				ret.ok_conv_expr("ret")
+			};
+			if fallible {
+				writeln!(methods, "\t\tOk({})", ok_expr).unwrap();
+			} else {
+				writeln!(methods, "\t\t{}", ok_expr).unwrap();
+			}
+		},
+	}
+	writeln!(methods, "\t}}").unwrap();
+	Some(name)
+}
+
+/// Writes out a uniffi-exported wrapper for the given native free-standing function, if its
+/// argument and return types are all mappable.
+fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
+	if let syn::Visibility::Public(_) = f.vis {} else { return; }
+	if export_status(&f.attrs) != ExportStatus::Export { return; }
+	if f.sig.asyncness.is_some() || f.sig.unsafety.is_some() || f.sig.abi.is_some() ||
+			f.sig.variadic.is_some() {
+		return;
+	}
+	for param in f.sig.generics.params.iter() {
+		if let syn::GenericParam::Lifetime(_) = param {} else { return; }
+	}
+	if f.sig.generics.where_clause.is_some() { return; }
+
+	let name = format!("{}", f.sig.ident);
+
+	let mut args = Vec::new();
+	for inp in f.sig.inputs.iter() {
+		match inp {
+			syn::FnArg::Receiver(_) => return,
+			syn::FnArg::Typed(arg) => {
+				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
+					format!("{}", id.ident)
+				} else { return; };
+				match map_arg_ty(&arg.ty, resolver, crate_types, uniffi) {
+					Some(conv) => args.push((arg_name, conv)),
+					None => return,
+				}
+			},
+		}
+	}
+	let ret = match map_ret_ty(&f.sig.output, resolver, crate_types, uniffi) {
+		Some(ret) => ret,
+		None => return,
+	};
+
+	// uniffi exposes functions in a single flat namespace, so function names must be unique
+	// crate-wide (which they generally are, as the C bindings also flatten them).
+	if !claimed_fn_names.insert(name.clone()) {
+		eprintln!("Skipping uniffi mapping of {}::{} as another function with the same name exists", module, name);
+		return;
+	}
+
+	let args_fallible = args.iter().any(|(_, conv)| conv.fallible());
+	let fallible = args_fallible || ret.is_result();
+
+	writeln!(w, "").unwrap();
+	writeln_docs(w, &f.attrs, "");
+	writeln!(w, "#[uniffi::export]").unwrap();
+	write!(w, "pub fn {}(", name).unwrap();
+	for (idx, (arg_name, conv)) in args.iter().enumerate() {
+		if idx != 0 { write!(w, ", ").unwrap(); }
+		write!(w, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
+	}
+	write!(w, ")").unwrap();
+	if fallible {
+		write!(w, " -> Result<{}, crate::LdkError>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned())).unwrap();
+	} else if let Some(ty) = ret.uniffi_ok_ty() {
+		write!(w, " -> {}", ty).unwrap();
+	}
+	writeln!(w, " {{").unwrap();
+
+	write!(w, "\tlet mut ret = {}::{}(", module, f.sig.ident).unwrap();
+	for (idx, (arg_name, conv)) in args.iter().enumerate() {
+		if idx != 0 { write!(w, ", ").unwrap(); }
+		write!(w, "{}", conv.conv_expr(arg_name)).unwrap();
+	}
+	writeln!(w, ");").unwrap();
+
+	match &ret {
+		RetKind::ResultOk(inner) => {
+			writeln!(w, "\tmatch ret {{").unwrap();
+			let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
+			writeln!(w, "\t\tOk(res) => Ok({}),", ok_expr).unwrap();
+			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(w, "\t}}").unwrap();
+		},
+		RetKind::Unit => {
+			if fallible {
+				writeln!(w, "\tlet _ = ret;").unwrap();
+				writeln!(w, "\tOk(())").unwrap();
+			} else {
+				writeln!(w, "\tret").unwrap();
+			}
+		},
+		_ => {
+			if fallible {
+				writeln!(w, "\tOk({})", ret.ok_conv_expr("ret")).unwrap();
+			} else {
+				writeln!(w, "\t{}", ret.ok_conv_expr("ret")).unwrap();
+			}
+		},
+	}
+	writeln!(w, "}}").unwrap();
+}
+
 /// Writes out a uniffi Object wrapping the native type at module::ident, with (de)serialization
-/// methods (if the native type is serializable) and getters for any mappable fields.
-fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+/// methods (if the native type is serializable), getters for any mappable fields, and any
+/// mappable inherent methods.
+fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, impl_methods: &[&syn::ImplItemMethod], module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, ident);
 	writeln!(w, "").unwrap();
 	writeln_docs(w, attrs, "");
@@ -463,10 +917,23 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	writeln!(w, "\tpub(crate) inner: {},", native_path).unwrap();
 	writeln!(w, "}}").unwrap();
 
+	// Map the native inherent methods first - where a native method's name conflicts with the
+	// methods we synthesize (the `new` constructor, `write`/`read`, or `get_*` getters), the
+	// native method wins.
+	let mut used_names = HashSet::new();
+	let mut native_methods = Vec::new();
+	for m in impl_methods.iter() {
+		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, resolver, crate_types, uniffi, &used_names) {
+			used_names.insert(name);
+		}
+	}
+
 	let mut methods = Vec::new();
 
 	if let Some(fields) = fields {
-		write_constructor(&mut methods, ident, attrs, fields, &native_path, resolver, crate_types, uniffi);
+		if !used_names.contains("new") {
+			write_constructor(&mut methods, ident, attrs, fields, &native_path, resolver, crate_types, uniffi);
+		}
 	}
 
 	let impl_list = crate_types.trait_impls.get(&native_path);
@@ -477,13 +944,13 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let impls_readable = impl_list.map(|traits|
 		traits.iter().any(|t| t == "lightning::util::ser::Readable" || t == "lightning::util::ser::LengthReadable")).unwrap_or(false);
 
-	if impls_writeable {
+	if impls_writeable && !used_names.contains("write") {
 		writeln!(&mut methods, "\t/// Serialize the {} object into a byte array which can be read by {}::read", ident, ident).unwrap();
 		writeln!(&mut methods, "\tpub fn write(&self) -> Vec<u8> {{").unwrap();
 		writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&self.inner)").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
-	if impls_readable {
+	if impls_readable && !used_names.contains("read") {
 		writeln!(&mut methods, "\t/// Read a {} from a byte array, created by {}::write", ident, ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {{").unwrap();
@@ -494,8 +961,10 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
 	if let Some(fields) = fields {
-		write_getters(&mut methods, fields, resolver, crate_types, uniffi);
+		write_getters(&mut methods, fields, &used_names, resolver, crate_types, uniffi);
 	}
+
+	methods.extend_from_slice(&native_methods);
 
 	if !methods.is_empty() {
 		writeln!(w, "#[uniffi::export]").unwrap();
@@ -733,6 +1202,13 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 		}
 	}
 
+	// Free-standing functions live in a single flat namespace in uniffi, so track the names
+	// used across all modules (seeding the names used in the script-generated version module).
+	let mut claimed_fn_names_set = HashSet::new();
+	claimed_fn_names_set.insert("ldk_version".to_owned());
+	claimed_fn_names_set.insert("ldk_uniffi_bindings_version".to_owned());
+	let claimed_fn_names = &mut claimed_fn_names_set;
+
 	for (module, astmod) in libast.modules.iter() {
 		let ASTModule { ref attrs, ref items, ref submods } = astmod;
 
@@ -782,11 +1258,19 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 			writeln!(out, "\t\t/// A human-readable description of the error.").unwrap();
 			writeln!(out, "\t\tmsg: String,").unwrap();
 			writeln!(out, "\t}},").unwrap();
+			writeln!(out, "\t/// Some other error interacting with the LDK API. The Debug form of the underlying").unwrap();
+			writeln!(out, "\t/// error is provided for programmatic handling, though matching on it is not").unwrap();
+			writeln!(out, "\t/// generally recommended as its stability is not guaranteed.").unwrap();
+			writeln!(out, "\tOther {{").unwrap();
+			writeln!(out, "\t\t/// The Debug-formatted underlying error.").unwrap();
+			writeln!(out, "\t\tmsg: String,").unwrap();
+			writeln!(out, "\t}},").unwrap();
 			writeln!(out, "}}").unwrap();
 			writeln!(out, "impl core::fmt::Display for LdkError {{").unwrap();
 			writeln!(out, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
 			writeln!(out, "\t\tmatch self {{").unwrap();
 			writeln!(out, "\t\t\tLdkError::Decode {{ msg }} => write!(f, \"failed to decode object: {{}}\", msg),").unwrap();
+			writeln!(out, "\t\t\tLdkError::Other {{ msg }} => write!(f, \"{{}}\", msg),").unwrap();
 			writeln!(out, "\t\t}}").unwrap();
 			writeln!(out, "\t}}").unwrap();
 			writeln!(out, "}}").unwrap();
@@ -806,12 +1290,38 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, libast, module, items);
 
+			// First collect the inherent methods of all mapped types in this module, so they can
+			// be written into the type's export block when we get to it.
+			let mut impl_methods: HashMap<String, Vec<&syn::ImplItemMethod>> = HashMap::new();
+			for item in items.iter() {
+				if let syn::Item::Impl(i) = item {
+					if i.trait_.is_some() { continue; }
+					if !i.generics.params.is_empty() { continue; }
+					if let syn::Type::Path(p) = &*i.self_ty {
+						if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+							if uniffi.objects.contains_key(&resolved) {
+								if resolved != format!("{}::{}", module, p.path.segments.last().unwrap().ident) {
+									eprintln!("Skipping uniffi mapping of methods on {} implemented outside its module", resolved);
+									continue;
+								}
+								for impl_item in i.items.iter() {
+									if let syn::ImplItem::Method(m) = impl_item {
+										impl_methods.entry(resolved.clone()).or_insert_with(Vec::new).push(m);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+
 			for item in items.iter() {
 				match item {
 					syn::Item::Struct(s) => {
 						let path = format!("{}::{}", module, s.ident);
 						if uniffi.objects.contains_key(&path) {
-							writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), module, &resolver, crate_types, uniffi);
+							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
+							writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), methods, module, &resolver, crate_types, uniffi);
 						}
 					},
 					syn::Item::Enum(e) => {
@@ -819,8 +1329,12 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						if uniffi.unit_enums.contains_key(&path) {
 							writeln_uniffi_unit_enum(&mut out, &e, module);
 						} else if uniffi.objects.contains_key(&path) {
-							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, module, &resolver, crate_types, uniffi);
+							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
+							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, methods, module, &resolver, crate_types, uniffi);
 						}
+					},
+					syn::Item::Fn(f) => {
+						write_free_fn(&mut out, &f, module, &resolver, crate_types, uniffi, claimed_fn_names);
 					},
 					_ => {},
 				}
