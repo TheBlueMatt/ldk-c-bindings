@@ -48,6 +48,31 @@ pub struct UtxoResult {
 	pub(crate) inner: lightning::routing::utxo::UtxoResult,
 }
 
+/// The `UtxoLookup` trait defines behavior for accessing on-chain UTXOs.
+#[uniffi::export(with_foreign)]
+pub trait UtxoLookup: Send + Sync {
+	/// Returns the transaction output of a funding transaction encoded by [`short_channel_id`].
+	/// Returns an error if `chain_hash` is for a different chain or if such a transaction output is
+	/// unknown.
+	///
+	/// [`short_channel_id`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#definition-of-short_channel_id
+	fn get_utxo(&self, chain_hash: bitcoin::constants::ChainHash, short_channel_id: u64) -> std::sync::Arc<crate::lightning::routing::utxo::UtxoResult>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of UtxoLookup,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct UtxoLookupAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn UtxoLookup>,
+}
+impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapter {
+	fn get_utxo(&self, chain_hash: &bitcoin::constants::ChainHash, short_channel_id: u64) -> lightning::routing::utxo::UtxoResult {
+		let mut ret = self.inner.get_utxo(Clone::clone(chain_hash), short_channel_id);
+		Clone::clone(&ret.inner)
+	}
+}
+
 /// Represents a future resolution of a [`UtxoLookup::get_utxo`] query resolving async.
 ///
 /// See [`UtxoResult::Async`] and [`UtxoFuture::resolve`] for more info.

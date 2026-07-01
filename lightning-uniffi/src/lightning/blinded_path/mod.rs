@@ -69,6 +69,35 @@ impl Direction {
 	}
 }
 
+/// An interface for looking up the node id of a channel counterparty for the purpose of forwarding
+/// an [`OnionMessage`].
+///
+/// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+#[uniffi::export(with_foreign)]
+pub trait NodeIdLookUp: Send + Sync {
+	/// Returns the node id of the forwarding node's channel counterparty with `short_channel_id`.
+	///
+	/// Here, the forwarding node is referring to the node of the [`OnionMessenger`] parameterized
+	/// by the [`NodeIdLookUp`] and the counterparty to one of that node's peers.
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of NodeIdLookUp,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct NodeIdLookUpAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn NodeIdLookUp>,
+}
+impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpAdapter {
+	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = self.inner.next_node_id(short_channel_id);
+		ret.map(|inner_arg| inner_arg)
+	}
+}
+
 /// A [`NodeIdLookUp`] that always returns `None`.
 #[derive(uniffi::Object)]
 pub struct EmptyNodeIdLookUp {

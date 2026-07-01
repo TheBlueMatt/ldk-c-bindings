@@ -3606,11 +3606,6 @@ impl OnionPacket {
 		let inner_val = &self.inner.version;
 		*inner_val
 	}
-	/// 1300 bytes encrypted payload for the next hop.
-	pub fn get_hop_data(&self) -> Vec<u8> {
-		let inner_val = &self.inner.hop_data;
-		inner_val.to_vec()
-	}
 	/// HMAC to verify the integrity of hop_data.
 	pub fn get_hmac(&self) -> Vec<u8> {
 		let inner_val = &self.inner.hmac;

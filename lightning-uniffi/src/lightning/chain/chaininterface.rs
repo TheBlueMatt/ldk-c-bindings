@@ -12,6 +12,42 @@
 //! Includes traits for monitoring and receiving notifications of new blocks and block
 //! disconnections, transaction broadcasting, and feerate information requests.
 
+/// An interface to send a transaction to the Bitcoin network.
+#[uniffi::export(with_foreign)]
+pub trait BroadcasterInterface: Send + Sync {
+	/// Sends a list of transactions out to (hopefully) be mined.
+	/// This only needs to handle the actual broadcasting of transactions, LDK will automatically
+	/// rebroadcast transactions that haven't made it into a block.
+	///
+	/// In some cases LDK may attempt to broadcast a transaction which double-spends another
+	/// and this isn't a bug and can be safely ignored.
+	///
+	/// If more than one transaction is given, these transactions MUST be a
+	/// single child and its parents and be broadcast together as a package
+	/// (see the [`submitpackage`](https://bitcoincore.org/en/doc/30.0.0/rpc/rawtransactions/submitpackage)
+	/// Bitcoin Core RPC).
+	///
+	/// Implementations MUST NOT assume any topological order on the transactions.
+	///
+	/// Bitcoin transaction packages are defined in BIP 331 and here:
+	/// <https://github.com/bitcoin/bitcoin/blob/master/doc/policy/packages.md>
+	fn broadcast_transactions(&self, txs: Vec<bitcoin::transaction::Transaction>);
+}
+
+/// A holder for a (possibly foreign-language) implementation of BroadcasterInterface,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct BroadcasterInterfaceAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn BroadcasterInterface>,
+}
+impl lightning::chain::chaininterface::BroadcasterInterface for BroadcasterInterfaceAdapter {
+	fn broadcast_transactions(&self, txs: &[&bitcoin::transaction::Transaction]) {
+		let mut ret = self.inner.broadcast_transactions(txs.iter().map(|inner_val| Clone::clone((*inner_val))).collect());
+		ret
+	}
+}
+
 /// An enum that represents the priority at which we want a transaction to confirm used for feerate
 /// estimation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -146,5 +182,46 @@ impl ConfirmationTarget {
 			ConfirmationTarget::ChannelCloseMinimum => lightning::chain::chaininterface::ConfirmationTarget::ChannelCloseMinimum,
 			ConfirmationTarget::OutputSpendingFee => lightning::chain::chaininterface::ConfirmationTarget::OutputSpendingFee,
 		}
+	}
+}
+
+/// A trait which should be implemented to provide feerate information on a number of time
+/// horizons.
+///
+/// If access to a local mempool is not feasible, feerate estimates should be fetched from a set of
+/// third-parties hosting them. Note that this enables them to affect the propagation of your
+/// pre-signed transactions at any time and therefore endangers the safety of channels funds. It
+/// should be considered carefully as a deployment.
+///
+/// Note that all of the functions implemented here *must* be reentrant-safe (obviously - they're
+/// called from inside the library in response to chain events, P2P events, or timer events).
+///
+/// LDK may generate a substantial number of fee-estimation calls in some cases. You should
+/// pre-calculate and cache the fee estimate results to ensure you don't substantially slow HTLC
+/// handling.
+#[uniffi::export(with_foreign)]
+pub trait FeeEstimator: Send + Sync {
+	/// Gets estimated satoshis of fee required per 1000 Weight-Units.
+	///
+	/// LDK will wrap this method and ensure that the value returned is no smaller than 253
+	/// (ie 1 satoshi-per-byte rounded up to ensure later round-downs don't put us below 1 satoshi-per-byte).
+	///
+	/// The following unit conversions can be used to convert to sats/KW:
+	///  * satoshis-per-byte * 250
+	///  * satoshis-per-kbyte / 4
+	fn get_est_sat_per_1000_weight(&self, confirmation_target: crate::lightning::chain::chaininterface::ConfirmationTarget) -> u32;
+}
+
+/// A holder for a (possibly foreign-language) implementation of FeeEstimator,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct FeeEstimatorAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn FeeEstimator>,
+}
+impl lightning::chain::chaininterface::FeeEstimator for FeeEstimatorAdapter {
+	fn get_est_sat_per_1000_weight(&self, confirmation_target: lightning::chain::chaininterface::ConfirmationTarget) -> u32 {
+		let mut ret = self.inner.get_est_sat_per_1000_weight(crate::lightning::chain::chaininterface::ConfirmationTarget::from_native(&confirmation_target));
+		ret
 	}
 }

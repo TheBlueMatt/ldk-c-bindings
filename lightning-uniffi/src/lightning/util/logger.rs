@@ -103,3 +103,24 @@ impl Record {
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 }
+
+/// A trait encapsulating the operations required of a logger.
+#[uniffi::export(with_foreign)]
+pub trait Logger: Send + Sync {
+	/// Logs the [`Record`].
+	fn log(&self, record: std::sync::Arc<crate::lightning::util::logger::Record>);
+}
+
+/// A holder for a (possibly foreign-language) implementation of Logger,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct LoggerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Logger>,
+}
+impl lightning::util::logger::Logger for LoggerAdapter {
+	fn log(&self, record: lightning::util::logger::Record) {
+		let mut ret = self.inner.log(std::sync::Arc::new(crate::lightning::util::logger::Record { inner: record }));
+		ret
+	}
+}

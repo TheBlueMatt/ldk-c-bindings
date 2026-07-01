@@ -49,6 +49,33 @@ impl Notifier {
 	}
 }
 
+/// A callback which is called when a [`Future`] completes.
+///
+/// Note that this MUST NOT call back into LDK directly, it must instead schedule actions to be
+/// taken later.
+///Rust users should use the [`std::future::Future`] implementation for [`Future`] instead.
+///
+///Note that the [`std::future::Future`] implementation may only work for runtimes which schedule futures when they receive a wake, rather than immediately executing them.
+#[uniffi::export(with_foreign)]
+pub trait FutureCallback: Send + Sync {
+	/// The method which is called.
+	fn call(&self);
+}
+
+/// A holder for a (possibly foreign-language) implementation of FutureCallback,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct FutureCallbackAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn FutureCallback>,
+}
+impl lightning::util::wakers::FutureCallback for FutureCallbackAdapter {
+	fn call(&self) {
+		let mut ret = self.inner.call();
+		ret
+	}
+}
+
 /// A simple future which can complete once, and calls some callback(s) when it does so.
 #[derive(uniffi::Object)]
 pub struct Future {
