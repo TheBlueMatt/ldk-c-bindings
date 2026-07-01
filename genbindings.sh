@@ -159,6 +159,10 @@ mkdir -p lightning-c-bindings/src/{c_types,lightning}
 mv ./mod.rs lightning-c-bindings/src/c_types/
 mv ./bitcoin lightning-c-bindings/src/
 
+# The parallel uniffi crate's sources are entirely generated, so simply wipe them
+rm -rf lightning-uniffi/src
+mkdir -p lightning-uniffi/src
+
 # Finally, run the c-bindings-gen binary, building fresh bindings.
 OUT="$(pwd)/lightning-c-bindings/src"
 OUT_TEMPL="$(pwd)/lightning-c-bindings/src/c_types/derived.rs"
@@ -186,18 +190,22 @@ pub mod $2 {
 	rm /tmp/$1-crate-source.txt
 	if is_gnu_sed; then
 		sed -E -i 's|#*'$1' = \{ .*|'$1' = \{ path = "'"$LIGHTNING_PATH"'/'$1'", default-features = false }|' lightning-c-bindings/Cargo.toml
+		sed -E -i 's|#*'$1' = \{ .*|'$1' = \{ path = "'"$LIGHTNING_PATH"'/'$1'", default-features = false }|' lightning-uniffi/Cargo.toml
 	else
 		# OSX sed is for some reason not compatible with GNU sed
 		sed -E -i '' 's|#*'$1' = \{ .*|'$1' = \{ path = "'"$LIGHTNING_PATH"'/'$1'", default-features = false }|' lightning-c-bindings/Cargo.toml
+		sed -E -i '' 's|#*'$1' = \{ .*|'$1' = \{ path = "'"$LIGHTNING_PATH"'/'$1'", default-features = false }|' lightning-uniffi/Cargo.toml
 	fi
 }
 
 function drop_crate() {
 	if is_gnu_sed; then
 		sed -E -i 's|'$1' = \{ (.*)|#'$1' = \{ \1|' lightning-c-bindings/Cargo.toml
+		sed -E -i 's|'$1' = \{ (.*)|#'$1' = \{ \1|' lightning-uniffi/Cargo.toml
 	else
 		# OSX sed is for some reason not compatible with GNU sed
 		sed -E -i '' 's|'$1' = \{ (.*)|#'$1' = \{ \1|' lightning-c-bindings/Cargo.toml
+		sed -E -i '' 's|'$1' = \{ (.*)|#'$1' = \{ \1|' lightning-uniffi/Cargo.toml
 	fi
 }
 
@@ -220,7 +228,9 @@ else
 	CARGO_BUILD_ARGS="--features=no-std"
 fi
 
-cat /tmp/crate-source.txt | RUST_BACKTRACE=1 "$BIN" "$OUT/" "$OUT_TEMPL" "$OUT_F" "$OUT_CPP"
+OUT_UNIFFI="$(pwd)/lightning-uniffi/src"
+
+cat /tmp/crate-source.txt | RUST_BACKTRACE=1 "$BIN" "$OUT/" "$OUT_TEMPL" "$OUT_F" "$OUT_CPP" "$OUT_UNIFFI/"
 
 echo "$(cat <<EOF
 #[no_mangle]
@@ -233,6 +243,28 @@ pub extern "C" fn _ldk_c_bindings_get_compiled_version() -> crate::c_types::Str 
 }
 EOF
 )" >> lightning-c-bindings/src/version.rs
+
+echo "$(cat <<EOF
+/// The version of rust-lightning which these bindings were generated against.
+#[uniffi::export]
+pub fn ldk_version() -> String {
+	"${LIGHTNING_GIT}".to_owned()
+}
+/// The version of the LDK uniffi bindings themselves.
+#[uniffi::export]
+pub fn ldk_uniffi_bindings_version() -> String {
+	"${BINDINGS_GIT}".to_owned()
+}
+EOF
+)" > lightning-uniffi/src/version.rs
+
+# Build the parallel uniffi-exported bindings crate. Note that it (and uniffi itself) require
+# std, so we skip building it entirely when building for no-std.
+if [ "$2" = "true" ]; then
+	pushd lightning-uniffi
+	cargo build --features=std
+	popd
+fi
 
 # Now cd to lightning-c-bindings, build the generated bindings, and call cbindgen to build a C header file
 cd lightning-c-bindings
