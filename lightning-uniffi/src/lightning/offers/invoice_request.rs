@@ -93,11 +93,6 @@ impl UnsignedInvoiceRequest {
 		let mut ret = self.inner.chains();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
-	/// The minimum amount required for a successful payment of a single item.
-	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
-		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
-	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// If `None`, the offer does not expire.
@@ -198,11 +193,6 @@ impl InvoiceRequest {
 		let mut ret = self.inner.chains();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
-	/// The minimum amount required for a successful payment of a single item.
-	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
-		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
-	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// If `None`, the offer does not expire.
@@ -298,11 +288,6 @@ impl VerifiedInvoiceRequest {
 	pub fn chains(&self) -> Vec<bitcoin::constants::ChainHash> {
 		let mut ret = self.inner.chains();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
-	}
-	/// The minimum amount required for a successful payment of a single item.
-	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
-		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///

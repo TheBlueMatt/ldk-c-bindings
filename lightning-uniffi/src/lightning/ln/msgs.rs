@@ -1016,6 +1016,18 @@ pub struct TxAddInput {
 }
 #[uniffi::export]
 impl TxAddInput {
+	/// Constructs a new TxAddInput given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, serial_id_arg: u64, prevtx_arg: Option<bitcoin::transaction::Transaction>, prevtx_out_arg: u32, sequence_arg: u32, shared_input_txid_arg: Option<bitcoin::hash_types::Txid>) -> Self {
+		Self { inner: lightning::ln::msgs::TxAddInput {
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			serial_id: serial_id_arg,
+			prevtx: prevtx_arg.map(|inner_arg| inner_arg),
+			prevtx_out: prevtx_out_arg,
+			sequence: sequence_arg,
+			shared_input_txid: shared_input_txid_arg.map(|inner_arg| inner_arg),
+		} }
+	}
 	/// Serialize the TxAddInput object into a byte array which can be read by TxAddInput::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
@@ -1038,6 +1050,12 @@ impl TxAddInput {
 	pub fn get_serial_id(&self) -> u64 {
 		let inner_val = &self.inner.serial_id;
 		*inner_val
+	}
+	/// Serialized transaction that contains the output this input spends to verify that it is
+	/// non-malleable. Omitted for shared input.
+	pub fn get_prevtx(&self) -> Option<bitcoin::transaction::Transaction> {
+		let inner_val = &self.inner.prevtx;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The index of the output being spent
 	pub fn get_prevtx_out(&self) -> u32 {

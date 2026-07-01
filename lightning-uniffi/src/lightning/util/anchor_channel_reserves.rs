@@ -36,6 +36,21 @@ pub struct AnchorChannelReserveContext {
 }
 #[uniffi::export]
 impl AnchorChannelReserveContext {
+	/// Constructs a new AnchorChannelReserveContext given each field
+	#[uniffi::constructor]
+	pub fn new(upper_bound_fee_rate_arg: bitcoin::FeeRate, expected_accepted_htlcs_arg: u16, taproot_wallet_arg: bool) -> Self {
+		Self { inner: lightning::util::anchor_channel_reserves::AnchorChannelReserveContext {
+			upper_bound_fee_rate: upper_bound_fee_rate_arg,
+			expected_accepted_htlcs: expected_accepted_htlcs_arg,
+			taproot_wallet: taproot_wallet_arg,
+		} }
+	}
+	/// An upper bound fee rate estimate used to calculate the anchor channel reserve that is
+	/// sufficient to provide fees for all required transactions.
+	pub fn get_upper_bound_fee_rate(&self) -> bitcoin::FeeRate {
+		let inner_val = &self.inner.upper_bound_fee_rate;
+		Clone::clone(inner_val)
+	}
 	/// The expected number of accepted in-flight HTLCs per channel.
 	///
 	/// Note that malicious counterparties can saturate the number of accepted in-flight HTLCs up to
@@ -57,6 +72,32 @@ impl AnchorChannelReserveContext {
 		let inner_val = &self.inner.taproot_wallet;
 		*inner_val
 	}
+}
+
+/// Returns the amount that needs to be maintained as a reserve per anchor channel.
+///
+/// This reserve currently needs to be allocated as a disjoint set of at least 1 UTXO per channel,
+/// as claims are not yet aggregated across channels.
+///
+/// To only require 1 UTXO per channel, it is assumed that, on average, transactions are able to
+/// get confirmed within 1 block with [ConfirmationTarget::UrgentOnChainSweep], or that only a
+/// portion of channels will go through unilateral closure at the same time, allowing UTXOs to be
+/// shared. Otherwise, multiple UTXOs would be needed per channel:
+/// - HTLC time-out transactions with different expiries cannot be aggregated. This could result in
+/// many individual transactions that need to be confirmed starting from different, but potentially
+/// sequential block heights.
+/// - If each transaction takes N blocks to confirm, at least N UTXOs per channel are needed to
+/// provide the necessary concurrency.
+///
+/// The returned amount includes the fee to spend a single UTXO of the type indicated by
+/// [AnchorChannelReserveContext::taproot_wallet]. Larger sets of UTXOs with more complex witnesses
+/// will need to include the corresponding fee required to spend them.
+///
+/// [ConfirmationTarget::UrgentOnChainSweep]: crate::chain::chaininterface::ConfirmationTarget::UrgentOnChainSweep
+#[uniffi::export]
+pub fn get_reserve_per_channel(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>) -> bitcoin::amount::Amount {
+	let mut ret = lightning::util::anchor_channel_reserves::get_reserve_per_channel(&context.inner);
+	ret
 }
 
 /// Calculates the number of anchor channels that can be supported by the reserve provided

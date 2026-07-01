@@ -23,6 +23,20 @@ pub struct DelayedPaymentOutputDescriptor {
 }
 #[uniffi::export]
 impl DelayedPaymentOutputDescriptor {
+	/// Constructs a new DelayedPaymentOutputDescriptor given each field
+	#[uniffi::constructor]
+	pub fn new(outpoint_arg: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>, per_commitment_point_arg: bitcoin::secp256k1::PublicKey, to_self_delay_arg: u16, output_arg: bitcoin::transaction::TxOut, revocation_pubkey_arg: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationKey>, channel_keys_id_arg: Vec<u8>, channel_value_satoshis_arg: u64, channel_transaction_parameters_arg: Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: lightning::sign::DelayedPaymentOutputDescriptor {
+			outpoint: Clone::clone(&outpoint_arg.inner),
+			per_commitment_point: per_commitment_point_arg,
+			to_self_delay: to_self_delay_arg,
+			output: output_arg,
+			revocation_pubkey: Clone::clone(&revocation_pubkey_arg.inner),
+			channel_keys_id: channel_keys_id_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+			channel_value_satoshis: channel_value_satoshis_arg,
+			channel_transaction_parameters: channel_transaction_parameters_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+		} })
+	}
 	/// Serialize the DelayedPaymentOutputDescriptor object into a byte array which can be read by DelayedPaymentOutputDescriptor::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
@@ -50,6 +64,11 @@ impl DelayedPaymentOutputDescriptor {
 	pub fn get_to_self_delay(&self) -> u16 {
 		let inner_val = &self.inner.to_self_delay;
 		*inner_val
+	}
+	/// The output which is referenced by the given outpoint.
+	pub fn get_output(&self) -> bitcoin::transaction::TxOut {
+		let inner_val = &self.inner.output;
+		Clone::clone(inner_val)
 	}
 	/// The revocation point specific to the commitment transaction which was broadcast. Used to
 	/// derive the witnessScript for this output.
@@ -88,6 +107,17 @@ pub struct StaticPaymentOutputDescriptor {
 }
 #[uniffi::export]
 impl StaticPaymentOutputDescriptor {
+	/// Constructs a new StaticPaymentOutputDescriptor given each field
+	#[uniffi::constructor]
+	pub fn new(outpoint_arg: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>, output_arg: bitcoin::transaction::TxOut, channel_keys_id_arg: Vec<u8>, channel_value_satoshis_arg: u64, channel_transaction_parameters_arg: Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: lightning::sign::StaticPaymentOutputDescriptor {
+			outpoint: Clone::clone(&outpoint_arg.inner),
+			output: output_arg,
+			channel_keys_id: channel_keys_id_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+			channel_value_satoshis: channel_value_satoshis_arg,
+			channel_transaction_parameters: channel_transaction_parameters_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+		} })
+	}
 	/// Serialize the StaticPaymentOutputDescriptor object into a byte array which can be read by StaticPaymentOutputDescriptor::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
@@ -104,6 +134,11 @@ impl StaticPaymentOutputDescriptor {
 	pub fn get_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
 		let inner_val = &self.inner.outpoint;
 		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: Clone::clone(inner_val) })
+	}
+	/// The output which is referenced by the given outpoint.
+	pub fn get_output(&self) -> bitcoin::transaction::TxOut {
+		let inner_val = &self.inner.output;
+		Clone::clone(inner_val)
 	}
 	/// Arbitrary identification information returned by a call to [`ChannelSigner::channel_keys_id`].
 	/// This may be useful in re-deriving keys used in the channel to spend the output.
@@ -156,29 +191,117 @@ impl StaticPaymentOutputDescriptor {
 /// at that `txid`/`index`, and any keys or other information required to sign.
 ///
 /// [`SpendableOutputs`]: crate::events::Event::SpendableOutputs
-#[derive(uniffi::Object)]
-pub struct SpendableOutputDescriptor {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::sign::SpendableOutputDescriptor,
+#[derive(Clone, uniffi::Enum)]
+pub enum SpendableOutputDescriptor {
+	/// An output to a script which was provided via [`SignerProvider`] directly, either from
+	/// [`get_destination_script`] or [`get_shutdown_scriptpubkey`], thus you should already
+	/// know how to spend it. No secret keys are provided as LDK was never given any key.
+	/// These may include outputs from a transaction punishing our counterparty or claiming an HTLC
+	/// on-chain using the payment preimage or after it has timed out.
+	///
+	/// [`get_shutdown_scriptpubkey`]: SignerProvider::get_shutdown_scriptpubkey
+	/// [`get_destination_script`]: SignerProvider::get_shutdown_scriptpubkey
+	StaticOutput {
+		/// The outpoint which is spendable.
+		outpoint: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>,
+		/// The output which is referenced by the given outpoint.
+		output: bitcoin::transaction::TxOut,
+		/// The `channel_keys_id` for the channel which this output came from.
+		///
+		/// For channels which were generated on LDK 0.0.119 or later, this is the value which was
+		/// passed to the [`SignerProvider::get_destination_script`] call which provided this
+		/// output script.
+		///
+		/// For channels which were generated prior to LDK 0.0.119, no such argument existed,
+		/// however this field may still be filled in if such data is available.
+		channel_keys_id: Option<Vec<u8>>,
+	},
+	/// An output to a P2WSH script which can be spent with a single signature after an `OP_CSV`
+	/// delay.
+	///
+	/// The witness in the spending input should be:
+	/// ```bitcoin
+	/// <BIP 143 signature> <empty vector> (MINIMALIF standard rule) <provided witnessScript>
+	/// ```
+	///
+	/// Note that the `nSequence` field in the spending input must be set to
+	/// [`DelayedPaymentOutputDescriptor::to_self_delay`] (which means the transaction is not
+	/// broadcastable until at least [`DelayedPaymentOutputDescriptor::to_self_delay`] blocks after
+	/// the outpoint confirms, see [BIP
+	/// 68](https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki)). Also note that LDK
+	/// won't generate a [`SpendableOutputDescriptor`] until the corresponding block height
+	/// is reached.
+	///
+	/// These are generally the result of a \"revocable\" output to us, spendable only by us unless
+	/// it is an output from an old state which we broadcast (which should never happen).
+	///
+	/// To derive the delayed payment key which is used to sign this input, you must pass the
+	/// holder [`InMemorySigner::delayed_payment_base_key`] (i.e., the private key which
+	/// corresponds to the [`ChannelPublicKeys::delayed_payment_basepoint`] in
+	/// [`ChannelSigner::pubkeys`]) and the provided
+	/// [`DelayedPaymentOutputDescriptor::per_commitment_point`] to
+	/// [`chan_utils::derive_private_key`]. The DelayedPaymentKey can be generated without the
+	/// secret key using [`DelayedPaymentKey::from_basepoint`] and only the
+	/// [`ChannelPublicKeys::delayed_payment_basepoint`] which appears in
+	/// [`ChannelSigner::pubkeys`].
+	///
+	/// To derive the [`DelayedPaymentOutputDescriptor::revocation_pubkey`] provided here (which is
+	/// used in the witness script generation), you must pass the counterparty
+	/// [`ChannelPublicKeys::revocation_basepoint`] and the provided
+	/// [`DelayedPaymentOutputDescriptor::per_commitment_point`] to
+	/// [`RevocationKey`].
+	///
+	/// The witness script which is hashed and included in the output `script_pubkey` may be
+	/// regenerated by passing the [`DelayedPaymentOutputDescriptor::revocation_pubkey`] (derived
+	/// as explained above), our delayed payment pubkey (derived as explained above), and the
+	/// [`DelayedPaymentOutputDescriptor::to_self_delay`] contained here to
+	/// [`chan_utils::get_revokeable_redeemscript`].
+	DelayedPaymentOutput(std::sync::Arc<crate::lightning::sign::DelayedPaymentOutputDescriptor>),
+	/// An output spendable exclusively by our payment key (i.e., the private key that corresponds
+	/// to the `payment_point` in [`ChannelSigner::pubkeys`]). The output type depends on the
+	/// channel type negotiated.
+	///
+	/// On an anchor outputs channel, the witness in the spending input is:
+	/// ```bitcoin
+	/// <BIP 143 signature> <witness script>
+	/// ```
+	///
+	/// Otherwise, it is:
+	/// ```bitcoin
+	/// <BIP 143 signature> <payment key>
+	/// ```
+	///
+	/// These are generally the result of our counterparty having broadcast the current state,
+	/// allowing us to claim the non-HTLC-encumbered outputs immediately, or after one confirmation
+	/// in the case of anchor outputs channels.
+	StaticPaymentOutput(std::sync::Arc<crate::lightning::sign::StaticPaymentOutputDescriptor>),
 }
-#[uniffi::export]
 impl SpendableOutputDescriptor {
-	/// Serialize the SpendableOutputDescriptor object into a byte array which can be read by SpendableOutputDescriptor::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
-	}
-	/// Read a SpendableOutputDescriptor from a byte array, created by SpendableOutputDescriptor::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::sign::SpendableOutputDescriptor as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(SpendableOutputDescriptor { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::sign::SpendableOutputDescriptor) -> Self {
+		match native {
+			lightning::sign::SpendableOutputDescriptor::StaticOutput { outpoint, output, channel_keys_id, .. } => SpendableOutputDescriptor::StaticOutput {
+				outpoint: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: Clone::clone(outpoint) }),
+				output: Clone::clone(output),
+				channel_keys_id: channel_keys_id.as_ref().map(|inner_val| inner_val.to_vec()),
+			},
+			lightning::sign::SpendableOutputDescriptor::DelayedPaymentOutput(orig_a, ..) => SpendableOutputDescriptor::DelayedPaymentOutput(std::sync::Arc::new(crate::lightning::sign::DelayedPaymentOutputDescriptor { inner: Clone::clone(orig_a) })),
+			lightning::sign::SpendableOutputDescriptor::StaticPaymentOutput(orig_a, ..) => SpendableOutputDescriptor::StaticPaymentOutput(std::sync::Arc::new(crate::lightning::sign::StaticPaymentOutputDescriptor { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SpendableOutputDescriptor are mapped"),
 		}
 	}
-	/// Returns the outpoint of the spendable output.
-	pub fn spendable_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
-		let mut ret = self.inner.spendable_outpoint();
-		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: ret })
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> Result<lightning::sign::SpendableOutputDescriptor, crate::LdkError> {
+		match self {
+			SpendableOutputDescriptor::StaticOutput { outpoint, output, channel_keys_id, } => Ok(lightning::sign::SpendableOutputDescriptor::StaticOutput {
+				outpoint: Clone::clone(&outpoint.inner),
+				output: output,
+				channel_keys_id: channel_keys_id.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?) }).transpose()?,
+			}),
+			SpendableOutputDescriptor::DelayedPaymentOutput(orig_a) => Ok(lightning::sign::SpendableOutputDescriptor::DelayedPaymentOutput(Clone::clone(&orig_a.inner))),
+			SpendableOutputDescriptor::StaticPaymentOutput(orig_a) => Ok(lightning::sign::SpendableOutputDescriptor::StaticPaymentOutput(Clone::clone(&orig_a.inner))),
+		}
 	}
 }
 
@@ -308,6 +431,18 @@ impl HTLCDescriptor {
 	pub fn get_counterparty_sig(&self) -> bitcoin::secp256k1::ecdsa::Signature {
 		let inner_val = &self.inner.counterparty_sig;
 		Clone::clone(inner_val)
+	}
+	/// Returns the outpoint of the HTLC output in the commitment transaction. This is the outpoint
+	/// being spent by the HTLC input in the HTLC transaction.
+	pub fn outpoint(&self) -> bitcoin::transaction::OutPoint {
+		let mut ret = self.inner.outpoint();
+		ret
+	}
+	/// Returns the unsigned transaction input spending the HTLC output in the commitment
+	/// transaction.
+	pub fn unsigned_tx_input(&self) -> bitcoin::transaction::TxIn {
+		let mut ret = self.inner.unsigned_tx_input();
+		ret
 	}
 }
 

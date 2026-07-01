@@ -22,23 +22,42 @@ pub mod bump_transaction;
 /// for the funding is provided here.
 ///
 /// [`ChannelManager::unsafe_manual_funding_transaction_generated`]: crate::ln::channelmanager::ChannelManager::unsafe_manual_funding_transaction_generated
-#[derive(uniffi::Object)]
-pub struct FundingInfo {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::FundingInfo,
+#[derive(Clone, uniffi::Enum)]
+pub enum FundingInfo {
+	/// The full funding `Transaction`.
+	Tx {
+		/// The funding transaction
+		transaction: bitcoin::transaction::Transaction,
+	},
+	/// The `OutPoint` of the funding.
+	OutPoint {
+		/// The outpoint of the funding
+		outpoint: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>,
+	},
 }
-#[uniffi::export]
 impl FundingInfo {
-	/// Serialize the FundingInfo object into a byte array which can be read by FundingInfo::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::FundingInfo) -> Self {
+		match native {
+			lightning::events::FundingInfo::Tx { transaction, .. } => FundingInfo::Tx {
+				transaction: Clone::clone(transaction),
+			},
+			lightning::events::FundingInfo::OutPoint { outpoint, .. } => FundingInfo::OutPoint {
+				outpoint: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: Clone::clone(outpoint) }),
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of FundingInfo are mapped"),
+		}
 	}
-	/// Read a FundingInfo from a byte array, created by FundingInfo::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::events::FundingInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(FundingInfo { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::FundingInfo {
+		match self {
+			FundingInfo::Tx { transaction, } => lightning::events::FundingInfo::Tx {
+				transaction: transaction,
+			},
+			FundingInfo::OutPoint { outpoint, } => lightning::events::FundingInfo::OutPoint {
+				outpoint: Clone::clone(&outpoint.inner),
+			},
 		}
 	}
 }

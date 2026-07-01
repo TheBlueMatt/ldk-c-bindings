@@ -176,17 +176,6 @@ impl UnsignedBolt12Invoice {
 		let mut ret = self.inner.chain();
 		ret
 	}
-	/// The minimum amount required for a successful payment of a single item.
-	///
-	/// From [`Offer::amount`]; `None` if the invoice was created in response to a [`Refund`] or if
-	/// the [`Offer`] did not set it.
-	///
-	/// [`Offer`]: crate::offers::offer::Offer
-	/// [`Offer::amount`]: crate::offers::offer::Offer::amount
-	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
-		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
-	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// From [`Offer::absolute_expiry`] or [`Refund::absolute_expiry`].
@@ -328,17 +317,6 @@ impl Bolt12Invoice {
 	pub fn chain(&self) -> bitcoin::constants::ChainHash {
 		let mut ret = self.inner.chain();
 		ret
-	}
-	/// The minimum amount required for a successful payment of a single item.
-	///
-	/// From [`Offer::amount`]; `None` if the invoice was created in response to a [`Refund`] or if
-	/// the [`Offer`] did not set it.
-	///
-	/// [`Offer`]: crate::offers::offer::Offer
-	/// [`Offer::amount`]: crate::offers::offer::Offer::amount
-	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
-		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///

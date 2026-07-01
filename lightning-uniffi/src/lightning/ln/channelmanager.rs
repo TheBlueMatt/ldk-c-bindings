@@ -283,6 +283,19 @@ pub struct ChainParameters {
 }
 #[uniffi::export]
 impl ChainParameters {
+	/// Constructs a new ChainParameters given each field
+	#[uniffi::constructor]
+	pub fn new(network_arg: bitcoin::network::Network, best_block_arg: std::sync::Arc<crate::lightning::chain::BestBlock>) -> Self {
+		Self { inner: lightning::ln::channelmanager::ChainParameters {
+			network: network_arg,
+			best_block: Clone::clone(&best_block_arg.inner),
+		} }
+	}
+	/// The network for determining the `chain_hash` in Lightning messages.
+	pub fn get_network(&self) -> bitcoin::network::Network {
+		let inner_val = &self.inner.network;
+		Clone::clone(inner_val)
+	}
 	/// The hash and height of the latest block successfully connected.
 	///
 	/// Used to track on-chain channel funding outputs and send payments with reliable timelocks.

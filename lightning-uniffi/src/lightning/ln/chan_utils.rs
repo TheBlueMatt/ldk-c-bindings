@@ -55,6 +55,13 @@ pub fn build_commitment_secret(commitment_seed: Vec<u8>, idx: u64) -> Result<Vec
 	Ok(ret.to_vec())
 }
 
+/// Build a closing transaction
+#[uniffi::export]
+pub fn build_closing_transaction(to_holder_value_sat: bitcoin::amount::Amount, to_counterparty_value_sat: bitcoin::amount::Amount, to_holder_script: bitcoin::script::ScriptBuf, to_counterparty_script: bitcoin::script::ScriptBuf, funding_outpoint: bitcoin::transaction::OutPoint) -> bitcoin::transaction::Transaction {
+	let mut ret = lightning::ln::chan_utils::build_closing_transaction(to_holder_value_sat, to_counterparty_value_sat, to_holder_script, to_counterparty_script, funding_outpoint);
+	ret
+}
+
 /// Implements the per-commitment secret storage scheme from
 /// [BOLT 3](https://github.com/lightning/bolts/blob/dcbf8583976df087c79c3ce0b535311212e6812d/03-transactions.md#efficient-per-commitment-secret-storage).
 ///
@@ -307,6 +314,13 @@ impl HTLCOutputInCommitment {
 		let inner_val = &self.inner.transaction_output_index;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
+	/// Converts HTLC's value with millisatoshi precision into [bitcoin::Amount] with satoshi precision.
+	/// Typically this conversion is needed when transitioning from LN into base-layer Bitcoin,
+	/// e. g. in commitment transactions.
+	pub fn to_bitcoin_amount(&self) -> bitcoin::amount::Amount {
+		let mut ret = self.inner.to_bitcoin_amount();
+		ret
+	}
 }
 
 /// Gets the redeemscript for a funding output from the two funding public keys.
@@ -503,6 +517,14 @@ pub struct BuiltCommitmentTransaction {
 }
 #[uniffi::export]
 impl BuiltCommitmentTransaction {
+	/// Constructs a new BuiltCommitmentTransaction given each field
+	#[uniffi::constructor]
+	pub fn new(transaction_arg: bitcoin::transaction::Transaction, txid_arg: bitcoin::hash_types::Txid) -> Self {
+		Self { inner: lightning::ln::chan_utils::BuiltCommitmentTransaction {
+			transaction: transaction_arg,
+			txid: txid_arg,
+		} }
+	}
 	/// Serialize the BuiltCommitmentTransaction object into a byte array which can be read by BuiltCommitmentTransaction::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
@@ -514,6 +536,11 @@ impl BuiltCommitmentTransaction {
 			Ok(res) => Ok(BuiltCommitmentTransaction { inner: res }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// The commitment transaction
+	pub fn get_transaction(&self) -> bitcoin::transaction::Transaction {
+		let inner_val = &self.inner.transaction;
+		Clone::clone(inner_val)
 	}
 	/// The txid for the commitment transaction.
 	///
@@ -537,6 +564,12 @@ pub struct ClosingTransaction {
 }
 #[uniffi::export]
 impl ClosingTransaction {
+	/// Construct an object of the class
+	#[uniffi::constructor]
+	pub fn new(to_holder_value_sat: u64, to_counterparty_value_sat: u64, to_holder_script: bitcoin::script::ScriptBuf, to_counterparty_script: bitcoin::script::ScriptBuf, funding_outpoint: bitcoin::transaction::OutPoint) -> Self {
+		let mut ret = lightning::ln::chan_utils::ClosingTransaction::new(to_holder_value_sat, to_counterparty_value_sat, to_holder_script, to_counterparty_script, funding_outpoint);
+		Self { inner: ret }
+	}
 	/// The value to be sent to the holder, or zero if the output will be omitted
 	pub fn to_holder_value_sat(&self) -> u64 {
 		let mut ret = self.inner.to_holder_value_sat();

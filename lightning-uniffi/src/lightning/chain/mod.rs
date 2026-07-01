@@ -50,6 +50,13 @@ impl BestBlock {
 		let inner_val = &self.inner.height;
 		*inner_val
 	}
+	/// Constructs a `BestBlock` that represents the genesis block at height 0 of the given
+	/// network.
+	#[uniffi::constructor]
+	pub fn from_network(network: bitcoin::network::Network) -> Self {
+		let mut ret = lightning::chain::BestBlock::from_network(network);
+		Self { inner: ret }
+	}
 }
 
 /// An enum representing the status of a channel monitor update persistence.

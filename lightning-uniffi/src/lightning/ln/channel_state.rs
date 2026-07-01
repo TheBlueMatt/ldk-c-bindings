@@ -727,6 +727,15 @@ impl ChannelDetails {
 		let mut ret = self.inner.get_outbound_payment_scid();
 		ret.map(|inner_ret| inner_ret)
 	}
+	/// Gets the funding output for this channel, if available.
+	///
+	/// When a channel is spliced, this continues to refer to the original funding output (which
+	/// was spent by the splice transaction) until the splice transaction reaches sufficient
+	/// confirmations to be locked (and we exchange `splice_locked` messages with our peer).
+	pub fn get_funding_output(&self) -> Option<bitcoin::transaction::TxOut> {
+		let mut ret = self.inner.get_funding_output();
+		ret.map(|inner_ret| inner_ret)
+	}
 }
 
 /// Further information on the details of the channel shutdown.
