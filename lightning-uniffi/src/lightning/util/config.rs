@@ -431,23 +431,68 @@ impl ChannelHandshakeLimits {
 
 /// Options for how to set the max dust exposure allowed on a channel. See
 /// [`ChannelConfig::max_dust_htlc_exposure`] for details.
-#[derive(uniffi::Object)]
-pub struct MaxDustHTLCExposure {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::config::MaxDustHTLCExposure,
+#[derive(Clone, uniffi::Enum)]
+pub enum MaxDustHTLCExposure {
+	/// This sets a fixed limit on the total dust exposure in millisatoshis. Setting this too low
+	/// may prevent the sending or receipt of low-value HTLCs on high-traffic nodes, however this
+	/// limit is very important to prevent stealing of large amounts of dust HTLCs by miners
+	/// through [fee griefing
+	/// attacks](https://lists.linuxfoundation.org/pipermail/lightning-dev/2020-May/002714.html).
+	///
+	/// Note that if the feerate increases significantly, without a manual increase
+	/// to this maximum the channel may be unable to send/receive HTLCs between the maximum dust
+	/// exposure and the new minimum value for HTLCs to be economically viable to claim.
+	FixedLimitMsat(u64),
+	/// This sets a multiplier on the [`ConfirmationTarget::MaximumFeeEstimate`] feerate (in
+	/// sats/KW) to determine the maximum allowed dust exposure. If this variant is used then the
+	/// maximum dust exposure in millisatoshis is calculated as:
+	/// `feerate_per_kw * value`. For example, with our default value
+	/// `FeeRateMultiplier(10_000)`:
+	///
+	/// - For the minimum fee rate of 1 sat/vByte (250 sat/KW, although the minimum
+	///   defaults to 253 sats/KW for rounding, see [`FeeEstimator`]), the max dust exposure would
+	///   be 253 * 10_000 = 2,530,000 msats.
+	/// - For a fee rate of 30 sat/vByte (7500 sat/KW), the max dust exposure would be
+	///   7500 * 50_000 = 75,000,000 msats (0.00075 BTC).
+	///
+	/// Note, if you're using a third-party fee estimator, this may leave you more exposed to a
+	/// fee griefing attack, where your fee estimator may purposely overestimate the fee rate,
+	/// causing you to accept more dust HTLCs than you would otherwise.
+	///
+	/// This variant is primarily meant to serve pre-anchor channels, as HTLC fees being included
+	/// on HTLC outputs means your channel may be subject to more dust exposure in the event of
+	/// increases in fee rate.
+	///
+	/// Note that because zero-commitment-fee anchor channels do not allow for feerate updates (and
+	/// thus never experience dust exposure changes due to feerate shifts, resulting in no
+	/// force-closes due to dust exposure limits), such channels will calculate their maximum
+	/// dust exposure using a constant feerate of 250 sat/KW when using this variant.
+	/// See [`ChannelHandshakeConfig::negotiate_anchor_zero_fee_commitments`] to enable such channels.
+	///
+	/// # Backwards Compatibility
+	/// This variant only became available in LDK 0.0.116, so if you downgrade to a prior version
+	/// by default this will be set to a [`Self::FixedLimitMsat`] of 5,000,000 msat.
+	///
+	/// [`FeeEstimator`]: crate::chain::chaininterface::FeeEstimator
+	/// [`ConfirmationTarget::MaximumFeeEstimate`]: crate::chain::chaininterface::ConfirmationTarget::MaximumFeeEstimate
+	/// [`ChannelHandshakeConfig::negotiate_anchor_zero_fee_commitments`]: ChannelHandshakeConfig::negotiate_anchor_zero_fee_commitments
+	FeeRateMultiplier(u64),
 }
-#[uniffi::export]
 impl MaxDustHTLCExposure {
-	/// Serialize the MaxDustHTLCExposure object into a byte array which can be read by MaxDustHTLCExposure::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::util::config::MaxDustHTLCExposure) -> Self {
+		match native {
+			lightning::util::config::MaxDustHTLCExposure::FixedLimitMsat(orig_a, ..) => MaxDustHTLCExposure::FixedLimitMsat(*orig_a),
+			lightning::util::config::MaxDustHTLCExposure::FeeRateMultiplier(orig_a, ..) => MaxDustHTLCExposure::FeeRateMultiplier(*orig_a),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of MaxDustHTLCExposure are mapped"),
+		}
 	}
-	/// Read a MaxDustHTLCExposure from a byte array, created by MaxDustHTLCExposure::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::util::config::MaxDustHTLCExposure as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(MaxDustHTLCExposure { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::util::config::MaxDustHTLCExposure {
+		match self {
+			MaxDustHTLCExposure::FixedLimitMsat(orig_a) => lightning::util::config::MaxDustHTLCExposure::FixedLimitMsat(orig_a),
+			MaxDustHTLCExposure::FeeRateMultiplier(orig_a) => lightning::util::config::MaxDustHTLCExposure::FeeRateMultiplier(orig_a),
 		}
 	}
 }
@@ -463,12 +508,12 @@ pub struct ChannelConfig {
 impl ChannelConfig {
 	/// Constructs a new ChannelConfig given each field
 	#[uniffi::constructor]
-	pub fn new(forwarding_fee_proportional_millionths_arg: u32, forwarding_fee_base_msat_arg: u32, cltv_expiry_delta_arg: u16, max_dust_htlc_exposure_arg: std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure>, force_close_avoidance_max_fee_satoshis_arg: u64, accept_underpaying_htlcs_arg: bool) -> Self {
+	pub fn new(forwarding_fee_proportional_millionths_arg: u32, forwarding_fee_base_msat_arg: u32, cltv_expiry_delta_arg: u16, max_dust_htlc_exposure_arg: crate::lightning::util::config::MaxDustHTLCExposure, force_close_avoidance_max_fee_satoshis_arg: u64, accept_underpaying_htlcs_arg: bool) -> Self {
 		Self { inner: lightning::util::config::ChannelConfig {
 			forwarding_fee_proportional_millionths: forwarding_fee_proportional_millionths_arg,
 			forwarding_fee_base_msat: forwarding_fee_base_msat_arg,
 			cltv_expiry_delta: cltv_expiry_delta_arg,
-			max_dust_htlc_exposure: Clone::clone(&max_dust_htlc_exposure_arg.inner),
+			max_dust_htlc_exposure: max_dust_htlc_exposure_arg.into_native(),
 			force_close_avoidance_max_fee_satoshis: force_close_avoidance_max_fee_satoshis_arg,
 			accept_underpaying_htlcs: accept_underpaying_htlcs_arg,
 		} }
@@ -589,9 +634,9 @@ impl ChannelConfig {
 	/// Default value: [`MaxDustHTLCExposure::FeeRateMultiplier`] with a multiplier of `10_000`
 	///
 	/// [`ConfirmationTarget::MaximumFeeEstimate`]: crate::chain::chaininterface::ConfirmationTarget::MaximumFeeEstimate
-	pub fn get_max_dust_htlc_exposure(&self) -> std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure> {
+	pub fn get_max_dust_htlc_exposure(&self) -> crate::lightning::util::config::MaxDustHTLCExposure {
 		let inner_val = &self.inner.max_dust_htlc_exposure;
-		std::sync::Arc::new(crate::lightning::util::config::MaxDustHTLCExposure { inner: Clone::clone(inner_val) })
+		crate::lightning::util::config::MaxDustHTLCExposure::from_native(inner_val)
 	}
 	/// The additional fee we're willing to pay to avoid waiting for the counterparty's
 	/// `to_self_delay` to reclaim funds.
@@ -666,12 +711,12 @@ pub struct ChannelConfigUpdate {
 impl ChannelConfigUpdate {
 	/// Constructs a new ChannelConfigUpdate given each field
 	#[uniffi::constructor]
-	pub fn new(forwarding_fee_proportional_millionths_arg: Option<u32>, forwarding_fee_base_msat_arg: Option<u32>, cltv_expiry_delta_arg: Option<u16>, max_dust_htlc_exposure_msat_arg: Option<std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure>>, force_close_avoidance_max_fee_satoshis_arg: Option<u64>, accept_underpaying_htlcs_arg: Option<bool>) -> Self {
+	pub fn new(forwarding_fee_proportional_millionths_arg: Option<u32>, forwarding_fee_base_msat_arg: Option<u32>, cltv_expiry_delta_arg: Option<u16>, max_dust_htlc_exposure_msat_arg: Option<crate::lightning::util::config::MaxDustHTLCExposure>, force_close_avoidance_max_fee_satoshis_arg: Option<u64>, accept_underpaying_htlcs_arg: Option<bool>) -> Self {
 		Self { inner: lightning::util::config::ChannelConfigUpdate {
 			forwarding_fee_proportional_millionths: forwarding_fee_proportional_millionths_arg.map(|inner_arg| inner_arg),
 			forwarding_fee_base_msat: forwarding_fee_base_msat_arg.map(|inner_arg| inner_arg),
 			cltv_expiry_delta: cltv_expiry_delta_arg.map(|inner_arg| inner_arg),
-			max_dust_htlc_exposure_msat: max_dust_htlc_exposure_msat_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			max_dust_htlc_exposure_msat: max_dust_htlc_exposure_msat_arg.map(|inner_arg| inner_arg.into_native()),
 			force_close_avoidance_max_fee_satoshis: force_close_avoidance_max_fee_satoshis_arg.map(|inner_arg| inner_arg),
 			accept_underpaying_htlcs: accept_underpaying_htlcs_arg.map(|inner_arg| inner_arg),
 		} }
@@ -695,9 +740,9 @@ impl ChannelConfigUpdate {
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The total exposure we are willing to allow to dust HTLCs. See [`ChannelConfig::max_dust_htlc_exposure`].
-	pub fn get_max_dust_htlc_exposure_msat(&self) -> Option<std::sync::Arc<crate::lightning::util::config::MaxDustHTLCExposure>> {
+	pub fn get_max_dust_htlc_exposure_msat(&self) -> Option<crate::lightning::util::config::MaxDustHTLCExposure> {
 		let inner_val = &self.inner.max_dust_htlc_exposure_msat;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::MaxDustHTLCExposure { inner: Clone::clone(inner_val) }))
+		inner_val.as_ref().map(|inner_val| crate::lightning::util::config::MaxDustHTLCExposure::from_native(inner_val))
 	}
 	/// The additional fee we're willing to pay to avoid waiting for the counterparty's `to_self_delay` to reclaim
 	/// funds. See [`ChannelConfig::force_close_avoidance_max_fee_satoshis`].

@@ -45,29 +45,122 @@ impl FundingInfo {
 
 /// Some information provided on receipt of payment depends on whether the payment received is a
 /// spontaneous payment or a \"conventional\" lightning payment that's paying an invoice.
-#[derive(uniffi::Object)]
-pub struct PaymentPurpose {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::PaymentPurpose,
+#[derive(Clone, uniffi::Enum)]
+pub enum PaymentPurpose {
+	/// A payment for a BOLT 11 invoice.
+	Bolt11InvoicePayment {
+		/// The preimage to the payment_hash, if the payment hash (and secret) were fetched via
+		/// [`ChannelManager::create_inbound_payment`]. When handling [`Event::PaymentClaimable`],
+		/// this can be passed directly to [`ChannelManager::claim_funds`] to claim the payment. No
+		/// action is needed when seen in [`Event::PaymentClaimed`].
+		///
+		/// [`ChannelManager::create_inbound_payment`]: crate::ln::channelmanager::ChannelManager::create_inbound_payment
+		/// [`ChannelManager::claim_funds`]: crate::ln::channelmanager::ChannelManager::claim_funds
+		payment_preimage: Option<lightning_types::payment::PaymentPreimage>,
+		/// The \"payment secret\". This authenticates the sender to the recipient, preventing a
+		/// number of deanonymization attacks during the routing process.
+		/// It is provided here for your reference, however its accuracy is enforced directly by
+		/// [`ChannelManager`] using the values you previously provided to
+		/// [`ChannelManager::create_inbound_payment`] or
+		/// [`ChannelManager::create_inbound_payment_for_hash`].
+		///
+		/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+		/// [`ChannelManager::create_inbound_payment`]: crate::ln::channelmanager::ChannelManager::create_inbound_payment
+		/// [`ChannelManager::create_inbound_payment_for_hash`]: crate::ln::channelmanager::ChannelManager::create_inbound_payment_for_hash
+		payment_secret: lightning_types::payment::PaymentSecret,
+	},
+	/// A payment for a BOLT 12 [`Offer`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	Bolt12OfferPayment {
+		/// The preimage to the payment hash. When handling [`Event::PaymentClaimable`], this can be
+		/// passed directly to [`ChannelManager::claim_funds`], if provided. No action is needed
+		/// when seen in [`Event::PaymentClaimed`].
+		///
+		/// [`ChannelManager::claim_funds`]: crate::ln::channelmanager::ChannelManager::claim_funds
+		payment_preimage: Option<lightning_types::payment::PaymentPreimage>,
+		/// The secret used to authenticate the sender to the recipient, preventing a number of
+		/// de-anonymization attacks while routing a payment.
+		///
+		/// See [`PaymentPurpose::Bolt11InvoicePayment::payment_secret`] for further details.
+		payment_secret: lightning_types::payment::PaymentSecret,
+		/// The context of the payment such as information about the corresponding [`Offer`] and
+		/// [`InvoiceRequest`].
+		///
+		/// This includes the Human Readable Name which the sender indicated they were paying to,
+		/// for possible recipient disambiguation if you're using a single wildcard DNS entry to
+		/// resolve to many recipients.
+		///
+		/// [`Offer`]: crate::offers::offer::Offer
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		payment_context: std::sync::Arc<crate::lightning::blinded_path::payment::Bolt12OfferContext>,
+	},
+	/// A payment for a BOLT 12 [`Refund`].
+	///
+	/// [`Refund`]: crate::offers::refund::Refund
+	Bolt12RefundPayment {
+		/// The preimage to the payment hash. When handling [`Event::PaymentClaimable`], this can be
+		/// passed directly to [`ChannelManager::claim_funds`], if provided. No action is needed
+		/// when seen in [`Event::PaymentClaimed`].
+		///
+		/// [`ChannelManager::claim_funds`]: crate::ln::channelmanager::ChannelManager::claim_funds
+		payment_preimage: Option<lightning_types::payment::PaymentPreimage>,
+		/// The secret used to authenticate the sender to the recipient, preventing a number of
+		/// de-anonymization attacks while routing a payment.
+		///
+		/// See [`PaymentPurpose::Bolt11InvoicePayment::payment_secret`] for further details.
+		payment_secret: lightning_types::payment::PaymentSecret,
+		/// The context of the payment such as information about the corresponding [`Refund`].
+		///
+		/// [`Refund`]: crate::offers::refund::Refund
+		payment_context: std::sync::Arc<crate::lightning::blinded_path::payment::Bolt12RefundContext>,
+	},
+	/// Because this is a spontaneous payment, the payer generated their own preimage rather than us
+	/// (the payee) providing a preimage.
+	SpontaneousPayment(lightning_types::payment::PaymentPreimage),
 }
-#[uniffi::export]
 impl PaymentPurpose {
-	/// Serialize the PaymentPurpose object into a byte array which can be read by PaymentPurpose::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
-	}
-	/// Read a PaymentPurpose from a byte array, created by PaymentPurpose::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::events::PaymentPurpose as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(PaymentPurpose { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::PaymentPurpose) -> Self {
+		match native {
+			lightning::events::PaymentPurpose::Bolt11InvoicePayment { payment_preimage, payment_secret, .. } => PaymentPurpose::Bolt11InvoicePayment {
+				payment_preimage: payment_preimage.as_ref().map(|inner_val| Clone::clone(inner_val)),
+				payment_secret: Clone::clone(payment_secret),
+			},
+			lightning::events::PaymentPurpose::Bolt12OfferPayment { payment_preimage, payment_secret, payment_context, .. } => PaymentPurpose::Bolt12OfferPayment {
+				payment_preimage: payment_preimage.as_ref().map(|inner_val| Clone::clone(inner_val)),
+				payment_secret: Clone::clone(payment_secret),
+				payment_context: std::sync::Arc::new(crate::lightning::blinded_path::payment::Bolt12OfferContext { inner: Clone::clone(payment_context) }),
+			},
+			lightning::events::PaymentPurpose::Bolt12RefundPayment { payment_preimage, payment_secret, payment_context, .. } => PaymentPurpose::Bolt12RefundPayment {
+				payment_preimage: payment_preimage.as_ref().map(|inner_val| Clone::clone(inner_val)),
+				payment_secret: Clone::clone(payment_secret),
+				payment_context: std::sync::Arc::new(crate::lightning::blinded_path::payment::Bolt12RefundContext { inner: Clone::clone(payment_context) }),
+			},
+			lightning::events::PaymentPurpose::SpontaneousPayment(orig_a, ..) => PaymentPurpose::SpontaneousPayment(Clone::clone(orig_a)),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of PaymentPurpose are mapped"),
 		}
 	}
-	/// Returns the preimage for this payment, if it is known.
-	pub fn preimage(&self) -> Option<lightning_types::payment::PaymentPreimage> {
-		let mut ret = self.inner.preimage();
-		ret.map(|inner_ret| inner_ret)
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::PaymentPurpose {
+		match self {
+			PaymentPurpose::Bolt11InvoicePayment { payment_preimage, payment_secret, } => lightning::events::PaymentPurpose::Bolt11InvoicePayment {
+				payment_preimage: payment_preimage.map(|inner_arg| inner_arg),
+				payment_secret: payment_secret,
+			},
+			PaymentPurpose::Bolt12OfferPayment { payment_preimage, payment_secret, payment_context, } => lightning::events::PaymentPurpose::Bolt12OfferPayment {
+				payment_preimage: payment_preimage.map(|inner_arg| inner_arg),
+				payment_secret: payment_secret,
+				payment_context: Clone::clone(&payment_context.inner),
+			},
+			PaymentPurpose::Bolt12RefundPayment { payment_preimage, payment_secret, payment_context, } => lightning::events::PaymentPurpose::Bolt12RefundPayment {
+				payment_preimage: payment_preimage.map(|inner_arg| inner_arg),
+				payment_secret: payment_secret,
+				payment_context: Clone::clone(&payment_context.inner),
+			},
+			PaymentPurpose::SpontaneousPayment(orig_a) => lightning::events::PaymentPurpose::SpontaneousPayment(orig_a),
+		}
 	}
 }
 
@@ -143,30 +236,281 @@ impl PathFailure {
 }
 
 /// The reason the channel was closed. See individual variants for more details.
-#[derive(uniffi::Object)]
-pub struct ClosureReason {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::ClosureReason,
+#[derive(Clone, uniffi::Enum)]
+pub enum ClosureReason {
+	/// Closure generated from receiving a peer error message.
+	///
+	/// Our counterparty may have broadcasted their latest commitment state, and we have
+	/// as well.
+	CounterpartyForceClosed {
+		/// The error which the peer sent us.
+		///
+		/// Be careful about printing the peer_msg, a well-crafted message could exploit
+		/// a security vulnerability in the terminal emulator or the logging subsystem.
+		/// To be safe, use `Display` on `UntrustedString`
+		///
+		/// [`UntrustedString`]: crate::types::string::UntrustedString
+		peer_msg: std::sync::Arc<crate::lightning_types::string::UntrustedString>,
+	},
+	/// Closure generated from [`ChannelManager::force_close_broadcasting_latest_txn`] or
+	/// [`ChannelManager::force_close_all_channels_broadcasting_latest_txn`], called by the user.
+	///
+	/// [`ChannelManager::force_close_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_broadcasting_latest_txn
+	/// [`ChannelManager::force_close_all_channels_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_all_channels_broadcasting_latest_txn
+	HolderForceClosed {
+		/// Whether or not the latest transaction was broadcasted when the channel was force
+		/// closed.
+		///
+		/// This will be set to `Some(true)` for any channels closed after their funding
+		/// transaction was (or might have been) broadcasted, and `Some(false)` for any channels
+		/// closed prior to their funding transaction being broadcasted.
+		///
+		/// This will be `None` for objects generated or written by LDK 0.0.123 and
+		/// earlier.
+		broadcasted_latest_txn: Option<bool>,
+		/// The error message provided to [`ChannelManager::force_close_broadcasting_latest_txn`] or
+		/// [`ChannelManager::force_close_all_channels_broadcasting_latest_txn`].
+		///
+		/// This will be the empty string for objects generated or written by LDK 0.1 and earlier.
+		///
+		/// [`ChannelManager::force_close_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_broadcasting_latest_txn
+		/// [`ChannelManager::force_close_all_channels_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_all_channels_broadcasting_latest_txn
+		message: String,
+	},
+	/// The channel was closed after negotiating a cooperative close and we've now broadcasted
+	/// the cooperative close transaction. Note the shutdown may have been initiated by us.
+	///
+	/// This was only set in versions of LDK prior to 0.0.122.
+	LegacyCooperativeClosure,
+	/// The channel was closed after negotiating a cooperative close and we've now broadcasted
+	/// the cooperative close transaction. This indicates that the shutdown was initiated by our
+	/// counterparty.
+	///
+	/// In rare cases where we initiated closure immediately prior to shutting down without
+	/// persisting, this value may be provided for channels we initiated closure for.
+	CounterpartyInitiatedCooperativeClosure,
+	/// The channel was closed after negotiating a cooperative close and we've now broadcasted
+	/// the cooperative close transaction. This indicates that the shutdown was initiated by us.
+	LocallyInitiatedCooperativeClosure,
+	/// A commitment transaction was confirmed on chain, closing the channel. Most likely this
+	/// commitment transaction came from our counterparty, but it may also have come from
+	/// a copy of our own `ChannelMonitor`.
+	CommitmentTxConfirmed,
+	/// The funding transaction failed to confirm in a timely manner on an inbound channel or the
+	/// counterparty failed to fund the channel in a timely manner.
+	FundingTimedOut,
+	/// Closure generated from processing an event, likely a HTLC forward/relay/reception.
+	ProcessingError {
+		/// A developer-readable error message which we generated.
+		err: String,
+	},
+	/// The peer disconnected prior to funding completing. In this case the spec mandates that we
+	/// forget the channel entirely - we can attempt again if the peer reconnects.
+	///
+	/// This includes cases where we restarted prior to funding completion, including prior to the
+	/// initial [`ChannelMonitor`] persistence completing.
+	///
+	/// In LDK versions prior to 0.0.107 this could also occur if we were unable to connect to the
+	/// peer because of mutual incompatibility between us and our channel counterparty.
+	///
+	/// [`ChannelMonitor`]: crate::chain::channelmonitor::ChannelMonitor
+	DisconnectedPeer,
+	/// Closure generated from `ChannelManager::read` if the [`ChannelMonitor`] is newer than
+	/// the [`ChannelManager`] deserialized.
+	///
+	/// [`ChannelMonitor`]: crate::chain::channelmonitor::ChannelMonitor
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	OutdatedChannelManager,
+	/// The counterparty requested a cooperative close of a channel that had not been funded yet.
+	/// The channel has been immediately closed.
+	CounterpartyCoopClosedUnfundedChannel,
+	/// We requested a cooperative close of a channel that had not been funded yet.
+	/// The channel has been immediately closed.
+	///
+	/// Note that events containing this variant will be lost on downgrade to a version of LDK
+	/// prior to 0.2.
+	LocallyCoopClosedUnfundedChannel,
+	/// Another channel in the same funding batch closed before the funding transaction
+	/// was ready to be broadcast.
+	FundingBatchClosure,
+	/// One of our HTLCs timed out in a channel, causing us to force close the channel.
+	HTLCsTimedOut {
+		/// The payment hash of an HTLC that timed out.
+		///
+		/// Will be `None` for any event serialized by LDK prior to 0.2.
+		payment_hash: Option<lightning_types::payment::PaymentHash>,
+	},
+	/// Our peer provided a feerate which violated our required minimum (fetched from our
+	/// [`FeeEstimator`] either as [`ConfirmationTarget::MinAllowedAnchorChannelRemoteFee`] or
+	/// [`ConfirmationTarget::MinAllowedNonAnchorChannelRemoteFee`]).
+	///
+	/// [`FeeEstimator`]: crate::chain::chaininterface::FeeEstimator
+	/// [`ConfirmationTarget::MinAllowedAnchorChannelRemoteFee`]: crate::chain::chaininterface::ConfirmationTarget::MinAllowedAnchorChannelRemoteFee
+	/// [`ConfirmationTarget::MinAllowedNonAnchorChannelRemoteFee`]: crate::chain::chaininterface::ConfirmationTarget::MinAllowedNonAnchorChannelRemoteFee
+	PeerFeerateTooLow {
+		/// The feerate on our channel set by our peer.
+		peer_feerate_sat_per_kw: u32,
+		/// The required feerate we enforce, from our [`FeeEstimator`].
+		///
+		/// [`FeeEstimator`]: crate::chain::chaininterface::FeeEstimator
+		required_feerate_sat_per_kw: u32,
+	},
 }
-#[uniffi::export]
 impl ClosureReason {
-	/// Serialize the ClosureReason object into a byte array which can be read by ClosureReason::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::ClosureReason) -> Self {
+		match native {
+			lightning::events::ClosureReason::CounterpartyForceClosed { peer_msg, .. } => ClosureReason::CounterpartyForceClosed {
+				peer_msg: std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: Clone::clone(peer_msg) }),
+			},
+			lightning::events::ClosureReason::HolderForceClosed { broadcasted_latest_txn, message, .. } => ClosureReason::HolderForceClosed {
+				broadcasted_latest_txn: broadcasted_latest_txn.as_ref().map(|inner_val| *inner_val),
+				message: message.clone(),
+			},
+			lightning::events::ClosureReason::LegacyCooperativeClosure => ClosureReason::LegacyCooperativeClosure,
+			lightning::events::ClosureReason::CounterpartyInitiatedCooperativeClosure => ClosureReason::CounterpartyInitiatedCooperativeClosure,
+			lightning::events::ClosureReason::LocallyInitiatedCooperativeClosure => ClosureReason::LocallyInitiatedCooperativeClosure,
+			lightning::events::ClosureReason::CommitmentTxConfirmed => ClosureReason::CommitmentTxConfirmed,
+			lightning::events::ClosureReason::FundingTimedOut => ClosureReason::FundingTimedOut,
+			lightning::events::ClosureReason::ProcessingError { err, .. } => ClosureReason::ProcessingError {
+				err: err.clone(),
+			},
+			lightning::events::ClosureReason::DisconnectedPeer => ClosureReason::DisconnectedPeer,
+			lightning::events::ClosureReason::OutdatedChannelManager => ClosureReason::OutdatedChannelManager,
+			lightning::events::ClosureReason::CounterpartyCoopClosedUnfundedChannel => ClosureReason::CounterpartyCoopClosedUnfundedChannel,
+			lightning::events::ClosureReason::LocallyCoopClosedUnfundedChannel => ClosureReason::LocallyCoopClosedUnfundedChannel,
+			lightning::events::ClosureReason::FundingBatchClosure => ClosureReason::FundingBatchClosure,
+			lightning::events::ClosureReason::HTLCsTimedOut { payment_hash, .. } => ClosureReason::HTLCsTimedOut {
+				payment_hash: payment_hash.as_ref().map(|inner_val| Clone::clone(inner_val)),
+			},
+			lightning::events::ClosureReason::PeerFeerateTooLow { peer_feerate_sat_per_kw, required_feerate_sat_per_kw, .. } => ClosureReason::PeerFeerateTooLow {
+				peer_feerate_sat_per_kw: *peer_feerate_sat_per_kw,
+				required_feerate_sat_per_kw: *required_feerate_sat_per_kw,
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of ClosureReason are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::ClosureReason {
+		match self {
+			ClosureReason::CounterpartyForceClosed { peer_msg, } => lightning::events::ClosureReason::CounterpartyForceClosed {
+				peer_msg: Clone::clone(&peer_msg.inner),
+			},
+			ClosureReason::HolderForceClosed { broadcasted_latest_txn, message, } => lightning::events::ClosureReason::HolderForceClosed {
+				broadcasted_latest_txn: broadcasted_latest_txn.map(|inner_arg| inner_arg),
+				message: message,
+			},
+			ClosureReason::LegacyCooperativeClosure => lightning::events::ClosureReason::LegacyCooperativeClosure,
+			ClosureReason::CounterpartyInitiatedCooperativeClosure => lightning::events::ClosureReason::CounterpartyInitiatedCooperativeClosure,
+			ClosureReason::LocallyInitiatedCooperativeClosure => lightning::events::ClosureReason::LocallyInitiatedCooperativeClosure,
+			ClosureReason::CommitmentTxConfirmed => lightning::events::ClosureReason::CommitmentTxConfirmed,
+			ClosureReason::FundingTimedOut => lightning::events::ClosureReason::FundingTimedOut,
+			ClosureReason::ProcessingError { err, } => lightning::events::ClosureReason::ProcessingError {
+				err: err,
+			},
+			ClosureReason::DisconnectedPeer => lightning::events::ClosureReason::DisconnectedPeer,
+			ClosureReason::OutdatedChannelManager => lightning::events::ClosureReason::OutdatedChannelManager,
+			ClosureReason::CounterpartyCoopClosedUnfundedChannel => lightning::events::ClosureReason::CounterpartyCoopClosedUnfundedChannel,
+			ClosureReason::LocallyCoopClosedUnfundedChannel => lightning::events::ClosureReason::LocallyCoopClosedUnfundedChannel,
+			ClosureReason::FundingBatchClosure => lightning::events::ClosureReason::FundingBatchClosure,
+			ClosureReason::HTLCsTimedOut { payment_hash, } => lightning::events::ClosureReason::HTLCsTimedOut {
+				payment_hash: payment_hash.map(|inner_arg| inner_arg),
+			},
+			ClosureReason::PeerFeerateTooLow { peer_feerate_sat_per_kw, required_feerate_sat_per_kw, } => lightning::events::ClosureReason::PeerFeerateTooLow {
+				peer_feerate_sat_per_kw: peer_feerate_sat_per_kw,
+				required_feerate_sat_per_kw: required_feerate_sat_per_kw,
+			},
+		}
 	}
 }
 
 /// The type of HTLC handling performed in [`Event::HTLCHandlingFailed`].
-#[derive(uniffi::Object)]
-pub struct HTLCHandlingFailureType {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::HTLCHandlingFailureType,
+#[derive(Clone, uniffi::Enum)]
+pub enum HTLCHandlingFailureType {
+	/// We tried forwarding to a channel but failed to do so. An example of such an instance is when
+	/// there is insufficient capacity in our outbound channel.
+	Forward {
+		/// The `node_id` of the next node. For backwards compatibility, this field is
+		/// marked as optional, versions prior to 0.0.110 may not always be able to provide
+		/// counterparty node information.
+		node_id: Option<bitcoin::secp256k1::PublicKey>,
+		/// The outgoing `channel_id` between us and the next node.
+		channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
+	},
+	/// Scenario where we are unsure of the next node to forward the HTLC to.
+	///
+	/// Deprecated: will only be used in versions before LDK v0.2.0. Downgrades will result in
+	/// this type being represented as [`Self::InvalidForward`].
+	UnknownNextHop {
+		/// Short channel id we are requesting to forward an HTLC to.
+		requested_forward_scid: u64,
+	},
+	/// We couldn't forward to the outgoing scid. An example would be attempting to send a duplicate
+	/// intercept HTLC.
+	///
+	/// In LDK v0.2.0 and greater, this variant replaces [`Self::UnknownNextHop`].
+	InvalidForward {
+		/// Short channel id we are requesting to forward an HTLC to.
+		requested_forward_scid: u64,
+	},
+	/// We couldn't decode the incoming onion to obtain the forwarding details.
+	InvalidOnion,
+	/// Failure scenario where an HTLC may have been forwarded to be intended for us,
+	/// but is invalid for some reason, so we reject it.
+	///
+	/// Some of the reasons may include:
+	/// * HTLC Timeouts
+	/// * Excess HTLCs for a payment that we have already fully received, over-paying for the
+	///   payment,
+	/// * The counterparty node modified the HTLC in transit,
+	/// * A probing attack where an intermediary node is trying to detect if we are the ultimate
+	///   recipient for a payment.
+	Receive {
+		/// The payment hash of the payment we attempted to process.
+		payment_hash: lightning_types::payment::PaymentHash,
+	},
 }
-#[uniffi::export]
 impl HTLCHandlingFailureType {
-	/// Serialize the HTLCHandlingFailureType object into a byte array which can be read by HTLCHandlingFailureType::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::HTLCHandlingFailureType) -> Self {
+		match native {
+			lightning::events::HTLCHandlingFailureType::Forward { node_id, channel_id, .. } => HTLCHandlingFailureType::Forward {
+				node_id: node_id.as_ref().map(|inner_val| Clone::clone(inner_val)),
+				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(channel_id) }),
+			},
+			lightning::events::HTLCHandlingFailureType::UnknownNextHop { requested_forward_scid, .. } => HTLCHandlingFailureType::UnknownNextHop {
+				requested_forward_scid: *requested_forward_scid,
+			},
+			lightning::events::HTLCHandlingFailureType::InvalidForward { requested_forward_scid, .. } => HTLCHandlingFailureType::InvalidForward {
+				requested_forward_scid: *requested_forward_scid,
+			},
+			lightning::events::HTLCHandlingFailureType::InvalidOnion => HTLCHandlingFailureType::InvalidOnion,
+			lightning::events::HTLCHandlingFailureType::Receive { payment_hash, .. } => HTLCHandlingFailureType::Receive {
+				payment_hash: Clone::clone(payment_hash),
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of HTLCHandlingFailureType are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::HTLCHandlingFailureType {
+		match self {
+			HTLCHandlingFailureType::Forward { node_id, channel_id, } => lightning::events::HTLCHandlingFailureType::Forward {
+				node_id: node_id.map(|inner_arg| inner_arg),
+				channel_id: Clone::clone(&channel_id.inner),
+			},
+			HTLCHandlingFailureType::UnknownNextHop { requested_forward_scid, } => lightning::events::HTLCHandlingFailureType::UnknownNextHop {
+				requested_forward_scid: requested_forward_scid,
+			},
+			HTLCHandlingFailureType::InvalidForward { requested_forward_scid, } => lightning::events::HTLCHandlingFailureType::InvalidForward {
+				requested_forward_scid: requested_forward_scid,
+			},
+			HTLCHandlingFailureType::InvalidOnion => lightning::events::HTLCHandlingFailureType::InvalidOnion,
+			HTLCHandlingFailureType::Receive { payment_hash, } => lightning::events::HTLCHandlingFailureType::Receive {
+				payment_hash: payment_hash,
+			},
+		}
 	}
 }
 
@@ -288,10 +632,33 @@ impl PaymentFailureReason {
 /// Used to indicate the kind of funding for this channel by the channel acceptor (us).
 ///
 /// Allows the differentiation between a request for a dual-funded and non-dual-funded channel.
-#[derive(uniffi::Object)]
-pub struct InboundChannelFunds {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::InboundChannelFunds,
+#[derive(Clone, uniffi::Enum)]
+pub enum InboundChannelFunds {
+	/// For a non-dual-funded channel, the `push_msat` value from the channel initiator to us.
+	PushMsat(u64),
+	/// Indicates the open request is for a dual funded channel.
+	///
+	/// Note that these channels do not support starting with initial funds pushed from the counterparty,
+	/// who is the channel opener in this case.
+	DualFunded,
+}
+impl InboundChannelFunds {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::InboundChannelFunds) -> Self {
+		match native {
+			lightning::events::InboundChannelFunds::PushMsat(orig_a, ..) => InboundChannelFunds::PushMsat(*orig_a),
+			lightning::events::InboundChannelFunds::DualFunded => InboundChannelFunds::DualFunded,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of InboundChannelFunds are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::InboundChannelFunds {
+		match self {
+			InboundChannelFunds::PushMsat(orig_a) => lightning::events::InboundChannelFunds::PushMsat(orig_a),
+			InboundChannelFunds::DualFunded => lightning::events::InboundChannelFunds::DualFunded,
+		}
+	}
 }
 
 /// An Event which you should probably take some action in response to.
@@ -324,23 +691,30 @@ pub struct ReplayEvent {
 }
 
 /// The BOLT 12 invoice that was paid, surfaced in [`Event::PaymentSent::bolt12_invoice`].
-#[derive(uniffi::Object)]
-pub struct PaidBolt12Invoice {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::PaidBolt12Invoice,
+#[derive(Clone, uniffi::Enum)]
+pub enum PaidBolt12Invoice {
+	/// The BOLT 12 invoice specified by the BOLT 12 specification,
+	/// allowing the user to perform proof of payment.
+	Bolt12Invoice(std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>),
+	/// The Static invoice, used in the async payment specification update proposal,
+	/// where the user cannot perform proof of payment.
+	StaticInvoice(std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>),
 }
-#[uniffi::export]
 impl PaidBolt12Invoice {
-	/// Serialize the PaidBolt12Invoice object into a byte array which can be read by PaidBolt12Invoice::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::PaidBolt12Invoice) -> Self {
+		match native {
+			lightning::events::PaidBolt12Invoice::Bolt12Invoice(orig_a, ..) => PaidBolt12Invoice::Bolt12Invoice(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: Clone::clone(orig_a) })),
+			lightning::events::PaidBolt12Invoice::StaticInvoice(orig_a, ..) => PaidBolt12Invoice::StaticInvoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of PaidBolt12Invoice are mapped"),
+		}
 	}
-	/// Read a PaidBolt12Invoice from a byte array, created by PaidBolt12Invoice::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::events::PaidBolt12Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(PaidBolt12Invoice { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::PaidBolt12Invoice {
+		match self {
+			PaidBolt12Invoice::Bolt12Invoice(orig_a) => lightning::events::PaidBolt12Invoice::Bolt12Invoice(Clone::clone(&orig_a.inner)),
+			PaidBolt12Invoice::StaticInvoice(orig_a) => lightning::events::PaidBolt12Invoice::StaticInvoice(Clone::clone(&orig_a.inner)),
 		}
 	}
 }

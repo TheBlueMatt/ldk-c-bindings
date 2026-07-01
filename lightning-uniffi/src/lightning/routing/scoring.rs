@@ -60,11 +60,11 @@ pub struct ChannelUsage {
 impl ChannelUsage {
 	/// Constructs a new ChannelUsage given each field
 	#[uniffi::constructor]
-	pub fn new(amount_msat_arg: u64, inflight_htlc_msat_arg: u64, effective_capacity_arg: std::sync::Arc<crate::lightning::routing::gossip::EffectiveCapacity>) -> Self {
+	pub fn new(amount_msat_arg: u64, inflight_htlc_msat_arg: u64, effective_capacity_arg: crate::lightning::routing::gossip::EffectiveCapacity) -> Self {
 		Self { inner: lightning::routing::scoring::ChannelUsage {
 			amount_msat: amount_msat_arg,
 			inflight_htlc_msat: inflight_htlc_msat_arg,
-			effective_capacity: Clone::clone(&effective_capacity_arg.inner),
+			effective_capacity: effective_capacity_arg.into_native(),
 		} }
 	}
 	/// The amount to send through the channel, denominated in millisatoshis.
@@ -79,9 +79,9 @@ impl ChannelUsage {
 		*inner_val
 	}
 	/// The effective capacity of the channel.
-	pub fn get_effective_capacity(&self) -> std::sync::Arc<crate::lightning::routing::gossip::EffectiveCapacity> {
+	pub fn get_effective_capacity(&self) -> crate::lightning::routing::gossip::EffectiveCapacity {
 		let inner_val = &self.inner.effective_capacity;
-		std::sync::Arc::new(crate::lightning::routing::gossip::EffectiveCapacity { inner: Clone::clone(inner_val) })
+		crate::lightning::routing::gossip::EffectiveCapacity::from_native(inner_val)
 	}
 }
 

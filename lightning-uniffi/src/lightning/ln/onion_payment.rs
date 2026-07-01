@@ -20,9 +20,9 @@ pub struct InboundHTLCErr {
 #[uniffi::export]
 impl InboundHTLCErr {
 	/// BOLT 4 error code.
-	pub fn get_reason(&self) -> std::sync::Arc<crate::lightning::ln::onion_utils::LocalHTLCFailureReason> {
+	pub fn get_reason(&self) -> crate::lightning::ln::onion_utils::LocalHTLCFailureReason {
 		let inner_val = &self.inner.reason;
-		std::sync::Arc::new(crate::lightning::ln::onion_utils::LocalHTLCFailureReason { inner: Clone::clone(inner_val) })
+		crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(inner_val)
 	}
 	/// Data attached to this error.
 	pub fn get_err_data(&self) -> Vec<u8> {

@@ -231,11 +231,11 @@ pub struct OptionalOfferPaymentParams {
 impl OptionalOfferPaymentParams {
 	/// Constructs a new OptionalOfferPaymentParams given each field
 	#[uniffi::constructor]
-	pub fn new(payer_note_arg: Option<String>, route_params_config_arg: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, retry_strategy_arg: std::sync::Arc<crate::lightning::ln::outbound_payment::Retry>) -> Self {
+	pub fn new(payer_note_arg: Option<String>, route_params_config_arg: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, retry_strategy_arg: crate::lightning::ln::outbound_payment::Retry) -> Self {
 		Self { inner: lightning::ln::channelmanager::OptionalOfferPaymentParams {
 			payer_note: payer_note_arg.map(|inner_arg| inner_arg),
 			route_params_config: Clone::clone(&route_params_config_arg.inner),
-			retry_strategy: Clone::clone(&retry_strategy_arg.inner),
+			retry_strategy: retry_strategy_arg.into_native(),
 		} }
 	}
 	/// A note that is communicated to the recipient about this payment via
@@ -255,9 +255,9 @@ impl OptionalOfferPaymentParams {
 	/// Once the retry limit is reached, further path failures will not be retried and the payment
 	/// will ultimately fail once all pending paths have failed (generating an
 	/// [`Event::PaymentFailed`]).
-	pub fn get_retry_strategy(&self) -> std::sync::Arc<crate::lightning::ln::outbound_payment::Retry> {
+	pub fn get_retry_strategy(&self) -> crate::lightning::ln::outbound_payment::Retry {
 		let inner_val = &self.inner.retry_strategy;
-		std::sync::Arc::new(crate::lightning::ln::outbound_payment::Retry { inner: Clone::clone(inner_val) })
+		crate::lightning::ln::outbound_payment::Retry::from_native(inner_val)
 	}
 }
 
@@ -294,10 +294,102 @@ impl ChainParameters {
 
 /// Used by [`ChannelManager::list_recent_payments`] to express the status of recent payments.
 /// These include payments that have yet to find a successful path, or have unresolved HTLCs.
-#[derive(uniffi::Object)]
-pub struct RecentPaymentDetails {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::channelmanager::RecentPaymentDetails,
+#[derive(Clone, uniffi::Enum)]
+pub enum RecentPaymentDetails {
+	/// When an invoice was requested and thus a payment has not yet been sent.
+	AwaitingInvoice {
+		/// A user-provided identifier in [`ChannelManager::pay_for_offer`] used to uniquely identify a
+		/// payment and ensure idempotency in LDK.
+		payment_id: lightning::ln::channelmanager::PaymentId,
+	},
+	/// When a payment is still being sent and awaiting successful delivery.
+	Pending {
+		/// A user-provided identifier in [`send_payment`] or [`pay_for_offer`] used to uniquely
+		/// identify a payment and ensure idempotency in LDK.
+		///
+		/// [`send_payment`]: crate::ln::channelmanager::ChannelManager::send_payment
+		/// [`pay_for_offer`]: crate::ln::channelmanager::ChannelManager::pay_for_offer
+		payment_id: lightning::ln::channelmanager::PaymentId,
+		/// Hash of the payment that is currently being sent but has yet to be fulfilled or
+		/// abandoned.
+		payment_hash: lightning_types::payment::PaymentHash,
+		/// Total amount (in msat, excluding fees) across all paths for this payment,
+		/// not just the amount currently inflight.
+		total_msat: u64,
+	},
+	/// When a pending payment is fulfilled, we continue tracking it until all pending HTLCs have
+	/// been resolved. Upon receiving [`Event::PaymentSent`], we delay for a few minutes before the
+	/// payment is removed from tracking.
+	Fulfilled {
+		/// A user-provided identifier in [`send_payment`] or [`pay_for_offer`] used to uniquely
+		/// identify a payment and ensure idempotency in LDK.
+		///
+		/// [`send_payment`]: crate::ln::channelmanager::ChannelManager::send_payment
+		/// [`pay_for_offer`]: crate::ln::channelmanager::ChannelManager::pay_for_offer
+		payment_id: lightning::ln::channelmanager::PaymentId,
+		/// Hash of the payment that was claimed. `None` for serializations of [`ChannelManager`]
+		/// made before LDK version 0.0.104.
+		payment_hash: Option<lightning_types::payment::PaymentHash>,
+	},
+	/// After a payment's retries are exhausted per the provided [`Retry`], or it is explicitly
+	/// abandoned via [`ChannelManager::abandon_payment`], it is marked as abandoned until all
+	/// pending HTLCs for this payment resolve and an [`Event::PaymentFailed`] is generated.
+	Abandoned {
+		/// A user-provided identifier in [`send_payment`] or [`pay_for_offer`] used to uniquely
+		/// identify a payment and ensure idempotency in LDK.
+		///
+		/// [`send_payment`]: crate::ln::channelmanager::ChannelManager::send_payment
+		/// [`pay_for_offer`]: crate::ln::channelmanager::ChannelManager::pay_for_offer
+		payment_id: lightning::ln::channelmanager::PaymentId,
+		/// Hash of the payment that we have given up trying to send.
+		payment_hash: lightning_types::payment::PaymentHash,
+	},
+}
+impl RecentPaymentDetails {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::channelmanager::RecentPaymentDetails) -> Self {
+		match native {
+			lightning::ln::channelmanager::RecentPaymentDetails::AwaitingInvoice { payment_id, .. } => RecentPaymentDetails::AwaitingInvoice {
+				payment_id: Clone::clone(payment_id),
+			},
+			lightning::ln::channelmanager::RecentPaymentDetails::Pending { payment_id, payment_hash, total_msat, .. } => RecentPaymentDetails::Pending {
+				payment_id: Clone::clone(payment_id),
+				payment_hash: Clone::clone(payment_hash),
+				total_msat: *total_msat,
+			},
+			lightning::ln::channelmanager::RecentPaymentDetails::Fulfilled { payment_id, payment_hash, .. } => RecentPaymentDetails::Fulfilled {
+				payment_id: Clone::clone(payment_id),
+				payment_hash: payment_hash.as_ref().map(|inner_val| Clone::clone(inner_val)),
+			},
+			lightning::ln::channelmanager::RecentPaymentDetails::Abandoned { payment_id, payment_hash, .. } => RecentPaymentDetails::Abandoned {
+				payment_id: Clone::clone(payment_id),
+				payment_hash: Clone::clone(payment_hash),
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of RecentPaymentDetails are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::channelmanager::RecentPaymentDetails {
+		match self {
+			RecentPaymentDetails::AwaitingInvoice { payment_id, } => lightning::ln::channelmanager::RecentPaymentDetails::AwaitingInvoice {
+				payment_id: payment_id,
+			},
+			RecentPaymentDetails::Pending { payment_id, payment_hash, total_msat, } => lightning::ln::channelmanager::RecentPaymentDetails::Pending {
+				payment_id: payment_id,
+				payment_hash: payment_hash,
+				total_msat: total_msat,
+			},
+			RecentPaymentDetails::Fulfilled { payment_id, payment_hash, } => lightning::ln::channelmanager::RecentPaymentDetails::Fulfilled {
+				payment_id: payment_id,
+				payment_hash: payment_hash.map(|inner_arg| inner_arg),
+			},
+			RecentPaymentDetails::Abandoned { payment_id, payment_hash, } => lightning::ln::channelmanager::RecentPaymentDetails::Abandoned {
+				payment_id: payment_id,
+				payment_hash: payment_hash,
+			},
+		}
+	}
 }
 
 /// Route hints used in constructing invoices for [phantom node payents].
@@ -361,10 +453,10 @@ pub struct Bolt11InvoiceParameters {
 impl Bolt11InvoiceParameters {
 	/// Constructs a new Bolt11InvoiceParameters given each field
 	#[uniffi::constructor]
-	pub fn new(amount_msats_arg: Option<u64>, description_arg: std::sync::Arc<crate::lightning_invoice::Bolt11InvoiceDescription>, invoice_expiry_delta_secs_arg: Option<u32>, min_final_cltv_expiry_delta_arg: Option<u16>, payment_hash_arg: Option<lightning_types::payment::PaymentHash>) -> Self {
+	pub fn new(amount_msats_arg: Option<u64>, description_arg: crate::lightning_invoice::Bolt11InvoiceDescription, invoice_expiry_delta_secs_arg: Option<u32>, min_final_cltv_expiry_delta_arg: Option<u16>, payment_hash_arg: Option<lightning_types::payment::PaymentHash>) -> Self {
 		Self { inner: lightning::ln::channelmanager::Bolt11InvoiceParameters {
 			amount_msats: amount_msats_arg.map(|inner_arg| inner_arg),
-			description: Clone::clone(&description_arg.inner),
+			description: description_arg.into_native(),
 			invoice_expiry_delta_secs: invoice_expiry_delta_secs_arg.map(|inner_arg| inner_arg),
 			min_final_cltv_expiry_delta: min_final_cltv_expiry_delta_arg.map(|inner_arg| inner_arg),
 			payment_hash: payment_hash_arg.map(|inner_arg| inner_arg),
@@ -376,9 +468,9 @@ impl Bolt11InvoiceParameters {
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The description for what the invoice is for, or hash of such description.
-	pub fn get_description(&self) -> std::sync::Arc<crate::lightning_invoice::Bolt11InvoiceDescription> {
+	pub fn get_description(&self) -> crate::lightning_invoice::Bolt11InvoiceDescription {
 		let inner_val = &self.inner.description;
-		std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceDescription { inner: Clone::clone(inner_val) })
+		crate::lightning_invoice::Bolt11InvoiceDescription::from_native(inner_val)
 	}
 	/// The invoice expiration relative to its creation time. If not set, the invoice will expire in
 	/// [`DEFAULT_EXPIRY_TIME`] by default.

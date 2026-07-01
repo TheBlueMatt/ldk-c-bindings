@@ -67,16 +67,55 @@ impl NodeId {
 /// return packet by a node along the route. See [BOLT #4] for details.
 ///
 /// [BOLT #4]: https://github.com/lightning/bolts/blob/master/04-onion-routing.md
-#[derive(uniffi::Object)]
-pub struct NetworkUpdate {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::NetworkUpdate,
+#[derive(Clone, uniffi::Enum)]
+pub enum NetworkUpdate {
+	/// An error indicating that a channel failed to route a payment, which should be applied via
+	/// [`NetworkGraph::channel_failed_permanent`] if permanent.
+	ChannelFailure {
+		/// The short channel id of the closed channel.
+		short_channel_id: u64,
+		/// Whether the channel should be permanently removed or temporarily disabled until a new
+		/// `channel_update` message is received.
+		is_permanent: bool,
+	},
+	/// An error indicating that a node failed to route a payment, which should be applied via
+	/// [`NetworkGraph::node_failed_permanent`] if permanent.
+	NodeFailure {
+		/// The node id of the failed node.
+		node_id: bitcoin::secp256k1::PublicKey,
+		/// Whether the node should be permanently removed from consideration or can be restored
+		/// when a new `channel_update` message is received.
+		is_permanent: bool,
+	},
 }
-#[uniffi::export]
 impl NetworkUpdate {
-	/// Serialize the NetworkUpdate object into a byte array which can be read by NetworkUpdate::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::routing::gossip::NetworkUpdate) -> Self {
+		match native {
+			lightning::routing::gossip::NetworkUpdate::ChannelFailure { short_channel_id, is_permanent, .. } => NetworkUpdate::ChannelFailure {
+				short_channel_id: *short_channel_id,
+				is_permanent: *is_permanent,
+			},
+			lightning::routing::gossip::NetworkUpdate::NodeFailure { node_id, is_permanent, .. } => NetworkUpdate::NodeFailure {
+				node_id: Clone::clone(node_id),
+				is_permanent: *is_permanent,
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of NetworkUpdate are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::routing::gossip::NetworkUpdate {
+		match self {
+			NetworkUpdate::ChannelFailure { short_channel_id, is_permanent, } => lightning::routing::gossip::NetworkUpdate::ChannelFailure {
+				short_channel_id: short_channel_id,
+				is_permanent: is_permanent,
+			},
+			NetworkUpdate::NodeFailure { node_id, is_permanent, } => lightning::routing::gossip::NetworkUpdate::NodeFailure {
+				node_id: node_id,
+				is_permanent: is_permanent,
+			},
+		}
 	}
 }
 
@@ -214,17 +253,81 @@ impl ChannelInfo {
 ///
 /// While this may be smaller than the actual channel capacity, amounts greater than
 /// [`Self::as_msat`] should not be routed through the channel.
-#[derive(uniffi::Object)]
-pub struct EffectiveCapacity {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::EffectiveCapacity,
+#[derive(Clone, uniffi::Enum)]
+pub enum EffectiveCapacity {
+	/// The available liquidity in the channel known from being a channel counterparty, and thus a
+	/// direct hop.
+	ExactLiquidity {
+		/// Either the inbound or outbound liquidity depending on the direction, denominated in
+		/// millisatoshi.
+		liquidity_msat: u64,
+	},
+	/// The maximum HTLC amount in one direction as advertised on the gossip network.
+	AdvertisedMaxHTLC {
+		/// The maximum HTLC amount denominated in millisatoshi.
+		amount_msat: u64,
+	},
+	/// The total capacity of the channel as determined by the funding transaction.
+	Total {
+		/// The funding amount denominated in millisatoshi.
+		capacity_msat: u64,
+		/// The maximum HTLC amount denominated in millisatoshi.
+		htlc_maximum_msat: u64,
+	},
+	/// A capacity sufficient to route any payment, typically used for private channels provided by
+	/// an invoice.
+	Infinite,
+	/// The maximum HTLC amount as provided by an invoice route hint.
+	HintMaxHTLC {
+		/// The maximum HTLC amount denominated in millisatoshi.
+		amount_msat: u64,
+	},
+	/// A capacity that is unknown possibly because either the chain state is unavailable to know
+	/// the total capacity or the `htlc_maximum_msat` was not advertised on the gossip network.
+	Unknown,
 }
-#[uniffi::export]
 impl EffectiveCapacity {
-	/// Returns the effective capacity denominated in millisatoshi.
-	pub fn as_msat(&self) -> u64 {
-		let mut ret = self.inner.as_msat();
-		ret
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::routing::gossip::EffectiveCapacity) -> Self {
+		match native {
+			lightning::routing::gossip::EffectiveCapacity::ExactLiquidity { liquidity_msat, .. } => EffectiveCapacity::ExactLiquidity {
+				liquidity_msat: *liquidity_msat,
+			},
+			lightning::routing::gossip::EffectiveCapacity::AdvertisedMaxHTLC { amount_msat, .. } => EffectiveCapacity::AdvertisedMaxHTLC {
+				amount_msat: *amount_msat,
+			},
+			lightning::routing::gossip::EffectiveCapacity::Total { capacity_msat, htlc_maximum_msat, .. } => EffectiveCapacity::Total {
+				capacity_msat: *capacity_msat,
+				htlc_maximum_msat: *htlc_maximum_msat,
+			},
+			lightning::routing::gossip::EffectiveCapacity::Infinite => EffectiveCapacity::Infinite,
+			lightning::routing::gossip::EffectiveCapacity::HintMaxHTLC { amount_msat, .. } => EffectiveCapacity::HintMaxHTLC {
+				amount_msat: *amount_msat,
+			},
+			lightning::routing::gossip::EffectiveCapacity::Unknown => EffectiveCapacity::Unknown,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of EffectiveCapacity are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::routing::gossip::EffectiveCapacity {
+		match self {
+			EffectiveCapacity::ExactLiquidity { liquidity_msat, } => lightning::routing::gossip::EffectiveCapacity::ExactLiquidity {
+				liquidity_msat: liquidity_msat,
+			},
+			EffectiveCapacity::AdvertisedMaxHTLC { amount_msat, } => lightning::routing::gossip::EffectiveCapacity::AdvertisedMaxHTLC {
+				amount_msat: amount_msat,
+			},
+			EffectiveCapacity::Total { capacity_msat, htlc_maximum_msat, } => lightning::routing::gossip::EffectiveCapacity::Total {
+				capacity_msat: capacity_msat,
+				htlc_maximum_msat: htlc_maximum_msat,
+			},
+			EffectiveCapacity::Infinite => lightning::routing::gossip::EffectiveCapacity::Infinite,
+			EffectiveCapacity::HintMaxHTLC { amount_msat, } => lightning::routing::gossip::EffectiveCapacity::HintMaxHTLC {
+				amount_msat: amount_msat,
+			},
+			EffectiveCapacity::Unknown => lightning::routing::gossip::EffectiveCapacity::Unknown,
+		}
 	}
 }
 
@@ -255,62 +358,38 @@ impl NodeAnnouncementDetails {
 		std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: Clone::clone(inner_val) })
 	}
 	/// Internet-level addresses via which one can connect to the node
-	pub fn get_addresses(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+	pub fn get_addresses(&self) -> Vec<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_val = &self.inner.addresses;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) })).collect()
+		inner_val.iter().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val)).collect()
 	}
 }
 
 /// Information received in the latest node_announcement from this node.
-#[derive(uniffi::Object)]
-pub struct NodeAnnouncementInfo {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::NodeAnnouncementInfo,
+#[derive(Clone, uniffi::Enum)]
+pub enum NodeAnnouncementInfo {
+	/// An initial announcement of the node
+	/// Everything else is useful only for sending out for initial routing sync.
+	/// Not stored if contains excess data to prevent DoS.
+	Relayed(std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>),
+	/// Non-relayable information received in the latest node_announcement from this node.
+	Local(std::sync::Arc<crate::lightning::routing::gossip::NodeAnnouncementDetails>),
 }
-#[uniffi::export]
 impl NodeAnnouncementInfo {
-	/// Serialize the NodeAnnouncementInfo object into a byte array which can be read by NodeAnnouncementInfo::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
-	}
-	/// Read a NodeAnnouncementInfo from a byte array, created by NodeAnnouncementInfo::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::routing::gossip::NodeAnnouncementInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(NodeAnnouncementInfo { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::routing::gossip::NodeAnnouncementInfo) -> Self {
+		match native {
+			lightning::routing::gossip::NodeAnnouncementInfo::Relayed(orig_a, ..) => NodeAnnouncementInfo::Relayed(std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: Clone::clone(orig_a) })),
+			lightning::routing::gossip::NodeAnnouncementInfo::Local(orig_a, ..) => NodeAnnouncementInfo::Local(std::sync::Arc::new(crate::lightning::routing::gossip::NodeAnnouncementDetails { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of NodeAnnouncementInfo are mapped"),
 		}
 	}
-	/// When the last known update to the node state was issued.
-	///
-	/// Value may or may not be a timestamp, depending on the policy of the origin node.
-	pub fn last_update(&self) -> u32 {
-		let mut ret = self.inner.last_update();
-		ret
-	}
-	/// Color assigned to the node
-	pub fn rgb(&self) -> Vec<u8> {
-		let mut ret = self.inner.rgb();
-		ret.to_vec()
-	}
-	/// Moniker assigned to the node.
-	///
-	/// May be invalid or malicious (eg control chars), should not be exposed to the user.
-	pub fn alias(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeAlias> {
-		let mut ret = self.inner.alias();
-		std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: ret })
-	}
-	/// Internet-level addresses via which one can connect to the node
-	pub fn addresses(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
-		let mut ret = self.inner.addresses();
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: inner_ret })).collect()
-	}
-	/// An initial announcement of the node
-	///
-	/// Not stored if contains excess data to prevent DoS.
-	pub fn announcement_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
-		let mut ret = self.inner.announcement_message();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: inner_ret }))
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::routing::gossip::NodeAnnouncementInfo {
+		match self {
+			NodeAnnouncementInfo::Relayed(orig_a) => lightning::routing::gossip::NodeAnnouncementInfo::Relayed(Clone::clone(&orig_a.inner)),
+			NodeAnnouncementInfo::Local(orig_a) => lightning::routing::gossip::NodeAnnouncementInfo::Local(Clone::clone(&orig_a.inner)),
+		}
 	}
 }
 
@@ -378,9 +457,9 @@ impl NodeInfo {
 	/// More information about a node from node_announcement.
 	/// Optional because we store a Node entry after learning about it from
 	/// a channel announcement, but before receiving a node announcement.
-	pub fn get_announcement_info(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeAnnouncementInfo>> {
+	pub fn get_announcement_info(&self) -> Option<crate::lightning::routing::gossip::NodeAnnouncementInfo> {
 		let inner_val = &self.inner.announcement_info;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeAnnouncementInfo { inner: Clone::clone(inner_val) }))
+		inner_val.as_ref().map(|inner_val| crate::lightning::routing::gossip::NodeAnnouncementInfo::from_native(inner_val))
 	}
 	/// Returns whether the node has only announced Tor addresses.
 	pub fn is_tor_only(&self) -> bool {

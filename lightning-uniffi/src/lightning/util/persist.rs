@@ -56,10 +56,30 @@
 /// // Using MonitorName to generate a storage key
 /// let storage_key = format!(\"channel_monitors/{}\", monitor_name);
 /// ```
-#[derive(uniffi::Object)]
-pub struct MonitorName {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::persist::MonitorName,
+#[derive(Clone, uniffi::Enum)]
+pub enum MonitorName {
+	/// The outpoint of the channel's funding transaction.
+	V1Channel(std::sync::Arc<crate::lightning::chain::transaction::OutPoint>),
+	/// The id of the channel produced by [`ChannelId::v2_from_revocation_basepoints`].
+	V2Channel(std::sync::Arc<crate::lightning::ln::types::ChannelId>),
+}
+impl MonitorName {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::util::persist::MonitorName) -> Self {
+		match native {
+			lightning::util::persist::MonitorName::V1Channel(orig_a, ..) => MonitorName::V1Channel(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: Clone::clone(orig_a) })),
+			lightning::util::persist::MonitorName::V2Channel(orig_a, ..) => MonitorName::V2Channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of MonitorName are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::util::persist::MonitorName {
+		match self {
+			MonitorName::V1Channel(orig_a) => lightning::util::persist::MonitorName::V1Channel(Clone::clone(&orig_a.inner)),
+			MonitorName::V2Channel(orig_a) => lightning::util::persist::MonitorName::V2Channel(Clone::clone(&orig_a.inner)),
+		}
+	}
 }
 
 /// A struct representing a name for a channel monitor update.

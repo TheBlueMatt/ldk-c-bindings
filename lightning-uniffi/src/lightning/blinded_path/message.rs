@@ -30,9 +30,9 @@ impl BlindedMessagePath {
 		}
 	}
 	/// The [`IntroductionNode`] of the blinded path.
-	pub fn introduction_node(&self) -> std::sync::Arc<crate::lightning::blinded_path::IntroductionNode> {
+	pub fn introduction_node(&self) -> crate::lightning::blinded_path::IntroductionNode {
 		let mut ret = self.inner.introduction_node();
-		std::sync::Arc::new(crate::lightning::blinded_path::IntroductionNode { inner: Clone::clone(ret) })
+		crate::lightning::blinded_path::IntroductionNode::from_native(ret)
 	}
 	/// Used by the [`IntroductionNode`] to decrypt its [`encrypted_payload`] to forward the message.
 	///
@@ -59,10 +59,30 @@ impl BlindedMessagePath {
 /// The next hop to forward an onion message along its path.
 ///
 /// Note that payment blinded paths always specify their next hop using an explicit node id.
-#[derive(uniffi::Object)]
-pub struct NextMessageHop {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::blinded_path::message::NextMessageHop,
+#[derive(Clone, uniffi::Enum)]
+pub enum NextMessageHop {
+	/// The node id of the next hop.
+	NodeId(bitcoin::secp256k1::PublicKey),
+	/// The short channel id leading to the next hop.
+	ShortChannelId(u64),
+}
+impl NextMessageHop {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::blinded_path::message::NextMessageHop) -> Self {
+		match native {
+			lightning::blinded_path::message::NextMessageHop::NodeId(orig_a, ..) => NextMessageHop::NodeId(Clone::clone(orig_a)),
+			lightning::blinded_path::message::NextMessageHop::ShortChannelId(orig_a, ..) => NextMessageHop::ShortChannelId(*orig_a),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of NextMessageHop are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::blinded_path::message::NextMessageHop {
+		match self {
+			NextMessageHop::NodeId(orig_a) => lightning::blinded_path::message::NextMessageHop::NodeId(orig_a),
+			NextMessageHop::ShortChannelId(orig_a) => lightning::blinded_path::message::NextMessageHop::ShortChannelId(orig_a),
+		}
+	}
 }
 
 /// An intermediate node, and possibly a short channel id leading to the next node.
@@ -130,23 +150,135 @@ impl MessageContext {
 /// Contains data specific to an [`OffersMessage`].
 ///
 /// [`OffersMessage`]: crate::onion_message::offers::OffersMessage
-#[derive(uniffi::Object)]
-pub struct OffersContext {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::blinded_path::message::OffersContext,
+#[derive(Clone, uniffi::Enum)]
+pub enum OffersContext {
+	/// Context used by a [`BlindedMessagePath`] within an [`Offer`].
+	///
+	/// This variant is intended to be received when handling an [`InvoiceRequest`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	InvoiceRequest {
+		/// A nonce used for authenticating that an [`InvoiceRequest`] is for a valid [`Offer`] and
+		/// for deriving the offer's signing keys.
+		///
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		/// [`Offer`]: crate::offers::offer::Offer
+		nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>,
+	},
+	/// Context used by a [`BlindedMessagePath`] within the [`Offer`] of an async recipient.
+	///
+	/// This variant is received by the static invoice server when handling an [`InvoiceRequest`] on
+	/// behalf of said async recipient.
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	StaticInvoiceRequested {
+		/// An identifier for the async recipient for whom we as a static invoice server are serving
+		/// [`StaticInvoice`]s. Used paired with the
+		/// [`OffersContext::StaticInvoiceRequested::invoice_slot`] when looking up a corresponding
+		/// [`StaticInvoice`] to return to the payer if the recipient is offline. This id was previously
+		/// provided via [`AsyncPaymentsContext::ServeStaticInvoice::recipient_id`].
+		///
+		/// Also useful for rate limiting the number of [`InvoiceRequest`]s we will respond to on
+		/// recipient's behalf.
+		///
+		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		recipient_id: Vec<u8>,
+		/// The slot number for a specific [`StaticInvoice`] that the recipient previously
+		/// requested be served on their behalf. Useful when paired with the
+		/// [`OffersContext::StaticInvoiceRequested::recipient_id`] to pull that specific invoice from
+		/// the database when payers send an [`InvoiceRequest`]. This id was previously
+		/// provided via [`AsyncPaymentsContext::ServeStaticInvoice::invoice_slot`].
+		///
+		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		invoice_slot: u16,
+		/// The time as duration since the Unix epoch at which this path expires and messages sent over
+		/// it should be ignored.
+		///
+		/// Useful to timeout async recipients that are no longer supported as clients.
+		path_absolute_expiry: std::time::Duration,
+	},
+	/// Context used by a [`BlindedMessagePath`] within a [`Refund`] or as a reply path for an
+	/// [`InvoiceRequest`].
+	///
+	/// This variant is intended to be received when handling a [`Bolt12Invoice`] or an
+	/// [`InvoiceError`].
+	///
+	/// [`Refund`]: crate::offers::refund::Refund
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
+	OutboundPayment {
+		/// Payment ID used when creating a [`Refund`] or [`InvoiceRequest`].
+		///
+		/// [`Refund`]: crate::offers::refund::Refund
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		payment_id: lightning::ln::channelmanager::PaymentId,
+		/// A nonce used for authenticating that a [`Bolt12Invoice`] is for a valid [`Refund`] or
+		/// [`InvoiceRequest`] and for deriving their signing keys.
+		///
+		/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+		/// [`Refund`]: crate::offers::refund::Refund
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>,
+	},
+	/// Context used by a [`BlindedMessagePath`] as a reply path for a [`Bolt12Invoice`].
+	///
+	/// This variant is intended to be received when handling an [`InvoiceError`].
+	///
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
+	InboundPayment {
+		/// The same payment hash as [`Bolt12Invoice::payment_hash`].
+		///
+		/// [`Bolt12Invoice::payment_hash`]: crate::offers::invoice::Bolt12Invoice::payment_hash
+		payment_hash: lightning_types::payment::PaymentHash,
+	},
 }
-#[uniffi::export]
 impl OffersContext {
-	/// Serialize the OffersContext object into a byte array which can be read by OffersContext::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::blinded_path::message::OffersContext) -> Self {
+		match native {
+			lightning::blinded_path::message::OffersContext::InvoiceRequest { nonce, .. } => OffersContext::InvoiceRequest {
+				nonce: std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: Clone::clone(nonce) }),
+			},
+			lightning::blinded_path::message::OffersContext::StaticInvoiceRequested { recipient_id, invoice_slot, path_absolute_expiry, .. } => OffersContext::StaticInvoiceRequested {
+				recipient_id: recipient_id.clone(),
+				invoice_slot: *invoice_slot,
+				path_absolute_expiry: *path_absolute_expiry,
+			},
+			lightning::blinded_path::message::OffersContext::OutboundPayment { payment_id, nonce, .. } => OffersContext::OutboundPayment {
+				payment_id: Clone::clone(payment_id),
+				nonce: std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: Clone::clone(nonce) }),
+			},
+			lightning::blinded_path::message::OffersContext::InboundPayment { payment_hash, .. } => OffersContext::InboundPayment {
+				payment_hash: Clone::clone(payment_hash),
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of OffersContext are mapped"),
+		}
 	}
-	/// Read a OffersContext from a byte array, created by OffersContext::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::blinded_path::message::OffersContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OffersContext { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::blinded_path::message::OffersContext {
+		match self {
+			OffersContext::InvoiceRequest { nonce, } => lightning::blinded_path::message::OffersContext::InvoiceRequest {
+				nonce: Clone::clone(&nonce.inner),
+			},
+			OffersContext::StaticInvoiceRequested { recipient_id, invoice_slot, path_absolute_expiry, } => lightning::blinded_path::message::OffersContext::StaticInvoiceRequested {
+				recipient_id: recipient_id,
+				invoice_slot: invoice_slot,
+				path_absolute_expiry: path_absolute_expiry,
+			},
+			OffersContext::OutboundPayment { payment_id, nonce, } => lightning::blinded_path::message::OffersContext::OutboundPayment {
+				payment_id: payment_id,
+				nonce: Clone::clone(&nonce.inner),
+			},
+			OffersContext::InboundPayment { payment_hash, } => lightning::blinded_path::message::OffersContext::InboundPayment {
+				payment_hash: payment_hash,
+			},
 		}
 	}
 }
@@ -154,23 +286,218 @@ impl OffersContext {
 /// Contains data specific to an [`AsyncPaymentsMessage`].
 ///
 /// [`AsyncPaymentsMessage`]: crate::onion_message::async_payments::AsyncPaymentsMessage
-#[derive(uniffi::Object)]
-pub struct AsyncPaymentsContext {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::blinded_path::message::AsyncPaymentsContext,
+#[derive(Clone, uniffi::Enum)]
+pub enum AsyncPaymentsContext {
+	/// Context used by a [`BlindedMessagePath`] provided out-of-band to an async recipient, where the
+	/// context is provided back to the static invoice server in corresponding [`OfferPathsRequest`]s.
+	///
+	/// [`OfferPathsRequest`]: crate::onion_message::async_payments::OfferPathsRequest
+	OfferPathsRequest {
+		/// An identifier for the async recipient that is requesting blinded paths to include in their
+		/// [`Offer::paths`]. This ID will be surfaced when the async recipient eventually sends a
+		/// corresponding [`ServeStaticInvoice`] message, and can be used to rate limit the recipient.
+		///
+		/// [`Offer::paths`]: crate::offers::offer::Offer::paths
+		/// [`ServeStaticInvoice`]: crate::onion_message::async_payments::ServeStaticInvoice
+		recipient_id: Vec<u8>,
+		/// An optional field indicating the time as duration since the Unix epoch at which this path
+		/// expires and messages sent over it should be ignored.
+		///
+		/// Useful to timeout async recipients that are no longer supported as clients.
+		path_absolute_expiry: Option<std::time::Duration>,
+	},
+	/// Context used by a reply path to an [`OfferPathsRequest`], provided back to us as an async
+	/// recipient in corresponding [`OfferPaths`] messages from the static invoice server.
+	///
+	/// [`OfferPathsRequest`]: crate::onion_message::async_payments::OfferPathsRequest
+	/// [`OfferPaths`]: crate::onion_message::async_payments::OfferPaths
+	OfferPaths {
+		/// The \"slot\" in the static invoice server's database that the invoice corresponding to these
+		/// offer paths should go into, originally set by us in [`OfferPathsRequest::invoice_slot`]. This
+		/// value allows us as the recipient to replace a specific invoice that is stored by the server,
+		/// which is useful for limiting the number of invoices stored by the server while also keeping
+		/// all the invoices persisted with the server fresh.
+		///
+		/// [`OfferPathsRequest::invoice_slot`]: crate::onion_message::async_payments::OfferPathsRequest::invoice_slot
+		invoice_slot: u16,
+		/// The time as duration since the Unix epoch at which this path expires and messages sent over
+		/// it should be ignored.
+		///
+		/// This avoids the situation where the [`OfferPaths`] message is very delayed and thus
+		/// outdated.
+		///
+		/// [`OfferPaths`]: crate::onion_message::async_payments::OfferPaths
+		path_absolute_expiry: std::time::Duration,
+	},
+	/// Context used by a reply path to an [`OfferPaths`] message, provided back to us as the static
+	/// invoice server in corresponding [`ServeStaticInvoice`] messages.
+	///
+	/// [`OfferPaths`]: crate::onion_message::async_payments::OfferPaths
+	/// [`ServeStaticInvoice`]: crate::onion_message::async_payments::ServeStaticInvoice
+	ServeStaticInvoice {
+		/// An identifier for the async recipient that is requesting that a [`StaticInvoice`] be served
+		/// on their behalf.
+		///
+		/// Useful when surfaced alongside the below `invoice_slot` when payers send an
+		/// [`InvoiceRequest`], to pull the specific static invoice from the database.
+		///
+		/// Also useful to rate limit the invoices being persisted on behalf of a particular recipient.
+		///
+		/// This id will be provided back to us as the static invoice server via
+		/// [`OffersContext::StaticInvoiceRequested::recipient_id`].
+		///
+		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		recipient_id: Vec<u8>,
+		/// The slot number for the specific [`StaticInvoice`] that the recipient is requesting be
+		/// served on their behalf. Useful when surfaced alongside the above `recipient_id` when payers
+		/// send an [`InvoiceRequest`], to pull the specific static invoice from the database. This id
+		/// will be provided back to us as the static invoice server via
+		/// [`OffersContext::StaticInvoiceRequested::invoice_slot`].
+		///
+		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		invoice_slot: u16,
+		/// The time as duration since the Unix epoch at which this path expires and messages sent over
+		/// it should be ignored.
+		///
+		/// Useful to timeout async recipients that are no longer supported as clients.
+		path_absolute_expiry: std::time::Duration,
+	},
+	/// Context used by a reply path to a [`ServeStaticInvoice`] message, provided back to us in
+	/// corresponding [`StaticInvoicePersisted`] messages.
+	///
+	/// [`ServeStaticInvoice`]: crate::onion_message::async_payments::ServeStaticInvoice
+	/// [`StaticInvoicePersisted`]: crate::onion_message::async_payments::StaticInvoicePersisted
+	StaticInvoicePersisted {
+		/// The id of the offer in the cache corresponding to the [`StaticInvoice`] that has been
+		/// persisted. This invoice is now ready to be provided by the static invoice server in response
+		/// to [`InvoiceRequest`]s, so the corresponding offer can be marked as ready to receive
+		/// payments.
+		///
+		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		offer_id: std::sync::Arc<crate::lightning::offers::offer::OfferId>,
+		/// The time as duration since the Unix epoch at which the invoice corresponding to this path
+		/// was created. Useful to know when an invoice needs replacement.
+		invoice_created_at: std::time::Duration,
+	},
+	/// Context contained within the reply [`BlindedMessagePath`] we put in outbound
+	/// [`HeldHtlcAvailable`] messages, provided back to us in corresponding [`ReleaseHeldHtlc`]
+	/// messages if we are an always-online sender paying an async recipient.
+	///
+	/// [`HeldHtlcAvailable`]: crate::onion_message::async_payments::HeldHtlcAvailable
+	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+	OutboundPayment {
+		/// ID used when payment to the originating [`Offer`] was initiated. Useful for us to identify
+		/// which of our pending outbound payments should be released to its often-offline payee.
+		///
+		/// [`Offer`]: crate::offers::offer::Offer
+		payment_id: lightning::ln::channelmanager::PaymentId,
+	},
+	/// Context contained within the [`BlindedMessagePath`]s we put in static invoices, provided back
+	/// to us in corresponding [`HeldHtlcAvailable`] messages.
+	///
+	/// [`HeldHtlcAvailable`]: crate::onion_message::async_payments::HeldHtlcAvailable
+	InboundPayment {
+		/// The time as duration since the Unix epoch at which this path expires and messages sent over
+		/// it should be ignored. Without this, anyone with the path corresponding to this context is
+		/// able to trivially ask if we're online forever.
+		path_absolute_expiry: std::time::Duration,
+	},
+	/// Context contained within the reply [`BlindedMessagePath`] put in outbound
+	/// [`HeldHtlcAvailable`] messages, provided back to the async sender's always-online counterparty
+	/// in corresponding [`ReleaseHeldHtlc`] messages.
+	///
+	/// [`HeldHtlcAvailable`]: crate::onion_message::async_payments::HeldHtlcAvailable
+	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+	ReleaseHeldHtlc {
+		/// An identifier for the HTLC that should be released by us as the sender's always-online
+		/// channel counterparty to the often-offline recipient.
+		intercept_id: lightning::ln::channelmanager::InterceptId,
+		/// The short channel id alias corresponding to the to-be-released inbound HTLC, to help locate
+		/// the HTLC internally if the [`ReleaseHeldHtlc`] races our node decoding the held HTLC's
+		/// onion.
+		///
+		/// We use the outbound scid alias because it is stable even if the channel splices, unlike
+		/// regular short channel ids.
+		///
+		/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+		prev_outbound_scid_alias: u64,
+		/// The id of the to-be-released HTLC, to help locate the HTLC internally if the
+		/// [`ReleaseHeldHtlc`] races our node decoding the held HTLC's onion.
+		///
+		/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+		htlc_id: u64,
+	},
 }
-#[uniffi::export]
 impl AsyncPaymentsContext {
-	/// Serialize the AsyncPaymentsContext object into a byte array which can be read by AsyncPaymentsContext::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::blinded_path::message::AsyncPaymentsContext) -> Self {
+		match native {
+			lightning::blinded_path::message::AsyncPaymentsContext::OfferPathsRequest { recipient_id, path_absolute_expiry, .. } => AsyncPaymentsContext::OfferPathsRequest {
+				recipient_id: recipient_id.clone(),
+				path_absolute_expiry: path_absolute_expiry.as_ref().map(|inner_val| *inner_val),
+			},
+			lightning::blinded_path::message::AsyncPaymentsContext::OfferPaths { invoice_slot, path_absolute_expiry, .. } => AsyncPaymentsContext::OfferPaths {
+				invoice_slot: *invoice_slot,
+				path_absolute_expiry: *path_absolute_expiry,
+			},
+			lightning::blinded_path::message::AsyncPaymentsContext::ServeStaticInvoice { recipient_id, invoice_slot, path_absolute_expiry, .. } => AsyncPaymentsContext::ServeStaticInvoice {
+				recipient_id: recipient_id.clone(),
+				invoice_slot: *invoice_slot,
+				path_absolute_expiry: *path_absolute_expiry,
+			},
+			lightning::blinded_path::message::AsyncPaymentsContext::StaticInvoicePersisted { offer_id, invoice_created_at, .. } => AsyncPaymentsContext::StaticInvoicePersisted {
+				offer_id: std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: Clone::clone(offer_id) }),
+				invoice_created_at: *invoice_created_at,
+			},
+			lightning::blinded_path::message::AsyncPaymentsContext::OutboundPayment { payment_id, .. } => AsyncPaymentsContext::OutboundPayment {
+				payment_id: Clone::clone(payment_id),
+			},
+			lightning::blinded_path::message::AsyncPaymentsContext::InboundPayment { path_absolute_expiry, .. } => AsyncPaymentsContext::InboundPayment {
+				path_absolute_expiry: *path_absolute_expiry,
+			},
+			lightning::blinded_path::message::AsyncPaymentsContext::ReleaseHeldHtlc { intercept_id, prev_outbound_scid_alias, htlc_id, .. } => AsyncPaymentsContext::ReleaseHeldHtlc {
+				intercept_id: Clone::clone(intercept_id),
+				prev_outbound_scid_alias: *prev_outbound_scid_alias,
+				htlc_id: *htlc_id,
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of AsyncPaymentsContext are mapped"),
+		}
 	}
-	/// Read a AsyncPaymentsContext from a byte array, created by AsyncPaymentsContext::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::blinded_path::message::AsyncPaymentsContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(AsyncPaymentsContext { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::blinded_path::message::AsyncPaymentsContext {
+		match self {
+			AsyncPaymentsContext::OfferPathsRequest { recipient_id, path_absolute_expiry, } => lightning::blinded_path::message::AsyncPaymentsContext::OfferPathsRequest {
+				recipient_id: recipient_id,
+				path_absolute_expiry: path_absolute_expiry.map(|inner_arg| inner_arg),
+			},
+			AsyncPaymentsContext::OfferPaths { invoice_slot, path_absolute_expiry, } => lightning::blinded_path::message::AsyncPaymentsContext::OfferPaths {
+				invoice_slot: invoice_slot,
+				path_absolute_expiry: path_absolute_expiry,
+			},
+			AsyncPaymentsContext::ServeStaticInvoice { recipient_id, invoice_slot, path_absolute_expiry, } => lightning::blinded_path::message::AsyncPaymentsContext::ServeStaticInvoice {
+				recipient_id: recipient_id,
+				invoice_slot: invoice_slot,
+				path_absolute_expiry: path_absolute_expiry,
+			},
+			AsyncPaymentsContext::StaticInvoicePersisted { offer_id, invoice_created_at, } => lightning::blinded_path::message::AsyncPaymentsContext::StaticInvoicePersisted {
+				offer_id: Clone::clone(&offer_id.inner),
+				invoice_created_at: invoice_created_at,
+			},
+			AsyncPaymentsContext::OutboundPayment { payment_id, } => lightning::blinded_path::message::AsyncPaymentsContext::OutboundPayment {
+				payment_id: payment_id,
+			},
+			AsyncPaymentsContext::InboundPayment { path_absolute_expiry, } => lightning::blinded_path::message::AsyncPaymentsContext::InboundPayment {
+				path_absolute_expiry: path_absolute_expiry,
+			},
+			AsyncPaymentsContext::ReleaseHeldHtlc { intercept_id, prev_outbound_scid_alias, htlc_id, } => lightning::blinded_path::message::AsyncPaymentsContext::ReleaseHeldHtlc {
+				intercept_id: intercept_id,
+				prev_outbound_scid_alias: prev_outbound_scid_alias,
+				htlc_id: htlc_id,
+			},
 		}
 	}
 }

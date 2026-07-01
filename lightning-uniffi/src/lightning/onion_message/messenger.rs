@@ -78,12 +78,12 @@ pub struct OnionMessagePath {
 impl OnionMessagePath {
 	/// Constructs a new OnionMessagePath given each field
 	#[uniffi::constructor]
-	pub fn new(intermediate_nodes_arg: Vec<bitcoin::secp256k1::PublicKey>, destination_arg: std::sync::Arc<crate::lightning::onion_message::messenger::Destination>, first_node_addresses_arg: Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>>) -> Self {
-		Self { inner: lightning::onion_message::messenger::OnionMessagePath {
+	pub fn new(intermediate_nodes_arg: Vec<bitcoin::secp256k1::PublicKey>, destination_arg: crate::lightning::onion_message::messenger::Destination, first_node_addresses_arg: Vec<crate::lightning::ln::msgs::SocketAddress>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: lightning::onion_message::messenger::OnionMessagePath {
 			intermediate_nodes: intermediate_nodes_arg.into_iter().map(|inner_arg| inner_arg).collect(),
-			destination: Clone::clone(&destination_arg.inner),
-			first_node_addresses: first_node_addresses_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
-		} }
+			destination: destination_arg.into_native(),
+			first_node_addresses: first_node_addresses_arg.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?,
+		} })
 	}
 	/// Nodes on the path between the sender and the destination.
 	pub fn get_intermediate_nodes(&self) -> Vec<bitcoin::secp256k1::PublicKey> {
@@ -91,17 +91,17 @@ impl OnionMessagePath {
 		inner_val.iter().map(|inner_val| Clone::clone(inner_val)).collect()
 	}
 	/// The recipient of the message.
-	pub fn get_destination(&self) -> std::sync::Arc<crate::lightning::onion_message::messenger::Destination> {
+	pub fn get_destination(&self) -> crate::lightning::onion_message::messenger::Destination {
 		let inner_val = &self.inner.destination;
-		std::sync::Arc::new(crate::lightning::onion_message::messenger::Destination { inner: Clone::clone(inner_val) })
+		crate::lightning::onion_message::messenger::Destination::from_native(inner_val)
 	}
 	/// Addresses that may be used to connect to [`OnionMessagePath::first_node`].
 	///
 	/// Only needs to be filled in if a connection to the node is required and it is not a known peer.
 	/// [`OnionMessenger`] may use this to initiate such a connection.
-	pub fn get_first_node_addresses(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+	pub fn get_first_node_addresses(&self) -> Vec<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_val = &self.inner.first_node_addresses;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) })).collect()
+		inner_val.iter().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val)).collect()
 	}
 	/// Returns the first node in the path.
 	pub fn first_node(&self) -> Option<bitcoin::secp256k1::PublicKey> {
@@ -111,19 +111,61 @@ impl OnionMessagePath {
 }
 
 /// The destination of an onion message.
-#[derive(uniffi::Object)]
-pub struct Destination {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::onion_message::messenger::Destination,
+#[derive(Clone, uniffi::Enum)]
+pub enum Destination {
+	/// We're sending this onion message to a node.
+	Node(bitcoin::secp256k1::PublicKey),
+	/// We're sending this onion message to a blinded path.
+	BlindedPath(std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>),
+}
+impl Destination {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::onion_message::messenger::Destination) -> Self {
+		match native {
+			lightning::onion_message::messenger::Destination::Node(orig_a, ..) => Destination::Node(Clone::clone(orig_a)),
+			lightning::onion_message::messenger::Destination::BlindedPath(orig_a, ..) => Destination::BlindedPath(std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Destination are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::onion_message::messenger::Destination {
+		match self {
+			Destination::Node(orig_a) => lightning::onion_message::messenger::Destination::Node(orig_a),
+			Destination::BlindedPath(orig_a) => lightning::onion_message::messenger::Destination::BlindedPath(Clone::clone(&orig_a.inner)),
+		}
+	}
 }
 
 /// Result of successfully [sending an onion message].
 ///
 /// [sending an onion message]: OnionMessenger::send_onion_message
-#[derive(uniffi::Object)]
-pub struct SendSuccess {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::onion_message::messenger::SendSuccess,
+#[derive(Clone, uniffi::Enum)]
+pub enum SendSuccess {
+	/// The message was buffered and will be sent once it is processed by
+	/// [`OnionMessageHandler::next_onion_message_for_peer`].
+	Buffered,
+	/// The message was buffered and will be sent once the node is connected as a peer and it is
+	/// processed by [`OnionMessageHandler::next_onion_message_for_peer`].
+	BufferedAwaitingConnection(bitcoin::secp256k1::PublicKey),
+}
+impl SendSuccess {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::onion_message::messenger::SendSuccess) -> Self {
+		match native {
+			lightning::onion_message::messenger::SendSuccess::Buffered => SendSuccess::Buffered,
+			lightning::onion_message::messenger::SendSuccess::BufferedAwaitingConnection(orig_a, ..) => SendSuccess::BufferedAwaitingConnection(Clone::clone(orig_a)),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SendSuccess are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::onion_message::messenger::SendSuccess {
+		match self {
+			SendSuccess::Buffered => lightning::onion_message::messenger::SendSuccess::Buffered,
+			SendSuccess::BufferedAwaitingConnection(orig_a) => lightning::onion_message::messenger::SendSuccess::BufferedAwaitingConnection(orig_a),
+		}
+	}
 }
 
 /// Errors that may occur when [sending an onion message].

@@ -65,9 +65,9 @@ impl Init {
 	/// message. A node can decide to use that information to discover a potential update to its
 	/// public IPv4 address (NAT) and use that for a [`NodeAnnouncement`] update message containing
 	/// the new address.
-	pub fn get_remote_network_address(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+	pub fn get_remote_network_address(&self) -> Option<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_val = &self.inner.remote_network_address;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) }))
+		inner_val.as_ref().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val))
 	}
 }
 
@@ -2511,23 +2511,98 @@ impl AnnouncementSignatures {
 }
 
 /// An address which can be used to connect to a remote peer.
-#[derive(uniffi::Object)]
-pub struct SocketAddress {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::msgs::SocketAddress,
+#[derive(Clone, uniffi::Enum)]
+pub enum SocketAddress {
+	/// An IPv4 address and port on which the peer is listening.
+	TcpIpV4 {
+		/// The 4-byte IPv4 address
+		addr: Vec<u8>,
+		/// The port on which the node is listening
+		port: u16,
+	},
+	/// An IPv6 address and port on which the peer is listening.
+	TcpIpV6 {
+		/// The 16-byte IPv6 address
+		addr: Vec<u8>,
+		/// The port on which the node is listening
+		port: u16,
+	},
+	/// An old-style Tor onion address/port on which the peer is listening.
+	///
+	/// This field is deprecated and the Tor network generally no longer supports V2 Onion
+	/// addresses. Thus, the details are not parsed here.
+	OnionV2(Vec<u8>),
+	/// A new-style Tor onion address/port on which the peer is listening.
+	///
+	/// To create the human-readable \"hostname\", concatenate the ED25519 pubkey, checksum, and version,
+	/// wrap as base32 and append \".onion\".
+	OnionV3 {
+		/// The ed25519 long-term public key of the peer
+		ed25519_pubkey: Vec<u8>,
+		/// The checksum of the pubkey and version, as included in the onion address
+		checksum: u16,
+		/// The version byte, as defined by the Tor Onion v3 spec.
+		version: u8,
+		/// The port on which the node is listening
+		port: u16,
+	},
+	/// A hostname/port on which the peer is listening.
+	Hostname {
+		/// The hostname on which the node is listening.
+		hostname: std::sync::Arc<crate::lightning::util::ser::Hostname>,
+		/// The port on which the node is listening.
+		port: u16,
+	},
 }
-#[uniffi::export]
 impl SocketAddress {
-	/// Serialize the SocketAddress object into a byte array which can be read by SocketAddress::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::msgs::SocketAddress) -> Self {
+		match native {
+			lightning::ln::msgs::SocketAddress::TcpIpV4 { addr, port, .. } => SocketAddress::TcpIpV4 {
+				addr: addr.to_vec(),
+				port: *port,
+			},
+			lightning::ln::msgs::SocketAddress::TcpIpV6 { addr, port, .. } => SocketAddress::TcpIpV6 {
+				addr: addr.to_vec(),
+				port: *port,
+			},
+			lightning::ln::msgs::SocketAddress::OnionV2(orig_a, ..) => SocketAddress::OnionV2(orig_a.to_vec()),
+			lightning::ln::msgs::SocketAddress::OnionV3 { ed25519_pubkey, checksum, version, port, .. } => SocketAddress::OnionV3 {
+				ed25519_pubkey: ed25519_pubkey.to_vec(),
+				checksum: *checksum,
+				version: *version,
+				port: *port,
+			},
+			lightning::ln::msgs::SocketAddress::Hostname { hostname, port, .. } => SocketAddress::Hostname {
+				hostname: std::sync::Arc::new(crate::lightning::util::ser::Hostname { inner: Clone::clone(hostname) }),
+				port: *port,
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SocketAddress are mapped"),
+		}
 	}
-	/// Read a SocketAddress from a byte array, created by SocketAddress::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::ln::msgs::SocketAddress as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(SocketAddress { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> Result<lightning::ln::msgs::SocketAddress, crate::LdkError> {
+		match self {
+			SocketAddress::TcpIpV4 { addr, port, } => Ok(lightning::ln::msgs::SocketAddress::TcpIpV4 {
+				addr: addr.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+				port: port,
+			}),
+			SocketAddress::TcpIpV6 { addr, port, } => Ok(lightning::ln::msgs::SocketAddress::TcpIpV6 {
+				addr: addr.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+				port: port,
+			}),
+			SocketAddress::OnionV2(orig_a) => Ok(lightning::ln::msgs::SocketAddress::OnionV2(orig_a.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?)),
+			SocketAddress::OnionV3 { ed25519_pubkey, checksum, version, port, } => Ok(lightning::ln::msgs::SocketAddress::OnionV3 {
+				ed25519_pubkey: ed25519_pubkey.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+				checksum: checksum,
+				version: version,
+				port: port,
+			}),
+			SocketAddress::Hostname { hostname, port, } => Ok(lightning::ln::msgs::SocketAddress::Hostname {
+				hostname: Clone::clone(&hostname.inner),
+				port: port,
+			}),
 		}
 	}
 }
@@ -2571,25 +2646,42 @@ impl SocketAddressParseError {
 ///
 /// The host part must end with \".onion\".
 #[uniffi::export]
-pub fn parse_onion_address(host: String, port: u16) -> Result<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>, crate::LdkError> {
+pub fn parse_onion_address(host: String, port: u16) -> Result<crate::lightning::ln::msgs::SocketAddress, crate::LdkError> {
 	let mut ret = lightning::ln::msgs::parse_onion_address(&host, port);
 	match ret {
-		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: res })),
+		Ok(res) => Ok(crate::lightning::ln::msgs::SocketAddress::from_native(&res)),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 	}
 }
 
 /// Represents the set of gossip messages that require a signature from a node's identity key.
-#[derive(uniffi::Object)]
-pub struct UnsignedGossipMessage {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::msgs::UnsignedGossipMessage,
+#[derive(Clone, uniffi::Enum)]
+pub enum UnsignedGossipMessage {
+	/// An unsigned channel announcement.
+	ChannelAnnouncement(std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelAnnouncement>),
+	/// An unsigned channel update.
+	ChannelUpdate(std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelUpdate>),
+	/// An unsigned node announcement.
+	NodeAnnouncement(std::sync::Arc<crate::lightning::ln::msgs::UnsignedNodeAnnouncement>),
 }
-#[uniffi::export]
 impl UnsignedGossipMessage {
-	/// Serialize the UnsignedGossipMessage object into a byte array which can be read by UnsignedGossipMessage::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::msgs::UnsignedGossipMessage) -> Self {
+		match native {
+			lightning::ln::msgs::UnsignedGossipMessage::ChannelAnnouncement(orig_a, ..) => UnsignedGossipMessage::ChannelAnnouncement(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: Clone::clone(orig_a) })),
+			lightning::ln::msgs::UnsignedGossipMessage::ChannelUpdate(orig_a, ..) => UnsignedGossipMessage::ChannelUpdate(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: Clone::clone(orig_a) })),
+			lightning::ln::msgs::UnsignedGossipMessage::NodeAnnouncement(orig_a, ..) => UnsignedGossipMessage::NodeAnnouncement(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of UnsignedGossipMessage are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::msgs::UnsignedGossipMessage {
+		match self {
+			UnsignedGossipMessage::ChannelAnnouncement(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::ChannelAnnouncement(Clone::clone(&orig_a.inner)),
+			UnsignedGossipMessage::ChannelUpdate(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::ChannelUpdate(Clone::clone(&orig_a.inner)),
+			UnsignedGossipMessage::NodeAnnouncement(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::NodeAnnouncement(Clone::clone(&orig_a.inner)),
+		}
 	}
 }
 
@@ -2639,9 +2731,9 @@ impl UnsignedNodeAnnouncement {
 		std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: Clone::clone(inner_val) })
 	}
 	/// List of addresses on which this node is reachable
-	pub fn get_addresses(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+	pub fn get_addresses(&self) -> Vec<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_val = &self.inner.addresses;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) })).collect()
+		inner_val.iter().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val)).collect()
 	}
 	/// Excess address data which was signed as a part of the message which we do not (yet) understand how
 	/// to decode.
@@ -3249,10 +3341,87 @@ impl GossipTimestampFilter {
 }
 
 /// Used to put an error message in a [`LightningError`].
-#[derive(uniffi::Object)]
-pub struct ErrorAction {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::msgs::ErrorAction,
+#[derive(Clone, uniffi::Enum)]
+pub enum ErrorAction {
+	/// The peer took some action which made us think they were useless. Disconnect them.
+	DisconnectPeer {
+		/// An error message which we should make an effort to send before we disconnect.
+		msg: Option<std::sync::Arc<crate::lightning::ln::msgs::ErrorMessage>>,
+	},
+	/// The peer did something incorrect. Tell them without closing any channels and disconnect them.
+	DisconnectPeerWithWarning {
+		/// A warning message which we should make an effort to send before we disconnect.
+		msg: std::sync::Arc<crate::lightning::ln::msgs::WarningMessage>,
+	},
+	/// The peer did something harmless that we weren't able to process, just log and ignore
+	IgnoreError,
+	/// The peer did something harmless that we weren't able to meaningfully process.
+	/// If the error is logged, log it at the given level.
+	IgnoreAndLog(crate::lightning::util::logger::Level),
+	/// The peer provided us with a gossip message which we'd already seen. In most cases this
+	/// should be ignored, but it may result in the message being forwarded if it is a duplicate of
+	/// our own channel announcements.
+	IgnoreDuplicateGossip,
+	/// The peer did something incorrect. Tell them.
+	SendErrorMessage {
+		/// The message to send.
+		msg: std::sync::Arc<crate::lightning::ln::msgs::ErrorMessage>,
+	},
+	/// The peer did something incorrect. Tell them without closing any channels.
+	SendWarningMessage {
+		/// The message to send.
+		msg: std::sync::Arc<crate::lightning::ln::msgs::WarningMessage>,
+		/// The peer may have done something harmless that we weren't able to meaningfully process,
+		/// though we should still tell them about it.
+		/// If this event is logged, log it at the given level.
+		log_level: crate::lightning::util::logger::Level,
+	},
+}
+impl ErrorAction {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::msgs::ErrorAction) -> Self {
+		match native {
+			lightning::ln::msgs::ErrorAction::DisconnectPeer { msg, .. } => ErrorAction::DisconnectPeer {
+				msg: msg.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ErrorMessage { inner: Clone::clone(inner_val) })),
+			},
+			lightning::ln::msgs::ErrorAction::DisconnectPeerWithWarning { msg, .. } => ErrorAction::DisconnectPeerWithWarning {
+				msg: std::sync::Arc::new(crate::lightning::ln::msgs::WarningMessage { inner: Clone::clone(msg) }),
+			},
+			lightning::ln::msgs::ErrorAction::IgnoreError => ErrorAction::IgnoreError,
+			lightning::ln::msgs::ErrorAction::IgnoreAndLog(orig_a, ..) => ErrorAction::IgnoreAndLog(crate::lightning::util::logger::Level::from_native(orig_a)),
+			lightning::ln::msgs::ErrorAction::IgnoreDuplicateGossip => ErrorAction::IgnoreDuplicateGossip,
+			lightning::ln::msgs::ErrorAction::SendErrorMessage { msg, .. } => ErrorAction::SendErrorMessage {
+				msg: std::sync::Arc::new(crate::lightning::ln::msgs::ErrorMessage { inner: Clone::clone(msg) }),
+			},
+			lightning::ln::msgs::ErrorAction::SendWarningMessage { msg, log_level, .. } => ErrorAction::SendWarningMessage {
+				msg: std::sync::Arc::new(crate::lightning::ln::msgs::WarningMessage { inner: Clone::clone(msg) }),
+				log_level: crate::lightning::util::logger::Level::from_native(log_level),
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of ErrorAction are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::msgs::ErrorAction {
+		match self {
+			ErrorAction::DisconnectPeer { msg, } => lightning::ln::msgs::ErrorAction::DisconnectPeer {
+				msg: msg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			},
+			ErrorAction::DisconnectPeerWithWarning { msg, } => lightning::ln::msgs::ErrorAction::DisconnectPeerWithWarning {
+				msg: Clone::clone(&msg.inner),
+			},
+			ErrorAction::IgnoreError => lightning::ln::msgs::ErrorAction::IgnoreError,
+			ErrorAction::IgnoreAndLog(orig_a) => lightning::ln::msgs::ErrorAction::IgnoreAndLog(orig_a.into_native()),
+			ErrorAction::IgnoreDuplicateGossip => lightning::ln::msgs::ErrorAction::IgnoreDuplicateGossip,
+			ErrorAction::SendErrorMessage { msg, } => lightning::ln::msgs::ErrorAction::SendErrorMessage {
+				msg: Clone::clone(&msg.inner),
+			},
+			ErrorAction::SendWarningMessage { msg, log_level, } => lightning::ln::msgs::ErrorAction::SendWarningMessage {
+				msg: Clone::clone(&msg.inner),
+				log_level: log_level.into_native(),
+			},
+		}
+	}
 }
 
 /// An Err type for failure to process messages.
@@ -3265,10 +3434,10 @@ pub struct LightningError {
 impl LightningError {
 	/// Constructs a new LightningError given each field
 	#[uniffi::constructor]
-	pub fn new(err_arg: String, action_arg: std::sync::Arc<crate::lightning::ln::msgs::ErrorAction>) -> Self {
+	pub fn new(err_arg: String, action_arg: crate::lightning::ln::msgs::ErrorAction) -> Self {
 		Self { inner: lightning::ln::msgs::LightningError {
 			err: err_arg,
-			action: Clone::clone(&action_arg.inner),
+			action: action_arg.into_native(),
 		} }
 	}
 	/// A human-readable message describing the error
@@ -3277,9 +3446,9 @@ impl LightningError {
 		inner_val.clone()
 	}
 	/// The action which should be taken against the offending peer.
-	pub fn get_action(&self) -> std::sync::Arc<crate::lightning::ln::msgs::ErrorAction> {
+	pub fn get_action(&self) -> crate::lightning::ln::msgs::ErrorAction {
 		let inner_val = &self.inner.action;
-		std::sync::Arc::new(crate::lightning::ln::msgs::ErrorAction { inner: Clone::clone(inner_val) })
+		crate::lightning::ln::msgs::ErrorAction::from_native(inner_val)
 	}
 }
 

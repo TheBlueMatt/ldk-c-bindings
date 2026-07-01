@@ -11,10 +11,31 @@ pub mod message;
 pub mod payment;
 
 /// The unblinded node in a blinded path.
-#[derive(uniffi::Object)]
-pub struct IntroductionNode {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::blinded_path::IntroductionNode,
+#[derive(Clone, uniffi::Enum)]
+pub enum IntroductionNode {
+	/// The node id of the introduction node.
+	NodeId(bitcoin::secp256k1::PublicKey),
+	/// The short channel id of the channel leading to the introduction node. The [`Direction`]
+	/// identifies which side of the channel is the introduction node.
+	DirectedShortChannelId(crate::lightning::blinded_path::Direction, u64),
+}
+impl IntroductionNode {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::blinded_path::IntroductionNode) -> Self {
+		match native {
+			lightning::blinded_path::IntroductionNode::NodeId(orig_a, ..) => IntroductionNode::NodeId(Clone::clone(orig_a)),
+			lightning::blinded_path::IntroductionNode::DirectedShortChannelId(orig_a, orig_b, ..) => IntroductionNode::DirectedShortChannelId(crate::lightning::blinded_path::Direction::from_native(orig_a), *orig_b),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of IntroductionNode are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::blinded_path::IntroductionNode {
+		match self {
+			IntroductionNode::NodeId(orig_a) => lightning::blinded_path::IntroductionNode::NodeId(orig_a),
+			IntroductionNode::DirectedShortChannelId(orig_a, orig_b) => lightning::blinded_path::IntroductionNode::DirectedShortChannelId(orig_a.into_native(), orig_b),
+		}
+	}
 }
 
 /// The side of a channel that is the [`IntroductionNode`] in a blinded path. [BOLT 7] defines which

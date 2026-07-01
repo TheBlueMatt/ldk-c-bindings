@@ -82,8 +82,43 @@ impl OutputSpendStatus {
 
 /// A `enum` signalling to the [`OutputSweeper`] that it should delay spending an output until a
 /// future block height is reached.
-#[derive(uniffi::Object)]
-pub struct SpendingDelay {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::sweep::SpendingDelay,
+#[derive(Clone, uniffi::Enum)]
+pub enum SpendingDelay {
+	/// A relative delay indicating we shouldn't spend the output before `cur_height + num_blocks`
+	/// is reached.
+	Relative {
+		/// The number of blocks until we'll generate and broadcast the spending transaction.
+		num_blocks: u32,
+	},
+	/// An absolute delay indicating we shouldn't spend the output before `height` is reached.
+	Absolute {
+		/// The height at which we'll generate and broadcast the spending transaction.
+		height: u32,
+	},
+}
+impl SpendingDelay {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::util::sweep::SpendingDelay) -> Self {
+		match native {
+			lightning::util::sweep::SpendingDelay::Relative { num_blocks, .. } => SpendingDelay::Relative {
+				num_blocks: *num_blocks,
+			},
+			lightning::util::sweep::SpendingDelay::Absolute { height, .. } => SpendingDelay::Absolute {
+				height: *height,
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SpendingDelay are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::util::sweep::SpendingDelay {
+		match self {
+			SpendingDelay::Relative { num_blocks, } => lightning::util::sweep::SpendingDelay::Relative {
+				num_blocks: num_blocks,
+			},
+			SpendingDelay::Absolute { height, } => lightning::util::sweep::SpendingDelay::Absolute {
+				height: height,
+			},
+		}
+	}
 }

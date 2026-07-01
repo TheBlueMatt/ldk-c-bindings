@@ -21,16 +21,29 @@
 
 /// An enum containing the possible onion messages which are used uses to request and receive
 /// DNSSEC proofs.
-#[derive(uniffi::Object)]
-pub struct DNSResolverMessage {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::onion_message::dns_resolution::DNSResolverMessage,
+#[derive(Clone, uniffi::Enum)]
+pub enum DNSResolverMessage {
+	/// A query requesting a DNSSEC proof
+	DNSSECQuery(std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECQuery>),
+	/// A response containing a DNSSEC proof
+	DNSSECProof(std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>),
 }
-#[uniffi::export]
 impl DNSResolverMessage {
-	/// Serialize the DNSResolverMessage object into a byte array which can be read by DNSResolverMessage::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::onion_message::dns_resolution::DNSResolverMessage) -> Self {
+		match native {
+			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery(orig_a, ..) => DNSResolverMessage::DNSSECQuery(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: Clone::clone(orig_a) })),
+			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof(orig_a, ..) => DNSResolverMessage::DNSSECProof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of DNSResolverMessage are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::onion_message::dns_resolution::DNSResolverMessage {
+		match self {
+			DNSResolverMessage::DNSSECQuery(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery(Clone::clone(&orig_a.inner)),
+			DNSResolverMessage::DNSSECProof(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof(Clone::clone(&orig_a.inner)),
+		}
 	}
 }
 

@@ -82,9 +82,9 @@ impl StaticInvoice {
 	/// From [`Offer::amount`].
 	///
 	/// [`Offer::amount`]: crate::offers::offer::Offer::amount
-	pub fn amount(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Amount>> {
+	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
 		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Amount { inner: inner_ret }))
+		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested, from
 	/// [`Offer::absolute_expiry`].
@@ -187,9 +187,9 @@ impl UnsignedStaticInvoice {
 	/// From [`Offer::amount`].
 	///
 	/// [`Offer::amount`]: crate::offers::offer::Offer::amount
-	pub fn amount(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Amount>> {
+	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
 		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Amount { inner: inner_ret }))
+		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested, from
 	/// [`Offer::absolute_expiry`].

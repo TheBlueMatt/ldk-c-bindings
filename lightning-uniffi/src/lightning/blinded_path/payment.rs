@@ -76,9 +76,9 @@ impl BlindedPaymentPath {
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPayInfo { inner: Clone::clone(inner_val) })
 	}
 	/// The [`IntroductionNode`] of the blinded path.
-	pub fn introduction_node(&self) -> std::sync::Arc<crate::lightning::blinded_path::IntroductionNode> {
+	pub fn introduction_node(&self) -> crate::lightning::blinded_path::IntroductionNode {
 		let mut ret = self.inner.introduction_node();
-		std::sync::Arc::new(crate::lightning::blinded_path::IntroductionNode { inner: Clone::clone(ret) })
+		crate::lightning::blinded_path::IntroductionNode::from_native(ret)
 	}
 	/// Used by the [`IntroductionNode`] to decrypt its [`encrypted_payload`] to forward the payment.
 	///
@@ -240,11 +240,11 @@ pub struct UnauthenticatedReceiveTlvs {
 impl UnauthenticatedReceiveTlvs {
 	/// Constructs a new UnauthenticatedReceiveTlvs given each field
 	#[uniffi::constructor]
-	pub fn new(payment_secret_arg: lightning_types::payment::PaymentSecret, payment_constraints_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>, payment_context_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentContext>) -> Self {
+	pub fn new(payment_secret_arg: lightning_types::payment::PaymentSecret, payment_constraints_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>, payment_context_arg: crate::lightning::blinded_path::payment::PaymentContext) -> Self {
 		Self { inner: lightning::blinded_path::payment::UnauthenticatedReceiveTlvs {
 			payment_secret: payment_secret_arg,
 			payment_constraints: Clone::clone(&payment_constraints_arg.inner),
-			payment_context: Clone::clone(&payment_context_arg.inner),
+			payment_context: payment_context_arg.into_native(),
 		} }
 	}
 	/// Serialize the UnauthenticatedReceiveTlvs object into a byte array which can be read by UnauthenticatedReceiveTlvs::read
@@ -262,9 +262,9 @@ impl UnauthenticatedReceiveTlvs {
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: Clone::clone(inner_val) })
 	}
 	/// Context for the receiver of this payment.
-	pub fn get_payment_context(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentContext> {
+	pub fn get_payment_context(&self) -> crate::lightning::blinded_path::payment::PaymentContext {
 		let inner_val = &self.inner.payment_context;
-		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentContext { inner: Clone::clone(inner_val) })
+		crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)
 	}
 }
 
@@ -364,23 +364,38 @@ impl PaymentConstraints {
 /// [`ReceiveTlvs`] and surfaced in [`PaymentPurpose`].
 ///
 /// [`PaymentPurpose`]: crate::events::PaymentPurpose
-#[derive(uniffi::Object)]
-pub struct PaymentContext {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::blinded_path::payment::PaymentContext,
+#[derive(Clone, uniffi::Enum)]
+pub enum PaymentContext {
+	/// The payment was made for an invoice requested from a BOLT 12 [`Offer`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	Bolt12Offer(std::sync::Arc<crate::lightning::blinded_path::payment::Bolt12OfferContext>),
+	/// The payment was made for a static invoice requested from a BOLT 12 [`Offer`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	AsyncBolt12Offer(std::sync::Arc<crate::lightning::blinded_path::payment::AsyncBolt12OfferContext>),
+	/// The payment was made for an invoice sent for a BOLT 12 [`Refund`].
+	///
+	/// [`Refund`]: crate::offers::refund::Refund
+	Bolt12Refund(std::sync::Arc<crate::lightning::blinded_path::payment::Bolt12RefundContext>),
 }
-#[uniffi::export]
 impl PaymentContext {
-	/// Serialize the PaymentContext object into a byte array which can be read by PaymentContext::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::blinded_path::payment::PaymentContext) -> Self {
+		match native {
+			lightning::blinded_path::payment::PaymentContext::Bolt12Offer(orig_a, ..) => PaymentContext::Bolt12Offer(std::sync::Arc::new(crate::lightning::blinded_path::payment::Bolt12OfferContext { inner: Clone::clone(orig_a) })),
+			lightning::blinded_path::payment::PaymentContext::AsyncBolt12Offer(orig_a, ..) => PaymentContext::AsyncBolt12Offer(std::sync::Arc::new(crate::lightning::blinded_path::payment::AsyncBolt12OfferContext { inner: Clone::clone(orig_a) })),
+			lightning::blinded_path::payment::PaymentContext::Bolt12Refund(orig_a, ..) => PaymentContext::Bolt12Refund(std::sync::Arc::new(crate::lightning::blinded_path::payment::Bolt12RefundContext { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of PaymentContext are mapped"),
+		}
 	}
-	/// Read a PaymentContext from a byte array, created by PaymentContext::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::blinded_path::payment::PaymentContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(PaymentContext { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::blinded_path::payment::PaymentContext {
+		match self {
+			PaymentContext::Bolt12Offer(orig_a) => lightning::blinded_path::payment::PaymentContext::Bolt12Offer(Clone::clone(&orig_a.inner)),
+			PaymentContext::AsyncBolt12Offer(orig_a) => lightning::blinded_path::payment::PaymentContext::AsyncBolt12Offer(Clone::clone(&orig_a.inner)),
+			PaymentContext::Bolt12Refund(orig_a) => lightning::blinded_path::payment::PaymentContext::Bolt12Refund(Clone::clone(&orig_a.inner)),
 		}
 	}
 }

@@ -183,9 +183,9 @@ impl Offer {
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// The minimum amount required for a successful payment of a single item.
-	pub fn amount(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Amount>> {
+	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
 		let mut ret = self.inner.amount();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Amount { inner: inner_ret }))
+		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
@@ -250,10 +250,48 @@ impl Offer {
 
 /// The minimum amount required for an item in an [`Offer`], denominated in either bitcoin or
 /// another currency.
-#[derive(uniffi::Object)]
-pub struct Amount {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::offer::Amount,
+#[derive(Clone, uniffi::Enum)]
+pub enum Amount {
+	/// An amount of bitcoin.
+	Bitcoin {
+		/// The amount in millisatoshi.
+		amount_msats: u64,
+	},
+	/// An amount of currency specified using ISO 4217.
+	Currency {
+		/// The currency that the amount is denominated in.
+		iso4217_code: std::sync::Arc<crate::lightning::offers::offer::CurrencyCode>,
+		/// The amount in the currency unit adjusted by the ISO 4217 exponent (e.g., USD cents).
+		amount: u64,
+	},
+}
+impl Amount {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::offers::offer::Amount) -> Self {
+		match native {
+			lightning::offers::offer::Amount::Bitcoin { amount_msats, .. } => Amount::Bitcoin {
+				amount_msats: *amount_msats,
+			},
+			lightning::offers::offer::Amount::Currency { iso4217_code, amount, .. } => Amount::Currency {
+				iso4217_code: std::sync::Arc::new(crate::lightning::offers::offer::CurrencyCode { inner: Clone::clone(iso4217_code) }),
+				amount: *amount,
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Amount are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::offers::offer::Amount {
+		match self {
+			Amount::Bitcoin { amount_msats, } => lightning::offers::offer::Amount::Bitcoin {
+				amount_msats: amount_msats,
+			},
+			Amount::Currency { iso4217_code, amount, } => lightning::offers::offer::Amount::Currency {
+				iso4217_code: Clone::clone(&iso4217_code.inner),
+				amount: amount,
+			},
+		}
+	}
 }
 
 /// An ISO 4217 three-letter currency code (e.g., USD).

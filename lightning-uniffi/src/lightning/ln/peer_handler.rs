@@ -59,9 +59,9 @@ impl PeerDetails {
 	///
 	/// Will only be `Some` if an address had been previously provided to
 	/// [`PeerManager::new_outbound_connection`] or [`PeerManager::new_inbound_connection`].
-	pub fn get_socket_address(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+	pub fn get_socket_address(&self) -> Option<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_val = &self.inner.socket_address;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) }))
+		inner_val.as_ref().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val))
 	}
 	/// Indicates the direction of the peer connection.
 	///

@@ -29,10 +29,30 @@ pub struct Bolt11ParseError {
 /// Indicates that something went wrong while parsing or validating the invoice. Parsing errors
 /// should be mostly seen as opaque and are only there for debugging reasons. Semantic errors
 /// like wrong signatures, missing fields etc. could mean that someone tampered with the invoice.
-#[derive(uniffi::Object)]
-pub struct ParseOrSemanticError {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::ParseOrSemanticError,
+#[derive(Clone, uniffi::Enum)]
+pub enum ParseOrSemanticError {
+	/// The invoice couldn't be decoded
+	ParseError(std::sync::Arc<crate::lightning_invoice::Bolt11ParseError>),
+	/// The invoice could be decoded but violates the BOLT11 standard
+	SemanticError(crate::lightning_invoice::Bolt11SemanticError),
+}
+impl ParseOrSemanticError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_invoice::ParseOrSemanticError) -> Self {
+		match native {
+			lightning_invoice::ParseOrSemanticError::ParseError(orig_a, ..) => ParseOrSemanticError::ParseError(std::sync::Arc::new(crate::lightning_invoice::Bolt11ParseError { inner: Clone::clone(orig_a) })),
+			lightning_invoice::ParseOrSemanticError::SemanticError(orig_a, ..) => ParseOrSemanticError::SemanticError(crate::lightning_invoice::Bolt11SemanticError::from_native(orig_a)),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of ParseOrSemanticError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning_invoice::ParseOrSemanticError {
+		match self {
+			ParseOrSemanticError::ParseError(orig_a) => lightning_invoice::ParseOrSemanticError::ParseError(Clone::clone(&orig_a.inner)),
+			ParseOrSemanticError::SemanticError(orig_a) => lightning_invoice::ParseOrSemanticError::SemanticError(orig_a.into_native()),
+		}
+	}
 }
 
 /// Represents a syntactically and semantically correct lightning BOLT11 invoice.
@@ -183,10 +203,30 @@ impl Bolt11Invoice {
 
 /// Represents the description of an invoice which has to be either a directly included string or
 /// a hash of a description provided out of band.
-#[derive(uniffi::Object)]
-pub struct Bolt11InvoiceDescription {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::Bolt11InvoiceDescription,
+#[derive(Clone, uniffi::Enum)]
+pub enum Bolt11InvoiceDescription {
+	/// Description of what the invoice is for
+	Direct(std::sync::Arc<crate::lightning_invoice::Description>),
+	/// Hash of the description of what the invoice is for
+	Hash(std::sync::Arc<crate::lightning_invoice::Sha256>),
+}
+impl Bolt11InvoiceDescription {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_invoice::Bolt11InvoiceDescription) -> Self {
+		match native {
+			lightning_invoice::Bolt11InvoiceDescription::Direct(orig_a, ..) => Bolt11InvoiceDescription::Direct(std::sync::Arc::new(crate::lightning_invoice::Description { inner: Clone::clone(orig_a) })),
+			lightning_invoice::Bolt11InvoiceDescription::Hash(orig_a, ..) => Bolt11InvoiceDescription::Hash(std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: Clone::clone(orig_a) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Bolt11InvoiceDescription are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning_invoice::Bolt11InvoiceDescription {
+		match self {
+			Bolt11InvoiceDescription::Direct(orig_a) => lightning_invoice::Bolt11InvoiceDescription::Direct(Clone::clone(&orig_a.inner)),
+			Bolt11InvoiceDescription::Hash(orig_a) => lightning_invoice::Bolt11InvoiceDescription::Hash(Clone::clone(&orig_a.inner)),
+		}
+	}
 }
 
 /// Represents a signed [`RawBolt11Invoice`] with cached hash. The signature is not checked and may be

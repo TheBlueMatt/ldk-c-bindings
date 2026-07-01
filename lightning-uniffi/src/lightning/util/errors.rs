@@ -10,15 +10,103 @@
 
 /// Indicates an error on the client's part (usually some variant of attempting to use too-low or
 /// too-high values)
-#[derive(uniffi::Object)]
-pub struct APIError {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::errors::APIError,
+#[derive(Clone, uniffi::Enum)]
+pub enum APIError {
+	/// Indicates the API was wholly misused (see err for more). Cases where these can be returned
+	/// are documented, but generally indicates some precondition of a function was violated.
+	APIMisuseError {
+		/// A human-readable error message
+		err: String,
+	},
+	/// Due to a high feerate, we were unable to complete the request.
+	/// For example, this may be returned if the feerate implies we cannot open a channel at the
+	/// requested value, but opening a larger channel would succeed.
+	FeeRateTooHigh {
+		/// A human-readable error message
+		err: String,
+		/// The feerate which was too high.
+		feerate: u32,
+	},
+	/// A malformed Route was provided (eg overflowed value, node id mismatch, overly-looped route,
+	/// too-many-hops, etc).
+	InvalidRoute {
+		/// A human-readable error message
+		err: String,
+	},
+	/// We were unable to complete the request as the Channel required to do so is unable to
+	/// complete the request (or was not found). This can take many forms, including disconnected
+	/// peer, channel at capacity, channel shutting down, etc.
+	ChannelUnavailable {
+		/// A human-readable error message
+		err: String,
+	},
+	/// An attempt to call [`chain::Watch::watch_channel`]/[`chain::Watch::update_channel`]
+	/// returned a [`ChannelMonitorUpdateStatus::InProgress`] indicating the persistence of a
+	/// monitor update is awaiting async resolution. Once it resolves the attempted action should
+	/// complete automatically.
+	///
+	/// [`chain::Watch::watch_channel`]: crate::chain::Watch::watch_channel
+	/// [`chain::Watch::update_channel`]: crate::chain::Watch::update_channel
+	/// [`ChannelMonitorUpdateStatus::InProgress`]: crate::chain::ChannelMonitorUpdateStatus::InProgress
+	MonitorUpdateInProgress,
+	/// [`SignerProvider::get_shutdown_scriptpubkey`] returned a shutdown scriptpubkey incompatible
+	/// with the channel counterparty as negotiated in [`InitFeatures`].
+	///
+	/// Using a SegWit v0 script should resolve this issue. If you cannot, you won't be able to open
+	/// a channel or cooperatively close one with this peer (and will have to force-close instead).
+	///
+	/// [`SignerProvider::get_shutdown_scriptpubkey`]: crate::sign::SignerProvider::get_shutdown_scriptpubkey
+	/// [`InitFeatures`]: crate::types::features::InitFeatures
+	IncompatibleShutdownScript {
+		/// The incompatible shutdown script.
+		script: std::sync::Arc<crate::lightning::ln::script::ShutdownScript>,
+	},
 }
-#[uniffi::export]
 impl APIError {
-	/// Serialize the APIError object into a byte array which can be read by APIError::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::util::errors::APIError) -> Self {
+		match native {
+			lightning::util::errors::APIError::APIMisuseError { err, .. } => APIError::APIMisuseError {
+				err: err.clone(),
+			},
+			lightning::util::errors::APIError::FeeRateTooHigh { err, feerate, .. } => APIError::FeeRateTooHigh {
+				err: err.clone(),
+				feerate: *feerate,
+			},
+			lightning::util::errors::APIError::InvalidRoute { err, .. } => APIError::InvalidRoute {
+				err: err.clone(),
+			},
+			lightning::util::errors::APIError::ChannelUnavailable { err, .. } => APIError::ChannelUnavailable {
+				err: err.clone(),
+			},
+			lightning::util::errors::APIError::MonitorUpdateInProgress => APIError::MonitorUpdateInProgress,
+			lightning::util::errors::APIError::IncompatibleShutdownScript { script, .. } => APIError::IncompatibleShutdownScript {
+				script: std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: Clone::clone(script) }),
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of APIError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::util::errors::APIError {
+		match self {
+			APIError::APIMisuseError { err, } => lightning::util::errors::APIError::APIMisuseError {
+				err: err,
+			},
+			APIError::FeeRateTooHigh { err, feerate, } => lightning::util::errors::APIError::FeeRateTooHigh {
+				err: err,
+				feerate: feerate,
+			},
+			APIError::InvalidRoute { err, } => lightning::util::errors::APIError::InvalidRoute {
+				err: err,
+			},
+			APIError::ChannelUnavailable { err, } => lightning::util::errors::APIError::ChannelUnavailable {
+				err: err,
+			},
+			APIError::MonitorUpdateInProgress => lightning::util::errors::APIError::MonitorUpdateInProgress,
+			APIError::IncompatibleShutdownScript { script, } => lightning::util::errors::APIError::IncompatibleShutdownScript {
+				script: Clone::clone(&script.inner),
+			},
+		}
 	}
 }

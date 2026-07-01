@@ -9,23 +9,35 @@
 //! Utilities to send payments and manage outbound payment information.
 
 /// Strategies available to retry payment path failures.
-#[derive(uniffi::Object)]
-pub struct Retry {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::outbound_payment::Retry,
+#[derive(Clone, uniffi::Enum)]
+pub enum Retry {
+	/// Max number of attempts to retry payment.
+	///
+	/// Each attempt may be multiple HTLCs along multiple paths if the router decides to split up a
+	/// retry, and may retry multiple failed HTLCs at once if they failed around the same time and
+	/// were retried along a route from a single call to [`Router::find_route_with_id`].
+	Attempts(u32),
+	/// Time elapsed before abandoning retries for a payment. At least one attempt at payment is made;
+	/// see [`PaymentParameters::expiry_time`] to avoid any attempt at payment after a specific time.
+	///
+	/// [`PaymentParameters::expiry_time`]: crate::routing::router::PaymentParameters::expiry_time
+	Timeout(std::time::Duration),
 }
-#[uniffi::export]
 impl Retry {
-	/// Serialize the Retry object into a byte array which can be read by Retry::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::outbound_payment::Retry) -> Self {
+		match native {
+			lightning::ln::outbound_payment::Retry::Attempts(orig_a, ..) => Retry::Attempts(*orig_a),
+			lightning::ln::outbound_payment::Retry::Timeout(orig_a, ..) => Retry::Timeout(*orig_a),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Retry are mapped"),
+		}
 	}
-	/// Read a Retry from a byte array, created by Retry::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::ln::outbound_payment::Retry as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Retry { inner: res }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::outbound_payment::Retry {
+		match self {
+			Retry::Attempts(orig_a) => lightning::ln::outbound_payment::Retry::Attempts(orig_a),
+			Retry::Timeout(orig_a) => lightning::ln::outbound_payment::Retry::Timeout(orig_a),
 		}
 	}
 }
@@ -89,17 +101,79 @@ impl RetryableSendFailure {
 /// An error when attempting to pay a [`Bolt11Invoice`].
 ///
 /// [`Bolt11Invoice`]: lightning_invoice::Bolt11Invoice
-#[derive(uniffi::Object)]
-pub struct Bolt11PaymentError {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::outbound_payment::Bolt11PaymentError,
+#[derive(Clone, uniffi::Enum)]
+pub enum Bolt11PaymentError {
+	/// Incorrect amount was provided to [`ChannelManager::pay_for_bolt11_invoice`].
+	/// This happens when the user-provided amount is less than an amount specified in the [`Bolt11Invoice`].
+	///
+	/// [`Bolt11Invoice`]: lightning_invoice::Bolt11Invoice
+	/// [`ChannelManager::pay_for_bolt11_invoice`]: crate::ln::channelmanager::ChannelManager::pay_for_bolt11_invoice
+	InvalidAmount,
+	/// The invoice was valid for the corresponding [`PaymentId`], but sending the payment failed.
+	SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure),
+}
+impl Bolt11PaymentError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::outbound_payment::Bolt11PaymentError) -> Self {
+		match native {
+			lightning::ln::outbound_payment::Bolt11PaymentError::InvalidAmount => Bolt11PaymentError::InvalidAmount,
+			lightning::ln::outbound_payment::Bolt11PaymentError::SendingFailed(orig_a, ..) => Bolt11PaymentError::SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure::from_native(orig_a)),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Bolt11PaymentError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::outbound_payment::Bolt11PaymentError {
+		match self {
+			Bolt11PaymentError::InvalidAmount => lightning::ln::outbound_payment::Bolt11PaymentError::InvalidAmount,
+			Bolt11PaymentError::SendingFailed(orig_a) => lightning::ln::outbound_payment::Bolt11PaymentError::SendingFailed(orig_a.into_native()),
+		}
+	}
 }
 
 /// An error when attempting to pay a [`Bolt12Invoice`].
-#[derive(uniffi::Object)]
-pub struct Bolt12PaymentError {
-	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::outbound_payment::Bolt12PaymentError,
+#[derive(Clone, uniffi::Enum)]
+pub enum Bolt12PaymentError {
+	/// The invoice was not requested.
+	UnexpectedInvoice,
+	/// Payment for an invoice with the corresponding [`PaymentId`] was already initiated.
+	DuplicateInvoice,
+	/// The invoice was valid for the corresponding [`PaymentId`], but required unknown features.
+	UnknownRequiredFeatures,
+	/// The invoice was valid for the corresponding [`PaymentId`], but sending the payment failed.
+	SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure),
+	/// Failed to create a blinded path back to ourselves.
+	///
+	/// We attempted to initiate payment to a [`StaticInvoice`] but failed to create a reply path for
+	/// our [`HeldHtlcAvailable`] message.
+	///
+	/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+	/// [`HeldHtlcAvailable`]: crate::onion_message::async_payments::HeldHtlcAvailable
+	BlindedPathCreationFailed,
+}
+impl Bolt12PaymentError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::outbound_payment::Bolt12PaymentError) -> Self {
+		match native {
+			lightning::ln::outbound_payment::Bolt12PaymentError::UnexpectedInvoice => Bolt12PaymentError::UnexpectedInvoice,
+			lightning::ln::outbound_payment::Bolt12PaymentError::DuplicateInvoice => Bolt12PaymentError::DuplicateInvoice,
+			lightning::ln::outbound_payment::Bolt12PaymentError::UnknownRequiredFeatures => Bolt12PaymentError::UnknownRequiredFeatures,
+			lightning::ln::outbound_payment::Bolt12PaymentError::SendingFailed(orig_a, ..) => Bolt12PaymentError::SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure::from_native(orig_a)),
+			lightning::ln::outbound_payment::Bolt12PaymentError::BlindedPathCreationFailed => Bolt12PaymentError::BlindedPathCreationFailed,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Bolt12PaymentError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::outbound_payment::Bolt12PaymentError {
+		match self {
+			Bolt12PaymentError::UnexpectedInvoice => lightning::ln::outbound_payment::Bolt12PaymentError::UnexpectedInvoice,
+			Bolt12PaymentError::DuplicateInvoice => lightning::ln::outbound_payment::Bolt12PaymentError::DuplicateInvoice,
+			Bolt12PaymentError::UnknownRequiredFeatures => lightning::ln::outbound_payment::Bolt12PaymentError::UnknownRequiredFeatures,
+			Bolt12PaymentError::SendingFailed(orig_a) => lightning::ln::outbound_payment::Bolt12PaymentError::SendingFailed(orig_a.into_native()),
+			Bolt12PaymentError::BlindedPathCreationFailed => lightning::ln::outbound_payment::Bolt12PaymentError::BlindedPathCreationFailed,
+		}
+	}
 }
 
 /// Indicates that we failed to send a payment probe. Further errors may be surfaced later via
