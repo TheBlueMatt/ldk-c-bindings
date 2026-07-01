@@ -86,7 +86,7 @@ impl UtxoFuture {
 	/// Builds a new future for later resolution.
 	#[uniffi::constructor]
 	pub fn new() -> Self {
-		let mut ret = lightning::routing::utxo::UtxoFuture::new();
+		let mut ret = <lightning::routing::utxo::UtxoFuture>::new();
 		Self { inner: ret }
 	}
 }

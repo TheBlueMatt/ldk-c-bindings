@@ -29,7 +29,7 @@ impl Notifier {
 	/// Constructs a new notifier.
 	#[uniffi::constructor]
 	pub fn new() -> Self {
-		let mut ret = lightning::util::wakers::Notifier::new();
+		let mut ret = <lightning::util::wakers::Notifier>::new();
 		Self { inner: ret }
 	}
 	/// Wake waiters, tracking that wake needs to occur even if there are currently no waiters.
@@ -110,27 +110,27 @@ impl Sleeper {
 	/// Constructs a new sleeper from one future, allowing blocking on it.
 	#[uniffi::constructor]
 	pub fn from_single_future(future: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = lightning::util::wakers::Sleeper::from_single_future(&future.inner);
+		let mut ret = <lightning::util::wakers::Sleeper>::from_single_future(&future.inner);
 		Self { inner: ret }
 	}
 	/// Constructs a new sleeper from two futures, allowing blocking on both at once.
 	#[uniffi::constructor]
 	pub fn from_two_futures(fut_a: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_b: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = lightning::util::wakers::Sleeper::from_two_futures(&fut_a.inner, &fut_b.inner);
+		let mut ret = <lightning::util::wakers::Sleeper>::from_two_futures(&fut_a.inner, &fut_b.inner);
 		Self { inner: ret }
 	}
 	/// Constructs a new sleeper from three futures, allowing blocking on all three at once.
 	///
 	#[uniffi::constructor]
 	pub fn from_three_futures(fut_a: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_b: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_c: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = lightning::util::wakers::Sleeper::from_three_futures(&fut_a.inner, &fut_b.inner, &fut_c.inner);
+		let mut ret = <lightning::util::wakers::Sleeper>::from_three_futures(&fut_a.inner, &fut_b.inner, &fut_c.inner);
 		Self { inner: ret }
 	}
 	/// Constructs a new sleeper from four futures, allowing blocking on all four at once.
 	///
 	#[uniffi::constructor]
 	pub fn from_four_futures(fut_a: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_b: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_c: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_d: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = lightning::util::wakers::Sleeper::from_four_futures(&fut_a.inner, &fut_b.inner, &fut_c.inner, &fut_d.inner);
+		let mut ret = <lightning::util::wakers::Sleeper>::from_four_futures(&fut_a.inner, &fut_b.inner, &fut_c.inner, &fut_d.inner);
 		Self { inner: ret }
 	}
 	/// Wait until one of the [`Future`]s registered with this [`Sleeper`] has completed.

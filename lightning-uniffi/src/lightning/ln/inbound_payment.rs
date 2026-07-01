@@ -23,7 +23,7 @@ impl ExpandedKey {
 	/// It is recommended to cache this value and not regenerate it for each new inbound payment.
 	#[uniffi::constructor]
 	pub fn new(key_material: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::ln::inbound_payment::ExpandedKey::new(key_material.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+		let mut ret = <lightning::ln::inbound_payment::ExpandedKey>::new(key_material.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
 		Ok(Self { inner: ret })
 	}
 }

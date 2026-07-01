@@ -245,7 +245,7 @@ impl RecipientOnionFields {
 	/// but do not require or provide any further data.
 	#[uniffi::constructor]
 	pub fn secret_only(payment_secret: lightning_types::payment::PaymentSecret) -> Self {
-		let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::secret_only(payment_secret);
+		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::secret_only(payment_secret);
 		Self { inner: ret }
 	}
 	/// Creates a new [`RecipientOnionFields`] with no fields. This generally does not create
@@ -258,7 +258,7 @@ impl RecipientOnionFields {
 	/// [`RecipientOnionFields::secret_only`]: RecipientOnionFields::secret_only
 	#[uniffi::constructor]
 	pub fn spontaneous_empty() -> Self {
-		let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::spontaneous_empty();
+		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::spontaneous_empty();
 		Self { inner: ret }
 	}
 }

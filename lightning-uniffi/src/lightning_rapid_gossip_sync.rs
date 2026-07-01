@@ -63,3 +63,77 @@ pub struct GraphSyncError {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning_rapid_gossip_sync::GraphSyncError,
 }
+
+/// The main Rapid Gossip Sync object.
+///
+/// See [crate-level documentation] for usage.
+///
+/// [crate-level documentation]: crate
+#[derive(uniffi::Object)]
+pub struct RapidGossipSync {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+}
+#[uniffi::export]
+impl RapidGossipSync {
+	/// Instantiate a new [`RapidGossipSync`] instance.
+	#[uniffi::constructor]
+	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
+		let mut ret = <lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new(std::sync::Arc::clone(&network_graph.inner), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// Sync gossip data from a file.
+	/// Returns the last sync timestamp to be used the next time rapid sync data is queried.
+	///
+	/// You should consider the gossip data source as semi-trusted. It is generally the case that it
+	/// can DoS the client either by omitting data which leads to pathfinding failure or by bloating
+	/// the graph such that it leads to eventual OOM on the client.
+	///
+	/// `network_graph`: The network graph to apply the updates to
+	///
+	/// `sync_path`: Path to the file where the gossip update data is located
+	///
+	pub fn sync_network_graph_with_file_path(&self, sync_path: String) -> Result<u32, crate::LdkError> {
+		let mut ret = self.inner.sync_network_graph_with_file_path(&sync_path);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Update network graph from binary data.
+	/// Returns the last sync timestamp to be used the next time rapid sync data is queried.
+	///
+	/// You should consider the gossip data source as semi-trusted. It is generally the case that it
+	/// can DoS the client either by omitting data which leads to pathfinding failure or by bloating
+	/// the graph such that it leads to eventual OOM on the client.
+	///
+	/// `update_data`: `&[u8]` binary stream that comprises the update data
+	pub fn update_network_graph(&self, update_data: Vec<u8>) -> Result<u32, crate::LdkError> {
+		let mut ret = self.inner.update_network_graph(&update_data);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Update network graph from binary data.
+	/// Returns the last sync timestamp to be used the next time rapid sync data is queried.
+	///
+	/// You should consider the gossip data source as semi-trusted. It is generally the case that it
+	/// can DoS the client either by omitting data which leads to pathfinding failure or by bloating
+	/// the graph such that it leads to eventual OOM on the client.
+	///
+	/// `update_data`: `&[u8]` binary stream that comprises the update data
+	/// `current_time_unix`: `Option<u64>` optional current timestamp to verify data age
+	pub fn update_network_graph_no_std(&self, update_data: Vec<u8>, current_time_unix: Option<u64>) -> Result<u32, crate::LdkError> {
+		let mut ret = self.inner.update_network_graph_no_std(&update_data, current_time_unix.map(|inner_arg| inner_arg));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Returns whether a rapid gossip sync has completed at least once.
+	pub fn is_initial_sync_complete(&self) -> bool {
+		let mut ret = self.inner.is_initial_sync_complete();
+		ret
+	}
+}

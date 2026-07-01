@@ -106,7 +106,7 @@ impl HumanReadableName {
 	/// struct-level documentation for more on the requirements on each.
 	#[uniffi::constructor]
 	pub fn new(user: String, domain: String) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::onion_message::dns_resolution::HumanReadableName::new(&user, &domain);
+		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::new(&user, &domain);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -118,7 +118,7 @@ impl HumanReadableName {
 	/// BIP 353.
 	#[uniffi::constructor]
 	pub fn from_encoded(encoded: String) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::onion_message::dns_resolution::HumanReadableName::from_encoded(&encoded);
+		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::from_encoded(&encoded);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -144,7 +144,7 @@ impl OMNameResolver {
 	/// Builds a new [`OMNameResolver`].
 	#[uniffi::constructor]
 	pub fn new(latest_block_time: u32, latest_block_height: u32) -> Self {
-		let mut ret = lightning::onion_message::dns_resolution::OMNameResolver::new(latest_block_time, latest_block_height);
+		let mut ret = <lightning::onion_message::dns_resolution::OMNameResolver>::new(latest_block_time, latest_block_height);
 		Self { inner: ret }
 	}
 	/// Builds a new [`OMNameResolver`] which will not validate the time limits on DNSSEC proofs
@@ -159,7 +159,7 @@ impl OMNameResolver {
 	/// [`Self::expire_pending_resolution`] as unresolved requests expire.
 	#[uniffi::constructor]
 	pub fn new_without_no_std_expiry_validation() -> Self {
-		let mut ret = lightning::onion_message::dns_resolution::OMNameResolver::new_without_no_std_expiry_validation();
+		let mut ret = <lightning::onion_message::dns_resolution::OMNameResolver>::new_without_no_std_expiry_validation();
 		Self { inner: ret }
 	}
 	/// Informs the [`OMNameResolver`] of the passage of time in the form of a new best Bitcoin

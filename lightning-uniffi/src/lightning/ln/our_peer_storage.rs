@@ -43,7 +43,7 @@ impl DecryptedOurPeerStorage {
 	/// Returns [`DecryptedOurPeerStorage`] with the given data.
 	#[uniffi::constructor]
 	pub fn new(data: Vec<u8>) -> Self {
-		let mut ret = lightning::ln::our_peer_storage::DecryptedOurPeerStorage::new(data);
+		let mut ret = <lightning::ln::our_peer_storage::DecryptedOurPeerStorage>::new(data);
 		Self { inner: ret }
 	}
 }
@@ -64,7 +64,7 @@ impl EncryptedOurPeerStorage {
 	/// Returns [`EncryptedOurPeerStorage`] if cipher is of appropriate length, else returns error.
 	#[uniffi::constructor]
 	pub fn new(cipher: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::ln::our_peer_storage::EncryptedOurPeerStorage::new(cipher);
+		let mut ret = <lightning::ln::our_peer_storage::EncryptedOurPeerStorage>::new(cipher);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

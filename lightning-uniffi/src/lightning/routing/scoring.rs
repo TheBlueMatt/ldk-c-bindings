@@ -100,8 +100,98 @@ impl FixedPenaltyScorer {
 	/// Creates a new scorer using `penalty_msat`.
 	#[uniffi::constructor]
 	pub fn with_penalty(penalty_msat: u64) -> Self {
-		let mut ret = lightning::routing::scoring::FixedPenaltyScorer::with_penalty(penalty_msat);
+		let mut ret = <lightning::routing::scoring::FixedPenaltyScorer>::with_penalty(penalty_msat);
 		Self { inner: ret }
+	}
+}
+
+/// [`ScoreLookUp`] implementation using channel success probability distributions.
+///
+/// Channels are tracked with upper and lower liquidity bounds - when an HTLC fails at a channel,
+/// we learn that the upper-bound on the available liquidity is lower than the amount of the HTLC.
+/// When a payment is forwarded through a channel (but fails later in the route), we learn the
+/// lower-bound on the channel's available liquidity must be at least the value of the HTLC.
+///
+/// These bounds are then used to determine a success probability using the formula from
+/// *Optimally Reliable & Cheap Payment Flows on the Lightning Network* by Rene Pickhardt
+/// and Stefan Richter [[1]] (i.e. `(upper_bound - payment_amount) / (upper_bound - lower_bound)`).
+///
+/// This probability is combined with the [`liquidity_penalty_multiplier_msat`] and
+/// [`liquidity_penalty_amount_multiplier_msat`] parameters to calculate a concrete penalty in
+/// milli-satoshis. The penalties, when added across all hops, have the property of being linear in
+/// terms of the entire path's success probability. This allows the router to directly compare
+/// penalties for different paths. See the documentation of those parameters for the exact formulas.
+///
+/// The liquidity bounds are decayed by halving them every [`liquidity_offset_half_life`].
+///
+/// Further, we track the history of our upper and lower liquidity bounds for each channel,
+/// allowing us to assign a second penalty (using [`historical_liquidity_penalty_multiplier_msat`]
+/// and [`historical_liquidity_penalty_amount_multiplier_msat`]) based on the same probability
+/// formula, but using the history of a channel rather than our latest estimates for the liquidity
+/// bounds.
+///
+/// [1]: https://arxiv.org/abs/2107.05322
+/// [`liquidity_penalty_multiplier_msat`]: ProbabilisticScoringFeeParameters::liquidity_penalty_multiplier_msat
+/// [`liquidity_penalty_amount_multiplier_msat`]: ProbabilisticScoringFeeParameters::liquidity_penalty_amount_multiplier_msat
+/// [`liquidity_offset_half_life`]: ProbabilisticScoringDecayParameters::liquidity_offset_half_life
+/// [`historical_liquidity_penalty_multiplier_msat`]: ProbabilisticScoringFeeParameters::historical_liquidity_penalty_multiplier_msat
+/// [`historical_liquidity_penalty_amount_multiplier_msat`]: ProbabilisticScoringFeeParameters::historical_liquidity_penalty_amount_multiplier_msat
+#[derive(uniffi::Object)]
+pub struct ProbabilisticScorer {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+}
+#[uniffi::export]
+impl ProbabilisticScorer {
+	/// Serialize the ProbabilisticScorer object into a byte array which can be read by ProbabilisticScorer::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner)
+	}
+	/// Creates a new scorer using the given scoring parameters for sending payments from a node
+	/// through a network graph.
+	#[uniffi::constructor]
+	pub fn new(decay_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
+		let mut ret = <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new(Clone::clone(&decay_params.inner), std::sync::Arc::clone(&network_graph.inner), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// Dump the contents of this scorer into the configured logger.
+	///
+	/// Note that this writes roughly one line per channel for which we have a liquidity estimate,
+	/// which may be a substantial amount of log output.
+	pub fn debug_log_liquidity_stats(&self) {
+		let mut ret = self.inner.debug_log_liquidity_stats();
+		ret
+	}
+	/// Query the probability of payment success sending the given `amount_msat` over the channel
+	/// with `scid` towards the given `target` node, based on the historical estimated liquidity
+	/// bounds.
+	///
+	/// Returns `None` if:
+	///  - the given channel is not in the network graph, the provided `target` is not a party to
+	///    the channel, or we don't have forwarding parameters for either direction in the channel.
+	///  - `allow_fallback_estimation` is *not* set and there is no (or insufficient) historical
+	///    data for the given channel.
+	///
+	/// These are the same bounds as returned by
+	/// [`Self::historical_estimated_channel_liquidity_probabilities`] (but not those returned by
+	/// [`Self::estimated_channel_liquidity_range`]).
+	pub fn historical_estimated_payment_success_probability(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, amount_msat: u64, params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>, allow_fallback_estimation: bool) -> Option<f64> {
+		let mut ret = self.inner.historical_estimated_payment_success_probability(scid, &target.inner, amount_msat, &params.inner, allow_fallback_estimation);
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Query the probability of payment success sending the given `amount_msat` over the channel
+	/// with `scid` towards the given `target` node, based on the live estimated liquidity bounds.
+	///
+	/// This will return `Some` for any channel which is present in the [`NetworkGraph`], including
+	/// if we have no bound information beside the channel's capacity.
+	pub fn live_estimated_payment_success_probability(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, amount_msat: u64, params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> Option<f64> {
+		let mut ret = self.inner.live_estimated_payment_success_probability(scid, &target.inner, amount_msat, &params.inner);
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Returns the current scores.
+	pub fn scores(&self) -> std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities> {
+		let mut ret = self.inner.scores();
+		std::sync::Arc::new(crate::lightning::routing::scoring::ChannelLiquidities { inner: Clone::clone(ret) })
 	}
 }
 
@@ -415,5 +505,29 @@ impl ProbabilisticScoringDecayParameters {
 	pub fn get_liquidity_offset_half_life(&self) -> std::time::Duration {
 		let inner_val = &self.inner.liquidity_offset_half_life;
 		*inner_val
+	}
+}
+
+/// A probabilistic scorer that combines local and external information to score channels. This scorer is
+/// shadow-tracking local only scores, so that it becomes possible to cleanly merge external scores when they become
+/// available.
+///
+/// This is useful for nodes that have a limited local view of the network and need to augment their view with scores
+/// from an external source to improve payment reliability. The external source may use something like background
+/// probing to gather a more complete view of the network. Merging reduces the likelihood of losing unique local data on
+/// particular channels.
+///
+/// Note that only the locally acquired data is persisted. After a restart, the external scores will be lost and must be
+/// resupplied.
+#[derive(uniffi::Object)]
+pub struct CombinedScorer {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+}
+#[uniffi::export]
+impl CombinedScorer {
+	/// Serialize the CombinedScorer object into a byte array which can be read by CombinedScorer::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner)
 	}
 }

@@ -55,7 +55,7 @@ impl InvoiceError {
 	/// Creates an [`InvoiceError`] with the given message.
 	#[uniffi::constructor]
 	pub fn from_string(s: String) -> Self {
-		let mut ret = lightning::offers::invoice_error::InvoiceError::from_string(s);
+		let mut ret = <lightning::offers::invoice_error::InvoiceError>::from_string(s);
 		Self { inner: ret }
 	}
 }

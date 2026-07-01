@@ -36,13 +36,13 @@ impl NodeId {
 	/// Create a new NodeId from a public key
 	#[uniffi::constructor]
 	pub fn from_pubkey(pubkey: bitcoin::secp256k1::PublicKey) -> Self {
-		let mut ret = lightning::routing::gossip::NodeId::from_pubkey(&pubkey);
+		let mut ret = <lightning::routing::gossip::NodeId>::from_pubkey(&pubkey);
 		Self { inner: ret }
 	}
 	/// Create a new NodeId from a slice of bytes
 	#[uniffi::constructor]
 	pub fn from_slice(bytes: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::routing::gossip::NodeId::from_slice(&bytes);
+		let mut ret = <lightning::routing::gossip::NodeId>::from_slice(&bytes);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -58,6 +58,180 @@ impl NodeId {
 		let mut ret = self.inner.as_pubkey();
 		match ret {
 			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Represents the network as nodes and channels between them
+#[derive(uniffi::Object)]
+pub struct NetworkGraph {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+}
+#[uniffi::export]
+impl NetworkGraph {
+	/// Serialize the NetworkGraph object into a byte array which can be read by NetworkGraph::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner)
+	}
+	/// Handles any network updates originating from [`Event`]s.
+	///
+	/// [`Event`]: crate::events::Event
+	pub fn handle_network_update(&self, network_update: crate::lightning::routing::gossip::NetworkUpdate) {
+		let mut ret = self.inner.handle_network_update(&(network_update.into_native()));
+		ret
+	}
+	/// Gets the chain hash for this network graph.
+	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
+		let mut ret = self.inner.get_chain_hash();
+		ret
+	}
+	/// Creates a new, empty, network graph.
+	#[uniffi::constructor]
+	pub fn new(network: bitcoin::network::Network, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
+		let mut ret = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new(network, std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// The unix timestamp provided by the most recent rapid gossip sync.
+	/// It will be set by the rapid sync process after every sync completion.
+	pub fn get_last_rapid_gossip_sync_timestamp(&self) -> Option<u32> {
+		let mut ret = self.inner.get_last_rapid_gossip_sync_timestamp();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Update the unix timestamp provided by the most recent rapid gossip sync.
+	/// This should be done automatically by the rapid sync process after every sync completion.
+	pub fn set_last_rapid_gossip_sync_timestamp(&self, last_rapid_gossip_sync_timestamp: u32) {
+		let mut ret = self.inner.set_last_rapid_gossip_sync_timestamp(last_rapid_gossip_sync_timestamp);
+		ret
+	}
+	/// For an already known node (from channel announcements), update its stored properties from a
+	/// given node announcement.
+	///
+	/// You probably don't want to call this directly, instead relying on a P2PGossipSync's
+	/// RoutingMessageHandler implementation to call it indirectly. This may be useful to accept
+	/// routing messages from a source using a protocol other than the lightning P2P protocol.
+	pub fn update_node_from_announcement(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_node_from_announcement(&msg.inner);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// For an already known node (from channel announcements), update its stored properties from a
+	/// given node announcement without verifying the associated signatures. Because we aren't
+	/// given the associated signatures here we cannot relay the node announcement to any of our
+	/// peers.
+	pub fn update_node_from_unsigned_announcement(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedNodeAnnouncement>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_node_from_unsigned_announcement(&msg.inner);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Store or update channel info from a channel announcement.
+	///
+	/// You probably don't want to call this directly, instead relying on a [`P2PGossipSync`]'s
+	/// [`RoutingMessageHandler`] implementation to call it indirectly. This may be useful to accept
+	/// routing messages from a source using a protocol other than the lightning P2P protocol.
+	///
+	/// This will skip verification of if the channel is actually on-chain.
+	pub fn update_channel_from_announcement_no_lookup(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_channel_from_announcement_no_lookup(&msg.inner);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Marks a channel in the graph as failed permanently.
+	///
+	/// The channel and any node for which this was their last channel are removed from the graph.
+	pub fn channel_failed_permanent(&self, short_channel_id: u64) {
+		let mut ret = self.inner.channel_failed_permanent(short_channel_id);
+		ret
+	}
+	/// Marks a node in the graph as permanently failed, effectively removing it and its channels
+	/// from local storage.
+	pub fn node_failed_permanent(&self, node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = self.inner.node_failed_permanent(&node_id);
+		ret
+	}
+	/// Removes information about channels that we haven't heard any updates about in some time.
+	/// This can be used regularly to prune the network graph of channels that likely no longer
+	/// exist.
+	///
+	/// While there is no formal requirement that nodes regularly re-broadcast their channel
+	/// updates every two weeks, the non-normative section of BOLT 7 currently suggests that
+	/// pruning occur for updates which are at least two weeks old, which we implement here.
+	///
+	/// Note that for users of the `lightning-background-processor` crate this method may be
+	/// automatically called regularly for you.
+	///
+	/// This method will also cause us to stop tracking removed nodes and channels if they have been
+	/// in the map for a while so that these can be resynced from gossip in the future.
+	///
+	/// This method is only available with the `std` feature. See
+	/// [`NetworkGraph::remove_stale_channels_and_tracking_with_time`] for non-`std` use.
+	pub fn remove_stale_channels_and_tracking(&self) {
+		let mut ret = self.inner.remove_stale_channels_and_tracking();
+		ret
+	}
+	/// Removes information about channels that we haven't heard any updates about in some time.
+	/// This can be used regularly to prune the network graph of channels that likely no longer
+	/// exist.
+	///
+	/// While there is no formal requirement that nodes regularly re-broadcast their channel
+	/// updates every two weeks, the non-normative section of BOLT 7 currently suggests that
+	/// pruning occur for updates which are at least two weeks old, which we implement here.
+	///
+	/// This method will also cause us to stop tracking removed nodes and channels if they have been
+	/// in the map for a while so that these can be resynced from gossip in the future.
+	///
+	///This function takes the current unix time as an argument. For users with the `std` feature
+	///enabled, [`NetworkGraph::remove_stale_channels_and_tracking`] may be preferable.
+	pub fn remove_stale_channels_and_tracking_with_time(&self, current_time_unix: u64) {
+		let mut ret = self.inner.remove_stale_channels_and_tracking_with_time(current_time_unix);
+		ret
+	}
+	/// For an already known (from announcement) channel, update info about one of the directions
+	/// of the channel.
+	///
+	/// You probably don't want to call this directly, instead relying on a [`P2PGossipSync`]'s
+	/// [`RoutingMessageHandler`] implementation to call it indirectly. This may be useful to accept
+	/// routing messages from a source using a protocol other than the lightning P2P protocol.
+	///
+	/// If not built with `std`, any updates with a timestamp more than two weeks in the past or
+	/// materially in the future will be rejected.
+	pub fn update_channel(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_channel(&msg.inner);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// For an already known (from announcement) channel, update info about one of the directions
+	/// of the channel without verifying the associated signatures. Because we aren't given the
+	/// associated signatures here we cannot relay the channel update to any of our peers.
+	///
+	/// If not built with `std`, any updates with a timestamp more than two weeks in the past or
+	/// materially in the future will be rejected.
+	pub fn update_channel_unsigned(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelUpdate>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_channel_unsigned(&msg.inner);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// For an already known (from announcement) channel, verify the given [`ChannelUpdate`].
+	///
+	/// This checks whether the update currently is applicable by [`Self::update_channel`].
+	///
+	/// If not built with `std`, any updates with a timestamp more than two weeks in the past or
+	/// materially in the future will be rejected.
+	pub fn verify_channel_update(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.verify_channel_update(&msg.inner);
+		match ret {
+			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -117,6 +291,17 @@ impl NetworkUpdate {
 			},
 		}
 	}
+}
+
+/// Receives and validates network updates from peers,
+/// stores authentic and relevant data as a network graph.
+/// This network graph is then used for routing payments.
+/// Provides interface to help with initial routing sync by
+/// serving historical announcements.
+#[derive(uniffi::Object)]
+pub struct P2PGossipSync {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
 }
 
 /// Details about one direction of a channel as received within a [`ChannelUpdate`].

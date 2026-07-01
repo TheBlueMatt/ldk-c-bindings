@@ -89,7 +89,7 @@ impl CounterpartyCommitmentSecrets {
 	/// Creates a new empty `CounterpartyCommitmentSecrets` structure.
 	#[uniffi::constructor]
 	pub fn new() -> Self {
-		let mut ret = lightning::ln::chan_utils::CounterpartyCommitmentSecrets::new();
+		let mut ret = <lightning::ln::chan_utils::CounterpartyCommitmentSecrets>::new();
 		Self { inner: ret }
 	}
 	/// Returns the minimum index of all stored secrets. Note that indexes start
@@ -504,7 +504,7 @@ impl HolderCommitmentTransaction {
 	/// The funding keys are used to figure out which signature should go first when building the transaction for broadcast.
 	#[uniffi::constructor]
 	pub fn new(commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>, counterparty_sig: bitcoin::secp256k1::ecdsa::Signature, counterparty_htlc_sigs: Vec<bitcoin::secp256k1::ecdsa::Signature>, holder_funding_key: bitcoin::secp256k1::PublicKey, counterparty_funding_key: bitcoin::secp256k1::PublicKey) -> Self {
-		let mut ret = lightning::ln::chan_utils::HolderCommitmentTransaction::new(Clone::clone(&commitment_tx.inner), counterparty_sig, counterparty_htlc_sigs.into_iter().map(|inner_arg| inner_arg).collect(), &holder_funding_key, &counterparty_funding_key);
+		let mut ret = <lightning::ln::chan_utils::HolderCommitmentTransaction>::new(Clone::clone(&commitment_tx.inner), counterparty_sig, counterparty_htlc_sigs.into_iter().map(|inner_arg| inner_arg).collect(), &holder_funding_key, &counterparty_funding_key);
 		Self { inner: ret }
 	}
 }
@@ -567,7 +567,7 @@ impl ClosingTransaction {
 	/// Construct an object of the class
 	#[uniffi::constructor]
 	pub fn new(to_holder_value_sat: u64, to_counterparty_value_sat: u64, to_holder_script: bitcoin::script::ScriptBuf, to_counterparty_script: bitcoin::script::ScriptBuf, funding_outpoint: bitcoin::transaction::OutPoint) -> Self {
-		let mut ret = lightning::ln::chan_utils::ClosingTransaction::new(to_holder_value_sat, to_counterparty_value_sat, to_holder_script, to_counterparty_script, funding_outpoint);
+		let mut ret = <lightning::ln::chan_utils::ClosingTransaction>::new(to_holder_value_sat, to_counterparty_value_sat, to_holder_script, to_counterparty_script, funding_outpoint);
 		Self { inner: ret }
 	}
 	/// The value to be sent to the holder, or zero if the output will be omitted

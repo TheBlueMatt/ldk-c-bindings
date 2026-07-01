@@ -258,7 +258,7 @@ impl CurrencyCode {
 	/// Returns an error if the bytes are not valid UTF-8 or not all ASCII uppercase.
 	#[uniffi::constructor]
 	pub fn new(code: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::offers::offer::CurrencyCode::new(code.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+		let mut ret = <lightning::offers::offer::CurrencyCode>::new(code.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

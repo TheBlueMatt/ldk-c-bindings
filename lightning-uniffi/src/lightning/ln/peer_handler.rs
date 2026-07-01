@@ -34,7 +34,7 @@ impl ErroringMessageHandler {
 	/// Constructs a new ErroringMessageHandler
 	#[uniffi::constructor]
 	pub fn new() -> Self {
-		let mut ret = lightning::ln::peer_handler::ErroringMessageHandler::new();
+		let mut ret = <lightning::ln::peer_handler::ErroringMessageHandler>::new();
 		Self { inner: ret }
 	}
 }

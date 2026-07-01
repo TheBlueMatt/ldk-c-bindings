@@ -610,7 +610,7 @@ impl KeysManager {
 	/// [`ChannelMonitor`]: crate::chain::channelmonitor::ChannelMonitor
 	#[uniffi::constructor]
 	pub fn new(seed: Vec<u8>, starting_time_secs: u64, starting_time_nanos: u32, v2_remote_key_derivation: bool) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::sign::KeysManager::new(&(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), starting_time_secs, starting_time_nanos, v2_remote_key_derivation);
+		let mut ret = <lightning::sign::KeysManager>::new(&(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), starting_time_secs, starting_time_nanos, v2_remote_key_derivation);
 		Ok(Self { inner: ret })
 	}
 	/// Gets the \"node_id\" secret key used to sign gossip announcements, decode onion data, etc.
@@ -660,7 +660,7 @@ impl PhantomKeysManager {
 	/// [phantom node payments]: PhantomKeysManager
 	#[uniffi::constructor]
 	pub fn new(seed: Vec<u8>, starting_time_secs: u64, starting_time_nanos: u32, cross_node_seed: Vec<u8>, v2_remote_key_derivation: bool) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::sign::PhantomKeysManager::new(&(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), starting_time_secs, starting_time_nanos, &(cross_node_seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), v2_remote_key_derivation);
+		let mut ret = <lightning::sign::PhantomKeysManager>::new(&(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), starting_time_secs, starting_time_nanos, &(cross_node_seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), v2_remote_key_derivation);
 		Ok(Self { inner: ret })
 	}
 	/// See [`KeysManager::derive_channel_keys`] for documentation on this method.
@@ -692,7 +692,7 @@ impl RandomBytes {
 	/// Creates a new instance using the given seed.
 	#[uniffi::constructor]
 	pub fn new(seed: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::sign::RandomBytes::new(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+		let mut ret = <lightning::sign::RandomBytes>::new(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
 		Ok(Self { inner: ret })
 	}
 }

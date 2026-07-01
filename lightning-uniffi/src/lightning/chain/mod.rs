@@ -54,7 +54,7 @@ impl BestBlock {
 	/// network.
 	#[uniffi::constructor]
 	pub fn from_network(network: bitcoin::network::Network) -> Self {
-		let mut ret = lightning::chain::BestBlock::from_network(network);
+		let mut ret = <lightning::chain::BestBlock>::from_network(network);
 		Self { inner: ret }
 	}
 }

@@ -94,7 +94,7 @@ impl FundingTxInput {
 	/// [`set_sequence`]: Self::set_sequence
 	#[uniffi::constructor]
 	pub fn new_p2wpkh(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::ln::funding::FundingTxInput::new_p2wpkh(prevtx, vout);
+		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2wpkh(prevtx, vout);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -113,7 +113,7 @@ impl FundingTxInput {
 	/// [`set_sequence`]: Self::set_sequence
 	#[uniffi::constructor]
 	pub fn new_p2wsh(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::ln::funding::FundingTxInput::new_p2wsh(prevtx, vout, witness_weight);
+		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2wsh(prevtx, vout, witness_weight);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -135,7 +135,7 @@ impl FundingTxInput {
 	/// [`set_sequence`]: Self::set_sequence
 	#[uniffi::constructor]
 	pub fn new_p2tr_key_spend(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::ln::funding::FundingTxInput::new_p2tr_key_spend(prevtx, vout);
+		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2tr_key_spend(prevtx, vout);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -157,7 +157,7 @@ impl FundingTxInput {
 	/// [`set_sequence`]: Self::set_sequence
 	#[uniffi::constructor]
 	pub fn new_p2tr_script_spend(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::ln::funding::FundingTxInput::new_p2tr_script_spend(prevtx, vout, witness_weight);
+		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2tr_script_spend(prevtx, vout, witness_weight);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

@@ -98,7 +98,7 @@ impl BlindedPaymentPath {
 	/// * `payinfo`: The [`BlindedPayInfo`] for the blinded path.
 	#[uniffi::constructor]
 	pub fn from_blinded_path_and_payinfo(introduction_node_id: bitcoin::secp256k1::PublicKey, blinding_point: bitcoin::secp256k1::PublicKey, blinded_hops: Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>>, payinfo: std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPayInfo>) -> Self {
-		let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::from_blinded_path_and_payinfo(introduction_node_id, blinding_point, blinded_hops.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(), Clone::clone(&payinfo.inner));
+		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::from_blinded_path_and_payinfo(introduction_node_id, blinding_point, blinded_hops.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(), Clone::clone(&payinfo.inner));
 		Self { inner: ret }
 	}
 }

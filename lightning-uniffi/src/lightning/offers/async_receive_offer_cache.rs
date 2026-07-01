@@ -67,7 +67,7 @@ impl AsyncReceiveOfferCache {
 	/// [`OffersMessageFlow`]: crate::offers::flow::OffersMessageFlow
 	#[uniffi::constructor]
 	pub fn new() -> Self {
-		let mut ret = lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache::new();
+		let mut ret = <lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>::new();
 		Self { inner: ret }
 	}
 }

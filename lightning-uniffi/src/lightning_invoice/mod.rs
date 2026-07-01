@@ -105,7 +105,7 @@ impl Bolt11Invoice {
 	/// ```
 	#[uniffi::constructor]
 	pub fn from_signed(signed_invoice: std::sync::Arc<crate::lightning_invoice::SignedRawBolt11Invoice>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning_invoice::Bolt11Invoice::from_signed(Clone::clone(&signed_invoice.inner));
+		let mut ret = <lightning_invoice::Bolt11Invoice>::from_signed(Clone::clone(&signed_invoice.inner));
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -338,7 +338,7 @@ impl PositiveTimestamp {
 	/// Otherwise, returns a [`CreationError::TimestampOutOfBounds`].
 	#[uniffi::constructor]
 	pub fn from_unix_timestamp(unix_seconds: u64) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning_invoice::PositiveTimestamp::from_unix_timestamp(unix_seconds);
+		let mut ret = <lightning_invoice::PositiveTimestamp>::from_unix_timestamp(unix_seconds);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -352,7 +352,7 @@ impl PositiveTimestamp {
 	/// Otherwise, returns a [`CreationError::TimestampOutOfBounds`].
 	#[uniffi::constructor]
 	pub fn from_system_time(time: std::time::SystemTime) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning_invoice::PositiveTimestamp::from_system_time(time);
+		let mut ret = <lightning_invoice::PositiveTimestamp>::from_system_time(time);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -366,7 +366,7 @@ impl PositiveTimestamp {
 	/// Otherwise, returns a [`CreationError::TimestampOutOfBounds`].
 	#[uniffi::constructor]
 	pub fn from_duration_since_epoch(duration: std::time::Duration) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning_invoice::PositiveTimestamp::from_duration_since_epoch(duration);
+		let mut ret = <lightning_invoice::PositiveTimestamp>::from_duration_since_epoch(duration);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -475,7 +475,7 @@ impl Sha256 {
 	/// single sha256 hash.
 	#[uniffi::constructor]
 	pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning_invoice::Sha256::from_bytes(&(bytes.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
+		let mut ret = <lightning_invoice::Sha256>::from_bytes(&(bytes.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
 		Ok(Self { inner: ret })
 	}
 }
@@ -497,7 +497,7 @@ impl Description {
 	/// Please note that single characters may use more than one byte due to UTF8 encoding.
 	#[uniffi::constructor]
 	pub fn new(description: String) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning_invoice::Description::new(description);
+		let mut ret = <lightning_invoice::Description>::new(description);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -506,7 +506,7 @@ impl Description {
 	/// Creates an empty `Description`.
 	#[uniffi::constructor]
 	pub fn empty() -> Self {
-		let mut ret = lightning_invoice::Description::empty();
+		let mut ret = <lightning_invoice::Description>::empty();
 		Self { inner: ret }
 	}
 	/// Get a reference to the underlying description [`UntrustedString`]
@@ -549,13 +549,13 @@ impl ExpiryTime {
 	/// Construct an `ExpiryTime` from seconds.
 	#[uniffi::constructor]
 	pub fn from_seconds(seconds: u64) -> Self {
-		let mut ret = lightning_invoice::ExpiryTime::from_seconds(seconds);
+		let mut ret = <lightning_invoice::ExpiryTime>::from_seconds(seconds);
 		Self { inner: ret }
 	}
 	/// Construct an `ExpiryTime` from a [`Duration`], dropping the sub-second part.
 	#[uniffi::constructor]
 	pub fn from_duration(duration: std::time::Duration) -> Self {
-		let mut ret = lightning_invoice::ExpiryTime::from_duration(duration);
+		let mut ret = <lightning_invoice::ExpiryTime>::from_duration(duration);
 		Self { inner: ret }
 	}
 	/// Returns the expiry time in seconds
@@ -620,7 +620,7 @@ impl PrivateRoute {
 	/// Creates a new (partial) route from a list of hops
 	#[uniffi::constructor]
 	pub fn new(hops: std::sync::Arc<crate::lightning_types::routing::RouteHint>) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning_invoice::PrivateRoute::new(Clone::clone(&hops.inner));
+		let mut ret = <lightning_invoice::PrivateRoute>::new(Clone::clone(&hops.inner));
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

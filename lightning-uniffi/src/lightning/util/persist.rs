@@ -130,7 +130,7 @@ impl UpdateName {
 	/// can be derived from the given `name`.
 	#[uniffi::constructor]
 	pub fn new(name: String) -> Result<Self, crate::LdkError> {
-		let mut ret = lightning::util::persist::UpdateName::new(name);
+		let mut ret = <lightning::util::persist::UpdateName>::new(name);
 		match ret {
 			Ok(res) => Ok(Self { inner: res }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
