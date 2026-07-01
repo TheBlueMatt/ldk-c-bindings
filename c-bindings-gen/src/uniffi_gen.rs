@@ -94,6 +94,24 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::constants::ChainHash", "ChainHash")),
 		"bitcoin::ScriptBuf"|"bitcoin::script::ScriptBuf"|"bitcoin::blockdata::script::ScriptBuf" =>
 			Some(("bitcoin::script::ScriptBuf", "ScriptBuf")),
+		"bitcoin::Transaction"|"bitcoin::transaction::Transaction"|"bitcoin::blockdata::transaction::Transaction" =>
+			Some(("bitcoin::transaction::Transaction", "Transaction")),
+		"bitcoin::TxIn"|"bitcoin::transaction::TxIn"|"bitcoin::blockdata::transaction::TxIn" =>
+			Some(("bitcoin::transaction::TxIn", "TxIn")),
+		"bitcoin::TxOut"|"bitcoin::transaction::TxOut"|"bitcoin::blockdata::transaction::TxOut" =>
+			Some(("bitcoin::transaction::TxOut", "TxOut")),
+		"bitcoin::OutPoint"|"bitcoin::transaction::OutPoint"|"bitcoin::blockdata::transaction::OutPoint" =>
+			Some(("bitcoin::transaction::OutPoint", "BitcoinOutPoint")),
+		"bitcoin::Network"|"bitcoin::network::Network"|"bitcoin::network::constants::Network" =>
+			Some(("bitcoin::network::Network", "Network")),
+		"bitcoin::Amount"|"bitcoin::amount::Amount" =>
+			Some(("bitcoin::amount::Amount", "Amount")),
+		"bitcoin::Weight"|"bitcoin::weight::Weight" =>
+			Some(("bitcoin::Weight", "Weight")),
+		"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" =>
+			Some(("bitcoin::FeeRate", "FeeRate")),
+		"bitcoin::absolute::LockTime"|"bitcoin::locktime::absolute::LockTime"|"bitcoin::blockdata::locktime::absolute::LockTime" =>
+			Some(("bitcoin::locktime::absolute::LockTime", "LockTime")),
 		// rust-lightning newtypes wrapping [u8; 32] which are deliberately not exported to
 		// bindings (mapped as raw bytes in the C bindings as well).
 		"lightning::types::payment::PaymentHash"|"lightning_types::payment::PaymentHash" =>
@@ -117,7 +135,8 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 fn well_known_custom_type_names() -> &'static [&'static str] {
 	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash",
 	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
-	  "PaymentId", "InterceptId", "ClaimId"]
+	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
+	  "Network", "Amount", "Weight", "FeeRate", "LockTime"]
 }
 
 /// Returns true if the given enum can be mapped as a plain (mirrored) uniffi enum, ie if all its
@@ -1343,6 +1362,87 @@ uniffi::custom_type!(ScriptBuf, Vec<u8>, {{
 	remote,
 	lower: |script| script.into_bytes(),
 	try_lift: |v| Ok(bitcoin::script::ScriptBuf::from_bytes(v)),
+}});
+
+/// A bitcoin transaction, passed across the FFI in its consensus encoding.
+pub use bitcoin::transaction::Transaction;
+uniffi::custom_type!(Transaction, Vec<u8>, {{
+	remote,
+	lower: |tx| bitcoin::consensus::encode::serialize(&tx),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+}});
+
+/// An input of a bitcoin transaction, passed across the FFI in its consensus encoding.
+pub use bitcoin::transaction::TxIn;
+uniffi::custom_type!(TxIn, Vec<u8>, {{
+	remote,
+	lower: |txin| bitcoin::consensus::encode::serialize(&txin),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+}});
+
+/// An output of a bitcoin transaction, passed across the FFI in its consensus encoding
+/// (an 8-byte little-endian value in satoshis, followed by the compact-size-prefixed
+/// scriptPubKey).
+pub use bitcoin::transaction::TxOut;
+uniffi::custom_type!(TxOut, Vec<u8>, {{
+	remote,
+	lower: |txout| bitcoin::consensus::encode::serialize(&txout),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+}});
+
+/// A reference to an output of a bitcoin transaction, passed across the FFI in its consensus
+/// encoding (the 32-byte txid followed by the 4-byte little-endian output index). Note that
+/// this is bitcoin's outpoint type - lightning channel funding outpoints use the OutPoint
+/// object instead.
+pub use bitcoin::transaction::OutPoint as BitcoinOutPoint;
+uniffi::custom_type!(BitcoinOutPoint, Vec<u8>, {{
+	remote,
+	lower: |outp| bitcoin::consensus::encode::serialize(&outp),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+}});
+
+/// The bitcoin network to operate on, passed across the FFI as a string (one of "bitcoin",
+/// "testnet", "testnet4", "signet", or "regtest").
+pub use bitcoin::network::Network;
+uniffi::custom_type!(Network, String, {{
+	remote,
+	lower: |network| network.to_string(),
+	try_lift: |v| {{
+		use core::str::FromStr;
+		Ok(bitcoin::network::Network::from_str(&v)?)
+	}},
+}});
+
+/// A bitcoin amount, passed across the FFI as a count of satoshis.
+pub use bitcoin::amount::Amount;
+uniffi::custom_type!(Amount, u64, {{
+	remote,
+	lower: |amount| amount.to_sat(),
+	try_lift: |v| Ok(bitcoin::amount::Amount::from_sat(v)),
+}});
+
+/// A bitcoin transaction weight, passed across the FFI as a count of weight units.
+pub use bitcoin::Weight;
+uniffi::custom_type!(Weight, u64, {{
+	remote,
+	lower: |weight| weight.to_wu(),
+	try_lift: |v| Ok(bitcoin::Weight::from_wu(v)),
+}});
+
+/// A bitcoin fee rate, passed across the FFI as satoshis per 1000 weight units.
+pub use bitcoin::FeeRate;
+uniffi::custom_type!(FeeRate, u64, {{
+	remote,
+	lower: |rate| rate.to_sat_per_kwu(),
+	try_lift: |v| Ok(bitcoin::FeeRate::from_sat_per_kwu(v)),
+}});
+
+/// A bitcoin nLockTime, passed across the FFI in its consensus (u32) form.
+pub use bitcoin::locktime::absolute::LockTime;
+uniffi::custom_type!(LockTime, u32, {{
+	remote,
+	lower: |locktime| locktime.to_consensus_u32(),
+	try_lift: |v| Ok(bitcoin::locktime::absolute::LockTime::from_consensus(v)),
 }});
 
 /// The hash of a lightning payment, passed across the FFI as 32 bytes.

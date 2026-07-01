@@ -21,7 +21,7 @@ iteratively. Currently mapped:
    mappable (pattern-matchable in foreign languages, eg `Balance`, `PaymentPurpose`, `Retry`).
    Enums whose fields cannot (yet) be mapped remain opaque `Object`s. Note that mirrored enums
    lose any inherent methods and serialization support the native enum has.
- * Well-known rust-bitcoin and rust-lightning types (secp keys/signatures, `Txid`, `ScriptBuf`,
+ * Well-known rust-bitcoin and rust-lightning types (secp keys/signatures, `Txid`, `ScriptBuf`, `Transaction`, `Network`,
    `PaymentHash`, etc.) as uniffi "custom types", passed over the FFI as their canonical byte
    encodings (see `src/custom_types.rs`).
  * Serialization as `write` methods and deserialization as `read` constructors, for objects whose
