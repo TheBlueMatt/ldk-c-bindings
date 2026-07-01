@@ -705,6 +705,28 @@ impl ChannelDetails {
 		let inner_val = &self.inner.funding_redeem_script;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
+	/// Gets the current SCID which should be used to identify this channel for inbound payments.
+	/// This should be used for providing invoice hints or in any other context where our
+	/// counterparty will forward a payment to us.
+	///
+	/// This is either the [`ChannelDetails::inbound_scid_alias`], if set, or the
+	/// [`ChannelDetails::short_channel_id`]. See those for more information.
+	pub fn get_inbound_payment_scid(&self) -> Option<u64> {
+		let mut ret = self.inner.get_inbound_payment_scid();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Gets the current SCID which should be used to identify this channel for outbound payments.
+	/// This should be used in [`Route`]s to describe the first hop or in other contexts where
+	/// we're sending or forwarding a payment outbound over this channel.
+	///
+	/// This is either the [`ChannelDetails::short_channel_id`], if set, or the
+	/// [`ChannelDetails::outbound_scid_alias`]. See those for more information.
+	///
+	/// [`Route`]: crate::routing::router::Route
+	pub fn get_outbound_payment_scid(&self) -> Option<u64> {
+		let mut ret = self.inner.get_outbound_payment_scid();
+		ret.map(|inner_ret| inner_ret)
+	}
 }
 
 /// Further information on the details of the channel shutdown.

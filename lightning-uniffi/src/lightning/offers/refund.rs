@@ -108,4 +108,46 @@ impl Refund {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Duration since the Unix epoch when an invoice should no longer be sent.
+	///
+	/// If `None`, the refund does not expire.
+	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
+		let mut ret = self.inner.absolute_expiry();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Whether the refund has expired.
+	pub fn is_expired(&self) -> bool {
+		let mut ret = self.inner.is_expired();
+		ret
+	}
+	/// Whether the refund has expired given the duration since the Unix epoch.
+	pub fn is_expired_no_std(&self, duration_since_epoch: std::time::Duration) -> bool {
+		let mut ret = self.inner.is_expired_no_std(duration_since_epoch);
+		ret
+	}
+	/// A chain that the refund is valid for.
+	pub fn chain(&self) -> bitcoin::constants::ChainHash {
+		let mut ret = self.inner.chain();
+		ret
+	}
+	/// The amount to refund in msats (i.e., the minimum lightning-payable unit for [`chain`]).
+	///
+	/// [`chain`]: Self::chain
+	pub fn amount_msats(&self) -> u64 {
+		let mut ret = self.inner.amount_msats();
+		ret
+	}
+	/// The quantity of an item that refund is for.
+	pub fn quantity(&self) -> Option<u64> {
+		let mut ret = self.inner.quantity();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A public node id to send to in the case where there are no [`paths`]. Otherwise, a possibly
+	/// transient pubkey.
+	///
+	/// [`paths`]: Self::paths
+	pub fn payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.payer_signing_pubkey();
+		ret
+	}
 }

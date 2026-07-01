@@ -29,6 +29,18 @@ impl InFlightHtlcs {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Constructs an empty `InFlightHtlcs`.
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		let mut ret = lightning::routing::router::InFlightHtlcs::new();
+		Self { inner: ret }
+	}
+	/// Returns liquidity in msat given the public key of the HTLC source, target, and short channel
+	/// id.
+	pub fn used_liquidity_msat(&self, source: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, channel_scid: u64) -> Option<u64> {
+		let mut ret = self.inner.used_liquidity_msat(&source.inner, &target.inner, channel_scid);
+		ret.map(|inner_ret| inner_ret)
+	}
 }
 
 /// A hop in a route, and additional metadata about it. \"Hop\" is defined as a node and the channel
@@ -229,6 +241,26 @@ impl Path {
 		let inner_val = &self.inner.blinded_tail;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::BlindedTail { inner: Clone::clone(inner_val) }))
 	}
+	/// Gets the fees for a given path, excluding any excess paid to the recipient.
+	pub fn fee_msat(&self) -> u64 {
+		let mut ret = self.inner.fee_msat();
+		ret
+	}
+	/// Gets the total amount paid on this [`Path`], excluding the fees.
+	pub fn final_value_msat(&self) -> u64 {
+		let mut ret = self.inner.final_value_msat();
+		ret
+	}
+	/// Gets the final hop's CLTV expiry delta.
+	pub fn final_cltv_expiry_delta(&self) -> Option<u32> {
+		let mut ret = self.inner.final_cltv_expiry_delta();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// True if this [`Path`] has at least one Trampoline hop.
+	pub fn has_trampoline_hops(&self) -> bool {
+		let mut ret = self.inner.has_trampoline_hops();
+		ret
+	}
 }
 
 /// A route directs a payment from the sender (us) to the recipient. If the recipient supports MPP,
@@ -275,6 +307,27 @@ impl Route {
 	pub fn get_route_params(&self) -> Option<std::sync::Arc<crate::lightning::routing::router::RouteParameters>> {
 		let inner_val = &self.inner.route_params;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: Clone::clone(inner_val) }))
+	}
+	/// Returns the total amount of fees paid on this [`Route`].
+	///
+	/// For objects serialized with LDK 0.0.117 and after, this includes any extra payment made to
+	/// the recipient, which can happen in excess of the amount passed to [`find_route`] via
+	/// [`RouteParameters::final_value_msat`], if we had to reach the [`htlc_minimum_msat`] limits.
+	///
+	/// [`htlc_minimum_msat`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
+	pub fn get_total_fees(&self) -> u64 {
+		let mut ret = self.inner.get_total_fees();
+		ret
+	}
+	/// Returns the total amount paid on this [`Route`], excluding the fees.
+	///
+	/// Might be more than requested as part of the given [`RouteParameters::final_value_msat`] if
+	/// we had to reach the [`htlc_minimum_msat`] limits.
+	///
+	/// [`htlc_minimum_msat`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
+	pub fn get_total_amount(&self) -> u64 {
+		let mut ret = self.inner.get_total_amount();
+		ret
 	}
 }
 
@@ -328,6 +381,14 @@ impl RouteParameters {
 	pub fn get_max_total_routing_fee_msat(&self) -> Option<u64> {
 		let inner_val = &self.inner.max_total_routing_fee_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// Constructs [`RouteParameters`] from the given [`PaymentParameters`] and a payment amount.
+	///
+	/// [`Self::max_total_routing_fee_msat`] defaults to 1% of the payment amount + 50 sats
+	#[uniffi::constructor]
+	pub fn from_payment_params_and_value(payment_params: std::sync::Arc<crate::lightning::routing::router::PaymentParameters>, final_value_msat: u64) -> Self {
+		let mut ret = lightning::routing::router::RouteParameters::from_payment_params_and_value(Clone::clone(&payment_params.inner), final_value_msat);
+		Self { inner: ret }
 	}
 }
 
@@ -415,6 +476,61 @@ impl PaymentParameters {
 	pub fn get_previously_failed_blinded_path_idxs(&self) -> Vec<u64> {
 		let inner_val = &self.inner.previously_failed_blinded_path_idxs;
 		inner_val.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Creates a payee with the node id of the given `pubkey`.
+	///
+	/// The `final_cltv_expiry_delta` should match the expected final CLTV delta the recipient has
+	/// provided.
+	#[uniffi::constructor]
+	pub fn from_node_id(payee_pubkey: bitcoin::secp256k1::PublicKey, final_cltv_expiry_delta: u32) -> Self {
+		let mut ret = lightning::routing::router::PaymentParameters::from_node_id(payee_pubkey, final_cltv_expiry_delta);
+		Self { inner: ret }
+	}
+	/// Creates a payee with the node id of the given `pubkey` to use for keysend payments.
+	///
+	/// The `final_cltv_expiry_delta` should match the expected final CLTV delta the recipient has
+	/// provided.
+	///
+	/// Note that MPP keysend is not widely supported yet. The `allow_mpp` lets you choose
+	/// whether your router will be allowed to find a multi-part route for this payment. If you
+	/// set `allow_mpp` to true, you should ensure a payment secret is set on send, likely via
+	/// [`RecipientOnionFields::secret_only`].
+	///
+	/// [`RecipientOnionFields::secret_only`]: crate::ln::channelmanager::RecipientOnionFields::secret_only
+	#[uniffi::constructor]
+	pub fn for_keysend(payee_pubkey: bitcoin::secp256k1::PublicKey, final_cltv_expiry_delta: u32, allow_mpp: bool) -> Self {
+		let mut ret = lightning::routing::router::PaymentParameters::for_keysend(payee_pubkey, final_cltv_expiry_delta, allow_mpp);
+		Self { inner: ret }
+	}
+	/// Creates parameters for paying to a blinded payee from the provided invoice. Sets
+	/// [`Payee::Blinded::route_hints`], [`Payee::Blinded::features`], and
+	/// [`PaymentParameters::expiry_time`].
+	#[uniffi::constructor]
+	pub fn from_bolt11_invoice(invoice: std::sync::Arc<crate::lightning_invoice::Bolt11Invoice>) -> Self {
+		let mut ret = lightning::routing::router::PaymentParameters::from_bolt11_invoice(&invoice.inner);
+		Self { inner: ret }
+	}
+	/// Creates parameters for paying to a blinded payee from the provided invoice. Sets
+	/// [`Payee::Blinded::route_hints`], [`Payee::Blinded::features`], and
+	/// [`PaymentParameters::expiry_time`].
+	#[uniffi::constructor]
+	pub fn from_bolt12_invoice(invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>) -> Self {
+		let mut ret = lightning::routing::router::PaymentParameters::from_bolt12_invoice(&invoice.inner);
+		Self { inner: ret }
+	}
+	/// Creates parameters for paying to a blinded payee from the provided invoice. Sets
+	/// [`Payee::Blinded::route_hints`], [`Payee::Blinded::features`], and
+	/// [`PaymentParameters::expiry_time`].
+	#[uniffi::constructor]
+	pub fn from_static_invoice(invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>) -> Self {
+		let mut ret = lightning::routing::router::PaymentParameters::from_static_invoice(&invoice.inner);
+		Self { inner: ret }
+	}
+	/// Creates parameters for paying to a blinded payee from the provided blinded route hints.
+	#[uniffi::constructor]
+	pub fn blinded(blinded_route_hints: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>) -> Self {
+		let mut ret = lightning::routing::router::PaymentParameters::blinded(blinded_route_hints.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		Self { inner: ret }
 	}
 }
 

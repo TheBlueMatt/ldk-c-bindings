@@ -97,6 +97,12 @@ impl FixedPenaltyScorer {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
 	}
+	/// Creates a new scorer using `penalty_msat`.
+	#[uniffi::constructor]
+	pub fn with_penalty(penalty_msat: u64) -> Self {
+		let mut ret = lightning::routing::scoring::FixedPenaltyScorer::with_penalty(penalty_msat);
+		Self { inner: ret }
+	}
 }
 
 /// Container for live and historical liquidity bounds for each channel.
@@ -361,4 +367,53 @@ impl ProbabilisticScoringFeeParameters {
 pub struct ProbabilisticScoringDecayParameters {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::routing::scoring::ProbabilisticScoringDecayParameters,
+}
+#[uniffi::export]
+impl ProbabilisticScoringDecayParameters {
+	/// Constructs a new ProbabilisticScoringDecayParameters given each field
+	#[uniffi::constructor]
+	pub fn new(historical_no_updates_half_life_arg: std::time::Duration, liquidity_offset_half_life_arg: std::time::Duration) -> Self {
+		Self { inner: lightning::routing::scoring::ProbabilisticScoringDecayParameters {
+			historical_no_updates_half_life: historical_no_updates_half_life_arg,
+			liquidity_offset_half_life: liquidity_offset_half_life_arg,
+		} }
+	}
+	/// If we aren't learning any new datapoints for a channel, the historical liquidity bounds
+	/// tracking can simply live on with increasingly stale data. Instead, when a channel has not
+	/// seen a liquidity estimate update for this amount of time, the historical datapoints are
+	/// decayed by half.
+	/// For an example of historical_no_updates_half_life being used see [`historical_estimated_channel_liquidity_probabilities`]
+	///
+	/// Note that after 16 or more half lives all historical data will be completely gone.
+	///
+	/// Default value: 14 days
+	///
+	/// [`historical_estimated_channel_liquidity_probabilities`]: ProbabilisticScorer::historical_estimated_channel_liquidity_probabilities
+	pub fn get_historical_no_updates_half_life(&self) -> std::time::Duration {
+		let inner_val = &self.inner.historical_no_updates_half_life;
+		*inner_val
+	}
+	/// Whenever this amount of time elapses since the last update to a channel's liquidity bounds,
+	/// the distance from the bounds to \"zero\" is cut in half. In other words, the lower-bound on
+	/// the available liquidity is halved and the upper-bound moves half-way to the channel's total
+	/// capacity.
+	///
+	/// Because halving the liquidity bounds grows the uncertainty on the channel's liquidity,
+	/// the penalty for an amount within the new bounds may change. See the [`ProbabilisticScorer`]
+	/// struct documentation for more info on the way the liquidity bounds are used.
+	///
+	/// For example, if the channel's capacity is 1 million sats, and the current upper and lower
+	/// liquidity bounds are 200,000 sats and 600,000 sats, after this amount of time the upper
+	/// and lower liquidity bounds will be decayed to 100,000 and 800,000 sats.
+	///
+	/// Default value: 30 minutes
+	///
+	/// # Note
+	///
+	/// When not built with the `std` feature, time will never elapse. Therefore, the channel
+	/// liquidity knowledge will never decay except when the bounds cross.
+	pub fn get_liquidity_offset_half_life(&self) -> std::time::Duration {
+		let inner_val = &self.inner.liquidity_offset_half_life;
+		*inner_val
+	}
 }

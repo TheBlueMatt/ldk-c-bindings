@@ -166,4 +166,25 @@ impl RecipientOnionFields {
 		let inner_val = &self.inner.payment_metadata;
 		inner_val.as_ref().map(|inner_val| inner_val.clone())
 	}
+	/// Creates a [`RecipientOnionFields`] from only a [`PaymentSecret`]. This is the most common
+	/// set of onion fields for today's BOLT11 invoices - most nodes require a [`PaymentSecret`]
+	/// but do not require or provide any further data.
+	#[uniffi::constructor]
+	pub fn secret_only(payment_secret: lightning_types::payment::PaymentSecret) -> Self {
+		let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::secret_only(payment_secret);
+		Self { inner: ret }
+	}
+	/// Creates a new [`RecipientOnionFields`] with no fields. This generally does not create
+	/// payable HTLCs except for single-path spontaneous payments, i.e. this should generally
+	/// only be used for calls to [`ChannelManager::send_spontaneous_payment`]. If you are sending
+	/// a spontaneous MPP this will not work as all MPP require payment secrets; you may
+	/// instead want to use [`RecipientOnionFields::secret_only`].
+	///
+	/// [`ChannelManager::send_spontaneous_payment`]: super::channelmanager::ChannelManager::send_spontaneous_payment
+	/// [`RecipientOnionFields::secret_only`]: RecipientOnionFields::secret_only
+	#[uniffi::constructor]
+	pub fn spontaneous_empty() -> Self {
+		let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::spontaneous_empty();
+		Self { inner: ret }
+	}
 }

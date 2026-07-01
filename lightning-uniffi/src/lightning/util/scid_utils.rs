@@ -38,3 +38,35 @@ impl ShortChannelIdError {
 		}
 	}
 }
+
+/// Extracts the block height (most significant 3-bytes) from the `short_channel_id`
+#[uniffi::export]
+pub fn block_from_scid(short_channel_id: u64) -> u32 {
+	let mut ret = lightning::util::scid_utils::block_from_scid(short_channel_id);
+	ret
+}
+
+/// Extracts the tx index (bytes [2..4]) from the `short_channel_id`
+#[uniffi::export]
+pub fn tx_index_from_scid(short_channel_id: u64) -> u32 {
+	let mut ret = lightning::util::scid_utils::tx_index_from_scid(short_channel_id);
+	ret
+}
+
+/// Extracts the vout (bytes [0..2]) from the `short_channel_id`
+#[uniffi::export]
+pub fn vout_from_scid(short_channel_id: u64) -> u16 {
+	let mut ret = lightning::util::scid_utils::vout_from_scid(short_channel_id);
+	ret
+}
+
+/// Constructs a `short_channel_id` using the components pieces. Results in an error
+/// if the block height, tx index, or vout index overflow the maximum sizes.
+#[uniffi::export]
+pub fn scid_from_parts(block: u64, tx_index: u64, vout_index: u64) -> Result<u64, crate::LdkError> {
+	let mut ret = lightning::util::scid_utils::scid_from_parts(block, tx_index, vout_index);
+	match ret {
+		Ok(res) => Ok(res),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}

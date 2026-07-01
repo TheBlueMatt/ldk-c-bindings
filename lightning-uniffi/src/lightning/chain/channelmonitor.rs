@@ -191,3 +191,29 @@ pub struct Balance {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::chain::channelmonitor::Balance,
 }
+#[uniffi::export]
+impl Balance {
+	/// The amount claimable, in satoshis.
+	///
+	/// When the channel has yet to close, this returns the balance we expect to claim from the
+	/// channel. This may change throughout the lifetime of the channel due to payments, but also
+	/// due to splicing. If there's a pending splice, this will return the balance we expect to have
+	/// assuming the latest negotiated splice confirms. However, if one of the negotiated splice
+	/// transactions has already confirmed but is not yet locked, this reports the corresponding
+	/// balance for said splice transaction instead.
+	///
+	/// For outbound payments, this excludes the balance from the possible HTLC timeout.
+	///
+	/// For forwarded payments, this includes the balance from the possible HTLC timeout as
+	/// (to be conservative) that balance does not include routing fees we'd earn if we'd claim
+	/// the balance from a preimage in a successful forward.
+	///
+	/// For more information on these balances see [`Balance::MaybeTimeoutClaimableHTLC`] and
+	/// [`Balance::MaybePreimageClaimableHTLC`].
+	///
+	/// On-chain fees required to claim the balance are not included in this amount.
+	pub fn claimable_amount_satoshis(&self) -> u64 {
+		let mut ret = self.inner.claimable_amount_satoshis();
+		ret
+	}
+}

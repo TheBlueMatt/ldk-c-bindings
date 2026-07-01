@@ -64,6 +64,11 @@ impl PaymentPurpose {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Returns the preimage for this payment, if it is known.
+	pub fn preimage(&self) -> Option<lightning_types::payment::PaymentPreimage> {
+		let mut ret = self.inner.preimage();
+		ret.map(|inner_ret| inner_ret)
+	}
 }
 
 /// Information about an HTLC that is part of a payment that can be claimed.

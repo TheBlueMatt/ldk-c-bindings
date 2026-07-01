@@ -62,4 +62,12 @@ impl AsyncReceiveOfferCache {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Creates an empty [`AsyncReceiveOfferCache`] to be passed into [`OffersMessageFlow`].
+	///
+	/// [`OffersMessageFlow`]: crate::offers::flow::OffersMessageFlow
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		let mut ret = lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache::new();
+		Self { inner: ret }
+	}
 }

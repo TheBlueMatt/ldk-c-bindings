@@ -29,6 +29,15 @@ pub struct ErroringMessageHandler {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::ln::peer_handler::ErroringMessageHandler,
 }
+#[uniffi::export]
+impl ErroringMessageHandler {
+	/// Constructs a new ErroringMessageHandler
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		let mut ret = lightning::ln::peer_handler::ErroringMessageHandler::new();
+		Self { inner: ret }
+	}
+}
 
 /// Details of a connected peer as returned by [`PeerManager::list_peers`].
 #[derive(uniffi::Object)]

@@ -52,6 +52,12 @@ impl InvoiceError {
 		let inner_val = &self.inner.message;
 		std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: Clone::clone(inner_val) })
 	}
+	/// Creates an [`InvoiceError`] with the given message.
+	#[uniffi::constructor]
+	pub fn from_string(s: String) -> Self {
+		let mut ret = lightning::offers::invoice_error::InvoiceError::from_string(s);
+		Self { inner: ret }
+	}
 }
 
 /// The field in the [`InvoiceRequest`] or the [`Bolt12Invoice`] that contained an error.

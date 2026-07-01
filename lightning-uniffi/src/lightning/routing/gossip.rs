@@ -33,6 +33,34 @@ impl NodeId {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Create a new NodeId from a public key
+	#[uniffi::constructor]
+	pub fn from_pubkey(pubkey: bitcoin::secp256k1::PublicKey) -> Self {
+		let mut ret = lightning::routing::gossip::NodeId::from_pubkey(&pubkey);
+		Self { inner: ret }
+	}
+	/// Create a new NodeId from a slice of bytes
+	#[uniffi::constructor]
+	pub fn from_slice(bytes: Vec<u8>) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::routing::gossip::NodeId::from_slice(&bytes);
+		match ret {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the public key as an array from this NodeId
+	pub fn as_array(&self) -> Vec<u8> {
+		let mut ret = self.inner.as_array();
+		ret.to_vec()
+	}
+	/// Get the public key from this NodeId
+	pub fn as_pubkey(&self) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError> {
+		let mut ret = self.inner.as_pubkey();
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 }
 
 /// Update to the [`NetworkGraph`] based on payment failure information conveyed via the Onion
@@ -191,6 +219,14 @@ pub struct EffectiveCapacity {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::routing::gossip::EffectiveCapacity,
 }
+#[uniffi::export]
+impl EffectiveCapacity {
+	/// Returns the effective capacity denominated in millisatoshi.
+	pub fn as_msat(&self) -> u64 {
+		let mut ret = self.inner.as_msat();
+		ret
+	}
+}
 
 /// Non-relayable information received in the latest node_announcement from this node.
 #[derive(uniffi::Object)]
@@ -244,6 +280,37 @@ impl NodeAnnouncementInfo {
 			Ok(res) => Ok(NodeAnnouncementInfo { inner: res }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// When the last known update to the node state was issued.
+	///
+	/// Value may or may not be a timestamp, depending on the policy of the origin node.
+	pub fn last_update(&self) -> u32 {
+		let mut ret = self.inner.last_update();
+		ret
+	}
+	/// Color assigned to the node
+	pub fn rgb(&self) -> Vec<u8> {
+		let mut ret = self.inner.rgb();
+		ret.to_vec()
+	}
+	/// Moniker assigned to the node.
+	///
+	/// May be invalid or malicious (eg control chars), should not be exposed to the user.
+	pub fn alias(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeAlias> {
+		let mut ret = self.inner.alias();
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: ret })
+	}
+	/// Internet-level addresses via which one can connect to the node
+	pub fn addresses(&self) -> Vec<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>> {
+		let mut ret = self.inner.addresses();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: inner_ret })).collect()
+	}
+	/// An initial announcement of the node
+	///
+	/// Not stored if contains excess data to prevent DoS.
+	pub fn announcement_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
+		let mut ret = self.inner.announcement_message();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: inner_ret }))
 	}
 }
 
@@ -314,5 +381,10 @@ impl NodeInfo {
 	pub fn get_announcement_info(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeAnnouncementInfo>> {
 		let inner_val = &self.inner.announcement_info;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeAnnouncementInfo { inner: Clone::clone(inner_val) }))
+	}
+	/// Returns whether the node has only announced Tor addresses.
+	pub fn is_tor_only(&self) -> bool {
+		let mut ret = self.inner.is_tor_only();
+		ret
 	}
 }

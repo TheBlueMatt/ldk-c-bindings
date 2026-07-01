@@ -175,6 +175,77 @@ impl Offer {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
+	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
+	/// for the selected chain.
+	pub fn chains(&self) -> Vec<bitcoin::constants::ChainHash> {
+		let mut ret = self.inner.chains();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// The minimum amount required for a successful payment of a single item.
+	pub fn amount(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Amount>> {
+		let mut ret = self.inner.amount();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Amount { inner: inner_ret }))
+	}
+	/// Duration since the Unix epoch when an invoice should no longer be requested.
+	///
+	/// If `None`, the offer does not expire.
+	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
+		let mut ret = self.inner.absolute_expiry();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// The quantity of items supported.
+	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+		let mut ret = self.inner.supported_quantity();
+		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: ret })
+	}
+	/// The public key corresponding to the key used by the recipient to sign invoices.
+	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
+	///   sending an [`InvoiceRequest`].
+	/// - If [`Offer::paths`] is not empty, MAY be `Some` and contain a transient id.
+	/// - If `None`, the signing pubkey will be the final blinded node id from the
+	///   [`BlindedMessagePath`] in [`Offer::paths`] used to send the [`InvoiceRequest`].
+	///
+	/// See also [`Bolt12Invoice::signing_pubkey`].
+	///
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	/// [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
+	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = self.inner.issuer_signing_pubkey();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Returns the id of the offer.
+	pub fn id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
+		let mut ret = self.inner.id();
+		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: ret })
+	}
+	/// Returns whether the given chain is supported by the offer.
+	pub fn supports_chain(&self, chain: bitcoin::constants::ChainHash) -> bool {
+		let mut ret = self.inner.supports_chain(chain);
+		ret
+	}
+	/// Whether the offer has expired.
+	pub fn is_expired(&self) -> bool {
+		let mut ret = self.inner.is_expired();
+		ret
+	}
+	/// Whether the offer has expired given the duration since the Unix epoch.
+	pub fn is_expired_no_std(&self, duration_since_epoch: std::time::Duration) -> bool {
+		let mut ret = self.inner.is_expired_no_std(duration_since_epoch);
+		ret
+	}
+	/// Returns whether the given quantity is valid for the offer.
+	pub fn is_valid_quantity(&self, quantity: u64) -> bool {
+		let mut ret = self.inner.is_valid_quantity(quantity);
+		ret
+	}
+	/// Returns whether a quantity is expected in an [`InvoiceRequest`] for the offer.
+	///
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	pub fn expects_quantity(&self) -> bool {
+		let mut ret = self.inner.expects_quantity();
+		ret
+	}
 }
 
 /// The minimum amount required for an item in an [`Offer`], denominated in either bitcoin or
@@ -192,6 +263,25 @@ pub struct Amount {
 pub struct CurrencyCode {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::offers::offer::CurrencyCode,
+}
+#[uniffi::export]
+impl CurrencyCode {
+	/// Creates a new `CurrencyCode` from a 3-byte array.
+	///
+	/// Returns an error if the bytes are not valid UTF-8 or not all ASCII uppercase.
+	#[uniffi::constructor]
+	pub fn new(code: Vec<u8>) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::offers::offer::CurrencyCode::new(code.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+		match ret {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Returns the currency code as a byte array.
+	pub fn as_bytes(&self) -> Vec<u8> {
+		let mut ret = self.inner.as_bytes();
+		ret.to_vec()
+	}
 }
 
 /// Quantity of items supported by an [`Offer`].

@@ -103,6 +103,11 @@ impl OnionMessagePath {
 		let inner_val = &self.inner.first_node_addresses;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: Clone::clone(inner_val) })).collect()
 	}
+	/// Returns the first node in the path.
+	pub fn first_node(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = self.inner.first_node();
+		ret.map(|inner_ret| inner_ret)
+	}
 }
 
 /// The destination of an onion message.

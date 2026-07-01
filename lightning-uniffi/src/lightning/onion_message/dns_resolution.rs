@@ -89,6 +89,28 @@ impl HumanReadableName {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Constructs a new [`HumanReadableName`] from the `user` and `domain` parts. See the
+	/// struct-level documentation for more on the requirements on each.
+	#[uniffi::constructor]
+	pub fn new(user: String, domain: String) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::onion_message::dns_resolution::HumanReadableName::new(&user, &domain);
+		match ret {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Constructs a new [`HumanReadableName`] from the standard encoding - `user`@`domain`.
+	///
+	/// If `user` includes the standard BIP 353 ₿ prefix it is automatically removed as required by
+	/// BIP 353.
+	#[uniffi::constructor]
+	pub fn from_encoded(encoded: String) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::onion_message::dns_resolution::HumanReadableName::from_encoded(&encoded);
+		match ret {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 }
 
 /// A stateful resolver which maps BIP 353 Human Readable Names to URIs and BOLT12 [`Offer`]s.
@@ -103,4 +125,46 @@ impl HumanReadableName {
 pub struct OMNameResolver {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::onion_message::dns_resolution::OMNameResolver,
+}
+#[uniffi::export]
+impl OMNameResolver {
+	/// Builds a new [`OMNameResolver`].
+	#[uniffi::constructor]
+	pub fn new(latest_block_time: u32, latest_block_height: u32) -> Self {
+		let mut ret = lightning::onion_message::dns_resolution::OMNameResolver::new(latest_block_time, latest_block_height);
+		Self { inner: ret }
+	}
+	/// Builds a new [`OMNameResolver`] which will not validate the time limits on DNSSEC proofs
+	/// (for builds without the \"std\" feature and until [`Self::new_best_block`] is called).
+	///
+	/// If possible, you should prefer [`Self::new`] so that providing stale proofs is not
+	/// possible, however in no-std environments where there is some trust in the resolver used and
+	/// no time source is available, this may be acceptable.
+	///
+	/// Note that not calling [`Self::new_best_block`] will result in requests not timing out and
+	/// unresolved requests leaking memory. You must instead call
+	/// [`Self::expire_pending_resolution`] as unresolved requests expire.
+	#[uniffi::constructor]
+	pub fn new_without_no_std_expiry_validation() -> Self {
+		let mut ret = lightning::onion_message::dns_resolution::OMNameResolver::new_without_no_std_expiry_validation();
+		Self { inner: ret }
+	}
+	/// Informs the [`OMNameResolver`] of the passage of time in the form of a new best Bitcoin
+	/// block.
+	///
+	/// This is used to prune stale requests (by block height) and keep track of the current time
+	/// to validate that DNSSEC proofs are current.
+	pub fn new_best_block(&self, height: u32, time: u32) {
+		let mut ret = self.inner.new_best_block(height, time);
+		ret
+	}
+	/// Removes any pending resolutions for the given `name` and `payment_id`.
+	///
+	/// Any future calls to [`Self::handle_dnssec_proof_for_offer`] or
+	/// [`Self::handle_dnssec_proof_for_uri`] will no longer return a result for the given
+	/// resolution.
+	pub fn expire_pending_resolution(&self, name: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>, payment_id: lightning::ln::channelmanager::PaymentId) {
+		let mut ret = self.inner.expire_pending_resolution(&name.inner, payment_id);
+		ret
+	}
 }

@@ -75,6 +75,32 @@ impl BlindedPaymentPath {
 		let inner_val = &self.inner.payinfo;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPayInfo { inner: Clone::clone(inner_val) })
 	}
+	/// The [`IntroductionNode`] of the blinded path.
+	pub fn introduction_node(&self) -> std::sync::Arc<crate::lightning::blinded_path::IntroductionNode> {
+		let mut ret = self.inner.introduction_node();
+		std::sync::Arc::new(crate::lightning::blinded_path::IntroductionNode { inner: Clone::clone(ret) })
+	}
+	/// Used by the [`IntroductionNode`] to decrypt its [`encrypted_payload`] to forward the payment.
+	///
+	/// [`encrypted_payload`]: BlindedHop::encrypted_payload
+	pub fn blinding_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.blinding_point();
+		ret
+	}
+	/// Builds a new [`BlindedPaymentPath`] from its constituent parts.
+	///
+	/// Useful when reconstructing a blinded path from previously serialized components.
+	///
+	/// Parameters:
+	/// * `introduction_node_id`: The public key of the introduction node in the path.
+	/// * `blinding_point`: The public key used for blinding the path.
+	/// * `blinded_hops`: The encrypted routing information for each hop in the path.
+	/// * `payinfo`: The [`BlindedPayInfo`] for the blinded path.
+	#[uniffi::constructor]
+	pub fn from_blinded_path_and_payinfo(introduction_node_id: bitcoin::secp256k1::PublicKey, blinding_point: bitcoin::secp256k1::PublicKey, blinded_hops: Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>>, payinfo: std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPayInfo>) -> Self {
+		let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::from_blinded_path_and_payinfo(introduction_node_id, blinding_point, blinded_hops.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(), Clone::clone(&payinfo.inner));
+		Self { inner: ret }
+	}
 }
 
 /// An intermediate node, its outbound channel, and relay parameters.
@@ -196,6 +222,11 @@ impl ReceiveTlvs {
 	/// Serialize the ReceiveTlvs object into a byte array which can be read by ReceiveTlvs::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
+	}
+	/// Returns the underlying TLVs.
+	pub fn tlvs(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs> {
+		let mut ret = self.inner.tlvs();
+		std::sync::Arc::new(crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs { inner: Clone::clone(ret) })
 	}
 }
 

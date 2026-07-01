@@ -118,4 +118,9 @@ impl Hostname {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Returns the length of the hostname.
+	pub fn len(&self) -> u8 {
+		let mut ret = self.inner.len();
+		ret
+	}
 }

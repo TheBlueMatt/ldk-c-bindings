@@ -354,6 +354,11 @@ impl CommonOpenChannelFields {
 		let inner_val = &self.inner.shutdown_scriptpubkey;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
+	/// The [`ChannelParameters`] for this channel.
+	pub fn channel_parameters(&self) -> std::sync::Arc<crate::lightning::ln::msgs::ChannelParameters> {
+		let mut ret = self.inner.channel_parameters();
+		std::sync::Arc::new(crate::lightning::ln::msgs::ChannelParameters { inner: ret })
+	}
 }
 
 /// A subset of [`CommonOpenChannelFields`], containing various parameters which are set by the
@@ -2350,6 +2355,11 @@ impl NextFunding {
 		let inner_val = &self.inner.retransmit_flags;
 		*inner_val
 	}
+	/// Returns whether the message corresponding to `flag` should be retransmitted.
+	pub fn should_retransmit(&self, flag: crate::lightning::ln::msgs::NextFundingFlag) -> bool {
+		let mut ret = self.inner.should_retransmit(flag.into_native());
+		ret
+	}
 }
 
 /// Bit positions used in [`NextFunding::retransmit_flags`] for requesting message retransmission.
@@ -2415,6 +2425,11 @@ impl FundingLocked {
 	pub fn get_retransmit_flags(&self) -> u8 {
 		let inner_val = &self.inner.retransmit_flags;
 		*inner_val
+	}
+	/// Returns whether the message corresponding to `flag` should be retransmitted.
+	pub fn should_retransmit(&self, flag: crate::lightning::ln::msgs::FundingLockedFlags) -> bool {
+		let mut ret = self.inner.should_retransmit(flag.into_native());
+		ret
 	}
 }
 
@@ -2549,6 +2564,18 @@ impl SocketAddressParseError {
 			SocketAddressParseError::InvalidPort => lightning::ln::msgs::SocketAddressParseError::InvalidPort,
 			SocketAddressParseError::InvalidOnionV3 => lightning::ln::msgs::SocketAddressParseError::InvalidOnionV3,
 		}
+	}
+}
+
+/// Parses an OnionV3 host and port into a [`SocketAddress::OnionV3`].
+///
+/// The host part must end with \".onion\".
+#[uniffi::export]
+pub fn parse_onion_address(host: String, port: u16) -> Result<std::sync::Arc<crate::lightning::ln::msgs::SocketAddress>, crate::LdkError> {
+	let mut ret = lightning::ln::msgs::parse_onion_address(&host, port);
+	match ret {
+		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::msgs::SocketAddress { inner: res })),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 	}
 }
 
@@ -2997,6 +3024,13 @@ impl QueryChannelRange {
 	pub fn get_number_of_blocks(&self) -> u32 {
 		let inner_val = &self.inner.number_of_blocks;
 		*inner_val
+	}
+	/// Calculates the overflow safe ending block height for the query.
+	///
+	/// Overflow returns `0xffffffff`, otherwise returns `first_blocknum + number_of_blocks`.
+	pub fn end_blocknum(&self) -> u32 {
+		let mut ret = self.inner.end_blocknum();
+		ret
 	}
 }
 

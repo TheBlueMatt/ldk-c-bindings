@@ -81,6 +81,88 @@ impl UnsignedInvoiceRequest {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
 	}
+	/// Returns the [`TaggedHash`] of the invoice to sign.
+	pub fn tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
+		let mut ret = self.inner.tagged_hash();
+		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: Clone::clone(ret) })
+	}
+	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
+	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
+	/// for the selected chain.
+	pub fn chains(&self) -> Vec<bitcoin::constants::ChainHash> {
+		let mut ret = self.inner.chains();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// The minimum amount required for a successful payment of a single item.
+	pub fn amount(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Amount>> {
+		let mut ret = self.inner.amount();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Amount { inner: inner_ret }))
+	}
+	/// Duration since the Unix epoch when an invoice should no longer be requested.
+	///
+	/// If `None`, the offer does not expire.
+	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
+		let mut ret = self.inner.absolute_expiry();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// The quantity of items supported.
+	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+		let mut ret = self.inner.supported_quantity();
+		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: ret })
+	}
+	/// The public key corresponding to the key used by the recipient to sign invoices.
+	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
+	///   sending an [`InvoiceRequest`].
+	/// - If [`Offer::paths`] is not empty, MAY be `Some` and contain a transient id.
+	/// - If `None`, the signing pubkey will be the final blinded node id from the
+	///   [`BlindedMessagePath`] in [`Offer::paths`] used to send the [`InvoiceRequest`].
+	///
+	/// See also [`Bolt12Invoice::signing_pubkey`].
+	///
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	/// [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
+	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = self.inner.issuer_signing_pubkey();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A chain from [`Offer::chains`] that the offer is valid for.
+	pub fn chain(&self) -> bitcoin::constants::ChainHash {
+		let mut ret = self.inner.chain();
+		ret
+	}
+	/// The amount to pay in msats (i.e., the minimum lightning-payable unit for [`chain`]), which
+	/// must be greater than or equal to [`Offer::amount`], converted if necessary.
+	///
+	/// [`chain`]: Self::chain
+	pub fn amount_msats(&self) -> Option<u64> {
+		let mut ret = self.inner.amount_msats();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Returns whether an amount was set in the request; otherwise, if [`amount_msats`] is `Some`
+	/// then it was inferred from the [`Offer::amount`] and [`quantity`].
+	///
+	/// [`amount_msats`]: Self::amount_msats
+	/// [`quantity`]: Self::quantity
+	pub fn has_amount_msats(&self) -> bool {
+		let mut ret = self.inner.has_amount_msats();
+		ret
+	}
+	/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
+	pub fn quantity(&self) -> Option<u64> {
+		let mut ret = self.inner.quantity();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A possibly transient pubkey used to sign the invoice request.
+	pub fn payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.payer_signing_pubkey();
+		ret
+	}
+	/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
+	/// builder to indicate the original [`HumanReadableName`] which was resolved.
+	pub fn offer_from_hrn(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
+		let mut ret = self.inner.offer_from_hrn();
+		ret.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: Clone::clone(inner_val) }))
+	}
 }
 
 /// An `InvoiceRequest` is a request for a [`Bolt12Invoice`] formulated from an [`Offer`].
@@ -109,6 +191,90 @@ impl InvoiceRequest {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
+	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
+	/// for the selected chain.
+	pub fn chains(&self) -> Vec<bitcoin::constants::ChainHash> {
+		let mut ret = self.inner.chains();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// The minimum amount required for a successful payment of a single item.
+	pub fn amount(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Amount>> {
+		let mut ret = self.inner.amount();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Amount { inner: inner_ret }))
+	}
+	/// Duration since the Unix epoch when an invoice should no longer be requested.
+	///
+	/// If `None`, the offer does not expire.
+	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
+		let mut ret = self.inner.absolute_expiry();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// The quantity of items supported.
+	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+		let mut ret = self.inner.supported_quantity();
+		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: ret })
+	}
+	/// The public key corresponding to the key used by the recipient to sign invoices.
+	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
+	///   sending an [`InvoiceRequest`].
+	/// - If [`Offer::paths`] is not empty, MAY be `Some` and contain a transient id.
+	/// - If `None`, the signing pubkey will be the final blinded node id from the
+	///   [`BlindedMessagePath`] in [`Offer::paths`] used to send the [`InvoiceRequest`].
+	///
+	/// See also [`Bolt12Invoice::signing_pubkey`].
+	///
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	/// [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
+	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = self.inner.issuer_signing_pubkey();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A chain from [`Offer::chains`] that the offer is valid for.
+	pub fn chain(&self) -> bitcoin::constants::ChainHash {
+		let mut ret = self.inner.chain();
+		ret
+	}
+	/// The amount to pay in msats (i.e., the minimum lightning-payable unit for [`chain`]), which
+	/// must be greater than or equal to [`Offer::amount`], converted if necessary.
+	///
+	/// [`chain`]: Self::chain
+	pub fn amount_msats(&self) -> Option<u64> {
+		let mut ret = self.inner.amount_msats();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Returns whether an amount was set in the request; otherwise, if [`amount_msats`] is `Some`
+	/// then it was inferred from the [`Offer::amount`] and [`quantity`].
+	///
+	/// [`amount_msats`]: Self::amount_msats
+	/// [`quantity`]: Self::quantity
+	pub fn has_amount_msats(&self) -> bool {
+		let mut ret = self.inner.has_amount_msats();
+		ret
+	}
+	/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
+	pub fn quantity(&self) -> Option<u64> {
+		let mut ret = self.inner.quantity();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A possibly transient pubkey used to sign the invoice request.
+	pub fn payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.payer_signing_pubkey();
+		ret
+	}
+	/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
+	/// builder to indicate the original [`HumanReadableName`] which was resolved.
+	pub fn offer_from_hrn(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
+		let mut ret = self.inner.offer_from_hrn();
+		ret.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: Clone::clone(inner_val) }))
+	}
+	/// Signature of the invoice request using [`payer_signing_pubkey`].
+	///
+	/// [`payer_signing_pubkey`]: Self::payer_signing_pubkey
+	pub fn signature(&self) -> bitcoin::secp256k1::schnorr::Signature {
+		let mut ret = self.inner.signature();
+		ret
+	}
 }
 
 /// An [`InvoiceRequest`] that has been verified by [`InvoiceRequest::verify_using_metadata`] or
@@ -125,6 +291,94 @@ impl VerifiedInvoiceRequest {
 	pub fn get_offer_id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
 		let inner_val = &self.inner.offer_id;
 		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: Clone::clone(inner_val) })
+	}
+	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
+	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
+	/// for the selected chain.
+	pub fn chains(&self) -> Vec<bitcoin::constants::ChainHash> {
+		let mut ret = self.inner.chains();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// The minimum amount required for a successful payment of a single item.
+	pub fn amount(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Amount>> {
+		let mut ret = self.inner.amount();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Amount { inner: inner_ret }))
+	}
+	/// Duration since the Unix epoch when an invoice should no longer be requested.
+	///
+	/// If `None`, the offer does not expire.
+	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
+		let mut ret = self.inner.absolute_expiry();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// The quantity of items supported.
+	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+		let mut ret = self.inner.supported_quantity();
+		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: ret })
+	}
+	/// The public key corresponding to the key used by the recipient to sign invoices.
+	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
+	///   sending an [`InvoiceRequest`].
+	/// - If [`Offer::paths`] is not empty, MAY be `Some` and contain a transient id.
+	/// - If `None`, the signing pubkey will be the final blinded node id from the
+	///   [`BlindedMessagePath`] in [`Offer::paths`] used to send the [`InvoiceRequest`].
+	///
+	/// See also [`Bolt12Invoice::signing_pubkey`].
+	///
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	/// [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
+	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = self.inner.issuer_signing_pubkey();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A chain from [`Offer::chains`] that the offer is valid for.
+	pub fn chain(&self) -> bitcoin::constants::ChainHash {
+		let mut ret = self.inner.chain();
+		ret
+	}
+	/// The amount to pay in msats (i.e., the minimum lightning-payable unit for [`chain`]), which
+	/// must be greater than or equal to [`Offer::amount`], converted if necessary.
+	///
+	/// [`chain`]: Self::chain
+	pub fn amount_msats(&self) -> Option<u64> {
+		let mut ret = self.inner.amount_msats();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Returns whether an amount was set in the request; otherwise, if [`amount_msats`] is `Some`
+	/// then it was inferred from the [`Offer::amount`] and [`quantity`].
+	///
+	/// [`amount_msats`]: Self::amount_msats
+	/// [`quantity`]: Self::quantity
+	pub fn has_amount_msats(&self) -> bool {
+		let mut ret = self.inner.has_amount_msats();
+		ret
+	}
+	/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
+	pub fn quantity(&self) -> Option<u64> {
+		let mut ret = self.inner.quantity();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A possibly transient pubkey used to sign the invoice request.
+	pub fn payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.payer_signing_pubkey();
+		ret
+	}
+	/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
+	/// builder to indicate the original [`HumanReadableName`] which was resolved.
+	pub fn offer_from_hrn(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
+		let mut ret = self.inner.offer_from_hrn();
+		ret.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: Clone::clone(inner_val) }))
+	}
+	/// Fetch the [`InvoiceRequestFields`] for this verified invoice.
+	///
+	/// These are fields which we expect to be useful when receiving a payment for this invoice
+	/// request, and include the returned [`InvoiceRequestFields`] in the
+	/// [`PaymentContext::Bolt12Offer`].
+	///
+	/// [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
+	pub fn fields(&self) -> std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields> {
+		let mut ret = self.inner.fields();
+		std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestFields { inner: ret })
 	}
 }
 

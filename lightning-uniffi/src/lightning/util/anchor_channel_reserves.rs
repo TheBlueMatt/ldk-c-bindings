@@ -58,3 +58,11 @@ impl AnchorChannelReserveContext {
 		*inner_val
 	}
 }
+
+/// Calculates the number of anchor channels that can be supported by the reserve provided
+/// by `utxos`.
+#[uniffi::export]
+pub fn get_supportable_anchor_channels(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>, utxos: Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>>) -> u64 {
+	let mut ret = lightning::util::anchor_channel_reserves::get_supportable_anchor_channels(&context.inner, &utxos.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect::<Vec<_>>()[..]);
+	ret
+}

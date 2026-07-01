@@ -44,6 +44,16 @@ impl DelayedPaymentBasepoint {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
 	}
+	/// Get inner Public Key
+	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.to_public_key();
+		ret
+	}
+	///Derives the \"tweak\" used in calculate [`DelayedPaymentKey::from_basepoint`].\n\n[`DelayedPaymentKey::from_basepoint`] calculates a private key as:\n`privkey = basepoint_secret + SHA256(per_commitment_point || basepoint)`\n\nThis calculates the hash part in the tweak derivation process, which is used to\nensure that each key is unique and cannot be guessed by an external party.
+	pub fn derive_add_tweak(&self, per_commitment_point: bitcoin::secp256k1::PublicKey) -> bitcoin::hashes::sha256::Hash {
+		let mut ret = self.inner.derive_add_tweak(&per_commitment_point);
+		ret
+	}
 }
 
 /// A derived key built from a [`DelayedPaymentBasepoint`] and `per_commitment_point`.
@@ -85,6 +95,11 @@ impl DelayedPaymentKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
 	}
+	/// Get inner Public Key
+	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.to_public_key();
+		ret
+	}
 }
 
 /// Base key used in conjunction with a `per_commitment_point` to generate an [`HtlcKey`].
@@ -121,6 +136,16 @@ impl HtlcBasepoint {
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
+	}
+	/// Get inner Public Key
+	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.to_public_key();
+		ret
+	}
+	///Derives the \"tweak\" used in calculate [`HtlcKey::from_basepoint`].\n\n[`HtlcKey::from_basepoint`] calculates a private key as:\n`privkey = basepoint_secret + SHA256(per_commitment_point || basepoint)`\n\nThis calculates the hash part in the tweak derivation process, which is used to\nensure that each key is unique and cannot be guessed by an external party.
+	pub fn derive_add_tweak(&self, per_commitment_point: bitcoin::secp256k1::PublicKey) -> bitcoin::hashes::sha256::Hash {
+		let mut ret = self.inner.derive_add_tweak(&per_commitment_point);
+		ret
 	}
 }
 
@@ -163,6 +188,11 @@ impl HtlcKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
 	}
+	/// Get inner Public Key
+	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.to_public_key();
+		ret
+	}
 }
 
 /// Master key used in conjunction with per_commitment_point to generate [htlcpubkey](https://github.com/lightning/bolts/blob/master/03-transactions.md#key-derivation) for the latest state of a channel.
@@ -196,6 +226,11 @@ impl RevocationBasepoint {
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
+	}
+	/// Get inner Public Key
+	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.to_public_key();
+		ret
 	}
 }
 
@@ -236,5 +271,10 @@ impl RevocationKey {
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
+	}
+	/// Get inner Public Key
+	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.to_public_key();
+		ret
 	}
 }

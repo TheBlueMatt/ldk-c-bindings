@@ -29,6 +29,31 @@ impl BlindedMessagePath {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// The [`IntroductionNode`] of the blinded path.
+	pub fn introduction_node(&self) -> std::sync::Arc<crate::lightning::blinded_path::IntroductionNode> {
+		let mut ret = self.inner.introduction_node();
+		std::sync::Arc::new(crate::lightning::blinded_path::IntroductionNode { inner: Clone::clone(ret) })
+	}
+	/// Used by the [`IntroductionNode`] to decrypt its [`encrypted_payload`] to forward the message.
+	///
+	/// [`encrypted_payload`]: BlindedHop::encrypted_payload
+	pub fn blinding_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.blinding_point();
+		ret
+	}
+	/// Creates a new [`BlindedMessagePath`] from its constituent parts.
+	///
+	/// Useful when you need to reconstruct a blinded path from previously serialized components.
+	///
+	/// Parameters:
+	/// * `introduction_node_id`: The public key of the introduction node in the path
+	/// * `blinding_point`: The public key used for blinding the path
+	/// * `blinded_hops`: The encrypted routing information for each hop in the path
+	#[uniffi::constructor]
+	pub fn from_blinded_path(introduction_node_id: bitcoin::secp256k1::PublicKey, blinding_point: bitcoin::secp256k1::PublicKey, blinded_hops: Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>>) -> Self {
+		let mut ret = lightning::blinded_path::message::BlindedMessagePath::from_blinded_path(introduction_node_id, blinding_point, blinded_hops.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		Self { inner: ret }
+	}
 }
 
 /// The next hop to forward an onion message along its path.

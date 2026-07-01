@@ -123,6 +123,28 @@ impl StaticPaymentOutputDescriptor {
 		let inner_val = &self.inner.channel_transaction_parameters;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: Clone::clone(inner_val) }))
 	}
+	/// Returns the `witness_script` of the spendable output.
+	///
+	/// Note that this will only return `Some` for [`StaticPaymentOutputDescriptor`]s that
+	/// originated from an anchor outputs channel, as they take the form of a P2WSH script.
+	pub fn witness_script(&self) -> Option<bitcoin::script::ScriptBuf> {
+		let mut ret = self.inner.witness_script();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// The maximum length a well-formed witness spending one of these should have.
+	///
+	/// Note: If you have the `grind_signatures` feature enabled, this will be at least 1 byte
+	/// shorter.
+	pub fn max_witness_length(&self) -> u64 {
+		let mut ret = self.inner.max_witness_length();
+		ret
+	}
+	/// Returns true if spending this output requires a transaction with a CheckSequenceVerify
+	/// value of at least 1.
+	pub fn needs_csv_1_for_spend(&self) -> bool {
+		let mut ret = self.inner.needs_csv_1_for_spend();
+		ret
+	}
 }
 
 /// Describes the necessary information to spend a spendable output.
@@ -152,6 +174,11 @@ impl SpendableOutputDescriptor {
 			Ok(res) => Ok(SpendableOutputDescriptor { inner: res }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Returns the outpoint of the spendable output.
+	pub fn spendable_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
+		let mut ret = self.inner.spendable_outpoint();
+		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: ret })
 	}
 }
 
@@ -396,6 +423,12 @@ impl InMemorySigner {
 		let inner_val = &self.inner.commitment_seed;
 		inner_val.to_vec()
 	}
+	/// Holder secret key in the 2-of-2 multisig script of a channel. This key also backs the
+	/// holder's anchor output in a commitment transaction, if one is present.
+	pub fn funding_key(&self, splice_parent_funding_txid: Option<bitcoin::hash_types::Txid>) -> bitcoin::secp256k1::SecretKey {
+		let mut ret = self.inner.funding_key(splice_parent_funding_txid.map(|inner_arg| inner_arg));
+		ret
+	}
 }
 
 /// Simple implementation of [`EntropySource`], [`NodeSigner`], and [`SignerProvider`] that takes a
@@ -415,6 +448,46 @@ impl InMemorySigner {
 pub struct KeysManager {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::sign::KeysManager,
+}
+#[uniffi::export]
+impl KeysManager {
+	/// Constructs a [`KeysManager`] from a 32-byte seed. If the seed is in some way biased (e.g.,
+	/// your CSRNG is busted) this may panic (but more importantly, you will possibly lose funds).
+	/// `starting_time` isn't strictly required to actually be a time, but it must absolutely,
+	/// without a doubt, be unique to this instance. ie if you start multiple times with the same
+	/// `seed`, `starting_time` must be unique to each run. Thus, the easiest way to achieve this
+	/// is to simply use the current time (with very high precision).
+	///
+	/// The `seed` MUST be backed up safely prior to use so that the keys can be re-created, however,
+	/// obviously, `starting_time` should be unique every time you reload the library - it is only
+	/// used to generate new ephemeral key data (which will be stored by the individual channel if
+	/// necessary).
+	///
+	/// Note that the seed is required to recover certain on-chain funds independent of
+	/// [`ChannelMonitor`] data, though a current copy of [`ChannelMonitor`] data is also required
+	/// for any channel, and some on-chain during-closing funds.
+	///
+	/// If `v2_remote_key_derivation` is set, the `script_pubkey`s which receive funds on-chain when
+	/// our counterparty force-closes will be one of a static set of [`STATIC_PAYMENT_KEY_COUNT`]*2
+	/// possible `script_pubkey`s. This only applies to new or spliced channels, however if this is
+	/// set you *MUST NOT* downgrade to a version of LDK prior to 0.2.
+	///
+	/// [`ChannelMonitor`]: crate::chain::channelmonitor::ChannelMonitor
+	#[uniffi::constructor]
+	pub fn new(seed: Vec<u8>, starting_time_secs: u64, starting_time_nanos: u32, v2_remote_key_derivation: bool) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::sign::KeysManager::new(&(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), starting_time_secs, starting_time_nanos, v2_remote_key_derivation);
+		Ok(Self { inner: ret })
+	}
+	/// Gets the \"node_id\" secret key used to sign gossip announcements, decode onion data, etc.
+	pub fn get_node_secret_key(&self) -> bitcoin::secp256k1::SecretKey {
+		let mut ret = self.inner.get_node_secret_key();
+		ret
+	}
+	/// Derive an old [`EcdsaChannelSigner`] containing per-channel secrets based on a key derivation parameters.
+	pub fn derive_channel_keys(&self, params: Vec<u8>) -> Result<std::sync::Arc<crate::lightning::sign::InMemorySigner>, crate::LdkError> {
+		let mut ret = self.inner.derive_channel_keys(&(params.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
+		Ok(std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: ret }))
+	}
 }
 
 /// Similar to [`KeysManager`], but allows the node using this struct to receive phantom node
@@ -437,10 +510,54 @@ pub struct PhantomKeysManager {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::sign::PhantomKeysManager,
 }
+#[uniffi::export]
+impl PhantomKeysManager {
+	/// Constructs a [`PhantomKeysManager`] given a 32-byte seed and an additional `cross_node_seed`
+	/// that is shared across all nodes that intend to participate in [phantom node payments]
+	/// together.
+	///
+	/// See [`KeysManager::new`] for more information on `seed`, `starting_time_secs`,
+	/// `starting_time_nanos`, and `v2_remote_key_derivation`.
+	///
+	/// `cross_node_seed` must be the same across all phantom payment-receiving nodes and also the
+	/// same across restarts, or else inbound payments may fail.
+	///
+	/// [phantom node payments]: PhantomKeysManager
+	#[uniffi::constructor]
+	pub fn new(seed: Vec<u8>, starting_time_secs: u64, starting_time_nanos: u32, cross_node_seed: Vec<u8>, v2_remote_key_derivation: bool) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::sign::PhantomKeysManager::new(&(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), starting_time_secs, starting_time_nanos, &(cross_node_seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), v2_remote_key_derivation);
+		Ok(Self { inner: ret })
+	}
+	/// See [`KeysManager::derive_channel_keys`] for documentation on this method.
+	pub fn derive_channel_keys(&self, params: Vec<u8>) -> Result<std::sync::Arc<crate::lightning::sign::InMemorySigner>, crate::LdkError> {
+		let mut ret = self.inner.derive_channel_keys(&(params.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
+		Ok(std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: ret }))
+	}
+	/// Gets the \"node_id\" secret key used to sign gossip announcements, decode onion data, etc.
+	pub fn get_node_secret_key(&self) -> bitcoin::secp256k1::SecretKey {
+		let mut ret = self.inner.get_node_secret_key();
+		ret
+	}
+	/// Gets the \"node_id\" secret key of the phantom node used to sign invoices, decode the
+	/// last-hop onion data, etc.
+	pub fn get_phantom_node_secret_key(&self) -> bitcoin::secp256k1::SecretKey {
+		let mut ret = self.inner.get_phantom_node_secret_key();
+		ret
+	}
+}
 
 /// An implementation of [`EntropySource`] using ChaCha20.
 #[derive(uniffi::Object)]
 pub struct RandomBytes {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::sign::RandomBytes,
+}
+#[uniffi::export]
+impl RandomBytes {
+	/// Creates a new instance using the given seed.
+	#[uniffi::constructor]
+	pub fn new(seed: Vec<u8>) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::sign::RandomBytes::new(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+		Ok(Self { inner: ret })
+	}
 }

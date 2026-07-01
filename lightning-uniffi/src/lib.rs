@@ -28,11 +28,19 @@ pub enum LdkError {
 		/// A human-readable description of the error.
 		msg: String,
 	},
+	/// Some other error interacting with the LDK API. The Debug form of the underlying
+	/// error is provided for programmatic handling, though matching on it is not
+	/// generally recommended as its stability is not guaranteed.
+	Other {
+		/// The Debug-formatted underlying error.
+		msg: String,
+	},
 }
 impl core::fmt::Display for LdkError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		match self {
 			LdkError::Decode { msg } => write!(f, "failed to decode object: {}", msg),
+			LdkError::Other { msg } => write!(f, "{}", msg),
 		}
 	}
 }

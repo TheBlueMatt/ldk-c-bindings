@@ -48,6 +48,13 @@ impl HTLCClaim {
 	}
 }
 
+/// Build the commitment secret from the seed and the commitment number
+#[uniffi::export]
+pub fn build_commitment_secret(commitment_seed: Vec<u8>, idx: u64) -> Result<Vec<u8>, crate::LdkError> {
+	let mut ret = lightning::ln::chan_utils::build_commitment_secret(&(commitment_seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), idx);
+	Ok(ret.to_vec())
+}
+
 /// Implements the per-commitment secret storage scheme from
 /// [BOLT 3](https://github.com/lightning/bolts/blob/dcbf8583976df087c79c3ce0b535311212e6812d/03-transactions.md#efficient-per-commitment-secret-storage).
 ///
@@ -71,6 +78,24 @@ impl CounterpartyCommitmentSecrets {
 			Ok(res) => Ok(CounterpartyCommitmentSecrets { inner: res }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Creates a new empty `CounterpartyCommitmentSecrets` structure.
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		let mut ret = lightning::ln::chan_utils::CounterpartyCommitmentSecrets::new();
+		Self { inner: ret }
+	}
+	/// Returns the minimum index of all stored secrets. Note that indexes start
+	/// at 1 << 48 and get decremented by one for each new secret.
+	pub fn get_min_seen_secret(&self) -> u64 {
+		let mut ret = self.inner.get_min_seen_secret();
+		ret
+	}
+	/// Returns the secret at `idx`.
+	/// Returns `None` if `idx` is < [`CounterpartyCommitmentSecrets::get_min_seen_secret`].
+	pub fn get_secret(&self, idx: u64) -> Option<Vec<u8>> {
+		let mut ret = self.inner.get_secret(idx);
+		ret.map(|inner_ret| inner_ret.to_vec())
 	}
 }
 
@@ -211,6 +236,15 @@ impl ChannelPublicKeys {
 	}
 }
 
+/// A script either spendable by the revocation
+/// key or the broadcaster_delayed_payment_key and satisfying the relative-locktime OP_CSV constrain.
+/// Encumbering a `to_holder` output on a commitment transaction or 2nd-stage HTLC transactions.
+#[uniffi::export]
+pub fn get_revokeable_redeemscript(revocation_key: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationKey>, contest_delay: u16, broadcaster_delayed_payment_key: std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentKey>) -> bitcoin::script::ScriptBuf {
+	let mut ret = lightning::ln::chan_utils::get_revokeable_redeemscript(&revocation_key.inner, contest_delay, &broadcaster_delayed_payment_key.inner);
+	ret
+}
+
 /// Information about an HTLC as it appears in a commitment transaction
 #[derive(uniffi::Object)]
 pub struct HTLCOutputInCommitment {
@@ -275,6 +309,42 @@ impl HTLCOutputInCommitment {
 	}
 }
 
+/// Gets the redeemscript for a funding output from the two funding public keys.
+/// Note that the order of funding public keys does not matter.
+#[uniffi::export]
+pub fn make_funding_redeemscript(broadcaster: bitcoin::secp256k1::PublicKey, countersignatory: bitcoin::secp256k1::PublicKey) -> bitcoin::script::ScriptBuf {
+	let mut ret = lightning::ln::chan_utils::make_funding_redeemscript(&broadcaster, &countersignatory);
+	ret
+}
+
+/// Gets the witnessScript for the to_remote output when anchors are enabled.
+#[uniffi::export]
+pub fn get_to_countersigner_keyed_anchor_redeemscript(payment_point: bitcoin::secp256k1::PublicKey) -> bitcoin::script::ScriptBuf {
+	let mut ret = lightning::ln::chan_utils::get_to_countersigner_keyed_anchor_redeemscript(&payment_point);
+	ret
+}
+
+/// Gets the script_pubkey for a shared anchor
+#[uniffi::export]
+pub fn shared_anchor_script_pubkey() -> bitcoin::script::ScriptBuf {
+	let mut ret = lightning::ln::chan_utils::shared_anchor_script_pubkey();
+	ret
+}
+
+/// Gets the witnessScript for a keyed anchor (non-zero-fee-commitments) output from the funding
+/// public key.
+///
+/// The witness in the spending input must be:
+/// <BIP 143 funding_signature>
+/// After 16 blocks of confirmation, an alternative satisfying witness could be:
+/// <>
+/// (empty vector required to satisfy compliance with MINIMALIF-standard rule)
+#[uniffi::export]
+pub fn get_keyed_anchor_redeemscript(funding_pubkey: bitcoin::secp256k1::PublicKey) -> bitcoin::script::ScriptBuf {
+	let mut ret = lightning::ln::chan_utils::get_keyed_anchor_redeemscript(&funding_pubkey);
+	ret
+}
+
 /// Per-channel data used to build transactions in conjunction with the per-commitment data (CommitmentTransaction).
 /// The fields are organized by holder/counterparty.
 ///
@@ -336,6 +406,11 @@ impl ChannelTransactionParameters {
 	pub fn get_channel_value_satoshis(&self) -> u64 {
 		let inner_val = &self.inner.channel_value_satoshis;
 		*inner_val
+	}
+	/// Whether the late bound parameters are populated.
+	pub fn is_populated(&self) -> bool {
+		let mut ret = self.inner.is_populated();
+		ret
 	}
 }
 
@@ -411,6 +486,13 @@ impl HolderCommitmentTransaction {
 		let inner_val = &self.inner.counterparty_htlc_sigs;
 		inner_val.iter().map(|inner_val| Clone::clone(inner_val)).collect()
 	}
+	/// Create a new holder transaction with the given counterparty signatures.
+	/// The funding keys are used to figure out which signature should go first when building the transaction for broadcast.
+	#[uniffi::constructor]
+	pub fn new(commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>, counterparty_sig: bitcoin::secp256k1::ecdsa::Signature, counterparty_htlc_sigs: Vec<bitcoin::secp256k1::ecdsa::Signature>, holder_funding_key: bitcoin::secp256k1::PublicKey, counterparty_funding_key: bitcoin::secp256k1::PublicKey) -> Self {
+		let mut ret = lightning::ln::chan_utils::HolderCommitmentTransaction::new(Clone::clone(&commitment_tx.inner), counterparty_sig, counterparty_htlc_sigs.into_iter().map(|inner_arg| inner_arg).collect(), &holder_funding_key, &counterparty_funding_key);
+		Self { inner: ret }
+	}
 }
 
 /// A pre-built Bitcoin commitment transaction and its txid.
@@ -453,6 +535,19 @@ pub struct ClosingTransaction {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning::ln::chan_utils::ClosingTransaction,
 }
+#[uniffi::export]
+impl ClosingTransaction {
+	/// The value to be sent to the holder, or zero if the output will be omitted
+	pub fn to_holder_value_sat(&self) -> u64 {
+		let mut ret = self.inner.to_holder_value_sat();
+		ret
+	}
+	/// The value to be sent to the counterparty, or zero if the output will be omitted
+	pub fn to_counterparty_value_sat(&self) -> u64 {
+		let mut ret = self.inner.to_counterparty_value_sat();
+		ret
+	}
+}
 
 /// This class tracks the per-transaction information needed to build a commitment transaction and will
 /// actually build it and sign.  It is used for holder transactions that we sign only when needed
@@ -479,4 +574,44 @@ impl CommitmentTransaction {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// The backwards-counting commitment number
+	pub fn commitment_number(&self) -> u64 {
+		let mut ret = self.inner.commitment_number();
+		ret
+	}
+	/// The per commitment point used by the broadcaster.
+	pub fn per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.per_commitment_point();
+		ret
+	}
+	/// The value to be sent to the broadcaster
+	pub fn to_broadcaster_value_sat(&self) -> u64 {
+		let mut ret = self.inner.to_broadcaster_value_sat();
+		ret
+	}
+	/// The value to be sent to the counterparty
+	pub fn to_countersignatory_value_sat(&self) -> u64 {
+		let mut ret = self.inner.to_countersignatory_value_sat();
+		ret
+	}
+	/// The feerate paid per 1000-weight-unit we negotiated with our
+	/// peer for this commitment transaction. Note that the actual
+	/// feerate of the commitment transaction may be higher than the
+	/// negotiated feerate.
+	pub fn negotiated_feerate_per_kw(&self) -> u32 {
+		let mut ret = self.inner.negotiated_feerate_per_kw();
+		ret
+	}
+}
+
+/// Commitment transaction numbers which appear in the transactions themselves are XOR'd with a
+/// shared secret first. This prevents on-chain observers from discovering how many commitment
+/// transactions occurred in a channel before it was closed.
+///
+/// This function gets the shared secret from relevant channel public keys and can be used to
+/// \"decrypt\" the commitment transaction number given a commitment transaction on-chain.
+#[uniffi::export]
+pub fn get_commitment_transaction_number_obscure_factor(broadcaster_payment_basepoint: bitcoin::secp256k1::PublicKey, countersignatory_payment_basepoint: bitcoin::secp256k1::PublicKey, outbound_from_broadcaster: bool) -> u64 {
+	let mut ret = lightning::ln::chan_utils::get_commitment_transaction_number_obscure_factor(&broadcaster_payment_basepoint, &countersignatory_payment_basepoint, outbound_from_broadcaster);
+	ret
 }

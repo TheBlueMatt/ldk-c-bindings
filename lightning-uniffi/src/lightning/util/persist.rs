@@ -106,4 +106,14 @@ impl UpdateName {
 		let inner_val = &self.inner.0;
 		*inner_val
 	}
+	/// Constructs an [`UpdateName`], after verifying that an update sequence ID
+	/// can be derived from the given `name`.
+	#[uniffi::constructor]
+	pub fn new(name: String) -> Result<Self, crate::LdkError> {
+		let mut ret = lightning::util::persist::UpdateName::new(name);
+		match ret {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 }
