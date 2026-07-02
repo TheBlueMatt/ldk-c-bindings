@@ -142,6 +142,12 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("lightning::chain::ClaimId", "ClaimId")),
 		"std::path::PathBuf" =>
 			Some(("std::path::PathBuf", "PathBuf")),
+		"bitcoin::secp256k1::Scalar"|"secp256k1::Scalar" =>
+			Some(("bitcoin::secp256k1::Scalar", "Scalar")),
+		"bitcoin::secp256k1::ecdh::SharedSecret" =>
+			Some(("bitcoin::secp256k1::ecdh::SharedSecret", "SharedSecret")),
+		"bitcoin::secp256k1::ecdsa::RecoverableSignature" =>
+			Some(("bitcoin::secp256k1::ecdsa::RecoverableSignature", "RecoverableSignature")),
 		_ => None,
 	}
 }
@@ -152,7 +158,8 @@ fn well_known_custom_type_names() -> &'static [&'static str] {
 	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash",
 	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
 	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
-	  "Network", "Amount", "Weight", "FeeRate", "LockTime", "PathBuf"]
+	  "Network", "Amount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
+	  "RecoverableSignature"]
 }
 
 /// Returns true if the given enum can be mapped as a plain (mirrored) uniffi enum, ie if all its
@@ -727,7 +734,8 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			if p.qself.is_some() { return None; }
 			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
 			match &resolved as &str {
-				"u8"|"u16"|"u32"|"u64"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
+				// Note that u128 is passed over the FFI as 16 LE bytes (see custom_types.rs)
+				"u8"|"u16"|"u32"|"u64"|"u128"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
 					Some(FieldConv::Prim(resolved)),
 				// uniffi natively supports Duration and SystemTime (both of which are Copy), so
 				// simply pass them through.
@@ -2451,6 +2459,58 @@ uniffi::custom_type!(PathBuf, String, {{
 	remote,
 	lower: |path| path.to_string_lossy().into_owned(),
 	try_lift: |v| Ok(std::path::PathBuf::from(v)),
+}});
+
+// u128s are passed across the FFI as 16 little-endian bytes.
+uniffi::custom_type!(u128, Vec<u8>, {{
+	remote,
+	lower: |v| v.to_le_bytes().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 16] = v[..].try_into()?;
+		Ok(u128::from_le_bytes(arr))
+	}},
+}});
+
+/// A secp256k1 scalar, passed across the FFI as 32 big-endian bytes.
+pub use bitcoin::secp256k1::Scalar;
+uniffi::custom_type!(Scalar, Vec<u8>, {{
+	remote,
+	lower: |scalar| scalar.to_be_bytes().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::secp256k1::Scalar::from_be_bytes(arr)?)
+	}},
+}});
+
+/// The result of an ECDH key agreement, passed across the FFI as 32 bytes.
+pub use bitcoin::secp256k1::ecdh::SharedSecret;
+uniffi::custom_type!(SharedSecret, Vec<u8>, {{
+	remote,
+	lower: |secret| secret.secret_bytes().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::secp256k1::ecdh::SharedSecret::from_bytes(arr))
+	}},
+}});
+
+/// A recoverable ECDSA signature, passed across the FFI as the 64-byte compact signature
+/// followed by the recovery id byte (0-3).
+pub use bitcoin::secp256k1::ecdsa::RecoverableSignature;
+uniffi::custom_type!(RecoverableSignature, Vec<u8>, {{
+	remote,
+	lower: |sig| {{
+		let (recid, compact) = sig.serialize_compact();
+		let mut res = compact.to_vec();
+		res.push(recid.to_i32() as u8);
+		res
+	}},
+	try_lift: |v| {{
+		if v.len() != 65 {{
+			return Err(uniffi::deps::anyhow::anyhow!("RecoverableSignatures must be 65 bytes"));
+		}}
+		let recid = bitcoin::secp256k1::ecdsa::RecoveryId::from_i32(v[64] as i32)?;
+		Ok(bitcoin::secp256k1::ecdsa::RecoverableSignature::from_compact(&v[..64], recid)?)
+	}},
 }});
 
 /// The hash of a lightning payment, passed across the FFI as 32 bytes.
