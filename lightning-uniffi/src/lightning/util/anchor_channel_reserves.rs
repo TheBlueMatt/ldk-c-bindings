@@ -45,6 +45,11 @@ impl AnchorChannelReserveContext {
 			taproot_wallet: taproot_wallet_arg,
 		}) }
 	}
+	/// Constructs a AnchorChannelReserveContext with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// An upper bound fee rate estimate used to calculate the anchor channel reserve that is
 	/// sufficient to provide fees for all required transactions.
 	pub fn get_upper_bound_fee_rate(&self) -> bitcoin::FeeRate {

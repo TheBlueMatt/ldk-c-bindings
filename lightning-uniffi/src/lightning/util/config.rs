@@ -36,6 +36,11 @@ impl ChannelHandshakeConfig {
 			our_max_accepted_htlcs: our_max_accepted_htlcs_arg,
 		}) }
 	}
+	/// Constructs a ChannelHandshakeConfig with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// Confirmations we will wait for before considering the channel locked in.
 	/// Applied only for inbound channels (see [`ChannelHandshakeLimits::max_minimum_depth`] for the
 	/// equivalent limit applied to outbound channels).
@@ -496,6 +501,11 @@ impl ChannelHandshakeLimits {
 			their_to_self_delay: their_to_self_delay_arg,
 		}) }
 	}
+	/// Constructs a ChannelHandshakeLimits with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// Minimum allowed satoshis when a channel is funded. This is supplied by the sender and so
 	/// only applies to inbound channels.
 	///
@@ -774,6 +784,11 @@ impl ChannelConfig {
 			accept_underpaying_htlcs: accept_underpaying_htlcs_arg,
 		}) }
 	}
+	/// Constructs a ChannelConfig with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// Serialize the ChannelConfig object into a byte array which can be read by ChannelConfig::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -1036,6 +1051,11 @@ impl ChannelConfigUpdate {
 			accept_underpaying_htlcs: accept_underpaying_htlcs_arg.map(|inner_arg| inner_arg),
 		}) }
 	}
+	/// Constructs a ChannelConfigUpdate with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// Amount (in millionths of a satoshi) charged per satoshi for payments forwarded outbound over the channel. See
 	/// [`ChannelConfig::forwarding_fee_proportional_millionths`].
 	pub fn get_forwarding_fee_proportional_millionths(&self) -> Option<u32> {
@@ -1135,6 +1155,11 @@ impl UserConfig {
 			hold_outbound_htlcs_at_next_hop: hold_outbound_htlcs_at_next_hop_arg,
 			reject_inbound_splices: reject_inbound_splices_arg,
 		}) }
+	}
+	/// Constructs a UserConfig with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// Channel handshake config that we propose to our counterparty.
 	pub fn get_channel_handshake_config(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig> {
@@ -1430,6 +1455,11 @@ impl ChannelConfigOverrides {
 			update_overrides: update_overrides_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}) }
 	}
+	/// Constructs a ChannelConfigOverrides with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// Overrides for channel handshake parameters.
 	pub fn get_handshake_overrides(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfigUpdate>> {
 		let inner_lock = self.inner.read().unwrap();
@@ -1471,6 +1501,11 @@ impl ChannelHandshakeConfigUpdate {
 			max_accepted_htlcs: max_accepted_htlcs_arg.map(|inner_arg| inner_arg),
 			channel_reserve_proportional_millionths: channel_reserve_proportional_millionths_arg.map(|inner_arg| inner_arg),
 		}) }
+	}
+	/// Constructs a ChannelHandshakeConfigUpdate with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// Overrides the percentage of the channel value we will cap the total value of outstanding inbound HTLCs to. See
 	/// [`ChannelHandshakeConfig::max_inbound_htlc_value_in_flight_percent_of_channel`].

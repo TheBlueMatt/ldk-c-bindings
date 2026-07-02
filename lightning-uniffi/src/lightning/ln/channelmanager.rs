@@ -351,6 +351,11 @@ impl OptionalOfferPaymentParams {
 			retry_strategy: retry_strategy_arg.into_native(),
 		}) }
 	}
+	/// Constructs a OptionalOfferPaymentParams with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// A note that is communicated to the recipient about this payment via
 	/// [`InvoiceRequest::payer_note`].
 	pub fn get_payer_note(&self) -> Option<String> {
@@ -1703,6 +1708,11 @@ impl Bolt11InvoiceParameters {
 			min_final_cltv_expiry_delta: min_final_cltv_expiry_delta_arg.map(|inner_arg| inner_arg),
 			payment_hash: payment_hash_arg.map(|inner_arg| inner_arg),
 		}) }
+	}
+	/// Constructs a Bolt11InvoiceParameters with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// The amount for the invoice, if any.
 	pub fn get_amount_msats(&self) -> Option<u64> {

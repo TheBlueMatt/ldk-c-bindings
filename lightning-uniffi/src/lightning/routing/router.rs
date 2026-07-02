@@ -8,6 +8,49 @@
 
 //! The router finds paths within a [`NetworkGraph`] for a payment.
 
+/// A [`Router`] implemented using [`find_route`].
+///
+/// # Privacy
+///
+/// Creating [`BlindedPaymentPath`]s may affect privacy since, if a suitable path cannot be found,
+/// it will create a one-hop path using the recipient as the introduction node if it is an announced
+/// node. Otherwise, there is no way to find a path to the introduction node in order to send a
+/// payment, and thus an `Err` is returned.
+#[derive(uniffi::Object)]
+pub struct DefaultRouter {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::routing::router::DefaultRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>>>>,
+}
+#[uniffi::export]
+impl DefaultRouter {
+	/// Creates a new router.
+	#[uniffi::constructor]
+	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, scorer: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScorer>, score_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> Self {
+		let mut ret = <lightning::routing::router::DefaultRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>>>>::new(std::sync::Arc::clone(&network_graph.inner), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::clone(&scorer.inner), { let inner_lock = score_params.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+}
+
+/// DefaultRouter can be used directly anywhere an implementation of Router is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Router for DefaultRouter {
+	fn find_route(&self, payer: bitcoin::secp256k1::PublicKey, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, first_hops: Option<Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>>, inflight_htlcs: std::sync::Arc<crate::lightning::routing::router::InFlightHtlcs>) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::LdkError> {
+		let mut ret = lightning::routing::router::Router::find_route(&*self.inner, &payer, &*route_params.inner.read().unwrap(), first_hops.as_ref().map(|v| v.iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()).as_ref().map(|v| v.iter().collect::<Vec<_>>()).as_ref().map(|v| &v[..]), { let inner_lock = inflight_htlcs.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::routing::router::Route { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn create_blinded_payment_paths(&self, recipient: bitcoin::secp256k1::PublicKey, first_hops: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, amount_msats: Option<u64>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, crate::LdkError> {
+		let mut ret = lightning::routing::router::Router::create_blinded_payment_paths(&*self.inner, recipient, first_hops.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), { let inner_lock = tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, amount_msats.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
 /// A trait defining behavior for routing a payment.
 #[uniffi::export(with_foreign)]
 pub trait Router: Send + Sync {
@@ -824,6 +867,11 @@ impl RouteParametersConfig {
 			max_path_count: max_path_count_arg,
 			max_channel_saturation_power_of_half: max_channel_saturation_power_of_half_arg,
 		}) }
+	}
+	/// Constructs a RouteParametersConfig with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// Serialize the RouteParametersConfig object into a byte array which can be read by RouteParametersConfig::read
 	pub fn write(&self) -> Vec<u8> {

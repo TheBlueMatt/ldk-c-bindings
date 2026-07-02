@@ -16,6 +16,11 @@ pub struct UntrustedString {
 }
 #[uniffi::export]
 impl UntrustedString {
+	/// Constructs a UntrustedString with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// Serialize the UntrustedString object into a byte array which can be read by UntrustedString::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())

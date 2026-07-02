@@ -536,6 +536,11 @@ pub struct Description {
 }
 #[uniffi::export]
 impl Description {
+	/// Constructs a Description with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
 	/// Creates a new `Description` if `description` is at most 1023 * 5 bits (i.e., 639 bytes)
 	/// long, and returns [`CreationError::DescriptionTooLong`] otherwise.
 	///
