@@ -484,7 +484,8 @@ impl ChannelDetails {
 	/// [`outbound_scid_alias`]: Self::outbound_scid_alias
 	/// [`get_inbound_payment_scid`]: Self::get_inbound_payment_scid
 	/// [`get_outbound_payment_scid`]: Self::get_outbound_payment_scid
-	/// [`confirmations_required`]: Self::confirmations_required
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_short_channel_id(&self) -> Option<u64> {
 		let inner_val = &self.inner.short_channel_id;
 		inner_val.as_ref().map(|inner_val| *inner_val)

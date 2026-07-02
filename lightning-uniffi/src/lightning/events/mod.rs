@@ -73,19 +73,16 @@ pub enum PaymentPurpose {
 		/// this can be passed directly to [`ChannelManager::claim_funds`] to claim the payment. No
 		/// action is needed when seen in [`Event::PaymentClaimed`].
 		///
-		/// [`ChannelManager::create_inbound_payment`]: crate::ln::channelmanager::ChannelManager::create_inbound_payment
-		/// [`ChannelManager::claim_funds`]: crate::ln::channelmanager::ChannelManager::claim_funds
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		payment_preimage: Option<lightning_types::payment::PaymentPreimage>,
 		/// The \"payment secret\". This authenticates the sender to the recipient, preventing a
 		/// number of deanonymization attacks during the routing process.
 		/// It is provided here for your reference, however its accuracy is enforced directly by
 		/// [`ChannelManager`] using the values you previously provided to
 		/// [`ChannelManager::create_inbound_payment`] or
-		/// [`ChannelManager::create_inbound_payment_for_hash`].
 		///
-		/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
-		/// [`ChannelManager::create_inbound_payment`]: crate::ln::channelmanager::ChannelManager::create_inbound_payment
-		/// [`ChannelManager::create_inbound_payment_for_hash`]: crate::ln::channelmanager::ChannelManager::create_inbound_payment_for_hash
+		/// (documentation truncated - see the rust-lightning documentation)
 		payment_secret: lightning_types::payment::PaymentSecret,
 	},
 	/// A payment for a BOLT 12 [`Offer`].
@@ -111,7 +108,8 @@ pub enum PaymentPurpose {
 		/// resolve to many recipients.
 		///
 		/// [`Offer`]: crate::offers::offer::Offer
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		payment_context: std::sync::Arc<crate::lightning::blinded_path::payment::Bolt12OfferContext>,
 	},
 	/// A payment for a BOLT 12 [`Refund`].
@@ -240,7 +238,8 @@ impl ClaimedHTLC {
 	///
 	/// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	/// [`UserConfig::manually_accept_inbound_channels`]: crate::util::config::UserConfig::manually_accept_inbound_channels
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_user_channel_id(&self) -> u128 {
 		let inner_val = &self.inner.user_channel_id;
 		*inner_val
@@ -313,16 +312,16 @@ pub enum ClosureReason {
 		/// transaction was (or might have been) broadcasted, and `Some(false)` for any channels
 		/// closed prior to their funding transaction being broadcasted.
 		///
-		/// This will be `None` for objects generated or written by LDK 0.0.123 and
-		/// earlier.
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		broadcasted_latest_txn: Option<bool>,
 		/// The error message provided to [`ChannelManager::force_close_broadcasting_latest_txn`] or
 		/// [`ChannelManager::force_close_all_channels_broadcasting_latest_txn`].
 		///
 		/// This will be the empty string for objects generated or written by LDK 0.1 and earlier.
 		///
-		/// [`ChannelManager::force_close_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_broadcasting_latest_txn
-		/// [`ChannelManager::force_close_all_channels_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_all_channels_broadcasting_latest_txn
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		message: String,
 	},
 	/// The channel was closed after negotiating a cooperative close and we've now broadcasted
@@ -394,7 +393,8 @@ pub enum ClosureReason {
 	///
 	/// [`FeeEstimator`]: crate::chain::chaininterface::FeeEstimator
 	/// [`ConfirmationTarget::MinAllowedAnchorChannelRemoteFee`]: crate::chain::chaininterface::ConfirmationTarget::MinAllowedAnchorChannelRemoteFee
-	/// [`ConfirmationTarget::MinAllowedNonAnchorChannelRemoteFee`]: crate::chain::chaininterface::ConfirmationTarget::MinAllowedNonAnchorChannelRemoteFee
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	PeerFeerateTooLow {
 		/// The feerate on our channel set by our peer.
 		peer_feerate_sat_per_kw: u32,

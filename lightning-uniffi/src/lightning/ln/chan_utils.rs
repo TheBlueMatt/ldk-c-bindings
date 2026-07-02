@@ -106,6 +106,26 @@ impl CounterpartyCommitmentSecrets {
 	}
 }
 
+/// Derives a per-commitment-transaction private key (eg an htlc key or delayed_payment key)
+/// from the base secret and the per_commitment_point.
+#[uniffi::export]
+pub fn derive_private_key(per_commitment_point: bitcoin::secp256k1::PublicKey, base_secret: bitcoin::secp256k1::SecretKey) -> bitcoin::secp256k1::SecretKey {
+	let mut ret = lightning::ln::chan_utils::derive_private_key(&bitcoin::secp256k1::global::SECP256K1, &per_commitment_point, &base_secret);
+	ret
+}
+
+/// Derives a per-commitment-transaction revocation key from its constituent parts.
+///
+/// Only the cheating participant owns a valid witness to propagate a revoked
+/// commitment transaction, thus per_commitment_secret always come from cheater
+/// and revocation_base_secret always come from punisher, which is the broadcaster
+/// of the transaction spending with this key knowledge.
+#[uniffi::export]
+pub fn derive_private_revocation_key(per_commitment_secret: bitcoin::secp256k1::SecretKey, countersignatory_revocation_base_secret: bitcoin::secp256k1::SecretKey) -> bitcoin::secp256k1::SecretKey {
+	let mut ret = lightning::ln::chan_utils::derive_private_revocation_key(&bitcoin::secp256k1::global::SECP256K1, &per_commitment_secret, &countersignatory_revocation_base_secret);
+	ret
+}
+
 /// The set of public keys which are used in the creation of one commitment transaction.
 /// These are derived from the channel base keys and per-commitment data.
 ///
@@ -173,6 +193,20 @@ impl TxCreationKeys {
 	pub fn get_broadcaster_delayed_payment_key(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentKey> {
 		let inner_val = &self.inner.broadcaster_delayed_payment_key;
 		std::sync::Arc::new(crate::lightning::ln::channel_keys::DelayedPaymentKey { inner: Clone::clone(inner_val) })
+	}
+	/// Create per-state keys from channel base points and the per-commitment point.
+	/// Key set is asymmetric and can't be used as part of counter-signatory set of transactions.
+	#[uniffi::constructor]
+	pub fn derive_new(per_commitment_point: bitcoin::secp256k1::PublicKey, broadcaster_delayed_payment_base: std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentBasepoint>, broadcaster_htlc_base: std::sync::Arc<crate::lightning::ln::channel_keys::HtlcBasepoint>, countersignatory_revocation_base: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationBasepoint>, countersignatory_htlc_base: std::sync::Arc<crate::lightning::ln::channel_keys::HtlcBasepoint>) -> Self {
+		let mut ret = <lightning::ln::chan_utils::TxCreationKeys>::derive_new(&bitcoin::secp256k1::global::SECP256K1, &per_commitment_point, &broadcaster_delayed_payment_base.inner, &broadcaster_htlc_base.inner, &countersignatory_revocation_base.inner, &countersignatory_htlc_base.inner);
+		Self { inner: ret }
+	}
+	/// Generate per-state keys from channel static keys.
+	/// Key set is asymmetric and can't be used as part of counter-signatory set of transactions.
+	#[uniffi::constructor]
+	pub fn from_channel_static_keys(per_commitment_point: bitcoin::secp256k1::PublicKey, broadcaster_keys: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys>, countersignatory_keys: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys>) -> Self {
+		let mut ret = <lightning::ln::chan_utils::TxCreationKeys>::from_channel_static_keys(&per_commitment_point, &broadcaster_keys.inner, &countersignatory_keys.inner, &bitcoin::secp256k1::global::SECP256K1);
+		Self { inner: ret }
 	}
 }
 
@@ -559,6 +593,11 @@ impl BuiltCommitmentTransaction {
 	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
 		let inner_val = &self.inner.txid;
 		Clone::clone(inner_val)
+	}
+	/// Signs the counterparty's commitment transaction.
+	pub fn sign_counterparty_commitment(&self, funding_key: bitcoin::secp256k1::SecretKey, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64) -> bitcoin::secp256k1::ecdsa::Signature {
+		let mut ret = self.inner.sign_counterparty_commitment(&funding_key, &funding_redeemscript, channel_value_satoshis, &bitcoin::secp256k1::global::SECP256K1);
+		ret
 	}
 }
 

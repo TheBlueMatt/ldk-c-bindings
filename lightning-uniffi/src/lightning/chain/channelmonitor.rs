@@ -195,19 +195,8 @@ pub enum Balance {
 		/// transactions that can hit the chain. Typically, a channel only has one valid holder
 		/// commitment transaction that spends the current funding output. As soon as a channel is
 		/// spliced, an alternative holder commitment transaction exists spending the new funding
-		/// output. More alternative holder commitment transactions can exist as the splice remains
-		/// pending and RBF attempts are made.
 		///
-		/// The candidates are sorted by the order in which the holder commitment transactions were
-		/// negotiated. When only one candidate exists, the channel does not have a splice pending.
-		/// When multiple candidates exist, the last one reflects the balance of the
-		/// latest splice/RBF attempt, while the first reflects the balance prior to the splice
-		/// occurring.
-		///
-		/// Entries remain in this vec until the pending splice has reached [`ANTI_REORG_DELAY`]
-		/// confirmations, at which point any conflicts will be removed. Once a splice confirms
-		/// [`Self::ClaimableOnChannelClose::confirmed_balance_candidate_index`] will point to the
-		/// confirmed entry, even if it has fewer than [`ANTI_REORG_DELAY`] confirmations.
+		/// (documentation truncated - see the rust-lightning documentation)
 		balance_candidates: Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::HolderCommitmentTransactionBalance>>,
 		/// The index within [`Balance::ClaimableOnChannelClose::balance_candidates`] for the
 		/// balance according to the current onchain state of the channel. This can be helpful when
@@ -218,28 +207,22 @@ pub enum Balance {
 		/// from us and are related to a payment which was sent by us. This is the sum of the
 		/// millisatoshis part of all HTLCs which are otherwise represented by
 		/// [`Balance::MaybeTimeoutClaimableHTLC`] with their
-		/// [`Balance::MaybeTimeoutClaimableHTLC::outbound_payment`] flag set, as well as any dust
-		/// HTLCs which would otherwise be represented the same.
 		///
-		/// This amount (rounded up to a whole satoshi value) will not be included in `amount_satoshis`.
+		/// (documentation truncated - see the rust-lightning documentation)
 		outbound_payment_htlc_rounded_msat: u64,
 		/// The amount of millisatoshis which has been burned to fees from HTLCs which are outbound
 		/// from us and are related to a forwarded HTLC. This is the sum of the millisatoshis part
 		/// of all HTLCs which are otherwise represented by [`Balance::MaybeTimeoutClaimableHTLC`]
 		/// with their [`Balance::MaybeTimeoutClaimableHTLC::outbound_payment`] flag *not* set, as
-		/// well as any dust HTLCs which would otherwise be represented the same.
 		///
-		/// This amount (rounded up to a whole satoshi value) will not be included in `amount_satoshis`.
+		/// (documentation truncated - see the rust-lightning documentation)
 		outbound_forwarded_htlc_rounded_msat: u64,
 		/// The amount of millisatoshis which has been burned to fees from HTLCs which are inbound
 		/// to us and for which we know the preimage. This is the sum of the millisatoshis part of
 		/// all HTLCs which would be represented by [`Balance::ContentiousClaimable`] on channel
 		/// close, but whose current value is included in
-		/// [`HolderCommitmentTransactionBalance::amount_satoshis`], as well as any dust HTLCs which
-		/// would otherwise be represented the same.
 		///
-		/// This amount (rounded up to a whole satoshi value) will not be included in the counterparty's
-		/// `amount_satoshis`.
+		/// (documentation truncated - see the rust-lightning documentation)
 		inbound_claiming_htlc_rounded_msat: u64,
 		/// The amount of millisatoshis which has been burned to fees from HTLCs which are inbound
 		/// to us and for which we do not know the preimage. This is the sum of the millisatoshis
@@ -247,8 +230,8 @@ pub enum Balance {
 		/// on channel close, as well as any dust HTLCs which would otherwise be represented the
 		/// same.
 		///
-		/// This amount (rounded up to a whole satoshi value) will not be included in the counterparty's
-		/// `amount_satoshis`.
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		inbound_htlc_rounded_msat: u64,
 	},
 	/// The channel has been closed, and the given balance is ours but awaiting confirmations until

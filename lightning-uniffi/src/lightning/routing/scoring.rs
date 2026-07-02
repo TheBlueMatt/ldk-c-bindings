@@ -282,7 +282,8 @@ impl ProbabilisticScoringFeeParameters {
 	///                              hop).
 	///
 	/// [`base_penalty_msat`]: Self::base_penalty_msat
-	/// [`historical_liquidity_penalty_amount_multiplier_msat`]: Self::historical_liquidity_penalty_amount_multiplier_msat
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_base_penalty_amount_multiplier_msat(&self) -> u64 {
 		let inner_val = &self.inner.base_penalty_amount_multiplier_msat;
 		*inner_val
@@ -301,13 +302,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// `-log10(success_probability) * liquidity_penalty_multiplier_msat`
 	///
 	/// In testing, this scoring model performs much worse than the historical scoring model
-	/// configured with the [`historical_liquidity_penalty_multiplier_msat`] and thus is disabled
-	/// by default.
 	///
-	/// Default value: 0 msat
-	///
-	/// [`liquidity_offset_half_life`]: ProbabilisticScoringDecayParameters::liquidity_offset_half_life
-	/// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_liquidity_penalty_multiplier_msat(&self) -> u64 {
 		let inner_val = &self.inner.liquidity_penalty_multiplier_msat;
 		*inner_val
@@ -326,16 +322,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// In practice, this means for 0.1 success probability (`-log10(0.1) == 1`) each `2^20`th of
 	/// the amount will result in a penalty of the multiplier. And, as the success probability
 	/// decreases, the negative `log10` weighting will increase dramatically. For higher success
-	/// probabilities, the multiplier will have a decreasing effect as the negative `log10` will
-	/// fall below `1`.
 	///
-	/// In testing, this scoring model performs much worse than the historical scoring model
-	/// configured with the [`historical_liquidity_penalty_amount_multiplier_msat`] and thus is
-	/// disabled by default.
-	///
-	/// Default value: 0 msat
-	///
-	/// [`historical_liquidity_penalty_amount_multiplier_msat`]: Self::historical_liquidity_penalty_amount_multiplier_msat
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_liquidity_penalty_amount_multiplier_msat(&self) -> u64 {
 		let inner_val = &self.inner.liquidity_penalty_amount_multiplier_msat;
 		*inner_val
@@ -354,7 +342,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// Default value: 10,000 msat (i.e. willing to pay 1 sat to avoid an 80% probability channel,
 	///                            or 6 sats to avoid a 25% probability channel).
 	///
-	/// [`liquidity_penalty_multiplier_msat`]: Self::liquidity_penalty_multiplier_msat
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_historical_liquidity_penalty_multiplier_msat(&self) -> u64 {
 		let inner_val = &self.inner.historical_liquidity_penalty_multiplier_msat;
 		*inner_val
@@ -372,14 +361,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// of using only our latest estimate for the current liquidity available in the channel, it
 	/// estimates success probability based on the estimated liquidity available in the channel
 	/// through history. Specifically, every time we update our liquidity bounds on a given
-	/// channel, we track which of several buckets those bounds fall into, exponentially decaying
-	/// the probability of each bucket as new samples are added.
 	///
-	/// Default value: 1,250 msat (i.e. willing to pay about 0.125 bps per hop to avoid 78%
-	///                            probability channels, or 0.5bps to avoid a 38% probability
-	///                            channel).
-	///
-	/// [`liquidity_penalty_amount_multiplier_msat`]: Self::liquidity_penalty_amount_multiplier_msat
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_historical_liquidity_penalty_amount_multiplier_msat(&self) -> u64 {
 		let inner_val = &self.inner.historical_liquidity_penalty_amount_multiplier_msat;
 		*inner_val
@@ -411,8 +394,8 @@ impl ProbabilisticScoringFeeParameters {
 	///
 	/// [`liquidity_penalty_multiplier_msat`]: Self::liquidity_penalty_multiplier_msat
 	/// [`liquidity_penalty_amount_multiplier_msat`]: Self::liquidity_penalty_amount_multiplier_msat
-	/// [`base_penalty_msat`]: Self::base_penalty_msat
-	/// [`anti_probing_penalty_msat`]: Self::anti_probing_penalty_msat
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_considered_impossible_penalty_msat(&self) -> u64 {
 		let inner_val = &self.inner.considered_impossible_penalty_msat;
 		*inner_val
@@ -432,11 +415,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// channels and flows in the network are often unbalanced, leaving liquidity usually
 	/// unavailable.
 	///
-	/// Thus, for the \"best\" routes, leave this flag `false`. However, the flag does imply a number
-	/// of floating-point multiplications in the hottest routing code, which may lead to routing
-	/// performance degradation on some machines.
 	///
-	/// Default value: false
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_linear_success_probability(&self) -> bool {
 		let inner_val = &self.inner.linear_success_probability;
 		*inner_val
@@ -457,11 +437,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// As this is a maximum value, when setting this you should consider it in relation to the
 	/// other values set to ensure that, at maximum, we strongly avoid paths which we recently
 	/// tried (similar to if they have a low success probability). For example, you might set this
-	/// to be the sum of [`Self::base_penalty_msat`] and
-	/// [`Self::historical_liquidity_penalty_multiplier_msat`] (plus some multiple of their
-	/// corresponding `amount_multiplier`s).
 	///
-	/// Default value: 0
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_probing_diversity_penalty_msat(&self) -> u64 {
 		let inner_val = &self.inner.probing_diversity_penalty_msat;
 		*inner_val
@@ -520,8 +497,8 @@ impl ProbabilisticScoringDecayParameters {
 	///
 	/// # Note
 	///
-	/// When not built with the `std` feature, time will never elapse. Therefore, the channel
-	/// liquidity knowledge will never decay except when the bounds cross.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_liquidity_offset_half_life(&self) -> std::time::Duration {
 		let inner_val = &self.inner.liquidity_offset_half_life;
 		*inner_val

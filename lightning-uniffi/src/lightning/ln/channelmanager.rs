@@ -302,6 +302,1062 @@ pub struct FailureCode {
 	pub(crate) inner: lightning::ln::channelmanager::FailureCode,
 }
 
+/// A lightning node's channel state machine and payment management logic, which facilitates
+/// sending, forwarding, and receiving payments through lightning channels.
+///
+/// [`ChannelManager`] is parameterized by a number of components to achieve this.
+/// - [`chain::Watch`] (typically [`ChainMonitor`]) for on-chain monitoring and enforcement of each
+///   channel
+/// - [`BroadcasterInterface`] for broadcasting transactions related to opening, funding, and
+///   closing channels
+/// - [`EntropySource`] for providing random data needed for cryptographic operations
+/// - [`NodeSigner`] for cryptographic operations scoped to the node
+/// - [`SignerProvider`] for providing signers whose operations are scoped to individual channels
+/// - [`FeeEstimator`] to determine transaction fee rates needed to have a transaction mined in a
+///   timely manner
+/// - [`Router`] for finding payment paths when initiating and retrying payments
+/// - [`MessageRouter`] for finding message paths when initiating and retrying onion messages
+/// - [`Logger`] for logging operational information of varying degrees
+///
+/// Additionally, it implements the following traits:
+/// - [`ChannelMessageHandler`] to handle off-chain channel activity from peers
+/// - [`BaseMessageHandler`] to handle peer dis/connection and send messages to peers
+/// - [`OffersMessageHandler`] for BOLT 12 message handling and sending
+/// - [`EventsProvider`] to generate user-actionable [`Event`]s
+/// - [`chain::Listen`] and [`chain::Confirm`] for notification of on-chain activity
+///
+/// Thus, [`ChannelManager`] is typically used to parameterize a [`MessageHandler`] and an
+/// [`OnionMessenger`]. The latter is required to support BOLT 12 functionality.
+///
+/// # `ChannelManager` vs `ChannelMonitor`
+///
+/// It's important to distinguish between the *off-chain* management and *on-chain* enforcement of
+/// lightning channels. [`ChannelManager`] exchanges messages with peers to manage the off-chain
+/// state of each channel. During this process, it generates a [`ChannelMonitor`] for each channel
+/// and a [`ChannelMonitorUpdate`] for each relevant change, notifying its parameterized
+/// [`chain::Watch`] of them.
+///
+/// An implementation of [`chain::Watch`], such as [`ChainMonitor`], is responsible for aggregating
+/// these [`ChannelMonitor`]s and applying any [`ChannelMonitorUpdate`]s to them. It then monitors
+/// for any pertinent on-chain activity, enforcing claims as needed.
+///
+/// This division of off-chain management and on-chain enforcement allows for interesting node
+/// setups. For instance, on-chain enforcement could be moved to a separate host or have added
+/// redundancy, possibly as a watchtower. See [`chain::Watch`] for the relevant interface.
+///
+/// # Initialization
+///
+/// Use [`ChannelManager::new`] with the most recent [`BlockHash`] when creating a fresh instance.
+/// Otherwise, if restarting, construct [`ChannelManagerReadArgs`] with the necessary parameters and
+/// references to any deserialized [`ChannelMonitor`]s that were previously persisted. Use this to
+/// deserialize the [`ChannelManager`] and feed it any new chain data since it was last online, as
+/// detailed in the [`ChannelManagerReadArgs`] documentation.
+///
+/// ```
+/// use bitcoin::BlockHash;
+/// use bitcoin::network::Network;
+/// use lightning::chain::BestBlock;
+/// # use lightning::chain::channelmonitor::ChannelMonitor;
+/// use lightning::ln::channelmanager::{ChainParameters, ChannelManager, ChannelManagerReadArgs};
+/// # use lightning::routing::gossip::NetworkGraph;
+/// use lightning::util::config::UserConfig;
+/// use lightning::util::ser::ReadableArgs;
+///
+/// # fn read_channel_monitors() -> Vec<ChannelMonitor<lightning::sign::InMemorySigner>> { vec![] }
+/// # fn example<
+/// #     'a,
+/// #     L: lightning::util::logger::Logger,
+/// #     ES: lightning::sign::EntropySource,
+/// #     S: for <'b> lightning::routing::scoring::LockableScore<'b, ScoreLookUp = SL>,
+///
+/// (documentation truncated - see the rust-lightning documentation)
+#[derive(uniffi::Object)]
+pub struct ChannelManager {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+}
+#[uniffi::export]
+impl ChannelManager {
+	/// Serialize the ChannelManager object into a byte array which can be read by ChannelManager::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner)
+	}
+	/// Constructs a new `ChannelManager` to hold several channels and route between them.
+	///
+	/// The current time or latest block header time can be provided as the `current_timestamp`.
+	///
+	/// This is the main \"logic hub\" for all channel-related actions, and implements
+	/// [`ChannelMessageHandler`].
+	///
+	/// Non-proportional fees are fixed according to our risk using the provided fee estimator.
+	///
+	/// Users need to notify the new `ChannelManager` when a new block is connected or
+	/// disconnected using its [`block_connected`] and [`blocks_disconnected`] methods, starting
+	/// from after [`params.best_block.block_hash`]. See [`chain::Listen`] and [`chain::Confirm`] for
+	/// more details.
+	///
+	/// [`block_connected`]: chain::Listen::block_connected
+	/// [`blocks_disconnected`]: chain::Listen::blocks_disconnected
+	/// [`params.best_block.block_hash`]: chain::BestBlock::block_hash
+	#[uniffi::constructor]
+	pub fn new(fee_est: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>, tx_broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, signer_provider: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>, config: std::sync::Arc<crate::lightning::util::config::UserConfig>, params: std::sync::Arc<crate::lightning::ln::channelmanager::ChainParameters>, current_timestamp: u32) -> Self {
+		let mut ret = <lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new(std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_est }), std::sync::Arc::clone(&chain_monitor.inner), std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: tx_broadcaster }), std::sync::Arc::new(crate::lightning::routing::router::RouterAdapter { inner: router }), std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), std::sync::Arc::new(crate::lightning::sign::SignerProviderAdapter { inner: signer_provider }), Clone::clone(&config.inner), Clone::clone(&params.inner), current_timestamp);
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// Gets the current [`UserConfig`] which controls some global behavior and includes the
+	/// default configuration applied to all new channels.
+	pub fn get_current_config(&self) -> std::sync::Arc<crate::lightning::util::config::UserConfig> {
+		let mut ret = self.inner.get_current_config();
+		std::sync::Arc::new(crate::lightning::util::config::UserConfig { inner: ret })
+	}
+	/// Updates the current [`UserConfig`] which controls some global behavior and includes the
+	/// default configuration applied to all new channels.
+	pub fn set_current_config(&self, new_config: std::sync::Arc<crate::lightning::util::config::UserConfig>) {
+		let mut ret = self.inner.set_current_config(Clone::clone(&new_config.inner));
+		ret
+	}
+	/// Creates a new outbound channel to the given remote node and with the given value.
+	///
+	/// `user_channel_id` will be provided back as in
+	/// [`Event::FundingGenerationReady::user_channel_id`] to allow tracking of which events
+	/// correspond with which `create_channel` call. Note that the `user_channel_id` defaults to a
+	/// randomized value for inbound channels. `user_channel_id` has no meaning inside of LDK, it
+	/// is simply copied to events and otherwise ignored.
+	///
+	/// Raises [`APIError::APIMisuseError`] when `channel_value_satoshis` > 2**24 or `push_msat` is
+	/// greater than `channel_value_satoshis * 1k` or `channel_value_satoshis < 1000`.
+	///
+	/// Raises [`APIError::ChannelUnavailable`] if the channel cannot be opened due to failing to
+	/// generate a shutdown scriptpubkey or destination script set by
+	/// [`SignerProvider::get_shutdown_scriptpubkey`] or [`SignerProvider::get_destination_script`].
+	///
+	/// Note that we do not check if you are currently connected to the given peer. If no
+	/// connection is available, the outbound `open_channel` message may fail to send, resulting in
+	/// the channel eventually being silently forgotten (dropped on reload).
+	///
+	/// If `temporary_channel_id` is specified, it will be used as the temporary channel ID of the
+	/// channel. Otherwise, a random one will be generated for you.
+	///
+	/// Returns the new Channel's temporary `channel_id`. This ID will appear as
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn create_channel(&self, their_network_key: bitcoin::secp256k1::PublicKey, channel_value_satoshis: u64, push_msat: u64, user_channel_id: u128, temporary_channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, override_config: Option<std::sync::Arc<crate::lightning::util::config::UserConfig>>) -> Result<std::sync::Arc<crate::lightning::ln::types::ChannelId>, crate::LdkError> {
+		let mut ret = self.inner.create_channel(their_network_key, channel_value_satoshis, push_msat, user_channel_id, temporary_channel_id.map(|inner_arg| Clone::clone(&inner_arg.inner)), override_config.map(|inner_arg| Clone::clone(&inner_arg.inner)));
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: res })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Gets the list of open channels, in random order. See [`ChannelDetails`] field documentation for
+	/// more information.
+	pub fn list_channels(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>> {
+		let mut ret = self.inner.list_channels();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: inner_ret })).collect()
+	}
+	/// Gets the list of usable channels, in random order. Useful as an argument to
+	/// [`Router::find_route`] to ensure non-announced channels are used.
+	///
+	/// These are guaranteed to have their [`ChannelDetails::is_usable`] value set to true, see the
+	/// documentation for [`ChannelDetails::is_usable`] for more info on exactly what the criteria
+	/// are.
+	pub fn list_usable_channels(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>> {
+		let mut ret = self.inner.list_usable_channels();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: inner_ret })).collect()
+	}
+	/// Gets the list of channels we have with a given counterparty, in random order.
+	pub fn list_channels_with_counterparty(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>> {
+		let mut ret = self.inner.list_channels_with_counterparty(&counterparty_node_id);
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: inner_ret })).collect()
+	}
+	/// Returns in an undefined order recent payments that -- if not fulfilled -- have yet to find a
+	/// successful path, or have unresolved HTLCs.
+	///
+	/// This can be useful for payments that may have been prepared, but ultimately not sent, as a
+	/// result of a crash. If such a payment exists, is not listed here, and an
+	/// [`Event::PaymentSent`] has not been received, you may consider resending the payment.
+	///
+	/// [`Event::PaymentSent`]: events::Event::PaymentSent
+	pub fn list_recent_payments(&self) -> Vec<crate::lightning::ln::channelmanager::RecentPaymentDetails> {
+		let mut ret = self.inner.list_recent_payments();
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::channelmanager::RecentPaymentDetails::from_native(&inner_ret)).collect()
+	}
+	/// Begins the process of closing a channel. After this call (plus some timeout), no new HTLCs
+	/// will be accepted on the given channel, and after additional timeout/the closing of all
+	/// pending HTLCs, the channel will be closed on chain.
+	///
+	///  * If we are the channel initiator, we will pay between our [`ChannelCloseMinimum`] and
+	///    [`ChannelConfig::force_close_avoidance_max_fee_satoshis`] plus our [`NonAnchorChannelFee`]
+	///    fee estimate.
+	///  * If our counterparty is the channel initiator, we will require a channel closing
+	///    transaction feerate of at least our [`ChannelCloseMinimum`] feerate or the feerate which
+	///    would appear on a force-closure transaction, whichever is lower. We will allow our
+	///    counterparty to pay as much fee as they'd like, however.
+	///
+	/// May generate a [`SendShutdown`] message event on success, which should be relayed.
+	///
+	/// Raises [`APIError::ChannelUnavailable`] if the channel cannot be closed due to failing to
+	/// generate a shutdown scriptpubkey or destination script set by
+	/// [`SignerProvider::get_shutdown_scriptpubkey`]. A force-closure may be needed to close the
+	/// channel.
+	///
+	/// [`ChannelConfig::force_close_avoidance_max_fee_satoshis`]: crate::util::config::ChannelConfig::force_close_avoidance_max_fee_satoshis
+	/// [`ChannelCloseMinimum`]: crate::chain::chaininterface::ConfirmationTarget::ChannelCloseMinimum
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn close_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.close_channel(&channel_id.inner, &counterparty_node_id);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Begins the process of closing a channel. After this call (plus some timeout), no new HTLCs
+	/// will be accepted on the given channel, and after additional timeout/the closing of all
+	/// pending HTLCs, the channel will be closed on chain.
+	///
+	/// `target_feerate_sat_per_1000_weight` has different meanings depending on if we initiated
+	/// the channel being closed or not:
+	///  * If we are the channel initiator, we will pay at least this feerate on the closing
+	///    transaction. The upper-bound is set by
+	///    [`ChannelConfig::force_close_avoidance_max_fee_satoshis`] plus our [`NonAnchorChannelFee`]
+	///    fee estimate (or `target_feerate_sat_per_1000_weight`, if it is greater).
+	///  * If our counterparty is the channel initiator, we will refuse to accept a channel closure
+	///    transaction feerate below `target_feerate_sat_per_1000_weight` (or the feerate which
+	///    will appear on a force-closure transaction, whichever is lower).
+	///
+	/// The `shutdown_script` provided  will be used as the `scriptPubKey` for the closing transaction.
+	/// Will fail if a shutdown script has already been set for this channel by
+	/// [`ChannelHandshakeConfig::commit_upfront_shutdown_pubkey`]. The given shutdown script must
+	/// also be compatible with our and the counterparty's features.
+	///
+	/// May generate a [`SendShutdown`] message event on success, which should be relayed.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn close_channel_with_feerate_and_script(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, target_feerate_sats_per_1000_weight: Option<u32>, shutdown_script: Option<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.close_channel_with_feerate_and_script(&channel_id.inner, &counterparty_node_id, target_feerate_sats_per_1000_weight.map(|inner_arg| inner_arg), shutdown_script.map(|inner_arg| Clone::clone(&inner_arg.inner)));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Force closes a channel, immediately broadcasting the latest local transaction(s),
+	/// rejecting new HTLCs.
+	///
+	/// The provided `error_message` is sent to connected peers for closing
+	/// channels and should be a human-readable description of what went wrong.
+	///
+	/// Fails if `channel_id` is unknown to the manager, or if the `counterparty_node_id`
+	/// isn't the counterparty of the corresponding channel.
+	pub fn force_close_broadcasting_latest_txn(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, error_message: String) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.force_close_broadcasting_latest_txn(&channel_id.inner, &counterparty_node_id, error_message);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Force close all channels, immediately broadcasting the latest local commitment transaction
+	/// for each to the chain and rejecting new HTLCs on each.
+	///
+	/// The provided `error_message` is sent to connected peers for closing channels and should
+	/// be a human-readable description of what went wrong.
+	pub fn force_close_all_channels_broadcasting_latest_txn(&self, error_message: String) {
+		let mut ret = self.inner.force_close_all_channels_broadcasting_latest_txn(error_message);
+		ret
+	}
+	/// Initiate a splice in order to add value to (splice-in) or remove value from (splice-out)
+	/// the channel. This will spend the channel's funding transaction output, effectively replacing
+	/// it with a new one.
+	///
+	/// # Required Feature Flags
+	///
+	/// Initiating a splice requires that the channel counterparty supports splicing. Any
+	/// channel (no matter the type) can be spliced, as long as the counterparty is currently
+	/// connected.
+	///
+	/// # Arguments
+	///
+	/// Provide a `contribution` to determine if value is spliced in or out. The splice initiator is
+	/// responsible for paying fees for common fields, shared inputs, and shared outputs along with
+	/// any contributed inputs and outputs. Fees are determined using `funding_feerate_per_kw` and
+	/// must be covered by the supplied inputs for splice-in or the channel balance for splice-out.
+	///
+	/// An optional `locktime` for the funding transaction may be specified. If not given, the
+	/// current best block height is used.
+	///
+	/// # Events
+	///
+	/// Once the funding transaction has been constructed, an [`Event::SplicePending`] will be
+	/// emitted. At this point, any inputs contributed to the splice can only be re-spent if an
+	/// [`Event::DiscardFunding`] is seen.
+	///
+	/// After initial signatures have been exchanged, [`Event::FundingTransactionReadyForSigning`]
+	/// will be generated and [`ChannelManager::funding_transaction_signed`] should be called.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn splice_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, contribution: crate::lightning::ln::funding::SpliceContribution, funding_feerate_per_kw: u32, locktime: Option<u32>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.splice_channel(&channel_id.inner, &counterparty_node_id, contribution.into_native(), funding_feerate_per_kw, locktime.map(|inner_arg| inner_arg));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sends a payment along a given route. See [`Self::send_payment`] for more info.
+	///
+	/// LDK will not automatically retry this payment, though it may be manually re-sent after an
+	/// [`Event::PaymentFailed`] is generated.
+	pub fn send_payment_with_route(&self, route: std::sync::Arc<crate::lightning::routing::router::Route>, payment_hash: lightning_types::payment::PaymentHash, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.send_payment_with_route(Clone::clone(&route.inner), payment_hash, Clone::clone(&recipient_onion.inner), payment_id);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sends a payment to the route found using the provided [`RouteParameters`], retrying failed
+	/// payment paths based on the provided `Retry`.
+	///
+	/// You should likely prefer [`Self::pay_for_bolt11_invoice`] or [`Self::pay_for_offer`] in
+	/// general, however this method may allow for slightly more customization.
+	///
+	/// May generate [`UpdateHTLCs`] message(s) event on success, which should be relayed (e.g. via
+	/// [`PeerManager::process_events`]).
+	///
+	/// # Avoiding Duplicate Payments
+	///
+	/// If a pending payment is currently in-flight with the same [`PaymentId`] provided, this
+	/// method will error with [`RetryableSendFailure::DuplicatePayment`]. Note, however, that once a
+	/// payment is no longer pending (either via [`ChannelManager::abandon_payment`], or handling of
+	/// an [`Event::PaymentSent`] or [`Event::PaymentFailed`]) LDK will not stop you from sending a
+	/// second payment with the same [`PaymentId`].
+	///
+	/// Thus, in order to ensure duplicate payments are not sent, you should implement your own
+	/// tracking of payments, including state to indicate once a payment has completed. Because you
+	/// should also ensure that [`PaymentHash`]es are not re-used, for simplicity, you should
+	/// consider using the [`PaymentHash`] as the key for tracking payments. In that case, the
+	/// [`PaymentId`] should be a copy of the [`PaymentHash`] bytes.
+	///
+	/// Additionally, in the scenario where we begin the process of sending a payment, but crash
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn send_payment(&self, payment_hash: lightning_types::payment::PaymentHash, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.send_payment(payment_hash, Clone::clone(&recipient_onion.inner), payment_id, Clone::clone(&route_params.inner), retry_strategy.into_native());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Pays a [`Bolt11Invoice`] associated with the `payment_id`. See [`Self::send_payment`] for more info.
+	///
+	/// # Payment Id
+	/// The invoice's `payment_hash().0` serves as a reliable choice for the `payment_id`.
+	///
+	/// # Handling Invoice Amounts
+	/// Some invoices include a specific amount, while others require you to specify one.
+	/// - If the invoice **includes** an amount, user may provide an amount greater or equal to it
+	/// to allow for overpayments.
+	/// - If the invoice **doesn't include** an amount, you'll need to specify `amount_msats`.
+	///
+	/// If these conditions aren’t met, the function will return [`Bolt11PaymentError::InvalidAmount`].
+	///
+	/// # Custom Routing Parameters
+	/// Users can customize routing parameters via [`RouteParametersConfig`].
+	/// To use default settings, call the function with [`RouteParametersConfig::default`].
+	pub fn pay_for_bolt11_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::Bolt11Invoice>, payment_id: lightning::ln::channelmanager::PaymentId, amount_msats: Option<u64>, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.pay_for_bolt11_invoice(&invoice.inner, payment_id, amount_msats.map(|inner_arg| inner_arg), Clone::clone(&route_params_config.inner), retry_strategy.into_native());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Pays the [`Bolt12Invoice`] associated with the `payment_id` encoded in its `payer_metadata`.
+	///
+	/// The invoice's `payer_metadata` is used to authenticate that the invoice was indeed requested
+	/// before attempting a payment. [`Bolt12PaymentError::UnexpectedInvoice`] is returned if this
+	/// fails or if the encoded `payment_id` is not recognized. The latter may happen once the
+	/// payment is no longer tracked because the payment was attempted after:
+	/// - an invoice for the `payment_id` was already paid,
+	/// - one full [timer tick] has elapsed since initially requesting the invoice when paying an
+	///   offer, or
+	/// - the refund corresponding to the invoice has already expired.
+	///
+	/// To retry the payment, request another invoice using a new `payment_id`.
+	///
+	/// Attempting to pay the same invoice twice while the first payment is still pending will
+	/// result in a [`Bolt12PaymentError::DuplicateInvoice`].
+	///
+	/// Otherwise, either [`Event::PaymentSent`] or [`Event::PaymentFailed`] are used to indicate
+	/// whether or not the payment was successful.
+	///
+	/// [timer tick]: Self::timer_tick_occurred
+	pub fn send_payment_for_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.send_payment_for_bolt12_invoice(&invoice.inner, context.map(|inner_arg| inner_arg.into_native()));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Should be called after handling an [`Event::PersistStaticInvoice`], where the `Responder`
+	/// comes from [`Event::PersistStaticInvoice::invoice_persisted_path`].
+	pub fn static_invoice_persisted(&self, invoice_persisted_path: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) {
+		let mut ret = self.inner.static_invoice_persisted(Clone::clone(&invoice_persisted_path.inner));
+		ret
+	}
+	/// Forwards a [`StaticInvoice`] to a payer in response to an
+	/// [`Event::StaticInvoiceRequested`]. Also forwards the payer's [`InvoiceRequest`] to the
+	/// async recipient, in case the recipient is online to provide the payer with a fresh
+	/// [`Bolt12Invoice`].
+	pub fn respond_to_static_invoice_request(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, invoice_request_path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.respond_to_static_invoice_request(Clone::clone(&invoice.inner), Clone::clone(&responder.inner), Clone::clone(&invoice_request.inner), Clone::clone(&invoice_request_path.inner));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Signals that no further attempts for the given payment should occur. Useful if you have a
+	/// pending outbound payment with retries remaining, but wish to stop retrying the payment before
+	/// retries are exhausted.
+	///
+	/// # Event Generation
+	///
+	/// If no [`Event::PaymentFailed`] event had been generated before, one will be generated as soon
+	/// as there are no remaining pending HTLCs for this payment.
+	///
+	/// Note that calling this method does *not* prevent a payment from succeeding. You must still
+	/// wait until you receive either a [`Event::PaymentFailed`] or [`Event::PaymentSent`] event to
+	/// determine the ultimate status of a payment.
+	///
+	/// # Requested Invoices
+	///
+	/// In the case of paying a [`Bolt12Invoice`] via [`ChannelManager::pay_for_offer`], abandoning
+	/// the payment prior to receiving the invoice will result in an [`Event::PaymentFailed`] and
+	/// prevent any attempts at paying it once received.
+	///
+	/// # Restart Behavior
+	///
+	/// If an [`Event::PaymentFailed`] is generated and we restart without first persisting the
+	/// [`ChannelManager`], another [`Event::PaymentFailed`] may be generated.
+	///
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	pub fn abandon_payment(&self, payment_id: lightning::ln::channelmanager::PaymentId) {
+		let mut ret = self.inner.abandon_payment(payment_id);
+		ret
+	}
+	/// Send a spontaneous payment, which is a payment that does not require the recipient to have
+	/// generated an invoice. Optionally, you may specify the preimage. If you do choose to specify
+	/// the preimage, it must be a cryptographically secure random value that no intermediate node
+	/// would be able to guess -- otherwise, an intermediate node may claim the payment and it will
+	/// never reach the recipient.
+	///
+	/// Similar to regular payments, you MUST NOT reuse a `payment_preimage` value. See
+	/// [`send_payment`] for more information about the risks of duplicate preimage usage.
+	///
+	/// See [`send_payment`] documentation for more details on the idempotency guarantees provided by
+	/// the [`PaymentId`] key.
+	///
+	/// See [`PaymentParameters::for_keysend`] for help in constructing `route_params` for spontaneous
+	/// payments.
+	///
+	/// [`send_payment`]: Self::send_payment
+	/// [`PaymentParameters::for_keysend`]: crate::routing::router::PaymentParameters::for_keysend
+	pub fn send_spontaneous_payment(&self, payment_preimage: Option<lightning_types::payment::PaymentPreimage>, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<lightning_types::payment::PaymentHash, crate::LdkError> {
+		let mut ret = self.inner.send_spontaneous_payment(payment_preimage.map(|inner_arg| inner_arg), Clone::clone(&recipient_onion.inner), payment_id, Clone::clone(&route_params.inner), retry_strategy.into_native());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Call this upon creation of a funding transaction for the given channel.
+	///
+	/// Returns an [`APIError::APIMisuseError`] if the funding_transaction spent non-SegWit outputs
+	/// or if no output was found which matches the parameters in [`Event::FundingGenerationReady`].
+	///
+	/// Returns [`APIError::APIMisuseError`] if the funding transaction is not final for propagation
+	/// across the p2p network.
+	///
+	/// Returns [`APIError::ChannelUnavailable`] if a funding transaction has already been provided
+	/// for the channel or if the channel has been closed as indicated by [`Event::ChannelClosed`].
+	///
+	/// May panic if the output found in the funding transaction is duplicative with some other
+	/// channel (note that this should be trivially prevented by using unique funding transaction
+	/// keys per-channel).
+	///
+	/// Do NOT broadcast the funding transaction yourself. When we have safely received our
+	/// counterparty's signature the funding transaction will automatically be broadcast via the
+	/// [`BroadcasterInterface`] provided when this `ChannelManager` was constructed.
+	///
+	/// Note that this includes RBF or similar transaction replacement strategies - lightning does
+	/// not currently support replacing a funding transaction on an existing channel. Instead,
+	/// create a new channel with a conflicting funding transaction.
+	///
+	/// Note to keep the miner incentives aligned in moving the blockchain forward, we recommend
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn funding_transaction_generated(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.funding_transaction_generated(Clone::clone(&temporary_channel_id.inner), counterparty_node_id, funding_transaction);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// **Unsafe**: This method does not validate the spent output. It is the caller's
+	/// responsibility to ensure the spent outputs are SegWit, as well as making sure the funding
+	/// transaction has a final absolute locktime, i.e., its locktime is lower than the next block height.
+	///
+	/// For a safer method, please refer to [`ChannelManager::funding_transaction_generated`].
+	///
+	/// Call this in response to a [`Event::FundingGenerationReady`] event.
+	///
+	/// Note that if this method is called successfully, the funding transaction won't be
+	/// broadcasted and you are expected to broadcast it manually when receiving the
+	/// [`Event::FundingTxBroadcastSafe`] event.
+	///
+	/// Returns [`APIError::ChannelUnavailable`] if a funding transaction has already been provided
+	/// for the channel or if the channel has been closed as indicated by [`Event::ChannelClosed`].
+	///
+	/// May panic if the funding output is duplicative with some other channel (note that this
+	/// should be trivially prevented by using unique funding transaction keys per-channel).
+	///
+	/// Note to keep the miner incentives aligned in moving the blockchain forward, we recommend
+	/// the wallet software generating the funding transaction to apply anti-fee sniping as
+	/// implemented by Bitcoin Core wallet. See <https://bitcoinops.org/en/topics/fee-sniping/> for
+	/// more details.
+	///
+	/// [`Event::FundingGenerationReady`]: crate::events::Event::FundingGenerationReady
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn unsafe_manual_funding_transaction_generated(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.unsafe_manual_funding_transaction_generated(Clone::clone(&temporary_channel_id.inner), counterparty_node_id, Clone::clone(&funding.inner));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Call this upon creation of a funding transaction for the given channel.
+	///
+	/// This method executes the same checks as [`ChannelManager::funding_transaction_generated`],
+	/// but it does not automatically broadcast the funding transaction.
+	///
+	/// Call this in response to a [`Event::FundingGenerationReady`] event, only in a context where you want to manually
+	/// control the broadcast of the funding transaction.
+	///
+	/// The associated [`ChannelMonitor`] likewise avoids broadcasting holder commitment or CPFP
+	/// transactions until the funding has been observed on chain. This
+	/// prevents attempting to broadcast unconfirmable commitment transactions before the channel's
+	/// funding exists in a block.
+	///
+	/// If HTLCs would otherwise approach timeout while the funding transaction has not yet appeared
+	/// on chain, the monitor avoids broadcasting force-close transactions in manual-broadcast
+	/// mode until the funding is seen. It may still close the channel off-chain (emitting a
+	/// `ChannelClosed` event) to avoid accepting further updates. Ensure your application either
+	/// broadcasts the funding transaction in a timely manner or avoids forwarding HTLCs that could
+	/// approach timeout during this interim state.
+	///
+	/// See also [`ChannelMonitor::broadcast_latest_holder_commitment_txn`]. For channels using
+	/// manual-broadcast, calling that method has no effect until the funding has been observed
+	/// on-chain.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn funding_transaction_generated_manual_broadcast(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.funding_transaction_generated_manual_broadcast(Clone::clone(&temporary_channel_id.inner), counterparty_node_id, funding_transaction);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Handles a signed funding transaction generated by interactive transaction construction and
+	/// provided by the client. Should only be called in response to a [`FundingTransactionReadyForSigning`]
+	/// event.
+	///
+	/// Do NOT broadcast the funding transaction yourself. When we have safely received our
+	/// counterparty's signature(s) the funding transaction will automatically be broadcast via the
+	/// [`BroadcasterInterface`] provided when this `ChannelManager` was constructed.
+	///
+	/// `SIGHASH_ALL` MUST be used for all signatures when providing signatures, otherwise your
+	/// funds can be held hostage!
+	///
+	/// LDK checks the following:
+	///  * Each input spends an output that is one of P2WPKH, P2WSH, or P2TR.
+	///    These were already checked by LDK when the inputs to be contributed were provided.
+	///  * All signatures use the `SIGHASH_ALL` sighash type.
+	///  * P2WPKH and P2TR key path spends are valid (verifies signatures)
+	///
+	/// NOTE:
+	///  * When checking P2WSH spends, LDK tries to decode 70-72 byte witness elements as ECDSA
+	///    signatures with a sighash flag. If the internal DER-decoding fails, then LDK just
+	///    assumes it wasn't a signature and carries with checks. If the element can be decoded
+	///    as an ECDSA signature, the the sighash flag must be `SIGHASH_ALL`.
+	///  * When checking P2TR script-path spends, LDK assumes all elements of exactly 65 bytes
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn funding_transaction_signed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, transaction: bitcoin::transaction::Transaction) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.funding_transaction_signed(&channel_id.inner, &counterparty_node_id, transaction);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Atomically applies partial updates to the [`ChannelConfig`] of the given channels.
+	///
+	/// Once the updates are applied, each eligible channel (advertised with a known short channel
+	/// ID and a change in [`forwarding_fee_proportional_millionths`], [`forwarding_fee_base_msat`],
+	/// or [`cltv_expiry_delta`]) has a [`BroadcastChannelUpdate`] event message generated
+	/// containing the new [`ChannelUpdate`] message which should be broadcast to the network.
+	///
+	/// Returns [`ChannelUnavailable`] when a channel is not found or an incorrect
+	/// `counterparty_node_id` is provided.
+	///
+	/// Returns [`APIMisuseError`] when a [`cltv_expiry_delta`] update is to be applied with a value
+	/// below [`MIN_CLTV_EXPIRY_DELTA`].
+	///
+	/// If an error is returned, none of the updates should be considered applied.
+	///
+	/// [`forwarding_fee_proportional_millionths`]: ChannelConfig::forwarding_fee_proportional_millionths
+	/// [`forwarding_fee_base_msat`]: ChannelConfig::forwarding_fee_base_msat
+	/// [`cltv_expiry_delta`]: ChannelConfig::cltv_expiry_delta
+	/// [`BroadcastChannelUpdate`]: MessageSendEvent::BroadcastChannelUpdate
+	/// [`ChannelUpdate`]: msgs::ChannelUpdate
+	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
+	/// [`APIMisuseError`]: APIError::APIMisuseError
+	pub fn update_partial_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config_update: std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_partial_channel_config(&counterparty_node_id, channel_ids.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(), &config_update.inner);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Atomically updates the [`ChannelConfig`] for the given channels.
+	///
+	/// Once the updates are applied, each eligible channel (advertised with a known short channel
+	/// ID and a change in [`forwarding_fee_proportional_millionths`], [`forwarding_fee_base_msat`],
+	/// or [`cltv_expiry_delta`]) has a [`BroadcastChannelUpdate`] event message generated
+	/// containing the new [`ChannelUpdate`] message which should be broadcast to the network.
+	///
+	/// Returns [`ChannelUnavailable`] when a channel is not found or an incorrect
+	/// `counterparty_node_id` is provided.
+	///
+	/// Returns [`APIMisuseError`] when a [`cltv_expiry_delta`] update is to be applied with a value
+	/// below [`MIN_CLTV_EXPIRY_DELTA`].
+	///
+	/// If an error is returned, none of the updates should be considered applied.
+	///
+	/// [`forwarding_fee_proportional_millionths`]: ChannelConfig::forwarding_fee_proportional_millionths
+	/// [`forwarding_fee_base_msat`]: ChannelConfig::forwarding_fee_base_msat
+	/// [`cltv_expiry_delta`]: ChannelConfig::cltv_expiry_delta
+	/// [`BroadcastChannelUpdate`]: MessageSendEvent::BroadcastChannelUpdate
+	/// [`ChannelUpdate`]: msgs::ChannelUpdate
+	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
+	/// [`APIMisuseError`]: APIError::APIMisuseError
+	pub fn update_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config: std::sync::Arc<crate::lightning::util::config::ChannelConfig>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_channel_config(&counterparty_node_id, channel_ids.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(), &config.inner);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Attempts to forward an intercepted HTLC over the provided channel id and with the provided
+	/// amount to forward. Should only be called in response to an [`HTLCIntercepted`] event.
+	///
+	/// Intercepted HTLCs can be useful for Lightning Service Providers (LSPs) to open a just-in-time
+	/// channel to a receiving node if the node lacks sufficient inbound liquidity.
+	///
+	/// To make use of intercepted HTLCs, set [`UserConfig::accept_intercept_htlcs`] and use
+	/// [`ChannelManager::get_intercept_scid`] to generate short channel id(s) to put in the
+	/// receiver's invoice route hints. These route hints will signal to LDK to generate an
+	/// [`HTLCIntercepted`] event when it receives the forwarded HTLC, and this method or
+	/// [`ChannelManager::fail_intercepted_htlc`] MUST be called in response to the event.
+	///
+	/// Note that LDK does not enforce fee requirements in `amt_to_forward_msat`, and will not stop
+	/// you from forwarding more than you received. See
+	/// [`HTLCIntercepted::expected_outbound_amount_msat`] for more on forwarding a different amount
+	/// than expected.
+	///
+	/// Errors if the event was not handled in time, in which case the HTLC was automatically failed
+	/// backwards.
+	///
+	/// [`UserConfig::accept_intercept_htlcs`]: crate::util::config::UserConfig::accept_intercept_htlcs
+	/// [`HTLCIntercepted`]: events::Event::HTLCIntercepted
+	/// [`HTLCIntercepted::expected_outbound_amount_msat`]: events::Event::HTLCIntercepted::expected_outbound_amount_msat
+	pub fn forward_intercepted_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId, next_hop_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, next_node_id: bitcoin::secp256k1::PublicKey, amt_to_forward_msat: u64) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.forward_intercepted_htlc(intercept_id, &next_hop_channel_id.inner, next_node_id, amt_to_forward_msat);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Fails the intercepted HTLC indicated by intercept_id. Should only be called in response to
+	/// an [`HTLCIntercepted`] event. See [`ChannelManager::forward_intercepted_htlc`].
+	///
+	/// Errors if the event was not handled in time, in which case the HTLC was automatically failed
+	/// backwards.
+	///
+	/// [`HTLCIntercepted`]: events::Event::HTLCIntercepted
+	pub fn fail_intercepted_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.fail_intercepted_htlc(intercept_id);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Returns whether we have pending HTLC forwards that need to be processed via
+	/// [`Self::process_pending_htlc_forwards`].
+	pub fn needs_pending_htlc_processing(&self) -> bool {
+		let mut ret = self.inner.needs_pending_htlc_processing();
+		ret
+	}
+	/// Processes HTLCs which are pending waiting on random forward delay.
+	///
+	/// Will be regularly called by LDK's background processor.
+	///
+	/// Users implementing their own background processing logic should call this in irregular,
+	/// randomly-distributed intervals.
+	pub fn process_pending_htlc_forwards(&self) {
+		let mut ret = self.inner.process_pending_htlc_forwards();
+		ret
+	}
+	/// Performs actions which should happen on startup and roughly once per minute thereafter.
+	///
+	/// This currently includes:
+	///  * Increasing or decreasing the on-chain feerate estimates for our outbound channels,
+	///  * Broadcasting [`ChannelUpdate`] messages if we've been disconnected from our peer for more
+	///    than a minute, informing the network that they should no longer attempt to route over
+	///    the channel.
+	///  * Expiring a channel's previous [`ChannelConfig`] if necessary to only allow forwarding HTLCs
+	///    with the current [`ChannelConfig`].
+	///  * Removing peers which have disconnected but and no longer have any channels.
+	///  * Force-closing and removing channels which have not completed establishment in a timely manner.
+	///  * Forgetting about stale outbound payments, either those that have already been fulfilled
+	///    or those awaiting an invoice that hasn't been delivered in the necessary amount of time.
+	///    The latter is determined using the system clock in `std` and the highest seen block time
+	///    minus two hours in non-`std`.
+	///
+	/// Note that this may cause reentrancy through [`chain::Watch::update_channel`] calls or feerate
+	/// estimate fetches.
+	///
+	/// [`ChannelUpdate`]: msgs::ChannelUpdate
+	/// [`ChannelConfig`]: crate::util::config::ChannelConfig
+	pub fn timer_tick_occurred(&self) {
+		let mut ret = self.inner.timer_tick_occurred();
+		ret
+	}
+	/// Indicates that the preimage for payment_hash is unknown or the received amount is incorrect
+	/// after a PaymentClaimable event, failing the HTLC back to its origin and freeing resources
+	/// along the path (including in our own channel on which we received it).
+	///
+	/// Note that in some cases around unclean shutdown, it is possible the payment may have
+	/// already been claimed by you via [`ChannelManager::claim_funds`] prior to you seeing (a
+	/// second copy of) the [`events::Event::PaymentClaimable`] event. Alternatively, the payment
+	/// may have already been failed automatically by LDK if it was nearing its expiration time.
+	///
+	/// While LDK will never claim a payment automatically on your behalf (i.e. without you calling
+	/// [`ChannelManager::claim_funds`]), you should still monitor for
+	/// [`events::Event::PaymentClaimed`] events even for payments you intend to fail, especially on
+	/// startup during which time claims that were in-progress at shutdown may be replayed.
+	pub fn fail_htlc_backwards(&self, payment_hash: lightning_types::payment::PaymentHash) {
+		let mut ret = self.inner.fail_htlc_backwards(&payment_hash);
+		ret
+	}
+	/// This is a variant of [`ChannelManager::fail_htlc_backwards`] that allows you to specify the
+	/// reason for the failure.
+	///
+	/// See [`FailureCode`] for valid failure codes.
+	pub fn fail_htlc_backwards_with_reason(&self, payment_hash: lightning_types::payment::PaymentHash, failure_code: std::sync::Arc<crate::lightning::ln::channelmanager::FailureCode>) {
+		let mut ret = self.inner.fail_htlc_backwards_with_reason(&payment_hash, Clone::clone(&failure_code.inner));
+		ret
+	}
+	/// Provides a payment preimage in response to [`Event::PaymentClaimable`], generating any
+	/// [`MessageSendEvent`]s needed to claim the payment.
+	///
+	/// This method is guaranteed to ensure the payment has been claimed but only if the current
+	/// height is strictly below [`Event::PaymentClaimable::claim_deadline`]. To avoid race
+	/// conditions, you should wait for an [`Event::PaymentClaimed`] before considering the payment
+	/// successful. It will generally be available in the next [`process_pending_events`] call.
+	///
+	/// Note that if you did not set an `amount_msat` when calling [`create_inbound_payment`] or
+	/// [`create_inbound_payment_for_hash`] you must check that the amount in the `PaymentClaimable`
+	/// event matches your expectation. If you fail to do so and call this method, you may provide
+	/// the sender \"proof-of-payment\" when they did not fulfill the full expected payment.
+	///
+	/// This function will fail the payment if it has custom TLVs with even type numbers, as we
+	/// will assume they are unknown. If you intend to accept even custom TLVs, you should use
+	/// [`claim_funds_with_known_custom_tlvs`].
+	///
+	/// [`Event::PaymentClaimable`]: crate::events::Event::PaymentClaimable
+	/// [`Event::PaymentClaimable::claim_deadline`]: crate::events::Event::PaymentClaimable::claim_deadline
+	/// [`Event::PaymentClaimed`]: crate::events::Event::PaymentClaimed
+	/// [`process_pending_events`]: EventsProvider::process_pending_events
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn claim_funds(&self, payment_preimage: lightning_types::payment::PaymentPreimage) {
+		let mut ret = self.inner.claim_funds(payment_preimage);
+		ret
+	}
+	/// This is a variant of [`claim_funds`] that allows accepting a payment with custom TLVs with
+	/// even type numbers.
+	///
+	/// # Note
+	///
+	/// You MUST check you've understood all even TLVs before using this to
+	/// claim, otherwise you may unintentionally agree to some protocol you do not understand.
+	///
+	/// [`claim_funds`]: Self::claim_funds
+	pub fn claim_funds_with_known_custom_tlvs(&self, payment_preimage: lightning_types::payment::PaymentPreimage) {
+		let mut ret = self.inner.claim_funds_with_known_custom_tlvs(payment_preimage);
+		ret
+	}
+	/// Gets the node_id held by this ChannelManager
+	pub fn get_our_node_id(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.get_our_node_id();
+		ret
+	}
+	/// Accepts a request to open a channel after a [`Event::OpenChannelRequest`].
+	///
+	/// The `temporary_channel_id` parameter indicates which inbound channel should be accepted,
+	/// and the `counterparty_node_id` parameter is the id of the peer which has requested to open
+	/// the channel.
+	///
+	/// The `user_channel_id` parameter will be provided back in
+	/// [`Event::ChannelClosed::user_channel_id`] to allow tracking of which events correspond
+	/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer_0conf` call.
+	///
+	/// Note that this method will return an error and reject the channel, if it requires support
+	/// for zero confirmations. Instead, `accept_inbound_channel_from_trusted_peer_0conf` must be
+	/// used to accept such channels.
+	///
+	/// NOTE: LDK makes no attempt to prevent the counterparty from using non-standard inputs which
+	/// will prevent the funding transaction from being relayed on the bitcoin network and hence being
+	/// confirmed.
+	///
+	/// [`Event::OpenChannelRequest`]: events::Event::OpenChannelRequest
+	/// [`Event::ChannelClosed::user_channel_id`]: events::Event::ChannelClosed::user_channel_id
+	pub fn accept_inbound_channel(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.accept_inbound_channel(&temporary_channel_id.inner, &counterparty_node_id, user_channel_id, config_overrides.map(|inner_arg| Clone::clone(&inner_arg.inner)));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Accepts a request to open a channel after a [`events::Event::OpenChannelRequest`], treating
+	/// it as confirmed immediately.
+	///
+	/// The `user_channel_id` parameter will be provided back in
+	/// [`Event::ChannelClosed::user_channel_id`] to allow tracking of which events correspond
+	/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer_0conf` call.
+	///
+	/// Unlike [`ChannelManager::accept_inbound_channel`], this method accepts the incoming channel
+	/// and (if the counterparty agrees), enables forwarding of payments immediately.
+	///
+	/// This fully trusts that the counterparty has honestly and correctly constructed the funding
+	/// transaction and blindly assumes that it will eventually confirm.
+	///
+	/// If it does not confirm before we decide to close the channel, or if the funding transaction
+	/// does not pay to the correct script the correct amount, *you will lose funds*.
+	///
+	/// [`Event::OpenChannelRequest`]: events::Event::OpenChannelRequest
+	/// [`Event::ChannelClosed::user_channel_id`]: events::Event::ChannelClosed::user_channel_id
+	pub fn accept_inbound_channel_from_trusted_peer_0conf(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.accept_inbound_channel_from_trusted_peer_0conf(&temporary_channel_id.inner, &counterparty_node_id, user_channel_id, config_overrides.map(|inner_arg| Clone::clone(&inner_arg.inner)));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Retrieve an [`Offer`] for receiving async payments as an often-offline recipient. Will only
+	/// return an offer if [`Self::set_paths_to_static_invoice_server`] was called and we succeeded in
+	/// interactively building a [`StaticInvoice`] with the static invoice server.
+	///
+	/// Useful for posting offers to receive payments later, such as posting an offer on a website.
+	pub fn get_async_receive_offer(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::LdkError> {
+		let mut ret = self.inner.get_async_receive_offer();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: res })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build
+	/// [`Offer`]s with a static invoice server, so the server can serve [`StaticInvoice`]s to payers
+	/// on our behalf when we're offline.
+	///
+	/// This method only needs to be called once when the server first takes on the recipient as a
+	/// client, or when the paths change, e.g. if the paths are set to expire at a particular time.
+	pub fn set_paths_to_static_invoice_server(&self, paths_to_static_invoice_server: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.set_paths_to_static_invoice_server(paths_to_static_invoice_server.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Creates a [`Bolt12Invoice`] for a [`Refund`] and enqueues it to be sent via an onion
+	/// message.
+	///
+	/// The resulting invoice uses a [`PaymentHash`] recognized by the [`ChannelManager`] and a
+	/// [`BlindedPaymentPath`] containing the [`PaymentSecret`] needed to reconstruct the
+	/// corresponding [`PaymentPreimage`]. It is returned purely for informational purposes.
+	///
+	/// # Limitations
+	///
+	/// Requires a direct connection to an introduction node in [`Refund::paths`] or to
+	/// [`Refund::payer_signing_pubkey`], if empty. This request is best effort; an invoice will be
+	/// sent to each node meeting the aforementioned criteria, but there's no guarantee that they
+	/// will be received and no retries will be made.
+	///
+	/// # Errors
+	///
+	/// Errors if:
+	/// - the refund is for an unsupported chain, or
+	/// - the parameterized [`Router`] is unable to create a blinded payment path or reply path for
+	///   the invoice.
+	///
+	/// [`BlindedPaymentPath`]: crate::blinded_path::payment::BlindedPaymentPath
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	pub fn request_refund_payment(&self, refund: std::sync::Arc<crate::lightning::offers::refund::Refund>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::LdkError> {
+		let mut ret = self.inner.request_refund_payment(&refund.inner);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: res })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Gets a [`PaymentSecret`] for a given [`PaymentHash`], for which the payment preimage is
+	/// stored external to LDK.
+	///
+	/// A [`PaymentClaimable`] event will only be generated if the [`PaymentSecret`] matches a
+	/// payment secret fetched via this method or [`create_inbound_payment`], and which is at least
+	/// the `min_value_msat` provided here, if one is provided.
+	///
+	/// The [`PaymentHash`] (and corresponding [`PaymentPreimage`]) should be globally unique, though
+	/// note that LDK will not stop you from registering duplicate payment hashes for inbound
+	/// payments.
+	///
+	/// `min_value_msat` should be set if the invoice being generated contains a value. Any payment
+	/// received for the returned [`PaymentHash`] will be required to be at least `min_value_msat`
+	/// before a [`PaymentClaimable`] event will be generated, ensuring that we do not provide the
+	/// sender \"proof-of-payment\" unless they have paid the required amount.
+	///
+	/// `invoice_expiry_delta_secs` describes the number of seconds that the invoice is valid for
+	/// in excess of the current time. This should roughly match the expiry time set in the invoice.
+	/// After this many seconds, we will remove the inbound payment, resulting in any attempts to
+	/// pay the invoice failing. The BOLT spec suggests 3,600 secs as a default validity time for
+	/// invoices when no timeout is set.
+	///
+	/// Note that we use block header time to time-out pending inbound payments (with some margin
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn create_inbound_payment_for_hash(&self, payment_hash: lightning_types::payment::PaymentHash, min_value_msat: Option<u64>, invoice_expiry_delta_secs: u32, min_final_cltv_expiry: Option<u16>) -> Result<lightning_types::payment::PaymentSecret, crate::LdkError> {
+		let mut ret = self.inner.create_inbound_payment_for_hash(payment_hash, min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, min_final_cltv_expiry.map(|inner_arg| inner_arg));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Gets an LDK-generated payment preimage from a payment hash and payment secret that were
+	/// previously returned from [`create_inbound_payment`].
+	///
+	/// [`create_inbound_payment`]: Self::create_inbound_payment
+	pub fn get_payment_preimage(&self, payment_hash: lightning_types::payment::PaymentHash, payment_secret: lightning_types::payment::PaymentSecret) -> Result<lightning_types::payment::PaymentPreimage, crate::LdkError> {
+		let mut ret = self.inner.get_payment_preimage(payment_hash, payment_secret);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// [`BlindedMessagePath`]s for an async recipient to communicate with this node and interactively
+	/// build [`Offer`]s and [`StaticInvoice`]s for receiving async payments.
+	///
+	/// ## Usage
+	/// 1. Static invoice server calls [`Self::blinded_paths_for_async_recipient`]
+	/// 2. Static invoice server communicates the resulting paths out-of-band to the async recipient,
+	///    who calls [`Self::set_paths_to_static_invoice_server`] to configure themselves with these
+	///    paths
+	/// 3. Async recipient automatically sends [`OfferPathsRequest`]s over the configured paths, and
+	///    uses the resulting paths from the server's [`OfferPaths`] response to build their async
+	///    receive offer
+	///
+	/// If `relative_expiry` is unset, the [`BlindedMessagePath`]s will never expire.
+	///
+	/// Returns the paths that the recipient should be configured with via
+	/// [`Self::set_paths_to_static_invoice_server`].
+	///
+	/// The provided `recipient_id` must uniquely identify the recipient, and will be surfaced later
+	/// when the recipient provides us with a static invoice to persist and serve to payers on their
+	/// behalf.
+	pub fn blinded_paths_for_async_recipient(&self, recipient_id: Vec<u8>, relative_expiry: Option<std::time::Duration>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
+		let mut ret = self.inner.blinded_paths_for_async_recipient(recipient_id, relative_expiry.map(|inner_arg| inner_arg));
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: inner_ret })).collect()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Gets a fake short channel id for use in receiving [phantom node payments]. These fake scids
+	/// are used when constructing the phantom invoice's route hints.
+	///
+	/// [phantom node payments]: crate::sign::PhantomKeysManager
+	pub fn get_phantom_scid(&self) -> u64 {
+		let mut ret = self.inner.get_phantom_scid();
+		ret
+	}
+	/// Gets route hints for use in receiving [phantom node payments].
+	///
+	/// [phantom node payments]: crate::sign::PhantomKeysManager
+	pub fn get_phantom_route_hints(&self) -> std::sync::Arc<crate::lightning::ln::channelmanager::PhantomRouteHints> {
+		let mut ret = self.inner.get_phantom_route_hints();
+		std::sync::Arc::new(crate::lightning::ln::channelmanager::PhantomRouteHints { inner: ret })
+	}
+	/// Gets a fake short channel id for use in receiving intercepted payments. These fake scids are
+	/// used when constructing the route hints for HTLCs intended to be intercepted. See
+	/// [`ChannelManager::forward_intercepted_htlc`].
+	///
+	/// Note that this method is not guaranteed to return unique values, you may need to call it a few
+	/// times to get a unique scid.
+	pub fn get_intercept_scid(&self) -> u64 {
+		let mut ret = self.inner.get_intercept_scid();
+		ret
+	}
+	/// Gets inflight HTLC information by processing pending outbound payments that are in
+	/// our channels. May be used during pathfinding to account for in-use channel liquidity.
+	pub fn compute_inflight_htlcs(&self) -> std::sync::Arc<crate::lightning::routing::router::InFlightHtlcs> {
+		let mut ret = self.inner.compute_inflight_htlcs();
+		std::sync::Arc::new(crate::lightning::routing::router::InFlightHtlcs { inner: ret })
+	}
+	/// Gets a [`Future`] that completes when this [`ChannelManager`] may need to be persisted or
+	/// may have events that need processing.
+	///
+	/// In order to check if this [`ChannelManager`] needs persisting, call
+	/// [`Self::get_and_clear_needs_persistence`].
+	///
+	/// Note that callbacks registered on the [`Future`] MUST NOT call back into this
+	/// [`ChannelManager`] and should instead register actions to be taken later.
+	pub fn get_event_or_persistence_needed_future(&self) -> std::sync::Arc<crate::lightning::util::wakers::Future> {
+		let mut ret = self.inner.get_event_or_persistence_needed_future();
+		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: ret })
+	}
+	/// Returns true if this [`ChannelManager`] needs to be persisted.
+	///
+	/// See [`Self::get_event_or_persistence_needed_future`] for retrieving a [`Future`] that
+	/// indicates this should be checked.
+	pub fn get_and_clear_needs_persistence(&self) -> bool {
+		let mut ret = self.inner.get_and_clear_needs_persistence();
+		ret
+	}
+	/// Gets the latest best block which was connected either via the [`chain::Listen`] or
+	/// [`chain::Confirm`] interfaces.
+	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BestBlock> {
+		let mut ret = self.inner.current_best_block();
+		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: ret })
+	}
+}
+
+use crate::lightning::blinded_path::NodeIdLookUp;
+/// ChannelManager can be used directly anywhere an implementation of NodeIdLookUp is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl NodeIdLookUp for ChannelManager {
+	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner, short_channel_id);
+		ret.map(|inner_ret| inner_ret)
+	}
+}
+
 /// Chain-related parameters used to construct a new `ChannelManager`.
 ///
 /// Typically, the block-specific parameters are derived from the best block hash for the network,

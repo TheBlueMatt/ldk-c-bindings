@@ -101,28 +101,8 @@ pub enum ChannelMonitorUpdateStatus {
 	/// been completed, a [`MonitorEvent::Completed`] can be used to restore the channel to an
 	/// operational state.
 	///
-	/// Even when a channel has been \"frozen\", updates to the [`ChannelMonitor`] can continue to
-	/// occur (e.g. if an inbound HTLC which we forwarded was claimed upstream, resulting in us
-	/// attempting to claim it on this channel) and those updates must still be persisted.
 	///
-	/// No updates to the channel will be made which could invalidate other [`ChannelMonitor`]s
-	/// until a [`MonitorEvent::Completed`] is provided, even if you return no error on a later
-	/// monitor update for the same channel.
-	///
-	/// For deployments where a copy of [`ChannelMonitor`]s and other local state are backed up in
-	/// a remote location (with local copies persisted immediately), it is anticipated that all
-	/// updates will return [`InProgress`] until the remote copies could be updated.
-	///
-	/// Note that while fully asynchronous persistence of [`ChannelMonitor`] data is generally
-	/// reliable, this feature is considered beta, and a handful of edge-cases remain. Until the
-	/// remaining cases are fixed, in rare cases, *using this feature may lead to funds loss*.
-	///
-	/// If you return this variant, you cannot later return [`Completed`] from the same instance of
-	/// [`Persist`]/[`Watch`] without first restarting.
-	///
-	/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
-	/// [`Completed`]: ChannelMonitorUpdateStatus::Completed
-	/// [`Persist`]: chainmonitor::Persist
+	/// (documentation truncated - see the rust-lightning documentation)
 	InProgress,
 	/// Indicates that an update has failed and will not complete at any point in the future.
 	///

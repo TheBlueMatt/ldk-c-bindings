@@ -178,22 +178,15 @@ pub enum OffersContext {
 		/// [`StaticInvoice`]s. Used paired with the
 		/// [`OffersContext::StaticInvoiceRequested::invoice_slot`] when looking up a corresponding
 		/// [`StaticInvoice`] to return to the payer if the recipient is offline. This id was previously
-		/// provided via [`AsyncPaymentsContext::ServeStaticInvoice::recipient_id`].
 		///
-		/// Also useful for rate limiting the number of [`InvoiceRequest`]s we will respond to on
-		/// recipient's behalf.
-		///
-		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		/// (documentation truncated - see the rust-lightning documentation)
 		recipient_id: Vec<u8>,
 		/// The slot number for a specific [`StaticInvoice`] that the recipient previously
 		/// requested be served on their behalf. Useful when paired with the
 		/// [`OffersContext::StaticInvoiceRequested::recipient_id`] to pull that specific invoice from
 		/// the database when payers send an [`InvoiceRequest`]. This id was previously
-		/// provided via [`AsyncPaymentsContext::ServeStaticInvoice::invoice_slot`].
 		///
-		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		/// (documentation truncated - see the rust-lightning documentation)
 		invoice_slot: u16,
 		/// The time as duration since the Unix epoch at which this path expires and messages sent over
 		/// it should be ignored.
@@ -298,7 +291,8 @@ pub enum AsyncPaymentsContext {
 		/// corresponding [`ServeStaticInvoice`] message, and can be used to rate limit the recipient.
 		///
 		/// [`Offer::paths`]: crate::offers::offer::Offer::paths
-		/// [`ServeStaticInvoice`]: crate::onion_message::async_payments::ServeStaticInvoice
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		recipient_id: Vec<u8>,
 		/// An optional field indicating the time as duration since the Unix epoch at which this path
 		/// expires and messages sent over it should be ignored.
@@ -316,9 +310,8 @@ pub enum AsyncPaymentsContext {
 		/// offer paths should go into, originally set by us in [`OfferPathsRequest::invoice_slot`]. This
 		/// value allows us as the recipient to replace a specific invoice that is stored by the server,
 		/// which is useful for limiting the number of invoices stored by the server while also keeping
-		/// all the invoices persisted with the server fresh.
 		///
-		/// [`OfferPathsRequest::invoice_slot`]: crate::onion_message::async_payments::OfferPathsRequest::invoice_slot
+		/// (documentation truncated - see the rust-lightning documentation)
 		invoice_slot: u16,
 		/// The time as duration since the Unix epoch at which this path expires and messages sent over
 		/// it should be ignored.
@@ -343,20 +336,15 @@ pub enum AsyncPaymentsContext {
 		///
 		/// Also useful to rate limit the invoices being persisted on behalf of a particular recipient.
 		///
-		/// This id will be provided back to us as the static invoice server via
-		/// [`OffersContext::StaticInvoiceRequested::recipient_id`].
 		///
-		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		/// (documentation truncated - see the rust-lightning documentation)
 		recipient_id: Vec<u8>,
 		/// The slot number for the specific [`StaticInvoice`] that the recipient is requesting be
 		/// served on their behalf. Useful when surfaced alongside the above `recipient_id` when payers
 		/// send an [`InvoiceRequest`], to pull the specific static invoice from the database. This id
 		/// will be provided back to us as the static invoice server via
-		/// [`OffersContext::StaticInvoiceRequested::invoice_slot`].
 		///
-		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		/// (documentation truncated - see the rust-lightning documentation)
 		invoice_slot: u16,
 		/// The time as duration since the Unix epoch at which this path expires and messages sent over
 		/// it should be ignored.
@@ -376,7 +364,8 @@ pub enum AsyncPaymentsContext {
 		/// payments.
 		///
 		/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		offer_id: std::sync::Arc<crate::lightning::offers::offer::OfferId>,
 		/// The time as duration since the Unix epoch at which the invoice corresponding to this path
 		/// was created. Useful to know when an invoice needs replacement.
@@ -422,7 +411,8 @@ pub enum AsyncPaymentsContext {
 		/// We use the outbound scid alias because it is stable even if the channel splices, unlike
 		/// regular short channel ids.
 		///
-		/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		prev_outbound_scid_alias: u64,
 		/// The id of the to-be-released HTLC, to help locate the HTLC internally if the
 		/// [`ReleaseHeldHtlc`] races our node decoding the held HTLC's onion.

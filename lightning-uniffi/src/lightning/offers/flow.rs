@@ -9,6 +9,214 @@
 //! Provides data structures and functions for creating and managing Offers messages,
 //! facilitating communication, and handling BOLT12 messages and payments.
 
+/// A BOLT12 offers code and flow utility provider, which facilitates
+/// BOLT12 builder generation and onion message handling.
+///
+/// [`OffersMessageFlow`] is parameterized by a [`MessageRouter`], which is responsible
+/// for finding message paths when initiating and retrying onion messages.
+#[derive(uniffi::Object)]
+pub struct OffersMessageFlow {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::offers::flow::OffersMessageFlow<std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+}
+#[uniffi::export]
+impl OffersMessageFlow {
+	/// Creates a new [`OffersMessageFlow`]
+	#[uniffi::constructor]
+	pub fn new(chain_hash: bitcoin::constants::ChainHash, best_block: std::sync::Arc<crate::lightning::chain::BestBlock>, our_network_pubkey: bitcoin::secp256k1::PublicKey, current_timestamp: u32, inbound_payment_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, receive_auth_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
+		let mut ret = <lightning::offers::flow::OffersMessageFlow<std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new(chain_hash, Clone::clone(&best_block.inner), our_network_pubkey, current_timestamp, Clone::clone(&inbound_payment_key.inner), Clone::clone(&receive_auth_key.inner), std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build
+	/// [`Offer`]s with a static invoice server, so the server can serve [`StaticInvoice`]s to payers
+	/// on our behalf when we're offline.
+	///
+	/// This method will also send out messages initiating async offer creation to the static invoice
+	/// server, if any peers are connected.
+	///
+	/// This method only needs to be called once when the server first takes on the recipient as a
+	/// client, or when the paths change, e.g. if the paths are set to expire at a particular time.
+	pub fn set_paths_to_static_invoice_server(&self, paths_to_static_invoice_server: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.set_paths_to_static_invoice_server(paths_to_static_invoice_server.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(), peers.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// [`BlindedMessagePath`]s for an async recipient to communicate with this node and interactively
+	/// build [`Offer`]s and [`StaticInvoice`]s for receiving async payments.
+	///
+	/// If `relative_expiry` is unset, the [`BlindedMessagePath`]s will never expire.
+	///
+	/// Returns the paths that the recipient should be configured with via
+	/// [`Self::set_paths_to_static_invoice_server`].
+	///
+	/// Errors if blinded path creation fails or the provided `recipient_id` is larger than 1KiB.
+	pub fn blinded_paths_for_async_recipient(&self, recipient_id: Vec<u8>, relative_expiry: Option<std::time::Duration>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
+		let mut ret = self.inner.blinded_paths_for_async_recipient(recipient_id, relative_expiry.map(|inner_arg| inner_arg), peers.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: inner_ret })).collect()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Verifies an [`InvoiceRequest`] using the provided [`OffersContext`] or the [`InvoiceRequest::metadata`].
+	///
+	/// - If an [`OffersContext::InvoiceRequest`] with a `nonce` is provided, verification is performed using recipient context data.
+	/// - If no context is provided but the [`InvoiceRequest`] contains [`Offer`] metadata, verification is performed using that metadata.
+	/// - If neither is available, verification fails.
+	///
+	/// # Errors
+	///
+	/// Returns an error if:
+	/// - Both [`OffersContext`] and [`InvoiceRequest`] metadata are absent or invalid.
+	/// - The verification process (via recipient context data or metadata) fails.
+	pub fn verify_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<crate::lightning::offers::flow::InvreqResponseInstructions, crate::LdkError> {
+		let mut ret = self.inner.verify_invoice_request(Clone::clone(&invoice_request.inner), context.map(|inner_arg| inner_arg.into_native()));
+		match ret {
+			Ok(res) => Ok(crate::lightning::offers::flow::InvreqResponseInstructions::from_native(&res)),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Verifies the provided [`AsyncPaymentsContext`] for an inbound [`HeldHtlcAvailable`] message.
+	///
+	/// Because blinded path contexts are verified as a part of onion message processing, this only
+	/// validates that the context is not yet expired based on `path_absolute_expiry`.
+	///
+	/// # Errors
+	///
+	/// Returns `Err(())` if:
+	/// - The inbound payment context has expired.
+	pub fn verify_inbound_async_payment_context(&self, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.verify_inbound_async_payment_context(context.into_native());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Enqueues the created [`InvoiceRequest`] to be sent to the counterparty.
+	///
+	/// # Payment
+	///
+	/// The provided `payment_id` is used to create a unique [`MessageContext`] for the
+	/// blinded paths sent to the counterparty. This allows them to respond with an invoice,
+	/// over those blinded paths, which can be verified against the intended outbound payment,
+	/// ensuring the invoice corresponds to a payment we actually want to make.
+	///
+	/// # Nonce
+	/// The nonce is used to create a unique [`MessageContext`] for the reply paths.
+	/// These will be used to verify the corresponding [`Bolt12Invoice`] when it is received.
+	///
+	/// Note: The provided [`Nonce`] MUST be the same as the [`Nonce`] used for creating the
+	/// [`InvoiceRequest`] to ensure correct verification of the corresponding [`Bolt12Invoice`].
+	///
+	/// See [`OffersMessageFlow::create_invoice_request_builder`] for more details.
+	///
+	/// # Peers
+	///
+	/// The user must provide a list of [`MessageForwardNode`] that will be used to generate
+	/// valid reply paths for the counterparty to send back the corresponding [`Bolt12Invoice`]
+	/// or [`InvoiceError`].
+	///
+	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
+	pub fn enqueue_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, payment_id: lightning::ln::channelmanager::PaymentId, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.enqueue_invoice_request(Clone::clone(&invoice_request.inner), payment_id, Clone::clone(&nonce.inner), peers.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Enqueues the created [`Bolt12Invoice`] corresponding to a [`Refund`] to be sent
+	/// to the counterparty.
+	///
+	/// # Peers
+	///
+	/// The user must provide a list of [`MessageForwardNode`] that will be used to generate valid
+	/// reply paths for the counterparty to send back the corresponding [`InvoiceError`] if we fail
+	/// to create blinded reply paths
+	///
+	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
+	pub fn enqueue_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, refund: std::sync::Arc<crate::lightning::offers::refund::Refund>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.enqueue_invoice(Clone::clone(&invoice.inner), &refund.inner, peers.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Forwards a [`StaticInvoice`] over the provided [`Responder`] in response to an
+	/// [`InvoiceRequest`] that we as a static invoice server received on behalf of an often-offline
+	/// recipient.
+	pub fn enqueue_static_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.enqueue_static_invoice(Clone::clone(&invoice.inner), Clone::clone(&responder.inner));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Forwards an [`InvoiceRequest`] to the specified [`BlindedMessagePath`]. If we receive an
+	/// invoice request as a static invoice server on behalf of an often-offline recipient this
+	/// can be used to forward the request to give the recipient a chance to provide an
+	/// invoice if the recipient is online. The reply_path [`Responder`] provided is the path to
+	/// the sender where the recipient can send the invoice.
+	///
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+	/// [`Responder`]: crate::onion_message::messenger::Responder
+	pub fn enqueue_invoice_request_to_forward(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, destination: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>, reply_path: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) {
+		let mut ret = self.inner.enqueue_invoice_request_to_forward(Clone::clone(&invoice_request.inner), Clone::clone(&destination.inner), Clone::clone(&reply_path.inner));
+		ret
+	}
+	/// Enqueues `held_htlc_available` onion messages to be sent to the payee via the reply paths
+	/// contained within the provided [`StaticInvoice`].
+	///
+	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
+	pub fn enqueue_held_htlc_available(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, reply_path_params: crate::lightning::offers::flow::HeldHtlcReplyPath) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.enqueue_held_htlc_available(&invoice.inner, reply_path_params.into_native());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Enqueues the created [`DNSSECQuery`] to be sent to the counterparty.
+	///
+	/// # Peers
+	///
+	/// The user must provide a list of [`MessageForwardNode`] that will be used to generate
+	/// valid reply paths for the counterparty to send back the corresponding response for
+	/// the [`DNSSECQuery`] message.
+	///
+	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
+	pub fn enqueue_dns_onion_message(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECQuery>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>, dns_resolvers: Vec<crate::lightning::onion_message::messenger::Destination>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.enqueue_dns_onion_message(Clone::clone(&message.inner), Clone::clone(&context.inner), dns_resolvers.into_iter().map(|inner_arg| inner_arg.into_native()).collect(), peers.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Indicates that a [`ServeStaticInvoice::invoice`] has been persisted and is ready to be served
+	/// to payers on behalf of an often-offline recipient. This method must be called after persisting
+	/// a [`StaticInvoice`] to confirm to the recipient that their corresponding [`Offer`] is ready to
+	/// receive async payments.
+	pub fn static_invoice_persisted(&self, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) {
+		let mut ret = self.inner.static_invoice_persisted(Clone::clone(&responder.inner));
+		ret
+	}
+	/// Handles an incoming [`StaticInvoicePersisted`] onion message from the static invoice server.
+	/// Returns a bool indicating whether the async receive offer cache needs to be re-persisted using
+	/// [`Self::writeable_async_receive_offer_cache`].
+	///
+	/// [`StaticInvoicePersisted`]: crate::onion_message::async_payments::StaticInvoicePersisted
+	pub fn handle_static_invoice_persisted(&self, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> bool {
+		let mut ret = self.inner.handle_static_invoice_persisted(context.into_native());
+		ret
+	}
+	/// Get the encoded [`AsyncReceiveOfferCache`] for persistence.
+	pub fn writeable_async_receive_offer_cache(&self) -> Vec<u8> {
+		let mut ret = self.inner.writeable_async_receive_offer_cache();
+		ret
+	}
+}
+
 /// Instructions for how to respond to an `InvoiceRequest`.
 #[derive(Clone, uniffi::Enum)]
 pub enum InvreqResponseInstructions {

@@ -8,6 +8,44 @@
 
 //! The router finds paths within a [`NetworkGraph`] for a payment.
 
+/// A trait defining behavior for routing a payment.
+#[uniffi::export(with_foreign)]
+pub trait Router: Send + Sync {
+	/// Finds a [`Route`] for a payment between the given `payer` and a payee.
+	///
+	/// The `payee` and the payment's value are given in [`RouteParameters::payment_params`]
+	/// and [`RouteParameters::final_value_msat`], respectively.
+	fn find_route(&self, payer: bitcoin::secp256k1::PublicKey, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, first_hops: Option<Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>>, inflight_htlcs: std::sync::Arc<crate::lightning::routing::router::InFlightHtlcs>) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::LdkError>;
+	/// Creates [`BlindedPaymentPath`]s for payment to the `recipient` node. The channels in `first_hops`
+	/// are assumed to be with the `recipient`'s peers. The payment secret and any constraints are
+	/// given in `tlvs`.
+	fn create_blinded_payment_paths(&self, recipient: bitcoin::secp256k1::PublicKey, first_hops: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, amount_msats: Option<u64>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of Router,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct RouterAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Router>,
+}
+impl lightning::routing::router::Router for RouterAdapter {
+	fn find_route(&self, payer: &bitcoin::secp256k1::PublicKey, route_params: &lightning::routing::router::RouteParameters, first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, inflight_htlcs: lightning::routing::router::InFlightHtlcs) -> Result<lightning::routing::router::Route, &'static str> {
+		let mut ret = self.inner.find_route(Clone::clone(payer), std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: Clone::clone(route_params) }), first_hops.map(|slice_val| slice_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: Clone::clone((*inner_val)) })).collect()), std::sync::Arc::new(crate::lightning::routing::router::InFlightHtlcs { inner: inflight_htlcs }));
+		match ret {
+			Ok(res) => Ok(Clone::clone(&res.inner)),
+			Err(e) => Err(Box::leak(format!("{}", e).into_boxed_str())),
+		}
+	}
+	fn create_blinded_payment_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, tlvs: lightning::blinded_path::payment::ReceiveTlvs, amount_msats: Option<u64>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
+		let mut ret = self.inner.create_blinded_payment_paths(recipient, first_hops.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: inner_ret })).collect(), std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: tlvs }), amount_msats.map(|inner_ret| inner_ret));
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect()),
+			Err(_) => Err(()),
+		}
+	}
+}
+
 /// A data structure for tracking in-flight HTLCs. May be used during pathfinding to account for
 /// in-use channel liquidity.
 #[derive(uniffi::Object)]

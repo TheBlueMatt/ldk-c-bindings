@@ -413,6 +413,27 @@ impl Bolt12Invoice {
 		let mut ret = self.inner.offer_id();
 		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: inner_ret }))
 	}
+	/// Verifies that the invoice was for a request or refund created using the given key by
+	/// checking the payer metadata from the invoice request.
+	///
+	/// Returns the associated [`PaymentId`] to use when sending the payment.
+	pub fn verify_using_metadata(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
+		let mut ret = self.inner.verify_using_metadata(&key.inner, &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Verifies that the invoice was for a request or refund created using the given key by
+	/// checking a payment id and nonce included with the [`BlindedMessagePath`] for which the invoice was
+	/// sent through.
+	pub fn verify_using_payer_data(&self, payment_id: lightning::ln::channelmanager::PaymentId, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
+		let mut ret = self.inner.verify_using_payer_data(payment_id, Clone::clone(&nonce.inner), &key.inner, &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Returns the [`TaggedHash`] of the invoice that was signed.
 	pub fn tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
 		let mut ret = self.inner.tagged_hash();

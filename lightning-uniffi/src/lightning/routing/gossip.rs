@@ -333,6 +333,30 @@ impl P2PGossipSync {
 	}
 }
 
+/// Verifies the signature of a [`NodeAnnouncement`].
+///
+/// Returns an error if it is invalid.
+#[uniffi::export]
+pub fn verify_node_announcement(msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<(), crate::LdkError> {
+	let mut ret = lightning::routing::gossip::verify_node_announcement(&msg.inner, &bitcoin::secp256k1::global::SECP256K1);
+	match ret {
+		Ok(res) => Ok(()),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Verifies all signatures included in a [`ChannelAnnouncement`].
+///
+/// Returns an error if one of the signatures is invalid.
+#[uniffi::export]
+pub fn verify_channel_announcement(msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<(), crate::LdkError> {
+	let mut ret = lightning::routing::gossip::verify_channel_announcement(&msg.inner, &bitcoin::secp256k1::global::SECP256K1);
+	match ret {
+		Ok(res) => Ok(()),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Details about one direction of a channel as received within a [`ChannelUpdate`].
 #[derive(uniffi::Object)]
 pub struct ChannelUpdateInfo {

@@ -63,13 +63,8 @@ pub trait KVStoreSync: Send + Sync {
 	/// set for `remove` operations that can be safely replayed at a later time.
 	///
 	/// All removal operations must complete in a consistent total order with [`Self::write`]s
-	/// to the same key. Whether a removal operation is `lazy` or not, [`Self::write`] operations
-	/// to the same key which occur before a removal completes must cancel/overwrite the pending
-	/// removal.
 	///
-	/// Returns successfully if no data will be stored for the given `primary_namespace`,
-	/// `secondary_namespace`, and `key`, independently of whether it was present before its
-	/// invokation or not.
+	/// (documentation truncated - see the rust-lightning documentation)
 	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::LdkError>;
 	/// Returns a list of keys that are stored under the given `secondary_namespace` in
 	/// `primary_namespace`.
@@ -194,21 +189,8 @@ pub struct KVStoreSyncWrapper {
 /// [`io::ErrorKind::NotFound`] variant correctly: that is, when a file is not found, and _only_ in
 /// that circumstance (not when there is really a permissions error, for example). This is because
 /// neither channel monitor reading function lists updates. Instead, either reads the monitor, and
-/// using its stored `update_id`, synthesizes update storage keys, and tries them in sequence until
-/// one is not found. All _other_ errors will be bubbled up in the function's [`Result`].
 ///
-/// # Pruning stale channel updates
-///
-/// Stale updates are pruned when the consolidation threshold is reached according to `maximum_pending_updates`.
-/// Monitor updates in the range between the latest `update_id` and `update_id - maximum_pending_updates`
-/// are deleted.
-/// The `lazy` flag is used on the [`KVStoreSync::remove`] method, so there are no guarantees that the deletions
-/// will complete. However, stale updates are not a problem for data integrity, since updates are
-/// only read that are higher than the stored [`ChannelMonitor`]'s `update_id`.
-///
-/// If you have many stale updates stored (such as after a crash with pending lazy deletes), and
-/// would like to get rid of them, consider using the
-/// [`MonitorUpdatingPersister::cleanup_stale_updates`] function.
+/// (documentation truncated - see the rust-lightning documentation)
 #[derive(uniffi::Object)]
 pub struct MonitorUpdatingPersister {
 	/// The underlying native Rust object
@@ -253,6 +235,25 @@ impl MonitorUpdatingPersister {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
+	}
+}
+
+use crate::lightning::chain::chainmonitor::Persist;
+/// MonitorUpdatingPersister can be used directly anywhere an implementation of Persist is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Persist for MonitorUpdatingPersister {
+	fn persist_new_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::persist_new_channel(&*self.inner, monitor_name.into_native(), &*monitor.inner);
+		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	}
+	fn update_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor_update: Option<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::update_persisted_channel(&*self.inner, monitor_name.into_native(), monitor_update.as_ref().map(|inner_arg| &inner_arg.inner), &*monitor.inner);
+		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	}
+	fn archive_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName) {
+		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::archive_persisted_channel(&*self.inner, monitor_name.into_native());
+		ret
 	}
 }
 

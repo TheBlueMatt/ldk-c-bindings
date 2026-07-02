@@ -52,7 +52,8 @@ impl ChannelHandshakeConfig {
 	/// Default value: `6`
 	///
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer_0conf
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_minimum_depth(&self) -> u32 {
 		let inner_val = &self.inner.minimum_depth;
 		*inner_val
@@ -104,14 +105,8 @@ impl ChannelHandshakeConfig {
 	/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
 	///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
 	///   restrict exposure to loss due to being offline for too long.
-	///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
-	///   for more information.
 	///
-	/// Default value: `10`
-	///
-	/// Minimum value: `1` (Any values less will be treated as `1` instead.)
-	///
-	/// Maximum value: `100` (Any values larger will be treated as `100` instead.)
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_max_inbound_htlc_value_in_flight_percent_of_channel(&self) -> u8 {
 		let inner_val = &self.inner.max_inbound_htlc_value_in_flight_percent_of_channel;
 		*inner_val
@@ -133,10 +128,8 @@ impl ChannelHandshakeConfig {
 	/// [`ChannelHandshakeConfig::announce_for_forwarding`] and
 	/// [`ChannelHandshakeLimits::force_announced_channel_preference`] for more.
 	///
-	/// Default value: `false` (This value is likely to change to `true` in the future.)
 	///
-	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
-	/// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_scid_privacy(&self) -> bool {
 		let inner_val = &self.inner.negotiate_scid_privacy;
 		*inner_val
@@ -188,15 +181,8 @@ impl ChannelHandshakeConfig {
 	/// Note: Versions of LDK earlier than v0.0.104 will fail to read channels with any channel reserve
 	/// other than the default value.
 	///
-	/// Default value: `10_000` millionths (i.e., 1% of channel value)
 	///
-	/// Minimum value: If the calculated proportional value is less than `1000` sats, it will be
-	///                treated as `1000` sats instead, which is a safe implementation-specific lower
-	///                bound.
-	///
-	/// Maximum value: `1_000_000` (i.e., 100% of channel value. Any values larger than one million
-	///                will be treated as one million instead, although channel negotiations will
-	///                fail in that case.)
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_their_channel_reserve_proportional_millionths(&self) -> u32 {
 		let inner_val = &self.inner.their_channel_reserve_proportional_millionths;
 		*inner_val
@@ -215,15 +201,8 @@ impl ChannelHandshakeConfig {
 	/// prior to 0.0.116, causing [`ChannelManager`]'s read method to return a
 	/// [`DecodeError::InvalidValue`].
 	///
-	/// Note that setting this to true does *not* prevent us from opening channels with
-	/// counterparties that do not support the `anchors_zero_fee_htlc_tx` option; we will simply
-	/// fall back to a `static_remote_key` channel.
 	///
-	/// Default value: `false` (This value is likely to change to `true` in the future.)
-	///
-	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
-	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	/// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_anchors_zero_fee_htlc_tx(&self) -> bool {
 		let inner_val = &self.inner.negotiate_anchors_zero_fee_htlc_tx;
 		*inner_val
@@ -242,29 +221,8 @@ impl ChannelHandshakeConfig {
 	/// Note that if you wish accept inbound channels with anchor outputs, you must enable
 	/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
 	/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
-	/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
-	/// channels featuring anchor outputs in the event of a force close.
 	///
-	/// If this option is set, channels may be created that will not be readable by LDK versions
-	/// prior to 0.2, causing [`ChannelManager`]'s read method to return a
-	/// [`DecodeError::InvalidValue`].
-	///
-	/// Note that setting this to true does *not* prevent us from opening channels with
-	/// counterparties that do not support the `zero_fee_commitments` option; we will simply fall
-	/// back to a `anchors_zero_fee_htlc` (if [`Self::negotiate_anchors_zero_fee_htlc_tx`]
-	/// is set) or `static_remote_key` channel.
-	///
-	/// For a force-close transaction to reach miners and get confirmed,
-	/// zero-fee commitment channels require a path from your Bitcoin node to miners that
-	/// relays TRUC transactions (BIP 431), P2A outputs, and Ephemeral Dust. Currently, only
-	/// nodes running Bitcoin Core v29 and above relay transactions with these features.
-	///
-	/// Default value: `false` (This value is likely to change to `true` in the future.)
-	///
-	/// [TRUC]: (https://bitcoinops.org/en/topics/version-3-transaction-relay/)
-	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
-	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	/// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_anchor_zero_fee_commitments(&self) -> bool {
 		let inner_val = &self.inner.negotiate_anchor_zero_fee_commitments;
 		*inner_val
@@ -441,7 +399,8 @@ pub enum MaxDustHTLCExposure {
 	///
 	/// Note that if the feerate increases significantly, without a manual increase
 	/// to this maximum the channel may be unable to send/receive HTLCs between the maximum dust
-	/// exposure and the new minimum value for HTLCs to be economically viable to claim.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	FixedLimitMsat(u64),
 	/// This sets a multiplier on the [`ConfirmationTarget::MaximumFeeEstimate`] feerate (in
 	/// sats/KW) to determine the maximum allowed dust exposure. If this variant is used then the
@@ -452,30 +411,8 @@ pub enum MaxDustHTLCExposure {
 	/// - For the minimum fee rate of 1 sat/vByte (250 sat/KW, although the minimum
 	///   defaults to 253 sats/KW for rounding, see [`FeeEstimator`]), the max dust exposure would
 	///   be 253 * 10_000 = 2,530,000 msats.
-	/// - For a fee rate of 30 sat/vByte (7500 sat/KW), the max dust exposure would be
-	///   7500 * 50_000 = 75,000,000 msats (0.00075 BTC).
 	///
-	/// Note, if you're using a third-party fee estimator, this may leave you more exposed to a
-	/// fee griefing attack, where your fee estimator may purposely overestimate the fee rate,
-	/// causing you to accept more dust HTLCs than you would otherwise.
-	///
-	/// This variant is primarily meant to serve pre-anchor channels, as HTLC fees being included
-	/// on HTLC outputs means your channel may be subject to more dust exposure in the event of
-	/// increases in fee rate.
-	///
-	/// Note that because zero-commitment-fee anchor channels do not allow for feerate updates (and
-	/// thus never experience dust exposure changes due to feerate shifts, resulting in no
-	/// force-closes due to dust exposure limits), such channels will calculate their maximum
-	/// dust exposure using a constant feerate of 250 sat/KW when using this variant.
-	/// See [`ChannelHandshakeConfig::negotiate_anchor_zero_fee_commitments`] to enable such channels.
-	///
-	/// # Backwards Compatibility
-	/// This variant only became available in LDK 0.0.116, so if you downgrade to a prior version
-	/// by default this will be set to a [`Self::FixedLimitMsat`] of 5,000,000 msat.
-	///
-	/// [`FeeEstimator`]: crate::chain::chaininterface::FeeEstimator
-	/// [`ConfirmationTarget::MaximumFeeEstimate`]: crate::chain::chaininterface::ConfirmationTarget::MaximumFeeEstimate
-	/// [`ChannelHandshakeConfig::negotiate_anchor_zero_fee_commitments`]: ChannelHandshakeConfig::negotiate_anchor_zero_fee_commitments
+	/// (documentation truncated - see the rust-lightning documentation)
 	FeeRateMultiplier(u64),
 }
 impl MaxDustHTLCExposure {
@@ -573,9 +510,8 @@ impl ChannelConfig {
 	/// Default value: `72` (12 hours at an average of 6 blocks/hour)
 	///
 	/// Minimum value: [`MIN_CLTV_EXPIRY_DELTA`] (Any values less than this will be treated as
-	///                [`MIN_CLTV_EXPIRY_DELTA`] instead.)
 	///
-	/// [`MIN_CLTV_EXPIRY_DELTA`]: crate::ln::channelmanager::MIN_CLTV_EXPIRY_DELTA
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
 		let inner_val = &self.inner.cltv_expiry_delta;
 		*inner_val
@@ -594,46 +530,8 @@ impl ChannelConfig {
 	///
 	/// The dust threshold for each HTLC is based on the `dust_limit_satoshis` for each party in a
 	/// channel negotiated throughout the channel open process, along with the fees required to have
-	/// a broadcastable HTLC spending transaction. When a channel supports anchor outputs
-	/// (specifically the zero fee HTLC transaction variant), this threshold no longer takes into
-	/// account the HTLC transaction fee as it is zero. Because of this, you may want to set this
-	/// value to a fixed limit for channels using anchor outputs, while the fee rate multiplier
-	/// variant is primarily intended for use with pre-anchor channels.
 	///
-	/// The selected limit is applied for sent, forwarded, and received HTLCs and limits the total
-	/// exposure across all three types per-channel.
-	///
-	/// # Transaction Fee Dust Exposure
-	///
-	/// Further, counterparties broadcasting a commitment transaction in a force-close may result
-	/// in other balance being burned to fees, and thus all fees on commitment and HTLC
-	/// transactions in excess of our local fee estimates are included in the dust calculation.
-	///
-	/// Because of this, another way to look at this limit is to divide it by 43,000 (or 218,750
-	/// for non-anchor channels) and see it as the maximum feerate disagreement (in sats/vB) per
-	/// non-dust HTLC we're allowed to have with our peers before risking a force-closure for
-	/// inbound channels.
-	///
-	/// Thus, for the default value of 10_000 * a current feerate estimate of 10 sat/vB (or 2,500
-	/// sat/KW), we risk force-closure if we disagree with our peer by:
-	/// * `10_000 * 2_500 / 43_000 / (483*2)` = 0.6 sat/vB for anchor channels with 483 HTLCs in
-	///   both directions (the maximum),
-	/// * `10_000 * 2_500 / 43_000 / (50*2)` = 5.8 sat/vB for anchor channels with 50 HTLCs in both
-	///   directions (the LDK default max from [`ChannelHandshakeConfig::our_max_accepted_htlcs`])
-	/// * `10_000 * 2_500 / 218_750 / (483*2)` = 0.1 sat/vB for non-anchor channels with 483 HTLCs
-	///   in both directions (the maximum),
-	/// * `10_000 * 2_500 / 218_750 / (50*2)` = 1.1 sat/vB for non-anchor channels with 50 HTLCs
-	///   in both (the LDK default maximum from [`ChannelHandshakeConfig::our_max_accepted_htlcs`])
-	///
-	/// Note that when using [`MaxDustHTLCExposure::FeeRateMultiplier`] this maximum disagreement
-	/// will scale linearly with increases (or decreases) in the our feerate estimates. Further,
-	/// for anchor channels we expect our counterparty to use a relatively low feerate estimate
-	/// while we use [`ConfirmationTarget::MaximumFeeEstimate`] (which should be relatively high)
-	/// and feerate disagreement force-closures should only occur when theirs is higher than ours.
-	///
-	/// Default value: [`MaxDustHTLCExposure::FeeRateMultiplier`] with a multiplier of `10_000`
-	///
-	/// [`ConfirmationTarget::MaximumFeeEstimate`]: crate::chain::chaininterface::ConfirmationTarget::MaximumFeeEstimate
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_max_dust_htlc_exposure(&self) -> crate::lightning::util::config::MaxDustHTLCExposure {
 		let inner_val = &self.inner.max_dust_htlc_exposure;
 		crate::lightning::util::config::MaxDustHTLCExposure::from_native(inner_val)
@@ -653,13 +551,8 @@ impl ChannelConfig {
 	/// funds.
 	///
 	/// When we are not the funder, we require the closing transaction fee pay at least our
-	/// [`ChannelCloseMinimum`] fee estimate, but allow our counterparty to pay as much fee as they like.
-	/// Thus, this value is ignored when we are not the funder.
 	///
-	/// Default value: `1000`
-	///
-	/// [`NonAnchorChannelFee`]: crate::chain::chaininterface::ConfirmationTarget::NonAnchorChannelFee
-	/// [`ChannelCloseMinimum`]: crate::chain::chaininterface::ConfirmationTarget::ChannelCloseMinimum
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_force_close_avoidance_max_fee_satoshis(&self) -> u64 {
 		let inner_val = &self.inner.force_close_avoidance_max_fee_satoshis;
 		*inner_val
@@ -679,22 +572,8 @@ impl ChannelConfig {
 	///
 	/// # Note
 	/// It's important for payee wallet software to verify that [`PaymentClaimable::amount_msat`] is
-	/// as-expected if this feature is activated, otherwise they may lose money!
-	/// [`PaymentClaimable::counterparty_skimmed_fee_msat`] provides the fee taken by the
-	/// counterparty.
 	///
-	/// # Note
-	/// Switching this config flag on may break compatibility with versions of LDK prior to 0.0.116.
-	/// Unsetting this flag between restarts may lead to payment receive failures.
-	///
-	/// Default value: `false`
-	///
-	/// [intercept scids]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
-	/// [`forward_intercepted_htlc`]: crate::ln::channelmanager::ChannelManager::forward_intercepted_htlc
-	/// [`HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
-	/// [`HTLCIntercepted::expected_outbound_amount_msat`]: crate::events::Event::HTLCIntercepted::expected_outbound_amount_msat
-	/// [`PaymentClaimable::amount_msat`]: crate::events::Event::PaymentClaimable::amount_msat
-	/// [`PaymentClaimable::counterparty_skimmed_fee_msat`]: crate::events::Event::PaymentClaimable::counterparty_skimmed_fee_msat
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_accept_underpaying_htlcs(&self) -> bool {
 		let inner_val = &self.inner.accept_underpaying_htlcs;
 		*inner_val
@@ -814,14 +693,8 @@ impl UserConfig {
 	/// way to disable forwarding on public channels retroactively. Thus, in order to change a node
 	/// from a publicly-announced forwarding node to a private non-forwarding node you must close
 	/// all your channels and open new ones. For privacy, you should also change your node_id
-	/// (swapping all private and public key material for new ones) at that time.
 	///
-	/// Note that this setting does not apply for intercepted payments that are surfaced via
-	/// [`Event::HTLCIntercepted`] and manually forwarded.
-	///
-	/// Default value: `false`
-	///
-	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_accept_forwards_to_priv_channels(&self) -> bool {
 		let inner_val = &self.inner.accept_forwards_to_priv_channels;
 		*inner_val

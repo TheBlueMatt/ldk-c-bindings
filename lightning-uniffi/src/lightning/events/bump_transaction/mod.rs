@@ -67,50 +67,8 @@ pub enum BumpTransactionEvent {
 	/// [Child-Pays-For-Parent](https://bitcoinops.org/en/topics/cpfp) fee bumping technique. This
 	/// child transaction must include the anchor input described within `anchor_descriptor` along
 	/// with additional inputs to meet the target feerate. Failure to meet the target feerate
-	/// decreases the confirmation odds of the transaction package (which includes the commitment
-	/// and child anchor transactions), possibly resulting in a loss of funds. Once the transaction
-	/// is constructed, it must be fully signed for and broadcast by the consumer of the event
-	/// along with the `commitment_tx` enclosed. Note that the `commitment_tx` must always be
-	/// broadcast first, as the child anchor transaction depends on it. It is also possible that the
-	/// feerate of the commitment transaction is already sufficient, in which case the child anchor
-	/// transaction is not needed and only the commitment transaction should be broadcast.
 	///
-	/// In zero-fee commitment channels, the commitment transaction and the anchor transaction
-	/// form a 1-parent-1-child package that conforms to BIP 431 (known as TRUC transactions).
-	/// The anchor transaction must be version 3, and its size must be no more than 1000 vB.
-	/// The anchor transaction is usually needed to bump the fee of the commitment transaction
-	/// as the commitment transaction is not explicitly assigned any fees. In those cases the
-	/// anchor transaction must be broadcast together with the commitment transaction as a
-	/// `child-with-parents` package (usually using the Bitcoin Core `submitpackage` RPC).
-	///
-	/// The consumer should be able to sign for any of the additional inputs included within the
-	/// child anchor transaction. To sign its keyed-anchor input, an [`EcdsaChannelSigner`] should
-	/// be re-derived through [`SignerProvider::derive_channel_signer`]. The anchor input signature
-	/// can be computed with [`EcdsaChannelSigner::sign_holder_keyed_anchor_input`], which can then
-	/// be provided to [`build_keyed_anchor_input_witness`] along with the `funding_pubkey` to
-	/// obtain the full witness required to spend. Note that no signature or witness data is
-	/// required to spend the keyless anchor used in zero-fee commitment channels.
-	///
-	/// It is possible to receive more than one instance of this event if a valid child anchor
-	/// transaction is never broadcast or is but not with a sufficient fee to be mined. Care should
-	/// be taken by the consumer of the event to ensure any future iterations of the child anchor
-	/// transaction adhere to the [Replace-By-Fee
-	/// rules](https://github.com/bitcoin/bitcoin/blob/master/doc/policy/mempool-replacements.md)
-	/// for fee bumps to be accepted into the mempool, and eventually the chain. As the frequency of
-	/// these events is not user-controlled, users may ignore/drop the event if they are no longer
-	/// able to commit external confirmed funds to the child anchor transaction.
-	///
-	/// The set of `pending_htlcs` on the commitment transaction to be broadcast can be inspected to
-	/// determine whether a significant portion of the channel's funds are allocated to HTLCs,
-	/// enabling users to make their own decisions regarding the importance of the commitment
-	/// transaction's confirmation. Note that this is not required, but simply exists as an option
-	/// for users to override LDK's behavior. On commitments with no HTLCs (indicated by those with
-	/// an empty `pending_htlcs`), confirmation of the commitment transaction can be considered to
-	/// be not urgent.
-	///
-	/// [`EcdsaChannelSigner`]: crate::sign::ecdsa::EcdsaChannelSigner
-	/// [`EcdsaChannelSigner::sign_holder_keyed_anchor_input`]: crate::sign::ecdsa::EcdsaChannelSigner::sign_holder_keyed_anchor_input
-	/// [`build_keyed_anchor_input_witness`]: crate::ln::chan_utils::build_keyed_anchor_input_witness
+	/// (documentation truncated - see the rust-lightning documentation)
 	ChannelClose {
 		/// The `channel_id` of the channel which has been closed.
 		channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
@@ -145,41 +103,8 @@ pub enum BumpTransactionEvent {
 	/// inputs and/or outputs to be attached for a timely confirmation within the chain. These
 	/// additional inputs and/or outputs must be appended to the resulting HTLC transaction to
 	/// meet the target feerate. Failure to meet the target feerate decreases the confirmation
-	/// odds of the transaction, possibly resulting in a loss of funds. Once the transaction
-	/// meets the target feerate, it must be signed for and broadcast by the consumer of the
-	/// event.
 	///
-	/// In zero-fee commitment channels, you must set the version of the HTLC claim transaction
-	/// to version 3 as the counterparty's signature commits to the version of
-	/// the transaction. You must also make sure that this claim transaction does not grow
-	/// bigger than 10,000 vB, the maximum vsize of any TRUC transaction as specified in
-	/// BIP 431. It is possible for [`htlc_descriptors`] to be long enough such
-	/// that claiming all the HTLCs therein in a single transaction would exceed this limit.
-	/// In this case, you must claim all the HTLCs in [`htlc_descriptors`] using multiple
-	/// transactions. Finally, note that while HTLCs in zero-fee commitment channels no
-	/// longer have the 1 CSV lock, LDK will still emit this event only after the commitment
-	/// transaction has 1 confirmation.
-	///
-	/// The consumer should be able to sign for any of the non-HTLC inputs added to the resulting
-	/// HTLC transaction. To sign HTLC inputs, an [`EcdsaChannelSigner`] should be re-derived
-	/// through [`SignerProvider::derive_channel_signer`]. Each HTLC input's signature can be
-	/// computed with [`EcdsaChannelSigner::sign_holder_htlc_transaction`], which can then be
-	/// provided to [`HTLCDescriptor::tx_input_witness`] to obtain the fully signed witness required
-	/// to spend.
-	///
-	/// It is possible to receive more than one instance of this event if a valid HTLC transaction
-	/// is never broadcast or is but not with a sufficient fee to be mined. Care should be taken by
-	/// the consumer of the event to ensure any future iterations of the HTLC transaction adhere to
-	/// the [Replace-By-Fee
-	/// rules](https://github.com/bitcoin/bitcoin/blob/master/doc/policy/mempool-replacements.md)
-	/// for fee bumps to be accepted into the mempool, and eventually the chain. As the frequency of
-	/// these events is not user-controlled, users may ignore/drop the event if either they are no
-	/// longer able to commit external confirmed funds to the HTLC transaction or the fee committed
-	/// to the HTLC transaction is greater in value than the HTLCs being claimed.
-	///
-	/// [`EcdsaChannelSigner`]: crate::sign::ecdsa::EcdsaChannelSigner
-	/// [`EcdsaChannelSigner::sign_holder_htlc_transaction`]: crate::sign::ecdsa::EcdsaChannelSigner::sign_holder_htlc_transaction
-	/// [`htlc_descriptors`]: `BumpTransactionEvent::HTLCResolution::htlc_descriptors`
+	/// (documentation truncated - see the rust-lightning documentation)
 	HTLCResolution {
 		/// The `channel_id` of the channel which has been closed.
 		channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,

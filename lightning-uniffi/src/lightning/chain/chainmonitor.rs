@@ -72,11 +72,8 @@
 /// provided for bulding transactions for a watchtower:
 /// [`ChannelMonitor::initial_counterparty_commitment_tx`],
 /// [`ChannelMonitor::counterparty_commitment_txs_from_update`],
-/// [`ChannelMonitor::sign_to_local_justice_tx`], [`TrustedCommitmentTransaction::revokeable_output_index`],
-/// [`TrustedCommitmentTransaction::build_to_local_justice_tx`].
 ///
-/// [`TrustedCommitmentTransaction::revokeable_output_index`]: crate::ln::chan_utils::TrustedCommitmentTransaction::revokeable_output_index
-/// [`TrustedCommitmentTransaction::build_to_local_justice_tx`]: crate::ln::chan_utils::TrustedCommitmentTransaction::build_to_local_justice_tx
+/// (documentation truncated - see the rust-lightning documentation)
 #[uniffi::export(with_foreign)]
 pub trait Persist: Send + Sync {
 	/// Persist a new channel's data in response to a [`chain::Watch::watch_channel`] call. This is
@@ -92,11 +89,8 @@ pub trait Persist: Send + Sync {
 	/// For [`Persist::persist_new_channel`], it is only necessary to call [`ChainMonitor::channel_monitor_updated`]
 	/// when you return [`ChannelMonitorUpdateStatus::InProgress`].
 	///
-	/// See [`Writeable::write`] on [`ChannelMonitor`] for writing out a `ChannelMonitor`
-	/// and [`ChannelMonitorUpdateStatus`] for requirements when returning errors.
 	///
-	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
-	/// [`Writeable::write`]: crate::util::ser::Writeable::write
+	/// (documentation truncated - see the rust-lightning documentation)
 	fn persist_new_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus;
 	/// Update one channel's data. The provided [`ChannelMonitor`] has already applied the given
 	/// update.
@@ -114,27 +108,8 @@ pub trait Persist: Send + Sync {
 	/// If an implementer chooses to persist the updates only, they need to make
 	/// sure that all the updates are applied to the `ChannelMonitors` *before*
 	/// the set of channel monitors is given to the `ChannelManager`
-	/// deserialization routine. If there are any gaps in the persisted [`ChannelMonitorUpdate`]s,
-	/// implementer can safely ignore [`ChannelMonitorUpdate`]s after the gap and load without them.
-	/// See [`ChannelMonitor::update_monitor`] for
-	/// applying a monitor update to a monitor. If full `ChannelMonitors` are
-	/// persisted, then there is no need to persist individual updates.
 	///
-	/// Note that there could be a performance tradeoff between persisting complete
-	/// channel monitors on every update vs. persisting only updates and applying
-	/// them in batches. The size of each monitor grows `O(number of state updates)`
-	/// whereas updates are small and `O(1)`.
-	///
-	/// The [`ChannelMonitorUpdate::update_id`] or [`ChannelMonitor::get_latest_update_id`] uniquely
-	/// links this call to [`ChainMonitor::channel_monitor_updated`].
-	/// For [`Persist::update_persisted_channel`], it is only necessary to call [`ChainMonitor::channel_monitor_updated`]
-	/// when a [`ChannelMonitorUpdate`] is provided and when you return [`ChannelMonitorUpdateStatus::InProgress`].
-	///
-	/// See [`Writeable::write`] on [`ChannelMonitor`] for writing out a `ChannelMonitor`,
-	/// [`Writeable::write`] on [`ChannelMonitorUpdate`] for writing out an update, and
-	/// [`ChannelMonitorUpdateStatus`] for requirements when returning errors.
-	///
-	/// [`Writeable::write`]: crate::util::ser::Writeable::write
+	/// (documentation truncated - see the rust-lightning documentation)
 	fn update_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor_update: Option<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus;
 	/// Prevents the channel monitor from being loaded on startup.
 	///

@@ -95,6 +95,18 @@ impl DelayedPaymentKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
 	}
+	///Derive a public delayedpubkey using one node\'s `per_commitment_point` and its countersignatory\'s `basepoint`
+	#[uniffi::constructor]
+	pub fn from_basepoint(countersignatory_basepoint: std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentBasepoint>, per_commitment_point: bitcoin::secp256k1::PublicKey) -> Self {
+		let mut ret = <lightning::ln::channel_keys::DelayedPaymentKey>::from_basepoint(&bitcoin::secp256k1::global::SECP256K1, &countersignatory_basepoint.inner, &per_commitment_point);
+		Self { inner: ret }
+	}
+	///Build a delayedpubkey directly from an already-derived private key
+	#[uniffi::constructor]
+	pub fn from_secret_key(sk: bitcoin::secp256k1::SecretKey) -> Self {
+		let mut ret = <lightning::ln::channel_keys::DelayedPaymentKey>::from_secret_key(&bitcoin::secp256k1::global::SECP256K1, &sk);
+		Self { inner: ret }
+	}
 	/// Get inner Public Key
 	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
 		let mut ret = self.inner.to_public_key();
@@ -188,11 +200,32 @@ impl HtlcKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
 	}
+	///Derive a public htlcpubkey using one node\'s `per_commitment_point` and its countersignatory\'s `basepoint`
+	#[uniffi::constructor]
+	pub fn from_basepoint(countersignatory_basepoint: std::sync::Arc<crate::lightning::ln::channel_keys::HtlcBasepoint>, per_commitment_point: bitcoin::secp256k1::PublicKey) -> Self {
+		let mut ret = <lightning::ln::channel_keys::HtlcKey>::from_basepoint(&bitcoin::secp256k1::global::SECP256K1, &countersignatory_basepoint.inner, &per_commitment_point);
+		Self { inner: ret }
+	}
+	///Build a htlcpubkey directly from an already-derived private key
+	#[uniffi::constructor]
+	pub fn from_secret_key(sk: bitcoin::secp256k1::SecretKey) -> Self {
+		let mut ret = <lightning::ln::channel_keys::HtlcKey>::from_secret_key(&bitcoin::secp256k1::global::SECP256K1, &sk);
+		Self { inner: ret }
+	}
 	/// Get inner Public Key
 	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
 		let mut ret = self.inner.to_public_key();
 		ret
 	}
+}
+
+/// Adds a tweak to a public key to derive a new public key.
+///
+/// May panic if `tweak` is not the output of a SHA-256 hash.
+#[uniffi::export]
+pub fn add_public_key_tweak(base_point: bitcoin::secp256k1::PublicKey, tweak: bitcoin::hashes::sha256::Hash) -> bitcoin::secp256k1::PublicKey {
+	let mut ret = lightning::ln::channel_keys::add_public_key_tweak(&bitcoin::secp256k1::global::SECP256K1, &base_point, &tweak);
+	ret
 }
 
 /// Master key used in conjunction with per_commitment_point to generate [htlcpubkey](https://github.com/lightning/bolts/blob/master/03-transactions.md#key-derivation) for the latest state of a channel.
@@ -271,6 +304,20 @@ impl RevocationKey {
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_val = &self.inner.0;
 		Clone::clone(inner_val)
+	}
+	/// Derives a per-commitment-transaction revocation public key from one party's per-commitment
+	/// point and the other party's [`RevocationBasepoint`]. This is the public equivalent of
+	/// [`chan_utils::derive_private_revocation_key`] - using only public keys to derive a public
+	/// key instead of private keys.
+	///
+	/// Note that this is infallible iff we trust that at least one of the two input keys are randomly
+	/// generated (ie our own).
+	///
+	/// [`chan_utils::derive_private_revocation_key`]: crate::ln::chan_utils::derive_private_revocation_key
+	#[uniffi::constructor]
+	pub fn from_basepoint(countersignatory_basepoint: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationBasepoint>, per_commitment_point: bitcoin::secp256k1::PublicKey) -> Self {
+		let mut ret = <lightning::ln::channel_keys::RevocationKey>::from_basepoint(&bitcoin::secp256k1::global::SECP256K1, &countersignatory_basepoint.inner, &per_commitment_point);
+		Self { inner: ret }
 	}
 	/// Get inner Public Key
 	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
