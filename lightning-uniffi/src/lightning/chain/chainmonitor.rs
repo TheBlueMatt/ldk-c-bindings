@@ -297,3 +297,14 @@ impl ChainMonitor {
 		}
 	}
 }
+
+use crate::lightning::events::EventsProvider;
+/// ChainMonitor can be used directly anywhere an implementation of EventsProvider is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl EventsProvider for ChainMonitor {
+	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>) {
+		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler }));
+		ret
+	}
+}
