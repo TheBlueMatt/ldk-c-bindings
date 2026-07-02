@@ -711,6 +711,75 @@ impl lightning::sign::NodeSigner for NodeSignerAdapter {
 	}
 }
 
+/// A trait that can return signer instances for individual channels.
+#[uniffi::export(with_foreign)]
+pub trait SignerProvider: Send + Sync {
+	/// Generates a unique `channel_keys_id` that can be used to obtain a [`Self::EcdsaSigner`] through
+	/// [`SignerProvider::derive_channel_signer`]. The `user_channel_id` is provided to allow
+	/// implementations of [`SignerProvider`] to maintain a mapping between itself and the generated
+	/// `channel_keys_id`.
+	///
+	/// This method must return a different value each time it is called.
+	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> Vec<u8>;
+	/// Derives the private key material backing a `Signer`.
+	///
+	/// To derive a new `Signer`, a fresh `channel_keys_id` should be obtained through
+	/// [`SignerProvider::generate_channel_keys_id`]. Otherwise, an existing `Signer` can be
+	/// re-derived from its `channel_keys_id`, which can be obtained through its trait method
+	/// [`ChannelSigner::channel_keys_id`].
+	fn derive_channel_signer(&self, channel_keys_id: Vec<u8>) -> std::sync::Arc<crate::lightning::sign::InMemorySigner>;
+	/// Get a script pubkey which we send funds to when claiming on-chain contestable outputs.
+	///
+	/// If this function returns an error, this will result in a channel failing to open.
+	///
+	/// This method should return a different value each time it is called, to avoid linking
+	/// on-chain funds across channels as controlled to the same user. `channel_keys_id` may be
+	/// used to derive a unique value for each channel.
+	fn get_destination_script(&self, channel_keys_id: Vec<u8>) -> Result<bitcoin::script::ScriptBuf, crate::LdkError>;
+	/// Get a script pubkey which we will send funds to when closing a channel.
+	///
+	/// If this function returns an error, this will result in a channel failing to open or close.
+	/// In the event of a failure when the counterparty is initiating a close, this can result in a
+	/// channel force close.
+	///
+	/// This method should return a different value each time it is called, to avoid linking
+	/// on-chain funds across channels as controlled to the same user.
+	fn get_shutdown_scriptpubkey(&self) -> Result<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of SignerProvider,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct SignerProviderAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn SignerProvider>,
+}
+impl lightning::sign::SignerProvider for SignerProviderAdapter {
+	type EcdsaSigner = lightning::sign::InMemorySigner;
+	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> [u8; 32] {
+		let mut ret = self.inner.generate_channel_keys_id(inbound, user_channel_id);
+		TryInto::<[u8; 32]>::try_into(ret).expect("trait implementations must return the correct number of bytes")
+	}
+	fn derive_channel_signer(&self, channel_keys_id: [u8; 32]) -> lightning::sign::InMemorySigner {
+		let mut ret = self.inner.derive_channel_signer(channel_keys_id.to_vec());
+		Clone::clone(&ret.inner)
+	}
+	fn get_destination_script(&self, channel_keys_id: [u8; 32]) -> Result<bitcoin::script::ScriptBuf, ()> {
+		let mut ret = self.inner.get_destination_script(channel_keys_id.to_vec());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn get_shutdown_scriptpubkey(&self) -> Result<lightning::ln::script::ShutdownScript, ()> {
+		let mut ret = self.inner.get_shutdown_scriptpubkey();
+		match ret {
+			Ok(res) => Ok(Clone::clone(&res.inner)),
+			Err(_) => Err(()),
+		}
+	}
+}
+
 /// A synchronous helper trait that describes an on-chain wallet capable of returning a (change) destination script.
 #[uniffi::export(with_foreign)]
 pub trait ChangeDestinationSourceSync: Send + Sync {
@@ -898,6 +967,34 @@ impl EntropySource for KeysManager {
 	}
 }
 
+/// KeysManager can be used directly anywhere an implementation of SignerProvider is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl SignerProvider for KeysManager {
+	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> Vec<u8> {
+		let mut ret = lightning::sign::SignerProvider::generate_channel_keys_id(&self.inner, inbound, user_channel_id);
+		ret.to_vec()
+	}
+	fn derive_channel_signer(&self, channel_keys_id: Vec<u8>) -> std::sync::Arc<crate::lightning::sign::InMemorySigner> {
+		let mut ret = lightning::sign::SignerProvider::derive_channel_signer(&self.inner, TryInto::<[u8; 32]>::try_into(channel_keys_id).expect("trait implementations must return the correct number of bytes"));
+		std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: ret })
+	}
+	fn get_destination_script(&self, channel_keys_id: Vec<u8>) -> Result<bitcoin::script::ScriptBuf, crate::LdkError> {
+		let mut ret = lightning::sign::SignerProvider::get_destination_script(&self.inner, TryInto::<[u8; 32]>::try_into(channel_keys_id).expect("trait implementations must return the correct number of bytes"));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn get_shutdown_scriptpubkey(&self) -> Result<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>, crate::LdkError> {
+		let mut ret = lightning::sign::SignerProvider::get_shutdown_scriptpubkey(&self.inner);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: res })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
 /// Similar to [`KeysManager`], but allows the node using this struct to receive phantom node
 /// payments.
 ///
@@ -961,6 +1058,34 @@ impl EntropySource for PhantomKeysManager {
 	fn get_secure_random_bytes(&self) -> Vec<u8> {
 		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&self.inner);
 		ret.to_vec()
+	}
+}
+
+/// PhantomKeysManager can be used directly anywhere an implementation of SignerProvider is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl SignerProvider for PhantomKeysManager {
+	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> Vec<u8> {
+		let mut ret = lightning::sign::SignerProvider::generate_channel_keys_id(&self.inner, inbound, user_channel_id);
+		ret.to_vec()
+	}
+	fn derive_channel_signer(&self, channel_keys_id: Vec<u8>) -> std::sync::Arc<crate::lightning::sign::InMemorySigner> {
+		let mut ret = lightning::sign::SignerProvider::derive_channel_signer(&self.inner, TryInto::<[u8; 32]>::try_into(channel_keys_id).expect("trait implementations must return the correct number of bytes"));
+		std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: ret })
+	}
+	fn get_destination_script(&self, channel_keys_id: Vec<u8>) -> Result<bitcoin::script::ScriptBuf, crate::LdkError> {
+		let mut ret = lightning::sign::SignerProvider::get_destination_script(&self.inner, TryInto::<[u8; 32]>::try_into(channel_keys_id).expect("trait implementations must return the correct number of bytes"));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn get_shutdown_scriptpubkey(&self) -> Result<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>, crate::LdkError> {
+		let mut ret = lightning::sign::SignerProvider::get_shutdown_scriptpubkey(&self.inner);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: res })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 
