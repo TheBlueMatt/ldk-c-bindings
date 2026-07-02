@@ -71,6 +71,14 @@ iteratively. Currently mapped:
    (eg `chain::Watch`), but exactly one mapped generic type implements it natively (eg
    `ChainMonitor`), that object is substituted instead (deferred until trait mapping decisions
    settle, so the two never disagree).
+ * Secp256k1 context arguments are skipped entirely (mirroring the C bindings): they never
+   appear in foreign-facing signatures, and the global context is passed when calling native
+   functions. Methods generic only over context types are thus mappable, and trait methods
+   returning `Result<_, &'static str>` (`Router` under `cfg=c_bindings`) leak the (rare, small)
+   error message. Docstrings are capped to fit uniffi's fixed-size metadata buffers. Together
+   with the `Router`/`MessageRouter`/`ChannelSigner` traits this maps **`ChannelManager`** -
+   constructible entirely from a foreign language (with `KeysManager` serving as the entropy
+   source, node signer, and signer provider via its exported native trait implementations).
 
 Not yet mapped (roughly in planned order):
 
@@ -79,11 +87,10 @@ Not yet mapped (roughly in planned order):
    to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
  * Traits with associated types, non-trivial supertraits, `Result`-returning methods (foreign
    errors cannot yet be mapped into native error types), or methods returning references.
- * `ChannelManager` itself - its last unresolved parameter chain is `R: Deref<Target: Router>`,
-   as `DefaultRouter`'s scorer parameter is bounded by the higher-ranked
-   `for<'a> LockableScore<'a>` (and `ScoreLookUp` takes lifetime-generic `CandidateRouteHop`s),
-   which needs a dedicated locking/scoring strategy. `PeerManager`/`OnionMessenger` further
-   need the message-handler traits.
+ * `DefaultRouter` (its scorer parameter is bounded by the higher-ranked
+   `for<'a> LockableScore<'a>`, which needs a dedicated locking/scoring strategy) - foreign
+   code must currently implement the `Router` trait itself. `PeerManager`/`OnionMessenger`
+   further need the message-handler traits.
 
 ## Building
 
