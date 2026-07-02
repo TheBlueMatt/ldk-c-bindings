@@ -102,7 +102,7 @@ impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpAdapter {
 #[derive(uniffi::Object)]
 pub struct EmptyNodeIdLookUp {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::blinded_path::EmptyNodeIdLookUp,
+	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::EmptyNodeIdLookUp>,
 }
 
 /// EmptyNodeIdLookUp can be used directly anywhere an implementation of NodeIdLookUp is expected,
@@ -110,7 +110,7 @@ pub struct EmptyNodeIdLookUp {
 #[uniffi::export]
 impl NodeIdLookUp for EmptyNodeIdLookUp {
 	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&self.inner, short_channel_id);
+		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner.read().unwrap(), short_channel_id);
 		ret.map(|inner_ret| inner_ret)
 	}
 }
@@ -121,38 +121,48 @@ impl NodeIdLookUp for EmptyNodeIdLookUp {
 #[derive(uniffi::Object)]
 pub struct BlindedHop {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::blinded_path::BlindedHop,
+	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::BlindedHop>,
 }
 #[uniffi::export]
 impl BlindedHop {
 	/// Constructs a new BlindedHop given each field
 	#[uniffi::constructor]
 	pub fn new(blinded_node_id_arg: bitcoin::secp256k1::PublicKey, encrypted_payload_arg: Vec<u8>) -> Self {
-		Self { inner: lightning::blinded_path::BlindedHop {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::BlindedHop {
 			blinded_node_id: blinded_node_id_arg,
 			encrypted_payload: encrypted_payload_arg,
-		} }
+		}) }
 	}
 	/// Serialize the BlindedHop object into a byte array which can be read by BlindedHop::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a BlindedHop from a byte array, created by BlindedHop::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::blinded_path::BlindedHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlindedHop { inner: res }),
+			Ok(res) => Ok(BlindedHop { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The blinded node id of this hop in a blinded path.
 	pub fn get_blinded_node_id(&self) -> bitcoin::secp256k1::PublicKey {
-		let inner_val = &self.inner.blinded_node_id;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.blinded_node_id;
 		Clone::clone(inner_val)
+	}
+	/// The blinded node id of this hop in a blinded path.
+	pub fn set_blinded_node_id(&self, val: bitcoin::secp256k1::PublicKey) {
+		self.inner.write().unwrap().blinded_node_id = val;
 	}
 	/// The encrypted payload intended for this hop in a blinded path.
 	pub fn get_encrypted_payload(&self) -> Vec<u8> {
-		let inner_val = &self.inner.encrypted_payload;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.encrypted_payload;
 		inner_val.clone()
+	}
+	/// The encrypted payload intended for this hop in a blinded path.
+	pub fn set_encrypted_payload(&self, val: Vec<u8>) {
+		self.inner.write().unwrap().encrypted_payload = val;
 	}
 }

@@ -183,7 +183,7 @@ impl Bolt12PaymentError {
 #[derive(uniffi::Object)]
 pub struct ProbeSendFailure {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::outbound_payment::ProbeSendFailure,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::outbound_payment::ProbeSendFailure>,
 }
 
 /// Information which is provided, encrypted, to the payment recipient when sending HTLCs.
@@ -193,19 +193,19 @@ pub struct ProbeSendFailure {
 #[derive(uniffi::Object)]
 pub struct RecipientOnionFields {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::outbound_payment::RecipientOnionFields,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::outbound_payment::RecipientOnionFields>,
 }
 #[uniffi::export]
 impl RecipientOnionFields {
 	/// Serialize the RecipientOnionFields object into a byte array which can be read by RecipientOnionFields::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a RecipientOnionFields from a byte array, created by RecipientOnionFields::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::ln::outbound_payment::RecipientOnionFields as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RecipientOnionFields { inner: res }),
+			Ok(res) => Ok(RecipientOnionFields { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -221,8 +221,23 @@ impl RecipientOnionFields {
 	/// want to provide a secret for a spontaneous payment if MPP is needed and you know your
 	/// recipient will not reject it.
 	pub fn get_payment_secret(&self) -> Option<lightning_types::payment::PaymentSecret> {
-		let inner_val = &self.inner.payment_secret;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_secret;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The [`PaymentSecret`] is an arbitrary 32 bytes provided by the recipient for us to repeat
+	/// in the onion. It is unrelated to `payment_hash` (or [`PaymentPreimage`]) and exists to
+	/// authenticate the sender to the recipient and prevent payment-probing (deanonymization)
+	/// attacks.
+	///
+	/// If you do not have one, the [`Route`] you pay over must not contain multiple paths as
+	/// multi-path payments require a recipient-provided secret.
+	///
+	/// Some implementations may reject spontaneous payments with payment secrets, so you may only
+	/// want to provide a secret for a spontaneous payment if MPP is needed and you know your
+	/// recipient will not reject it.
+	pub fn set_payment_secret(&self, val: Option<lightning_types::payment::PaymentSecret>) {
+		self.inner.write().unwrap().payment_secret = val.map(|inner_arg| inner_arg);
 	}
 	/// The payment metadata serves a similar purpose as [`Self::payment_secret`] but is of
 	/// arbitrary length. This gives recipients substantially more flexibility to receive
@@ -237,8 +252,24 @@ impl RecipientOnionFields {
 	/// [`Self::payment_secret`] and while nearly all lightning senders support secrets, metadata
 	/// may not be supported as universally.
 	pub fn get_payment_metadata(&self) -> Option<Vec<u8>> {
-		let inner_val = &self.inner.payment_metadata;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_metadata;
 		inner_val.as_ref().map(|inner_val| inner_val.clone())
+	}
+	/// The payment metadata serves a similar purpose as [`Self::payment_secret`] but is of
+	/// arbitrary length. This gives recipients substantially more flexibility to receive
+	/// additional data.
+	///
+	/// In LDK, while the [`Self::payment_secret`] is fixed based on an internal authentication
+	/// scheme to authenticate received payments against expected payments and invoices, this field
+	/// is not used in LDK for received payments, and can be used to store arbitrary data in
+	/// invoices which will be received with the payment.
+	///
+	/// Note that this field was added to the lightning specification more recently than
+	/// [`Self::payment_secret`] and while nearly all lightning senders support secrets, metadata
+	/// may not be supported as universally.
+	pub fn set_payment_metadata(&self, val: Option<Vec<u8>>) {
+		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg);
 	}
 	/// Creates a [`RecipientOnionFields`] from only a [`PaymentSecret`]. This is the most common
 	/// set of onion fields for today's BOLT11 invoices - most nodes require a [`PaymentSecret`]
@@ -246,7 +277,7 @@ impl RecipientOnionFields {
 	#[uniffi::constructor]
 	pub fn secret_only(payment_secret: lightning_types::payment::PaymentSecret) -> Self {
 		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::secret_only(payment_secret);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Creates a new [`RecipientOnionFields`] with no fields. This generally does not create
 	/// payable HTLCs except for single-path spontaneous payments, i.e. this should generally
@@ -259,6 +290,6 @@ impl RecipientOnionFields {
 	#[uniffi::constructor]
 	pub fn spontaneous_empty() -> Self {
 		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::spontaneous_empty();
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }

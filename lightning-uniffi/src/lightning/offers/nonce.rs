@@ -19,19 +19,19 @@
 #[derive(uniffi::Object)]
 pub struct Nonce {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::nonce::Nonce,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::nonce::Nonce>,
 }
 #[uniffi::export]
 impl Nonce {
 	/// Serialize the Nonce object into a byte array which can be read by Nonce::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a Nonce from a byte array, created by Nonce::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::offers::nonce::Nonce as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Nonce { inner: res }),
+			Ok(res) => Ok(Nonce { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}

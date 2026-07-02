@@ -45,7 +45,7 @@ impl UtxoLookupError {
 #[derive(uniffi::Object)]
 pub struct UtxoResult {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::utxo::UtxoResult,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::utxo::UtxoResult>,
 }
 
 /// The `UtxoLookup` trait defines behavior for accessing on-chain UTXOs.
@@ -69,7 +69,7 @@ pub struct UtxoLookupAdapter {
 impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapter {
 	fn get_utxo(&self, chain_hash: &bitcoin::constants::ChainHash, short_channel_id: u64) -> lightning::routing::utxo::UtxoResult {
 		let mut ret = self.inner.get_utxo(Clone::clone(chain_hash), short_channel_id);
-		Clone::clone(&ret.inner)
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 }
 
@@ -79,7 +79,7 @@ impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapter {
 #[derive(uniffi::Object)]
 pub struct UtxoFuture {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::utxo::UtxoFuture,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::utxo::UtxoFuture>,
 }
 #[uniffi::export]
 impl UtxoFuture {
@@ -87,6 +87,6 @@ impl UtxoFuture {
 	#[uniffi::constructor]
 	pub fn new() -> Self {
 		let mut ret = <lightning::routing::utxo::UtxoFuture>::new();
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }

@@ -60,14 +60,19 @@ impl Level {
 #[derive(uniffi::Object)]
 pub struct Record {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::logger::Record,
+	pub(crate) inner: std::sync::RwLock<lightning::util::logger::Record>,
 }
 #[uniffi::export]
 impl Record {
 	/// The verbosity level of the message.
 	pub fn get_level(&self) -> crate::lightning::util::logger::Level {
-		let inner_val = &self.inner.level;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.level;
 		crate::lightning::util::logger::Level::from_native(inner_val)
+	}
+	/// The verbosity level of the message.
+	pub fn set_level(&self, val: crate::lightning::util::logger::Level) {
+		self.inner.write().unwrap().level = val.into_native();
 	}
 	/// The node id of the peer pertaining to the logged record.
 	///
@@ -75,32 +80,65 @@ impl Record {
 	/// `None`, depending on if the peer information is readily available in LDK when the log is
 	/// generated.
 	pub fn get_peer_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
-		let inner_val = &self.inner.peer_id;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.peer_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The node id of the peer pertaining to the logged record.
+	///
+	/// Note that in some cases a [`Self::channel_id`] may be filled in but this may still be
+	/// `None`, depending on if the peer information is readily available in LDK when the log is
+	/// generated.
+	pub fn set_peer_id(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
+		self.inner.write().unwrap().peer_id = val.map(|inner_arg| inner_arg);
 	}
 	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
 	/// the channel has been funded.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
-		let inner_val = &self.inner.channel_id;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_id;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
+	/// the channel has been funded.
+	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
+		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// The message body.
 	pub fn get_args(&self) -> String {
-		let inner_val = &self.inner.args;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.args;
 		inner_val.clone()
+	}
+	/// The message body.
+	pub fn set_args(&self, val: String) {
+		self.inner.write().unwrap().args = val;
 	}
 	/// The line containing the message.
 	pub fn get_line(&self) -> u32 {
-		let inner_val = &self.inner.line;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.line;
 		*inner_val
+	}
+	/// The line containing the message.
+	pub fn set_line(&self, val: u32) {
+		self.inner.write().unwrap().line = val;
 	}
 	/// The payment hash.
 	///
 	/// Note that this is only filled in for logs pertaining to a specific payment, and will be
 	/// `None` for logs which are not directly related to a payment.
 	pub fn get_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
-		let inner_val = &self.inner.payment_hash;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_hash;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The payment hash.
+	///
+	/// Note that this is only filled in for logs pertaining to a specific payment, and will be
+	/// `None` for logs which are not directly related to a payment.
+	pub fn set_payment_hash(&self, val: Option<lightning_types::payment::PaymentHash>) {
+		self.inner.write().unwrap().payment_hash = val.map(|inner_arg| inner_arg);
 	}
 }
 
@@ -120,7 +158,7 @@ pub struct LoggerAdapter {
 }
 impl lightning::util::logger::Logger for LoggerAdapter {
 	fn log(&self, record: lightning::util::logger::Record) {
-		let mut ret = self.inner.log(std::sync::Arc::new(crate::lightning::util::logger::Record { inner: record }));
+		let mut ret = self.inner.log(std::sync::Arc::new(crate::lightning::util::logger::Record { inner: std::sync::RwLock::new(record) }));
 		ret
 	}
 }

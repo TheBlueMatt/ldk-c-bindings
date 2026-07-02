@@ -104,39 +104,44 @@
 #[derive(uniffi::Object)]
 pub struct UnsignedBolt12Invoice {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::invoice::UnsignedBolt12Invoice,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice::UnsignedBolt12Invoice>,
 }
 #[uniffi::export]
 impl UnsignedBolt12Invoice {
 	/// Serialize the UnsignedBolt12Invoice object into a byte array which can be read by UnsignedBolt12Invoice::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Returns the [`TaggedHash`] of the invoice to sign.
 	pub fn tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
-		let mut ret = self.inner.tagged_hash();
-		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: Clone::clone(ret) })
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.tagged_hash();
+		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// Duration since the Unix epoch when the invoice was created.
 	pub fn created_at(&self) -> std::time::Duration {
-		let mut ret = self.inner.created_at();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.created_at();
 		ret
 	}
 	/// Duration since
 	///[`UnsignedBolt12Invoice::created_at`]
 	/// when the invoice has expired and therefore should no longer be paid.
 	pub fn relative_expiry(&self) -> std::time::Duration {
-		let mut ret = self.inner.relative_expiry();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.relative_expiry();
 		ret
 	}
 	/// Whether the invoice has expired.
 	pub fn is_expired(&self) -> bool {
-		let mut ret = self.inner.is_expired();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_expired();
 		ret
 	}
 	/// Whether the invoice has expired given the current time as duration since the Unix epoch.
 	pub fn is_expired_no_std(&self, duration_since_epoch: std::time::Duration) -> bool {
-		let mut ret = self.inner.is_expired_no_std(duration_since_epoch);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
 	/// A typically transient public key corresponding to the key used to sign the invoice.
@@ -153,7 +158,8 @@ impl UnsignedBolt12Invoice {
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
 	/// [`Refund`]: crate::offers::refund::Refund
 	pub fn signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = self.inner.signing_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signing_pubkey();
 		ret
 	}
 	/// The chains that may be used when paying a requested invoice.
@@ -162,7 +168,8 @@ impl UnsignedBolt12Invoice {
 	///
 	/// [`Offer::chains`]: crate::offers::offer::Offer::chains
 	pub fn offer_chains(&self) -> Option<Vec<bitcoin::constants::ChainHash>> {
-		let mut ret = self.inner.offer_chains();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_chains();
 		ret.map(|inner_ret| inner_ret.into_iter().map(|inner_ret| inner_ret).collect())
 	}
 	/// The chain that must be used when paying the invoice; selected from [`offer_chains`] if the
@@ -173,7 +180,8 @@ impl UnsignedBolt12Invoice {
 	/// [`offer_chains`]: Self::offer_chains
 	/// [`InvoiceRequest::chain`]: crate::offers::invoice_request::InvoiceRequest::chain
 	pub fn chain(&self) -> bitcoin::constants::ChainHash {
-		let mut ret = self.inner.chain();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.chain();
 		ret
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
@@ -182,7 +190,8 @@ impl UnsignedBolt12Invoice {
 	///
 	/// [`Offer::absolute_expiry`]: crate::offers::offer::Offer::absolute_expiry
 	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
-		let mut ret = self.inner.absolute_expiry();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// The quantity of items supported.
@@ -192,8 +201,9 @@ impl UnsignedBolt12Invoice {
 	///
 	/// [`Offer::supported_quantity`]: crate::offers::offer::Offer::supported_quantity
 	pub fn supported_quantity(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>> {
-		let mut ret = self.inner.supported_quantity();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: inner_ret }))
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supported_quantity();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(inner_ret) }))
 	}
 	/// The public key used by the recipient to sign invoices.
 	///
@@ -202,14 +212,16 @@ impl UnsignedBolt12Invoice {
 	///
 	/// [`Offer::issuer_signing_pubkey`]: crate::offers::offer::Offer::issuer_signing_pubkey
 	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = self.inner.issuer_signing_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer_signing_pubkey();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// The quantity of items requested or refunded for.
 	///
 	/// From [`InvoiceRequest::quantity`] or [`Refund::quantity`].
 	pub fn quantity(&self) -> Option<u64> {
-		let mut ret = self.inner.quantity();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.quantity();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// A possibly transient pubkey used to sign the invoice request or to send an invoice for a
@@ -217,17 +229,20 @@ impl UnsignedBolt12Invoice {
 	///
 	/// [`message_paths`]: Self::message_paths
 	pub fn payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = self.inner.payer_signing_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_signing_pubkey();
 		ret
 	}
 	/// SHA256 hash of the payment preimage that will be given in return for paying the invoice.
 	pub fn payment_hash(&self) -> lightning_types::payment::PaymentHash {
-		let mut ret = self.inner.payment_hash();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_hash();
 		ret
 	}
 	/// The minimum amount required for a successful payment of the invoice.
 	pub fn amount_msats(&self) -> u64 {
-		let mut ret = self.inner.amount_msats();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.amount_msats();
 		ret
 	}
 }
@@ -248,7 +263,7 @@ pub struct SignBolt12InvoiceFnAdapter {
 }
 impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdapter {
 	fn sign_invoice(&self, message: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
-		let mut ret = self.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: Clone::clone(message) }));
+		let mut ret = self.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(message)) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
@@ -267,42 +282,46 @@ impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdap
 #[derive(uniffi::Object)]
 pub struct Bolt12Invoice {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::invoice::Bolt12Invoice,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice::Bolt12Invoice>,
 }
 #[uniffi::export]
 impl Bolt12Invoice {
 	/// Serialize the Bolt12Invoice object into a byte array which can be read by Bolt12Invoice::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a Bolt12Invoice from a byte array, created by Bolt12Invoice::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::offers::invoice::Bolt12Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Bolt12Invoice { inner: res }),
+			Ok(res) => Ok(Bolt12Invoice { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Duration since the Unix epoch when the invoice was created.
 	pub fn created_at(&self) -> std::time::Duration {
-		let mut ret = self.inner.created_at();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.created_at();
 		ret
 	}
 	/// Duration since
 	///[`Bolt12Invoice::created_at`]
 	/// when the invoice has expired and therefore should no longer be paid.
 	pub fn relative_expiry(&self) -> std::time::Duration {
-		let mut ret = self.inner.relative_expiry();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.relative_expiry();
 		ret
 	}
 	/// Whether the invoice has expired.
 	pub fn is_expired(&self) -> bool {
-		let mut ret = self.inner.is_expired();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_expired();
 		ret
 	}
 	/// Whether the invoice has expired given the current time as duration since the Unix epoch.
 	pub fn is_expired_no_std(&self, duration_since_epoch: std::time::Duration) -> bool {
-		let mut ret = self.inner.is_expired_no_std(duration_since_epoch);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
 	/// A typically transient public key corresponding to the key used to sign the invoice.
@@ -319,7 +338,8 @@ impl Bolt12Invoice {
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
 	/// [`Refund`]: crate::offers::refund::Refund
 	pub fn signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = self.inner.signing_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signing_pubkey();
 		ret
 	}
 	/// The chains that may be used when paying a requested invoice.
@@ -328,7 +348,8 @@ impl Bolt12Invoice {
 	///
 	/// [`Offer::chains`]: crate::offers::offer::Offer::chains
 	pub fn offer_chains(&self) -> Option<Vec<bitcoin::constants::ChainHash>> {
-		let mut ret = self.inner.offer_chains();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_chains();
 		ret.map(|inner_ret| inner_ret.into_iter().map(|inner_ret| inner_ret).collect())
 	}
 	/// The chain that must be used when paying the invoice; selected from [`offer_chains`] if the
@@ -339,7 +360,8 @@ impl Bolt12Invoice {
 	/// [`offer_chains`]: Self::offer_chains
 	/// [`InvoiceRequest::chain`]: crate::offers::invoice_request::InvoiceRequest::chain
 	pub fn chain(&self) -> bitcoin::constants::ChainHash {
-		let mut ret = self.inner.chain();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.chain();
 		ret
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
@@ -348,7 +370,8 @@ impl Bolt12Invoice {
 	///
 	/// [`Offer::absolute_expiry`]: crate::offers::offer::Offer::absolute_expiry
 	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
-		let mut ret = self.inner.absolute_expiry();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// The quantity of items supported.
@@ -358,8 +381,9 @@ impl Bolt12Invoice {
 	///
 	/// [`Offer::supported_quantity`]: crate::offers::offer::Offer::supported_quantity
 	pub fn supported_quantity(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>> {
-		let mut ret = self.inner.supported_quantity();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: inner_ret }))
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supported_quantity();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(inner_ret) }))
 	}
 	/// The public key used by the recipient to sign invoices.
 	///
@@ -368,14 +392,16 @@ impl Bolt12Invoice {
 	///
 	/// [`Offer::issuer_signing_pubkey`]: crate::offers::offer::Offer::issuer_signing_pubkey
 	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = self.inner.issuer_signing_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer_signing_pubkey();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// The quantity of items requested or refunded for.
 	///
 	/// From [`InvoiceRequest::quantity`] or [`Refund::quantity`].
 	pub fn quantity(&self) -> Option<u64> {
-		let mut ret = self.inner.quantity();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.quantity();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// A possibly transient pubkey used to sign the invoice request or to send an invoice for a
@@ -383,42 +409,49 @@ impl Bolt12Invoice {
 	///
 	/// [`message_paths`]: Self::message_paths
 	pub fn payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = self.inner.payer_signing_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_signing_pubkey();
 		ret
 	}
 	/// SHA256 hash of the payment preimage that will be given in return for paying the invoice.
 	pub fn payment_hash(&self) -> lightning_types::payment::PaymentHash {
-		let mut ret = self.inner.payment_hash();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_hash();
 		ret
 	}
 	/// The minimum amount required for a successful payment of the invoice.
 	pub fn amount_msats(&self) -> u64 {
-		let mut ret = self.inner.amount_msats();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.amount_msats();
 		ret
 	}
 	/// Signature of the invoice verified using [`Bolt12Invoice::signing_pubkey`].
 	pub fn signature(&self) -> bitcoin::secp256k1::schnorr::Signature {
-		let mut ret = self.inner.signature();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signature();
 		ret
 	}
 	/// Hash that was used for signing the invoice.
 	pub fn signable_hash(&self) -> Vec<u8> {
-		let mut ret = self.inner.signable_hash();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signable_hash();
 		ret.to_vec()
 	}
 	/// Returns the [`OfferId`] if this invoice corresponds to an [`Offer`].
 	///
 	/// [`Offer`]: crate::offers::offer::Offer
 	pub fn offer_id(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::OfferId>> {
-		let mut ret = self.inner.offer_id();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: inner_ret }))
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_id();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: std::sync::RwLock::new(inner_ret) }))
 	}
 	/// Verifies that the invoice was for a request or refund created using the given key by
 	/// checking the payer metadata from the invoice request.
 	///
 	/// Returns the associated [`PaymentId`] to use when sending the payment.
 	pub fn verify_using_metadata(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
-		let mut ret = self.inner.verify_using_metadata(&key.inner, &bitcoin::secp256k1::global::SECP256K1);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.verify_using_metadata(&*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -428,7 +461,8 @@ impl Bolt12Invoice {
 	/// checking a payment id and nonce included with the [`BlindedMessagePath`] for which the invoice was
 	/// sent through.
 	pub fn verify_using_payer_data(&self, payment_id: lightning::ln::channelmanager::PaymentId, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
-		let mut ret = self.inner.verify_using_payer_data(payment_id, Clone::clone(&nonce.inner), &key.inner, &bitcoin::secp256k1::global::SECP256K1);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.verify_using_payer_data(payment_id, { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -436,7 +470,8 @@ impl Bolt12Invoice {
 	}
 	/// Returns the [`TaggedHash`] of the invoice that was signed.
 	pub fn tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
-		let mut ret = self.inner.tagged_hash();
-		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: Clone::clone(ret) })
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.tagged_hash();
+		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 }

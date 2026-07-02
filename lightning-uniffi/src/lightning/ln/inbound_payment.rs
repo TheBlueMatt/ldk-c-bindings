@@ -14,7 +14,7 @@
 #[derive(uniffi::Object)]
 pub struct ExpandedKey {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::inbound_payment::ExpandedKey,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::inbound_payment::ExpandedKey>,
 }
 #[uniffi::export]
 impl ExpandedKey {
@@ -24,7 +24,7 @@ impl ExpandedKey {
 	#[uniffi::constructor]
 	pub fn new(key_material: Vec<u8>) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::ln::inbound_payment::ExpandedKey>::new(key_material.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
-		Ok(Self { inner: ret })
+		Ok(Self { inner: std::sync::RwLock::new(ret) })
 	}
 }
 
@@ -40,7 +40,7 @@ impl ExpandedKey {
 /// [phantom node payments]: crate::sign::PhantomKeysManager
 #[uniffi::export]
 pub fn create_from_hash(keys: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, min_value_msat: Option<u64>, payment_hash: lightning_types::payment::PaymentHash, invoice_expiry_delta_secs: u32, current_time: u64, min_final_cltv_expiry_delta: Option<u16>) -> Result<lightning_types::payment::PaymentSecret, crate::LdkError> {
-	let mut ret = lightning::ln::inbound_payment::create_from_hash(&keys.inner, min_value_msat.map(|inner_arg| inner_arg), payment_hash, invoice_expiry_delta_secs, current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg));
+	let mut ret = lightning::ln::inbound_payment::create_from_hash(&*keys.inner.read().unwrap(), min_value_msat.map(|inner_arg| inner_arg), payment_hash, invoice_expiry_delta_secs, current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg));
 	match ret {
 		Ok(res) => Ok(res),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

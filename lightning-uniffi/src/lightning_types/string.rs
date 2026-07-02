@@ -12,19 +12,19 @@
 #[derive(uniffi::Object)]
 pub struct UntrustedString {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_types::string::UntrustedString,
+	pub(crate) inner: std::sync::RwLock<lightning_types::string::UntrustedString>,
 }
 #[uniffi::export]
 impl UntrustedString {
 	/// Serialize the UntrustedString object into a byte array which can be read by UntrustedString::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a UntrustedString from a byte array, created by UntrustedString::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning_types::string::UntrustedString as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(UntrustedString { inner: res }),
+			Ok(res) => Ok(UntrustedString { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}

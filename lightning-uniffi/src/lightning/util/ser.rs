@@ -22,32 +22,36 @@
 #[derive(uniffi::Object)]
 pub struct BigSize {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::ser::BigSize,
+	pub(crate) inner: std::sync::RwLock<lightning::util::ser::BigSize>,
 }
 #[uniffi::export]
 impl BigSize {
 	/// Constructs a new BigSize given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: u64) -> Self {
-		Self { inner: lightning::util::ser::BigSize(
+		Self { inner: std::sync::RwLock::new(lightning::util::ser::BigSize(
 			a_arg,
-		) }
+		)) }
 	}
 	/// Serialize the BigSize object into a byte array which can be read by BigSize::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a BigSize from a byte array, created by BigSize::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::util::ser::BigSize as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BigSize { inner: res }),
+			Ok(res) => Ok(BigSize { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	pub fn get_a(&self) -> u64 {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		*inner_val
+	}
+	pub fn set_a(&self, val: u64) {
+		self.inner.write().unwrap().0 = val;
 	}
 }
 
@@ -63,32 +67,36 @@ impl BigSize {
 #[derive(uniffi::Object)]
 pub struct CollectionLength {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::ser::CollectionLength,
+	pub(crate) inner: std::sync::RwLock<lightning::util::ser::CollectionLength>,
 }
 #[uniffi::export]
 impl CollectionLength {
 	/// Constructs a new CollectionLength given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: u64) -> Self {
-		Self { inner: lightning::util::ser::CollectionLength(
+		Self { inner: std::sync::RwLock::new(lightning::util::ser::CollectionLength(
 			a_arg,
-		) }
+		)) }
 	}
 	/// Serialize the CollectionLength object into a byte array which can be read by CollectionLength::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a CollectionLength from a byte array, created by CollectionLength::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::util::ser::CollectionLength as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(CollectionLength { inner: res }),
+			Ok(res) => Ok(CollectionLength { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	pub fn get_a(&self) -> u64 {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		*inner_val
+	}
+	pub fn set_a(&self, val: u64) {
+		self.inner.write().unwrap().0 = val;
 	}
 }
 
@@ -102,25 +110,26 @@ impl CollectionLength {
 #[derive(uniffi::Object)]
 pub struct Hostname {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::ser::Hostname,
+	pub(crate) inner: std::sync::RwLock<lightning::util::ser::Hostname>,
 }
 #[uniffi::export]
 impl Hostname {
 	/// Serialize the Hostname object into a byte array which can be read by Hostname::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a Hostname from a byte array, created by Hostname::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::util::ser::Hostname as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Hostname { inner: res }),
+			Ok(res) => Ok(Hostname { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Returns the length of the hostname.
 	pub fn len(&self) -> u8 {
-		let mut ret = self.inner.len();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.len();
 		ret
 	}
 }

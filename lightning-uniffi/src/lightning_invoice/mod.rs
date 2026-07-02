@@ -23,7 +23,7 @@ pub mod constants;
 #[derive(uniffi::Object)]
 pub struct Bolt11ParseError {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::Bolt11ParseError,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::Bolt11ParseError>,
 }
 
 /// Indicates that something went wrong while parsing or validating the invoice. Parsing errors
@@ -40,7 +40,7 @@ impl ParseOrSemanticError {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning_invoice::ParseOrSemanticError) -> Self {
 		match native {
-			lightning_invoice::ParseOrSemanticError::ParseError(orig_a, ..) => ParseOrSemanticError::ParseError(std::sync::Arc::new(crate::lightning_invoice::Bolt11ParseError { inner: Clone::clone(orig_a) })),
+			lightning_invoice::ParseOrSemanticError::ParseError(orig_a, ..) => ParseOrSemanticError::ParseError(std::sync::Arc::new(crate::lightning_invoice::Bolt11ParseError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			lightning_invoice::ParseOrSemanticError::SemanticError(orig_a, ..) => ParseOrSemanticError::SemanticError(crate::lightning_invoice::Bolt11SemanticError::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of ParseOrSemanticError are mapped"),
@@ -49,7 +49,7 @@ impl ParseOrSemanticError {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning_invoice::ParseOrSemanticError {
 		match self {
-			ParseOrSemanticError::ParseError(orig_a) => lightning_invoice::ParseOrSemanticError::ParseError(Clone::clone(&orig_a.inner)),
+			ParseOrSemanticError::ParseError(orig_a) => lightning_invoice::ParseOrSemanticError::ParseError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			ParseOrSemanticError::SemanticError(orig_a) => lightning_invoice::ParseOrSemanticError::SemanticError(orig_a.into_native()),
 		}
 	}
@@ -66,18 +66,26 @@ impl ParseOrSemanticError {
 #[derive(uniffi::Object)]
 pub struct Bolt11Invoice {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::Bolt11Invoice,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::Bolt11Invoice>,
 }
 #[uniffi::export]
 impl Bolt11Invoice {
 	/// The hash of the [`RawBolt11Invoice`] that was signed.
 	pub fn signable_hash(&self) -> Vec<u8> {
-		let mut ret = self.inner.signable_hash();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signable_hash();
 		ret.to_vec()
+	}
+	/// Transform the `Bolt11Invoice` into its unchecked version.
+	pub fn into_signed_raw(&self) -> std::sync::Arc<crate::lightning_invoice::SignedRawBolt11Invoice> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_signed_raw();
+		std::sync::Arc::new(crate::lightning_invoice::SignedRawBolt11Invoice { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Check that the invoice is signed correctly
 	pub fn check_signature(&self) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.check_signature();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.check_signature();
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -105,30 +113,34 @@ impl Bolt11Invoice {
 	/// ```
 	#[uniffi::constructor]
 	pub fn from_signed(signed_invoice: std::sync::Arc<crate::lightning_invoice::SignedRawBolt11Invoice>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning_invoice::Bolt11Invoice>::from_signed(Clone::clone(&signed_invoice.inner));
+		let mut ret = <lightning_invoice::Bolt11Invoice>::from_signed({ let inner_lock = signed_invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Returns the `Bolt11Invoice`'s timestamp (should equal its creation time)
 	pub fn timestamp(&self) -> std::time::SystemTime {
-		let mut ret = self.inner.timestamp();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.timestamp();
 		ret
 	}
 	/// Returns the `Bolt11Invoice`'s timestamp as a duration since the Unix epoch
 	pub fn duration_since_epoch(&self) -> std::time::Duration {
-		let mut ret = self.inner.duration_since_epoch();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.duration_since_epoch();
 		ret
 	}
 	/// Returns the hash to which we will receive the preimage on completion of the payment
 	pub fn payment_hash(&self) -> bitcoin::hashes::sha256::Hash {
-		let mut ret = self.inner.payment_hash();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_hash();
 		Clone::clone(ret)
 	}
 	/// Get the payment secret if one was included in the invoice
 	pub fn payment_secret(&self) -> lightning_types::payment::PaymentSecret {
-		let mut ret = self.inner.payment_secret();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_secret();
 		Clone::clone(ret)
 	}
 	/// Get the invoice's payee public key.
@@ -136,67 +148,79 @@ impl Bolt11Invoice {
 	/// This uses the explicitly included payee public key, if present, otherwise it recovers the
 	/// payee public key from the signature. Prefer [`Self::get_payee_pub_key`] for clarity.
 	pub fn recover_payee_pub_key(&self) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = self.inner.recover_payee_pub_key();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.recover_payee_pub_key();
 		ret
 	}
 	/// Get the invoice's payee public key, preferring an explicitly included payee public key and
 	/// falling back to recovering the key from the signature.
 	pub fn get_payee_pub_key(&self) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = self.inner.get_payee_pub_key();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.get_payee_pub_key();
 		ret
 	}
 	/// Returns the Duration since the Unix epoch at which the invoice expires.
 	/// Returning None if overflow occurred.
 	pub fn expires_at(&self) -> Option<std::time::Duration> {
-		let mut ret = self.inner.expires_at();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.expires_at();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// Returns the invoice's expiry time, if present, otherwise [`DEFAULT_EXPIRY_TIME`].
 	pub fn expiry_time(&self) -> std::time::Duration {
-		let mut ret = self.inner.expiry_time();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.expiry_time();
 		ret
 	}
 	/// Returns whether the invoice has expired.
 	pub fn is_expired(&self) -> bool {
-		let mut ret = self.inner.is_expired();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_expired();
 		ret
 	}
 	/// Returns the Duration remaining until the invoice expires.
 	pub fn duration_until_expiry(&self) -> std::time::Duration {
-		let mut ret = self.inner.duration_until_expiry();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.duration_until_expiry();
 		ret
 	}
 	/// Returns the Duration remaining until the invoice expires given the current time.
 	/// `time` is the timestamp as a duration since the Unix epoch.
 	pub fn expiration_remaining_from_epoch(&self, time: std::time::Duration) -> std::time::Duration {
-		let mut ret = self.inner.expiration_remaining_from_epoch(time);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.expiration_remaining_from_epoch(time);
 		ret
 	}
 	/// Returns whether the expiry time would pass at the given point in time.
 	/// `at_time` is the timestamp as a duration since the Unix epoch.
 	pub fn would_expire(&self, at_time: std::time::Duration) -> bool {
-		let mut ret = self.inner.would_expire(at_time);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.would_expire(at_time);
 		ret
 	}
 	/// Returns the invoice's `min_final_cltv_expiry_delta` time, if present, otherwise
 	/// [`DEFAULT_MIN_FINAL_CLTV_EXPIRY_DELTA`].
 	pub fn min_final_cltv_expiry_delta(&self) -> u64 {
-		let mut ret = self.inner.min_final_cltv_expiry_delta();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.min_final_cltv_expiry_delta();
 		ret
 	}
 	/// Returns a list of all routes included in the invoice as the underlying hints
 	pub fn route_hints(&self) -> Vec<std::sync::Arc<crate::lightning_types::routing::RouteHint>> {
-		let mut ret = self.inner.route_hints();
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: inner_ret })).collect()
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.route_hints();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
 	/// Returns the currency for which the invoice was issued
 	pub fn currency(&self) -> crate::lightning_invoice::Currency {
-		let mut ret = self.inner.currency();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.currency();
 		crate::lightning_invoice::Currency::from_native(&ret)
 	}
 	/// Returns the amount if specified in the invoice as millisatoshis.
 	pub fn amount_milli_satoshis(&self) -> Option<u64> {
-		let mut ret = self.inner.amount_milli_satoshis();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.amount_milli_satoshis();
 		ret.map(|inner_ret| inner_ret)
 	}
 }
@@ -214,8 +238,8 @@ impl Bolt11InvoiceDescription {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning_invoice::Bolt11InvoiceDescription) -> Self {
 		match native {
-			lightning_invoice::Bolt11InvoiceDescription::Direct(orig_a, ..) => Bolt11InvoiceDescription::Direct(std::sync::Arc::new(crate::lightning_invoice::Description { inner: Clone::clone(orig_a) })),
-			lightning_invoice::Bolt11InvoiceDescription::Hash(orig_a, ..) => Bolt11InvoiceDescription::Hash(std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: Clone::clone(orig_a) })),
+			lightning_invoice::Bolt11InvoiceDescription::Direct(orig_a, ..) => Bolt11InvoiceDescription::Direct(std::sync::Arc::new(crate::lightning_invoice::Description { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_invoice::Bolt11InvoiceDescription::Hash(orig_a, ..) => Bolt11InvoiceDescription::Hash(std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of Bolt11InvoiceDescription are mapped"),
 		}
@@ -223,8 +247,8 @@ impl Bolt11InvoiceDescription {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning_invoice::Bolt11InvoiceDescription {
 		match self {
-			Bolt11InvoiceDescription::Direct(orig_a) => lightning_invoice::Bolt11InvoiceDescription::Direct(Clone::clone(&orig_a.inner)),
-			Bolt11InvoiceDescription::Hash(orig_a) => lightning_invoice::Bolt11InvoiceDescription::Hash(Clone::clone(&orig_a.inner)),
+			Bolt11InvoiceDescription::Direct(orig_a) => lightning_invoice::Bolt11InvoiceDescription::Direct({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			Bolt11InvoiceDescription::Hash(orig_a) => lightning_invoice::Bolt11InvoiceDescription::Hash({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }
@@ -237,37 +261,42 @@ impl Bolt11InvoiceDescription {
 #[derive(uniffi::Object)]
 pub struct SignedRawBolt11Invoice {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::SignedRawBolt11Invoice,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::SignedRawBolt11Invoice>,
 }
 #[uniffi::export]
 impl SignedRawBolt11Invoice {
 	/// The [`RawBolt11Invoice`] which was signed.
 	pub fn raw_invoice(&self) -> std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice> {
-		let mut ret = self.inner.raw_invoice();
-		std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: Clone::clone(ret) })
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.raw_invoice();
+		std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// The hash of the [`RawBolt11Invoice`] that was signed.
 	pub fn signable_hash(&self) -> Vec<u8> {
-		let mut ret = self.inner.signable_hash();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signable_hash();
 		ret.to_vec()
 	}
 	/// Signature for the invoice.
 	pub fn signature(&self) -> std::sync::Arc<crate::lightning_invoice::Bolt11InvoiceSignature> {
-		let mut ret = self.inner.signature();
-		std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceSignature { inner: Clone::clone(ret) })
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signature();
+		std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceSignature { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// Recovers the public key used for signing the invoice from the recoverable signature.
 	pub fn recover_payee_pub_key(&self) -> Result<std::sync::Arc<crate::lightning_invoice::PayeePubKey>, crate::LdkError> {
-		let mut ret = self.inner.recover_payee_pub_key();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.recover_payee_pub_key();
 		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: res })),
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Checks if the signature is valid for the included payee public key or if none exists if it's
 	/// possible to recover the public key from the signature.
 	pub fn check_signature(&self) -> bool {
-		let mut ret = self.inner.check_signature();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.check_signature();
 		ret
 	}
 }
@@ -280,27 +309,35 @@ impl SignedRawBolt11Invoice {
 #[derive(uniffi::Object)]
 pub struct RawBolt11Invoice {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::RawBolt11Invoice,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::RawBolt11Invoice>,
 }
 #[uniffi::export]
 impl RawBolt11Invoice {
 	/// data part
 	pub fn get_data(&self) -> std::sync::Arc<crate::lightning_invoice::RawDataPart> {
-		let inner_val = &self.inner.data;
-		std::sync::Arc::new(crate::lightning_invoice::RawDataPart { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.data;
+		std::sync::Arc::new(crate::lightning_invoice::RawDataPart { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// data part
+	pub fn set_data(&self, val: std::sync::Arc<crate::lightning_invoice::RawDataPart>) {
+		self.inner.write().unwrap().data = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Calculate the hash of the encoded `RawBolt11Invoice` which should be signed.
 	pub fn signable_hash(&self) -> Vec<u8> {
-		let mut ret = self.inner.signable_hash();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.signable_hash();
 		ret.to_vec()
 	}
 	/// Returns `None` if no amount is set or on overflow.
 	pub fn amount_pico_btc(&self) -> Option<u64> {
-		let mut ret = self.inner.amount_pico_btc();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.amount_pico_btc();
 		ret.map(|inner_ret| inner_ret)
 	}
 	pub fn currency(&self) -> crate::lightning_invoice::Currency {
-		let mut ret = self.inner.currency();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.currency();
 		crate::lightning_invoice::Currency::from_native(&ret)
 	}
 }
@@ -309,14 +346,19 @@ impl RawBolt11Invoice {
 #[derive(uniffi::Object)]
 pub struct RawDataPart {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::RawDataPart,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::RawDataPart>,
 }
 #[uniffi::export]
 impl RawDataPart {
 	/// generation time of the invoice
 	pub fn get_timestamp(&self) -> std::sync::Arc<crate::lightning_invoice::PositiveTimestamp> {
-		let inner_val = &self.inner.timestamp;
-		std::sync::Arc::new(crate::lightning_invoice::PositiveTimestamp { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.timestamp;
+		std::sync::Arc::new(crate::lightning_invoice::PositiveTimestamp { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// generation time of the invoice
+	pub fn set_timestamp(&self, val: std::sync::Arc<crate::lightning_invoice::PositiveTimestamp>) {
+		self.inner.write().unwrap().timestamp = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 }
 
@@ -329,7 +371,7 @@ impl RawDataPart {
 #[derive(uniffi::Object)]
 pub struct PositiveTimestamp {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::PositiveTimestamp,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::PositiveTimestamp>,
 }
 #[uniffi::export]
 impl PositiveTimestamp {
@@ -340,7 +382,7 @@ impl PositiveTimestamp {
 	pub fn from_unix_timestamp(unix_seconds: u64) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning_invoice::PositiveTimestamp>::from_unix_timestamp(unix_seconds);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -354,7 +396,7 @@ impl PositiveTimestamp {
 	pub fn from_system_time(time: std::time::SystemTime) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning_invoice::PositiveTimestamp>::from_system_time(time);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -368,23 +410,26 @@ impl PositiveTimestamp {
 	pub fn from_duration_since_epoch(duration: std::time::Duration) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning_invoice::PositiveTimestamp>::from_duration_since_epoch(duration);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Returns the Unix timestamp representing the stored time
 	pub fn as_unix_timestamp(&self) -> u64 {
-		let mut ret = self.inner.as_unix_timestamp();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_unix_timestamp();
 		ret
 	}
 	/// Returns the duration of the stored time since the Unix epoch
 	pub fn as_duration_since_epoch(&self) -> std::time::Duration {
-		let mut ret = self.inner.as_duration_since_epoch();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_duration_since_epoch();
 		ret
 	}
 	/// Returns the [`SystemTime`] representing the stored time
 	pub fn as_time(&self) -> std::time::SystemTime {
-		let mut ret = self.inner.as_time();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_time();
 		ret
 	}
 }
@@ -467,7 +512,7 @@ impl Currency {
 #[derive(uniffi::Object)]
 pub struct Sha256 {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::Sha256,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::Sha256>,
 }
 #[uniffi::export]
 impl Sha256 {
@@ -476,7 +521,7 @@ impl Sha256 {
 	#[uniffi::constructor]
 	pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning_invoice::Sha256>::from_bytes(&(bytes.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
-		Ok(Self { inner: ret })
+		Ok(Self { inner: std::sync::RwLock::new(ret) })
 	}
 }
 
@@ -487,7 +532,7 @@ impl Sha256 {
 #[derive(uniffi::Object)]
 pub struct Description {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::Description,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::Description>,
 }
 #[uniffi::export]
 impl Description {
@@ -499,7 +544,7 @@ impl Description {
 	pub fn new(description: String) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning_invoice::Description>::new(description);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -507,12 +552,19 @@ impl Description {
 	#[uniffi::constructor]
 	pub fn empty() -> Self {
 		let mut ret = <lightning_invoice::Description>::empty();
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the underlying description [`UntrustedString`]
+	pub fn into_inner(&self) -> std::sync::Arc<crate::lightning_types::string::UntrustedString> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_inner();
+		std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Get a reference to the underlying description [`UntrustedString`]
 	pub fn as_inner(&self) -> std::sync::Arc<crate::lightning_types::string::UntrustedString> {
-		let mut ret = self.inner.as_inner();
-		std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: Clone::clone(ret) })
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_inner();
+		std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 }
 
@@ -520,20 +572,24 @@ impl Description {
 #[derive(uniffi::Object)]
 pub struct PayeePubKey {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::PayeePubKey,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::PayeePubKey>,
 }
 #[uniffi::export]
 impl PayeePubKey {
 	/// Constructs a new PayeePubKey given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: bitcoin::secp256k1::PublicKey) -> Self {
-		Self { inner: lightning_invoice::PayeePubKey(
+		Self { inner: std::sync::RwLock::new(lightning_invoice::PayeePubKey(
 			a_arg,
-		) }
+		)) }
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		Clone::clone(inner_val)
+	}
+	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
+		self.inner.write().unwrap().0 = val;
 	}
 }
 
@@ -542,7 +598,7 @@ impl PayeePubKey {
 #[derive(uniffi::Object)]
 pub struct ExpiryTime {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::ExpiryTime,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::ExpiryTime>,
 }
 #[uniffi::export]
 impl ExpiryTime {
@@ -550,22 +606,24 @@ impl ExpiryTime {
 	#[uniffi::constructor]
 	pub fn from_seconds(seconds: u64) -> Self {
 		let mut ret = <lightning_invoice::ExpiryTime>::from_seconds(seconds);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Construct an `ExpiryTime` from a [`Duration`], dropping the sub-second part.
 	#[uniffi::constructor]
 	pub fn from_duration(duration: std::time::Duration) -> Self {
 		let mut ret = <lightning_invoice::ExpiryTime>::from_duration(duration);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns the expiry time in seconds
 	pub fn as_seconds(&self) -> u64 {
-		let mut ret = self.inner.as_seconds();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_seconds();
 		ret
 	}
 	/// Returns a reference to the underlying [`Duration`] (=expiry time)
 	pub fn as_duration(&self) -> std::time::Duration {
-		let mut ret = self.inner.as_duration();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_duration();
 		*ret
 	}
 }
@@ -574,20 +632,24 @@ impl ExpiryTime {
 #[derive(uniffi::Object)]
 pub struct MinFinalCltvExpiryDelta {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::MinFinalCltvExpiryDelta,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::MinFinalCltvExpiryDelta>,
 }
 #[uniffi::export]
 impl MinFinalCltvExpiryDelta {
 	/// Constructs a new MinFinalCltvExpiryDelta given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: u64) -> Self {
-		Self { inner: lightning_invoice::MinFinalCltvExpiryDelta(
+		Self { inner: std::sync::RwLock::new(lightning_invoice::MinFinalCltvExpiryDelta(
 			a_arg,
-		) }
+		)) }
 	}
 	pub fn get_a(&self) -> u64 {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		*inner_val
+	}
+	pub fn set_a(&self, val: u64) {
+		self.inner.write().unwrap().0 = val;
 	}
 }
 
@@ -595,27 +657,31 @@ impl MinFinalCltvExpiryDelta {
 #[derive(uniffi::Object)]
 pub struct Fallback {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::Fallback,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::Fallback>,
 }
 
 /// Recoverable signature
 #[derive(uniffi::Object)]
 pub struct Bolt11InvoiceSignature {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::Bolt11InvoiceSignature,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::Bolt11InvoiceSignature>,
 }
 #[uniffi::export]
 impl Bolt11InvoiceSignature {
 	/// Constructs a new Bolt11InvoiceSignature given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: bitcoin::secp256k1::ecdsa::RecoverableSignature) -> Self {
-		Self { inner: lightning_invoice::Bolt11InvoiceSignature(
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11InvoiceSignature(
 			a_arg,
-		) }
+		)) }
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::ecdsa::RecoverableSignature {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		Clone::clone(inner_val)
+	}
+	pub fn set_a(&self, val: bitcoin::secp256k1::ecdsa::RecoverableSignature) {
+		self.inner.write().unwrap().0 = val;
 	}
 }
 
@@ -627,18 +693,24 @@ impl Bolt11InvoiceSignature {
 #[derive(uniffi::Object)]
 pub struct PrivateRoute {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_invoice::PrivateRoute,
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::PrivateRoute>,
 }
 #[uniffi::export]
 impl PrivateRoute {
 	/// Creates a new (partial) route from a list of hops
 	#[uniffi::constructor]
 	pub fn new(hops: std::sync::Arc<crate::lightning_types::routing::RouteHint>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning_invoice::PrivateRoute>::new(Clone::clone(&hops.inner));
+		let mut ret = <lightning_invoice::PrivateRoute>::new({ let inner_lock = hops.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Returns the underlying list of hops
+	pub fn into_inner(&self) -> std::sync::Arc<crate::lightning_types::routing::RouteHint> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_inner();
+		std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(ret) })
 	}
 }
 

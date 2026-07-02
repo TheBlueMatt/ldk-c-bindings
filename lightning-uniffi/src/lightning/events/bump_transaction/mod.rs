@@ -15,45 +15,63 @@ pub mod sync;
 #[derive(uniffi::Object)]
 pub struct AnchorDescriptor {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::bump_transaction::AnchorDescriptor,
+	pub(crate) inner: std::sync::RwLock<lightning::events::bump_transaction::AnchorDescriptor>,
 }
 #[uniffi::export]
 impl AnchorDescriptor {
 	/// Constructs a new AnchorDescriptor given each field
 	#[uniffi::constructor]
 	pub fn new(channel_derivation_parameters_arg: std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters>, outpoint_arg: bitcoin::transaction::OutPoint, value_arg: bitcoin::amount::Amount) -> Self {
-		Self { inner: lightning::events::bump_transaction::AnchorDescriptor {
-			channel_derivation_parameters: Clone::clone(&channel_derivation_parameters_arg.inner),
+		Self { inner: std::sync::RwLock::new(lightning::events::bump_transaction::AnchorDescriptor {
+			channel_derivation_parameters: { let inner_lock = channel_derivation_parameters_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			outpoint: outpoint_arg,
 			value: value_arg,
-		} }
+		}) }
 	}
 	/// The parameters required to derive the signer for the anchor input.
 	pub fn get_channel_derivation_parameters(&self) -> std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters> {
-		let inner_val = &self.inner.channel_derivation_parameters;
-		std::sync::Arc::new(crate::lightning::sign::ChannelDerivationParameters { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_derivation_parameters;
+		std::sync::Arc::new(crate::lightning::sign::ChannelDerivationParameters { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The parameters required to derive the signer for the anchor input.
+	pub fn set_channel_derivation_parameters(&self, val: std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters>) {
+		self.inner.write().unwrap().channel_derivation_parameters = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The transaction input's outpoint corresponding to the commitment transaction's anchor
 	/// output.
 	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
-		let inner_val = &self.inner.outpoint;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.outpoint;
 		Clone::clone(inner_val)
+	}
+	/// The transaction input's outpoint corresponding to the commitment transaction's anchor
+	/// output.
+	pub fn set_outpoint(&self, val: bitcoin::transaction::OutPoint) {
+		self.inner.write().unwrap().outpoint = val;
 	}
 	/// Zero-fee-commitment anchors have variable value, which is tracked here.
 	pub fn get_value(&self) -> bitcoin::amount::Amount {
-		let inner_val = &self.inner.value;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.value;
 		Clone::clone(inner_val)
+	}
+	/// Zero-fee-commitment anchors have variable value, which is tracked here.
+	pub fn set_value(&self, val: bitcoin::amount::Amount) {
+		self.inner.write().unwrap().value = val;
 	}
 	/// Returns the UTXO to be spent by the anchor input, which can be obtained via
 	/// [`Self::unsigned_tx_input`].
 	pub fn previous_utxo(&self) -> bitcoin::transaction::TxOut {
-		let mut ret = self.inner.previous_utxo();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.previous_utxo();
 		ret
 	}
 	/// Returns the unsigned transaction input spending the anchor output in the commitment
 	/// transaction.
 	pub fn unsigned_tx_input(&self) -> bitcoin::transaction::TxIn {
-		let mut ret = self.inner.unsigned_tx_input();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.unsigned_tx_input();
 		ret
 	}
 }
@@ -131,21 +149,21 @@ impl BumpTransactionEvent {
 	pub(crate) fn from_native(native: &lightning::events::bump_transaction::BumpTransactionEvent) -> Self {
 		match native {
 			lightning::events::bump_transaction::BumpTransactionEvent::ChannelClose { channel_id, counterparty_node_id, claim_id, package_target_feerate_sat_per_1000_weight, commitment_tx, commitment_tx_fee_satoshis, anchor_descriptor, pending_htlcs, .. } => BumpTransactionEvent::ChannelClose {
-				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(channel_id) }),
+				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
 				counterparty_node_id: Clone::clone(counterparty_node_id),
 				claim_id: Clone::clone(claim_id),
 				package_target_feerate_sat_per_1000_weight: *package_target_feerate_sat_per_1000_weight,
 				commitment_tx: Clone::clone(commitment_tx),
 				commitment_tx_fee_satoshis: *commitment_tx_fee_satoshis,
-				anchor_descriptor: std::sync::Arc::new(crate::lightning::events::bump_transaction::AnchorDescriptor { inner: Clone::clone(anchor_descriptor) }),
-				pending_htlcs: pending_htlcs.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: Clone::clone(inner_val) })).collect(),
+				anchor_descriptor: std::sync::Arc::new(crate::lightning::events::bump_transaction::AnchorDescriptor { inner: std::sync::RwLock::new(Clone::clone(anchor_descriptor)) }),
+				pending_htlcs: pending_htlcs.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
 			},
 			lightning::events::bump_transaction::BumpTransactionEvent::HTLCResolution { channel_id, counterparty_node_id, claim_id, target_feerate_sat_per_1000_weight, htlc_descriptors, tx_lock_time, .. } => BumpTransactionEvent::HTLCResolution {
-				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(channel_id) }),
+				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
 				counterparty_node_id: Clone::clone(counterparty_node_id),
 				claim_id: Clone::clone(claim_id),
 				target_feerate_sat_per_1000_weight: *target_feerate_sat_per_1000_weight,
-				htlc_descriptors: htlc_descriptors.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::sign::HTLCDescriptor { inner: Clone::clone(inner_val) })).collect(),
+				htlc_descriptors: htlc_descriptors.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::sign::HTLCDescriptor { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
 				tx_lock_time: Clone::clone(tx_lock_time),
 			},
 			#[allow(unreachable_patterns)]
@@ -156,21 +174,21 @@ impl BumpTransactionEvent {
 	pub(crate) fn into_native(self) -> lightning::events::bump_transaction::BumpTransactionEvent {
 		match self {
 			BumpTransactionEvent::ChannelClose { channel_id, counterparty_node_id, claim_id, package_target_feerate_sat_per_1000_weight, commitment_tx, commitment_tx_fee_satoshis, anchor_descriptor, pending_htlcs, } => lightning::events::bump_transaction::BumpTransactionEvent::ChannelClose {
-				channel_id: Clone::clone(&channel_id.inner),
+				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				counterparty_node_id: counterparty_node_id,
 				claim_id: claim_id,
 				package_target_feerate_sat_per_1000_weight: package_target_feerate_sat_per_1000_weight,
 				commitment_tx: commitment_tx,
 				commitment_tx_fee_satoshis: commitment_tx_fee_satoshis,
-				anchor_descriptor: Clone::clone(&anchor_descriptor.inner),
-				pending_htlcs: pending_htlcs.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+				anchor_descriptor: { let inner_lock = anchor_descriptor.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+				pending_htlcs: pending_htlcs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 			},
 			BumpTransactionEvent::HTLCResolution { channel_id, counterparty_node_id, claim_id, target_feerate_sat_per_1000_weight, htlc_descriptors, tx_lock_time, } => lightning::events::bump_transaction::BumpTransactionEvent::HTLCResolution {
-				channel_id: Clone::clone(&channel_id.inner),
+				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				counterparty_node_id: counterparty_node_id,
 				claim_id: claim_id,
 				target_feerate_sat_per_1000_weight: target_feerate_sat_per_1000_weight,
-				htlc_descriptors: htlc_descriptors.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+				htlc_descriptors: htlc_descriptors.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				tx_lock_time: tx_lock_time,
 			},
 		}
@@ -183,35 +201,52 @@ impl BumpTransactionEvent {
 #[derive(uniffi::Object)]
 pub struct Input {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::bump_transaction::Input,
+	pub(crate) inner: std::sync::RwLock<lightning::events::bump_transaction::Input>,
 }
 #[uniffi::export]
 impl Input {
 	/// Constructs a new Input given each field
 	#[uniffi::constructor]
 	pub fn new(outpoint_arg: bitcoin::transaction::OutPoint, previous_utxo_arg: bitcoin::transaction::TxOut, satisfaction_weight_arg: u64) -> Self {
-		Self { inner: lightning::events::bump_transaction::Input {
+		Self { inner: std::sync::RwLock::new(lightning::events::bump_transaction::Input {
 			outpoint: outpoint_arg,
 			previous_utxo: previous_utxo_arg,
 			satisfaction_weight: satisfaction_weight_arg,
-		} }
+		}) }
 	}
 	/// The unique identifier of the input.
 	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
-		let inner_val = &self.inner.outpoint;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.outpoint;
 		Clone::clone(inner_val)
+	}
+	/// The unique identifier of the input.
+	pub fn set_outpoint(&self, val: bitcoin::transaction::OutPoint) {
+		self.inner.write().unwrap().outpoint = val;
 	}
 	/// The UTXO being spent by the input.
 	pub fn get_previous_utxo(&self) -> bitcoin::transaction::TxOut {
-		let inner_val = &self.inner.previous_utxo;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.previous_utxo;
 		Clone::clone(inner_val)
+	}
+	/// The UTXO being spent by the input.
+	pub fn set_previous_utxo(&self, val: bitcoin::transaction::TxOut) {
+		self.inner.write().unwrap().previous_utxo = val;
 	}
 	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and
 	/// [`TxIn::witness`], each with their lengths included, required to satisfy the output's
 	/// script.
 	pub fn get_satisfaction_weight(&self) -> u64 {
-		let inner_val = &self.inner.satisfaction_weight;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.satisfaction_weight;
 		*inner_val
+	}
+	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and
+	/// [`TxIn::witness`], each with their lengths included, required to satisfy the output's
+	/// script.
+	pub fn set_satisfaction_weight(&self, val: u64) {
+		self.inner.write().unwrap().satisfaction_weight = val;
 	}
 }
 
@@ -220,47 +255,64 @@ impl Input {
 #[derive(uniffi::Object)]
 pub struct Utxo {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::bump_transaction::Utxo,
+	pub(crate) inner: std::sync::RwLock<lightning::events::bump_transaction::Utxo>,
 }
 #[uniffi::export]
 impl Utxo {
 	/// Constructs a new Utxo given each field
 	#[uniffi::constructor]
 	pub fn new(outpoint_arg: bitcoin::transaction::OutPoint, output_arg: bitcoin::transaction::TxOut, satisfaction_weight_arg: u64) -> Self {
-		Self { inner: lightning::events::bump_transaction::Utxo {
+		Self { inner: std::sync::RwLock::new(lightning::events::bump_transaction::Utxo {
 			outpoint: outpoint_arg,
 			output: output_arg,
 			satisfaction_weight: satisfaction_weight_arg,
-		} }
+		}) }
 	}
 	/// Serialize the Utxo object into a byte array which can be read by Utxo::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a Utxo from a byte array, created by Utxo::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::events::bump_transaction::Utxo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Utxo { inner: res }),
+			Ok(res) => Ok(Utxo { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The unique identifier of the output.
 	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
-		let inner_val = &self.inner.outpoint;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.outpoint;
 		Clone::clone(inner_val)
+	}
+	/// The unique identifier of the output.
+	pub fn set_outpoint(&self, val: bitcoin::transaction::OutPoint) {
+		self.inner.write().unwrap().outpoint = val;
 	}
 	/// The output to spend.
 	pub fn get_output(&self) -> bitcoin::transaction::TxOut {
-		let inner_val = &self.inner.output;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.output;
 		Clone::clone(inner_val)
+	}
+	/// The output to spend.
+	pub fn set_output(&self, val: bitcoin::transaction::TxOut) {
+		self.inner.write().unwrap().output = val;
 	}
 	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and [`TxIn::witness`], each
 	/// with their lengths included, required to satisfy the output's script. The weight consumed by
 	/// the input's `script_sig` must account for [`WITNESS_SCALE_FACTOR`].
 	pub fn get_satisfaction_weight(&self) -> u64 {
-		let inner_val = &self.inner.satisfaction_weight;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.satisfaction_weight;
 		*inner_val
+	}
+	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and [`TxIn::witness`], each
+	/// with their lengths included, required to satisfy the output's script. The weight consumed by
+	/// the input's `script_sig` must account for [`WITNESS_SCALE_FACTOR`].
+	pub fn set_satisfaction_weight(&self, val: u64) {
+		self.inner.write().unwrap().satisfaction_weight = val;
 	}
 }
 
@@ -269,30 +321,44 @@ impl Utxo {
 #[derive(uniffi::Object)]
 pub struct CoinSelection {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::events::bump_transaction::CoinSelection,
+	pub(crate) inner: std::sync::RwLock<lightning::events::bump_transaction::CoinSelection>,
 }
 #[uniffi::export]
 impl CoinSelection {
 	/// Constructs a new CoinSelection given each field
 	#[uniffi::constructor]
 	pub fn new(confirmed_utxos_arg: Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>>, change_output_arg: Option<bitcoin::transaction::TxOut>) -> Self {
-		Self { inner: lightning::events::bump_transaction::CoinSelection {
-			confirmed_utxos: confirmed_utxos_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+		Self { inner: std::sync::RwLock::new(lightning::events::bump_transaction::CoinSelection {
+			confirmed_utxos: confirmed_utxos_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 			change_output: change_output_arg.map(|inner_arg| inner_arg),
-		} }
+		}) }
 	}
 	/// The set of UTXOs (with at least 1 confirmation) to spend and use within a transaction
 	/// requiring additional fees.
 	pub fn get_confirmed_utxos(&self) -> Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>> {
-		let inner_val = &self.inner.confirmed_utxos;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::events::bump_transaction::Utxo { inner: Clone::clone(inner_val) })).collect()
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.confirmed_utxos;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::events::bump_transaction::Utxo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// The set of UTXOs (with at least 1 confirmation) to spend and use within a transaction
+	/// requiring additional fees.
+	pub fn set_confirmed_utxos(&self, val: Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>>) {
+		self.inner.write().unwrap().confirmed_utxos = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
 	/// An additional output tracking whether any change remained after coin selection. This output
 	/// should always have a value above dust for its given `script_pubkey`. It should not be
 	/// spent until the transaction it belongs to confirms to ensure mempool descendant limits are
 	/// not met. This implies no other party should be able to spend it except us.
 	pub fn get_change_output(&self) -> Option<bitcoin::transaction::TxOut> {
-		let inner_val = &self.inner.change_output;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.change_output;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// An additional output tracking whether any change remained after coin selection. This output
+	/// should always have a value above dust for its given `script_pubkey`. It should not be
+	/// spent until the transaction it belongs to confirms to ensure mempool descendant limits are
+	/// not met. This implies no other party should be able to spend it except us.
+	pub fn set_change_output(&self, val: Option<bitcoin::transaction::TxOut>) {
+		self.inner.write().unwrap().change_output = val.map(|inner_arg| inner_arg);
 	}
 }

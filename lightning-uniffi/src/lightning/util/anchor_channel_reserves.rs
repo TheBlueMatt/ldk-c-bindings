@@ -32,24 +32,30 @@
 #[derive(uniffi::Object)]
 pub struct AnchorChannelReserveContext {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::anchor_channel_reserves::AnchorChannelReserveContext,
+	pub(crate) inner: std::sync::RwLock<lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>,
 }
 #[uniffi::export]
 impl AnchorChannelReserveContext {
 	/// Constructs a new AnchorChannelReserveContext given each field
 	#[uniffi::constructor]
 	pub fn new(upper_bound_fee_rate_arg: bitcoin::FeeRate, expected_accepted_htlcs_arg: u16, taproot_wallet_arg: bool) -> Self {
-		Self { inner: lightning::util::anchor_channel_reserves::AnchorChannelReserveContext {
+		Self { inner: std::sync::RwLock::new(lightning::util::anchor_channel_reserves::AnchorChannelReserveContext {
 			upper_bound_fee_rate: upper_bound_fee_rate_arg,
 			expected_accepted_htlcs: expected_accepted_htlcs_arg,
 			taproot_wallet: taproot_wallet_arg,
-		} }
+		}) }
 	}
 	/// An upper bound fee rate estimate used to calculate the anchor channel reserve that is
 	/// sufficient to provide fees for all required transactions.
 	pub fn get_upper_bound_fee_rate(&self) -> bitcoin::FeeRate {
-		let inner_val = &self.inner.upper_bound_fee_rate;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.upper_bound_fee_rate;
 		Clone::clone(inner_val)
+	}
+	/// An upper bound fee rate estimate used to calculate the anchor channel reserve that is
+	/// sufficient to provide fees for all required transactions.
+	pub fn set_upper_bound_fee_rate(&self, val: bitcoin::FeeRate) {
+		self.inner.write().unwrap().upper_bound_fee_rate = val;
 	}
 	/// The expected number of accepted in-flight HTLCs per channel.
 	///
@@ -63,14 +69,35 @@ impl AnchorChannelReserveContext {
 	///
 	/// [ChannelHandshakeConfig::our_max_accepted_htlcs]: crate::util::config::ChannelHandshakeConfig::our_max_accepted_htlcs
 	pub fn get_expected_accepted_htlcs(&self) -> u16 {
-		let inner_val = &self.inner.expected_accepted_htlcs;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.expected_accepted_htlcs;
 		*inner_val
+	}
+	/// The expected number of accepted in-flight HTLCs per channel.
+	///
+	/// Note that malicious counterparties can saturate the number of accepted in-flight HTLCs up to
+	/// the maximum prior to forcing a unilateral closure. This estimate can include that case as a
+	/// weighted average, assuming some percentage of channels are controlled by malicious peers and
+	/// have the maximum number of accepted in-flight HTLCs.
+	///
+	/// See [ChannelHandshakeConfig::our_max_accepted_htlcs] to configure the maximum number of
+	/// accepted in-flight HTLCs.
+	///
+	/// [ChannelHandshakeConfig::our_max_accepted_htlcs]: crate::util::config::ChannelHandshakeConfig::our_max_accepted_htlcs
+	pub fn set_expected_accepted_htlcs(&self, val: u16) {
+		self.inner.write().unwrap().expected_accepted_htlcs = val;
 	}
 	/// Whether the wallet handling anchor channel reserves creates Taproot P2TR outputs for any new
 	/// outputs, or Segwit P2WPKH outputs otherwise.
 	pub fn get_taproot_wallet(&self) -> bool {
-		let inner_val = &self.inner.taproot_wallet;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.taproot_wallet;
 		*inner_val
+	}
+	/// Whether the wallet handling anchor channel reserves creates Taproot P2TR outputs for any new
+	/// outputs, or Segwit P2WPKH outputs otherwise.
+	pub fn set_taproot_wallet(&self, val: bool) {
+		self.inner.write().unwrap().taproot_wallet = val;
 	}
 }
 
@@ -96,7 +123,7 @@ impl AnchorChannelReserveContext {
 /// [ConfirmationTarget::UrgentOnChainSweep]: crate::chain::chaininterface::ConfirmationTarget::UrgentOnChainSweep
 #[uniffi::export]
 pub fn get_reserve_per_channel(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>) -> bitcoin::amount::Amount {
-	let mut ret = lightning::util::anchor_channel_reserves::get_reserve_per_channel(&context.inner);
+	let mut ret = lightning::util::anchor_channel_reserves::get_reserve_per_channel(&*context.inner.read().unwrap());
 	ret
 }
 
@@ -104,6 +131,6 @@ pub fn get_reserve_per_channel(context: std::sync::Arc<crate::lightning::util::a
 /// by `utxos`.
 #[uniffi::export]
 pub fn get_supportable_anchor_channels(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>, utxos: Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>>) -> u64 {
-	let mut ret = lightning::util::anchor_channel_reserves::get_supportable_anchor_channels(&context.inner, &utxos.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect::<Vec<_>>()[..]);
+	let mut ret = lightning::util::anchor_channel_reserves::get_supportable_anchor_channels(&*context.inner.read().unwrap(), &utxos.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..]);
 	ret
 }

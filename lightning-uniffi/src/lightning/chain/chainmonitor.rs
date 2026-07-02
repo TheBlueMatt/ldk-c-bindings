@@ -138,7 +138,7 @@ impl lightning::chain::chainmonitor::Persist<lightning::sign::InMemorySigner> fo
 		ret.into_native()
 	}
 	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<lightning::sign::InMemorySigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = self.inner.update_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), monitor_update.map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: Clone::clone(inner_val) })), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
+		let mut ret = self.inner.update_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), monitor_update.map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
 		ret.into_native()
 	}
 	fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
@@ -191,7 +191,7 @@ impl ChainMonitor {
 	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 	#[uniffi::constructor]
 	pub fn new(chain_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, feeest: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, persister: std::sync::Arc<dyn crate::lightning::chain::chainmonitor::Persist>, _entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>) -> Self {
-		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>::new(chain_source.map(|inner_arg| std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }), std::sync::Arc::new(crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }), Clone::clone(&_our_peerstorage_encryption_key.inner));
+		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>::new(chain_source.map(|inner_arg| std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }), std::sync::Arc::new(crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }), { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Lists the funding outpoint and channel ID of each [`ChannelMonitor`] being monitored.
@@ -200,7 +200,7 @@ impl ChainMonitor {
 	/// monitoring for on-chain state resolutions.
 	pub fn list_monitors(&self) -> Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let mut ret = self.inner.list_monitors();
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: inner_ret })).collect()
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
 	/// Indicates the persistence of a [`ChannelMonitor`] has completed after
 	/// [`ChannelMonitorUpdateStatus::InProgress`] was returned from an update operation.
@@ -223,7 +223,7 @@ impl ChainMonitor {
 	/// Returns an [`APIError::APIMisuseError`] if `funding_txo` does not match any currently
 	/// registered [`ChannelMonitor`]s.
 	pub fn channel_monitor_updated(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, completed_update_id: u64) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.channel_monitor_updated(Clone::clone(&channel_id.inner), completed_update_id);
+		let mut ret = self.inner.channel_monitor_updated({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, completed_update_id);
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -239,7 +239,7 @@ impl ChainMonitor {
 	/// [`EventsProvider::process_pending_events`]: crate::events::EventsProvider::process_pending_events
 	pub fn get_update_future(&self) -> std::sync::Arc<crate::lightning::util::wakers::Future> {
 		let mut ret = self.inner.get_update_future();
-		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: ret })
+		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Triggers rebroadcasts/fee-bumps of pending claims from a force-closed channel. This is
 	/// crucial in preventing certain classes of pinning attacks, detecting substantial mempool
@@ -255,7 +255,7 @@ impl ChainMonitor {
 	///
 	/// `monitor_opt` can be used as a filter to only trigger them for a specific channel monitor.
 	pub fn signer_unblocked(&self, monitor_opt: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
-		let mut ret = self.inner.signer_unblocked(monitor_opt.map(|inner_arg| Clone::clone(&inner_arg.inner)));
+		let mut ret = self.inner.signer_unblocked(monitor_opt.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		ret
 	}
 	/// Archives fully resolved channel monitors by calling [`Persist::archive_persisted_channel`].
@@ -290,7 +290,7 @@ impl ChainMonitor {
 	/// later) will be loaded without persistence and this method will return
 	/// [`ChannelMonitorUpdateStatus::Completed`].
 	pub fn load_existing_monitor(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError> {
-		let mut ret = self.inner.load_existing_monitor(Clone::clone(&channel_id.inner), Clone::clone(&*monitor.inner));
+		let mut ret = self.inner.load_existing_monitor({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
 		match ret {
 			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

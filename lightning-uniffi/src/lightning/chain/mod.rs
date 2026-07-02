@@ -16,46 +16,56 @@ pub mod transaction;
 #[derive(uniffi::Object)]
 pub struct BestBlock {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::chain::BestBlock,
+	pub(crate) inner: std::sync::RwLock<lightning::chain::BestBlock>,
 }
 #[uniffi::export]
 impl BestBlock {
 	/// Constructs a new BestBlock given each field
 	#[uniffi::constructor]
 	pub fn new(block_hash_arg: bitcoin::hash_types::BlockHash, height_arg: u32) -> Self {
-		Self { inner: lightning::chain::BestBlock {
+		Self { inner: std::sync::RwLock::new(lightning::chain::BestBlock {
 			block_hash: block_hash_arg,
 			height: height_arg,
-		} }
+		}) }
 	}
 	/// Serialize the BestBlock object into a byte array which can be read by BestBlock::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a BestBlock from a byte array, created by BestBlock::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::chain::BestBlock as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BestBlock { inner: res }),
+			Ok(res) => Ok(BestBlock { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The block's hash
 	pub fn get_block_hash(&self) -> bitcoin::hash_types::BlockHash {
-		let inner_val = &self.inner.block_hash;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.block_hash;
 		Clone::clone(inner_val)
+	}
+	/// The block's hash
+	pub fn set_block_hash(&self, val: bitcoin::hash_types::BlockHash) {
+		self.inner.write().unwrap().block_hash = val;
 	}
 	/// The height at which the block was confirmed.
 	pub fn get_height(&self) -> u32 {
-		let inner_val = &self.inner.height;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.height;
 		*inner_val
+	}
+	/// The height at which the block was confirmed.
+	pub fn set_height(&self, val: u32) {
+		self.inner.write().unwrap().height = val;
 	}
 	/// Constructs a `BestBlock` that represents the genesis block at height 0 of the given
 	/// network.
 	#[uniffi::constructor]
 	pub fn from_network(network: bitcoin::network::Network) -> Self {
 		let mut ret = <lightning::chain::BestBlock>::from_network(network);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }
 
@@ -193,7 +203,7 @@ impl lightning::chain::Filter for FilterAdapter {
 		ret
 	}
 	fn register_output(&self, output: lightning::chain::WatchedOutput) {
-		let mut ret = self.inner.register_output(std::sync::Arc::new(crate::lightning::chain::WatchedOutput { inner: output }));
+		let mut ret = self.inner.register_output(std::sync::Arc::new(crate::lightning::chain::WatchedOutput { inner: std::sync::RwLock::new(output) }));
 		ret
 	}
 }
@@ -215,32 +225,47 @@ impl lightning::chain::Filter for FilterAdapter {
 #[derive(uniffi::Object)]
 pub struct WatchedOutput {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::chain::WatchedOutput,
+	pub(crate) inner: std::sync::RwLock<lightning::chain::WatchedOutput>,
 }
 #[uniffi::export]
 impl WatchedOutput {
 	/// Constructs a new WatchedOutput given each field
 	#[uniffi::constructor]
 	pub fn new(block_hash_arg: Option<bitcoin::hash_types::BlockHash>, outpoint_arg: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>, script_pubkey_arg: bitcoin::script::ScriptBuf) -> Self {
-		Self { inner: lightning::chain::WatchedOutput {
+		Self { inner: std::sync::RwLock::new(lightning::chain::WatchedOutput {
 			block_hash: block_hash_arg.map(|inner_arg| inner_arg),
-			outpoint: Clone::clone(&outpoint_arg.inner),
+			outpoint: { let inner_lock = outpoint_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			script_pubkey: script_pubkey_arg,
-		} }
+		}) }
 	}
 	/// First block where the transaction output may have been spent.
 	pub fn get_block_hash(&self) -> Option<bitcoin::hash_types::BlockHash> {
-		let inner_val = &self.inner.block_hash;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.block_hash;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// First block where the transaction output may have been spent.
+	pub fn set_block_hash(&self, val: Option<bitcoin::hash_types::BlockHash>) {
+		self.inner.write().unwrap().block_hash = val.map(|inner_arg| inner_arg);
 	}
 	/// Outpoint identifying the transaction output.
 	pub fn get_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
-		let inner_val = &self.inner.outpoint;
-		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.outpoint;
+		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Outpoint identifying the transaction output.
+	pub fn set_outpoint(&self, val: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>) {
+		self.inner.write().unwrap().outpoint = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Spending condition of the transaction output.
 	pub fn get_script_pubkey(&self) -> bitcoin::script::ScriptBuf {
-		let inner_val = &self.inner.script_pubkey;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.script_pubkey;
 		Clone::clone(inner_val)
+	}
+	/// Spending condition of the transaction output.
+	pub fn set_script_pubkey(&self, val: bitcoin::script::ScriptBuf) {
+		self.inner.write().unwrap().script_pubkey = val;
 	}
 }

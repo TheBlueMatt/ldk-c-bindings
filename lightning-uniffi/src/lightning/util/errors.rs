@@ -81,7 +81,7 @@ impl APIError {
 			},
 			lightning::util::errors::APIError::MonitorUpdateInProgress => APIError::MonitorUpdateInProgress,
 			lightning::util::errors::APIError::IncompatibleShutdownScript { script, .. } => APIError::IncompatibleShutdownScript {
-				script: std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: Clone::clone(script) }),
+				script: std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: std::sync::RwLock::new(Clone::clone(script)) }),
 			},
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of APIError are mapped"),
@@ -105,7 +105,7 @@ impl APIError {
 			},
 			APIError::MonitorUpdateInProgress => lightning::util::errors::APIError::MonitorUpdateInProgress,
 			APIError::IncompatibleShutdownScript { script, } => lightning::util::errors::APIError::IncompatibleShutdownScript {
-				script: Clone::clone(&script.inner),
+				script: { let inner_lock = script.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			},
 		}
 	}

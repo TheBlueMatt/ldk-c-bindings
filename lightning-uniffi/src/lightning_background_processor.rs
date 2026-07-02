@@ -42,5 +42,5 @@
 #[derive(uniffi::Object)]
 pub struct BackgroundProcessor {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_background_processor::BackgroundProcessor,
+	pub(crate) inner: std::sync::RwLock<lightning_background_processor::BackgroundProcessor>,
 }

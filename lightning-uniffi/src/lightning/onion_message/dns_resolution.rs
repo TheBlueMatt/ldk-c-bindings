@@ -32,8 +32,8 @@ impl DNSResolverMessage {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::onion_message::dns_resolution::DNSResolverMessage) -> Self {
 		match native {
-			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery(orig_a, ..) => DNSResolverMessage::DNSSECQuery(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: Clone::clone(orig_a) })),
-			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof(orig_a, ..) => DNSResolverMessage::DNSSECProof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: Clone::clone(orig_a) })),
+			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery(orig_a, ..) => DNSResolverMessage::DNSSECQuery(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof(orig_a, ..) => DNSResolverMessage::DNSSECProof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of DNSResolverMessage are mapped"),
 		}
@@ -41,8 +41,8 @@ impl DNSResolverMessage {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::onion_message::dns_resolution::DNSResolverMessage {
 		match self {
-			DNSResolverMessage::DNSSECQuery(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery(Clone::clone(&orig_a.inner)),
-			DNSResolverMessage::DNSSECProof(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof(Clone::clone(&orig_a.inner)),
+			DNSResolverMessage::DNSSECQuery(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			DNSResolverMessage::DNSSECProof(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }
@@ -51,14 +51,14 @@ impl DNSResolverMessage {
 #[derive(uniffi::Object)]
 pub struct DNSSECQuery {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::onion_message::dns_resolution::DNSSECQuery,
+	pub(crate) inner: std::sync::RwLock<lightning::onion_message::dns_resolution::DNSSECQuery>,
 }
 
 /// A message which is sent in response to [`DNSSECQuery`] containing a DNSSEC proof.
 #[derive(uniffi::Object)]
 pub struct DNSSECProof {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::onion_message::dns_resolution::DNSSECProof,
+	pub(crate) inner: std::sync::RwLock<lightning::onion_message::dns_resolution::DNSSECProof>,
 }
 #[uniffi::export]
 impl DNSSECProof {
@@ -66,8 +66,15 @@ impl DNSSECProof {
 	///
 	/// [RFC 9102 DNSSEC AuthenticationChain]: https://www.rfc-editor.org/rfc/rfc9102.html#name-dnssec-authentication-chain
 	pub fn get_proof(&self) -> Vec<u8> {
-		let inner_val = &self.inner.proof;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.proof;
 		inner_val.clone()
+	}
+	/// An [RFC 9102 DNSSEC AuthenticationChain] providing a DNSSEC proof.
+	///
+	/// [RFC 9102 DNSSEC AuthenticationChain]: https://www.rfc-editor.org/rfc/rfc9102.html#name-dnssec-authentication-chain
+	pub fn set_proof(&self, val: Vec<u8>) {
+		self.inner.write().unwrap().proof = val;
 	}
 }
 
@@ -86,19 +93,19 @@ impl DNSSECProof {
 #[derive(uniffi::Object)]
 pub struct HumanReadableName {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::onion_message::dns_resolution::HumanReadableName,
+	pub(crate) inner: std::sync::RwLock<lightning::onion_message::dns_resolution::HumanReadableName>,
 }
 #[uniffi::export]
 impl HumanReadableName {
 	/// Serialize the HumanReadableName object into a byte array which can be read by HumanReadableName::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a HumanReadableName from a byte array, created by HumanReadableName::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::onion_message::dns_resolution::HumanReadableName as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HumanReadableName { inner: res }),
+			Ok(res) => Ok(HumanReadableName { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -108,7 +115,7 @@ impl HumanReadableName {
 	pub fn new(user: String, domain: String) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::new(&user, &domain);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -120,7 +127,7 @@ impl HumanReadableName {
 	pub fn from_encoded(encoded: String) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::from_encoded(&encoded);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -137,7 +144,7 @@ impl HumanReadableName {
 #[derive(uniffi::Object)]
 pub struct OMNameResolver {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::onion_message::dns_resolution::OMNameResolver,
+	pub(crate) inner: std::sync::RwLock<lightning::onion_message::dns_resolution::OMNameResolver>,
 }
 #[uniffi::export]
 impl OMNameResolver {
@@ -145,7 +152,7 @@ impl OMNameResolver {
 	#[uniffi::constructor]
 	pub fn new(latest_block_time: u32, latest_block_height: u32) -> Self {
 		let mut ret = <lightning::onion_message::dns_resolution::OMNameResolver>::new(latest_block_time, latest_block_height);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Builds a new [`OMNameResolver`] which will not validate the time limits on DNSSEC proofs
 	/// (for builds without the \"std\" feature and until [`Self::new_best_block`] is called).
@@ -160,7 +167,7 @@ impl OMNameResolver {
 	#[uniffi::constructor]
 	pub fn new_without_no_std_expiry_validation() -> Self {
 		let mut ret = <lightning::onion_message::dns_resolution::OMNameResolver>::new_without_no_std_expiry_validation();
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Informs the [`OMNameResolver`] of the passage of time in the form of a new best Bitcoin
 	/// block.
@@ -168,7 +175,8 @@ impl OMNameResolver {
 	/// This is used to prune stale requests (by block height) and keep track of the current time
 	/// to validate that DNSSEC proofs are current.
 	pub fn new_best_block(&self, height: u32, time: u32) {
-		let mut ret = self.inner.new_best_block(height, time);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.new_best_block(height, time);
 		ret
 	}
 	/// Removes any pending resolutions for the given `name` and `payment_id`.
@@ -177,7 +185,8 @@ impl OMNameResolver {
 	/// [`Self::handle_dnssec_proof_for_uri`] will no longer return a result for the given
 	/// resolution.
 	pub fn expire_pending_resolution(&self, name: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>, payment_id: lightning::ln::channelmanager::PaymentId) {
-		let mut ret = self.inner.expire_pending_resolution(&name.inner, payment_id);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.expire_pending_resolution(&*name.inner.read().unwrap(), payment_id);
 		ret
 	}
 }

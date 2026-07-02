@@ -16,13 +16,14 @@
 #[derive(uniffi::Object)]
 pub struct TaggedHash {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::merkle::TaggedHash,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::merkle::TaggedHash>,
 }
 #[uniffi::export]
 impl TaggedHash {
 	/// Returns the merkle root used in the tagged hash.
 	pub fn merkle_root(&self) -> bitcoin::hashes::sha256::Hash {
-		let mut ret = self.inner.merkle_root();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.merkle_root();
 		ret
 	}
 }
@@ -31,14 +32,14 @@ impl TaggedHash {
 #[derive(uniffi::Object)]
 pub struct SignError {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::merkle::SignError,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::merkle::SignError>,
 }
 
 /// Verifies the signature with a pubkey over the given message using a tagged hash as the message
 /// digest.
 #[uniffi::export]
 pub fn verify_signature(signature: bitcoin::secp256k1::schnorr::Signature, message: std::sync::Arc<crate::lightning::offers::merkle::TaggedHash>, pubkey: bitcoin::secp256k1::PublicKey) -> Result<(), crate::LdkError> {
-	let mut ret = lightning::offers::merkle::verify_signature(&signature, &message.inner, pubkey);
+	let mut ret = lightning::offers::merkle::verify_signature(&signature, &*message.inner.read().unwrap(), pubkey);
 	match ret {
 		Ok(res) => Ok(()),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

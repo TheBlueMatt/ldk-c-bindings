@@ -37,7 +37,7 @@ impl SpliceContribution {
 		match native {
 			lightning::ln::funding::SpliceContribution::SpliceIn { value, inputs, change_script, .. } => SpliceContribution::SpliceIn {
 				value: Clone::clone(value),
-				inputs: inputs.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::funding::FundingTxInput { inner: Clone::clone(inner_val) })).collect(),
+				inputs: inputs.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::funding::FundingTxInput { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
 				change_script: change_script.as_ref().map(|inner_val| Clone::clone(inner_val)),
 			},
 			lightning::ln::funding::SpliceContribution::SpliceOut { outputs, .. } => SpliceContribution::SpliceOut {
@@ -52,7 +52,7 @@ impl SpliceContribution {
 		match self {
 			SpliceContribution::SpliceIn { value, inputs, change_script, } => lightning::ln::funding::SpliceContribution::SpliceIn {
 				value: value,
-				inputs: inputs.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+				inputs: inputs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				change_script: change_script.map(|inner_arg| inner_arg),
 			},
 			SpliceContribution::SpliceOut { outputs, } => lightning::ln::funding::SpliceContribution::SpliceOut {
@@ -67,19 +67,19 @@ impl SpliceContribution {
 #[derive(uniffi::Object)]
 pub struct FundingTxInput {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::funding::FundingTxInput,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::funding::FundingTxInput>,
 }
 #[uniffi::export]
 impl FundingTxInput {
 	/// Serialize the FundingTxInput object into a byte array which can be read by FundingTxInput::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a FundingTxInput from a byte array, created by FundingTxInput::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::ln::funding::FundingTxInput as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(FundingTxInput { inner: res }),
+			Ok(res) => Ok(FundingTxInput { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -96,7 +96,7 @@ impl FundingTxInput {
 	pub fn new_p2wpkh(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2wpkh(prevtx, vout);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -115,7 +115,7 @@ impl FundingTxInput {
 	pub fn new_p2wsh(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2wsh(prevtx, vout, witness_weight);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -137,7 +137,7 @@ impl FundingTxInput {
 	pub fn new_p2tr_key_spend(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2tr_key_spend(prevtx, vout);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -159,13 +159,20 @@ impl FundingTxInput {
 	pub fn new_p2tr_script_spend(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::ln::funding::FundingTxInput>::new_p2tr_script_spend(prevtx, vout, witness_weight);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The outpoint of the UTXO being spent.
 	pub fn outpoint(&self) -> bitcoin::transaction::OutPoint {
-		let mut ret = self.inner.outpoint();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.outpoint();
 		ret
+	}
+	/// Converts the [`FundingTxInput`] into a [`Utxo`] for coin selection.
+	pub fn into_utxo(&self) -> std::sync::Arc<crate::lightning::events::bump_transaction::Utxo> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_utxo();
+		std::sync::Arc::new(crate::lightning::events::bump_transaction::Utxo { inner: std::sync::RwLock::new(ret) })
 	}
 }

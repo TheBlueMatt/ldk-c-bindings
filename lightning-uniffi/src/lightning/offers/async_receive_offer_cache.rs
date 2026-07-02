@@ -46,19 +46,19 @@
 #[derive(uniffi::Object)]
 pub struct AsyncReceiveOfferCache {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>,
 }
 #[uniffi::export]
 impl AsyncReceiveOfferCache {
 	/// Serialize the AsyncReceiveOfferCache object into a byte array which can be read by AsyncReceiveOfferCache::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a AsyncReceiveOfferCache from a byte array, created by AsyncReceiveOfferCache::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(AsyncReceiveOfferCache { inner: res }),
+			Ok(res) => Ok(AsyncReceiveOfferCache { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -68,6 +68,6 @@ impl AsyncReceiveOfferCache {
 	#[uniffi::constructor]
 	pub fn new() -> Self {
 		let mut ret = <lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>::new();
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }

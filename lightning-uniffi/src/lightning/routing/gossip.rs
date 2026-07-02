@@ -17,19 +17,19 @@
 #[derive(uniffi::Object)]
 pub struct NodeId {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::NodeId,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::gossip::NodeId>,
 }
 #[uniffi::export]
 impl NodeId {
 	/// Serialize the NodeId object into a byte array which can be read by NodeId::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a NodeId from a byte array, created by NodeId::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::gossip::NodeId as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(NodeId { inner: res }),
+			Ok(res) => Ok(NodeId { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -37,25 +37,27 @@ impl NodeId {
 	#[uniffi::constructor]
 	pub fn from_pubkey(pubkey: bitcoin::secp256k1::PublicKey) -> Self {
 		let mut ret = <lightning::routing::gossip::NodeId>::from_pubkey(&pubkey);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Create a new NodeId from a slice of bytes
 	#[uniffi::constructor]
 	pub fn from_slice(bytes: Vec<u8>) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::routing::gossip::NodeId>::from_slice(&bytes);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Get the public key as an array from this NodeId
 	pub fn as_array(&self) -> Vec<u8> {
-		let mut ret = self.inner.as_array();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_array();
 		ret.to_vec()
 	}
 	/// Get the public key from this NodeId
 	pub fn as_pubkey(&self) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError> {
-		let mut ret = self.inner.as_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_pubkey();
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -122,7 +124,7 @@ impl NetworkGraph {
 	/// RoutingMessageHandler implementation to call it indirectly. This may be useful to accept
 	/// routing messages from a source using a protocol other than the lightning P2P protocol.
 	pub fn update_node_from_announcement(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_node_from_announcement(&msg.inner);
+		let mut ret = self.inner.update_node_from_announcement(&*msg.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -133,7 +135,7 @@ impl NetworkGraph {
 	/// given the associated signatures here we cannot relay the node announcement to any of our
 	/// peers.
 	pub fn update_node_from_unsigned_announcement(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedNodeAnnouncement>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_node_from_unsigned_announcement(&msg.inner);
+		let mut ret = self.inner.update_node_from_unsigned_announcement(&*msg.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -147,7 +149,7 @@ impl NetworkGraph {
 	///
 	/// This will skip verification of if the channel is actually on-chain.
 	pub fn update_channel_from_announcement_no_lookup(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_channel_from_announcement_no_lookup(&msg.inner);
+		let mut ret = self.inner.update_channel_from_announcement_no_lookup(&*msg.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -213,7 +215,7 @@ impl NetworkGraph {
 	/// If not built with `std`, any updates with a timestamp more than two weeks in the past or
 	/// materially in the future will be rejected.
 	pub fn update_channel(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_channel(&msg.inner);
+		let mut ret = self.inner.update_channel(&*msg.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -226,7 +228,7 @@ impl NetworkGraph {
 	/// If not built with `std`, any updates with a timestamp more than two weeks in the past or
 	/// materially in the future will be rejected.
 	pub fn update_channel_unsigned(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelUpdate>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_channel_unsigned(&msg.inner);
+		let mut ret = self.inner.update_channel_unsigned(&*msg.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -239,7 +241,7 @@ impl NetworkGraph {
 	/// If not built with `std`, any updates with a timestamp more than two weeks in the past or
 	/// materially in the future will be rejected.
 	pub fn verify_channel_update(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.verify_channel_update(&msg.inner);
+		let mut ret = self.inner.verify_channel_update(&*msg.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -338,7 +340,7 @@ impl P2PGossipSync {
 /// Returns an error if it is invalid.
 #[uniffi::export]
 pub fn verify_node_announcement(msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<(), crate::LdkError> {
-	let mut ret = lightning::routing::gossip::verify_node_announcement(&msg.inner, &bitcoin::secp256k1::global::SECP256K1);
+	let mut ret = lightning::routing::gossip::verify_node_announcement(&*msg.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 	match ret {
 		Ok(res) => Ok(()),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -350,7 +352,7 @@ pub fn verify_node_announcement(msg: std::sync::Arc<crate::lightning::ln::msgs::
 /// Returns an error if one of the signatures is invalid.
 #[uniffi::export]
 pub fn verify_channel_announcement(msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<(), crate::LdkError> {
-	let mut ret = lightning::routing::gossip::verify_channel_announcement(&msg.inner, &bitcoin::secp256k1::global::SECP256K1);
+	let mut ret = lightning::routing::gossip::verify_channel_announcement(&*msg.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 	match ret {
 		Ok(res) => Ok(()),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -361,73 +363,112 @@ pub fn verify_channel_announcement(msg: std::sync::Arc<crate::lightning::ln::msg
 #[derive(uniffi::Object)]
 pub struct ChannelUpdateInfo {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::ChannelUpdateInfo,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::gossip::ChannelUpdateInfo>,
 }
 #[uniffi::export]
 impl ChannelUpdateInfo {
 	/// Constructs a new ChannelUpdateInfo given each field
 	#[uniffi::constructor]
 	pub fn new(htlc_minimum_msat_arg: u64, htlc_maximum_msat_arg: u64, fees_arg: std::sync::Arc<crate::lightning_types::routing::RoutingFees>, last_update_arg: u32, cltv_expiry_delta_arg: u16, enabled_arg: bool, last_update_message_arg: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>>) -> Self {
-		Self { inner: lightning::routing::gossip::ChannelUpdateInfo {
+		Self { inner: std::sync::RwLock::new(lightning::routing::gossip::ChannelUpdateInfo {
 			htlc_minimum_msat: htlc_minimum_msat_arg,
 			htlc_maximum_msat: htlc_maximum_msat_arg,
-			fees: Clone::clone(&fees_arg.inner),
+			fees: { let inner_lock = fees_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			last_update: last_update_arg,
 			cltv_expiry_delta: cltv_expiry_delta_arg,
 			enabled: enabled_arg,
-			last_update_message: last_update_message_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
-		} }
+			last_update_message: last_update_message_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}) }
 	}
 	/// Serialize the ChannelUpdateInfo object into a byte array which can be read by ChannelUpdateInfo::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a ChannelUpdateInfo from a byte array, created by ChannelUpdateInfo::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::gossip::ChannelUpdateInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelUpdateInfo { inner: res }),
+			Ok(res) => Ok(ChannelUpdateInfo { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The minimum value, which must be relayed to the next hop via the channel
 	pub fn get_htlc_minimum_msat(&self) -> u64 {
-		let inner_val = &self.inner.htlc_minimum_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.htlc_minimum_msat;
 		*inner_val
+	}
+	/// The minimum value, which must be relayed to the next hop via the channel
+	pub fn set_htlc_minimum_msat(&self, val: u64) {
+		self.inner.write().unwrap().htlc_minimum_msat = val;
 	}
 	/// The maximum value which may be relayed to the next hop via the channel.
 	pub fn get_htlc_maximum_msat(&self) -> u64 {
-		let inner_val = &self.inner.htlc_maximum_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.htlc_maximum_msat;
 		*inner_val
+	}
+	/// The maximum value which may be relayed to the next hop via the channel.
+	pub fn set_htlc_maximum_msat(&self, val: u64) {
+		self.inner.write().unwrap().htlc_maximum_msat = val;
 	}
 	/// Fees charged when the channel is used for routing
 	pub fn get_fees(&self) -> std::sync::Arc<crate::lightning_types::routing::RoutingFees> {
-		let inner_val = &self.inner.fees;
-		std::sync::Arc::new(crate::lightning_types::routing::RoutingFees { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.fees;
+		std::sync::Arc::new(crate::lightning_types::routing::RoutingFees { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Fees charged when the channel is used for routing
+	pub fn set_fees(&self, val: std::sync::Arc<crate::lightning_types::routing::RoutingFees>) {
+		self.inner.write().unwrap().fees = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// When the last update to the channel direction was issued.
 	/// Value is opaque, as set in the announcement.
 	pub fn get_last_update(&self) -> u32 {
-		let inner_val = &self.inner.last_update;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.last_update;
 		*inner_val
+	}
+	/// When the last update to the channel direction was issued.
+	/// Value is opaque, as set in the announcement.
+	pub fn set_last_update(&self, val: u32) {
+		self.inner.write().unwrap().last_update = val;
 	}
 	/// The difference in CLTV values that you must have when routing through this channel.
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
-		let inner_val = &self.inner.cltv_expiry_delta;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.cltv_expiry_delta;
 		*inner_val
+	}
+	/// The difference in CLTV values that you must have when routing through this channel.
+	pub fn set_cltv_expiry_delta(&self, val: u16) {
+		self.inner.write().unwrap().cltv_expiry_delta = val;
 	}
 	/// Whether the channel can be currently used for payments (in this one direction).
 	pub fn get_enabled(&self) -> bool {
-		let inner_val = &self.inner.enabled;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.enabled;
 		*inner_val
+	}
+	/// Whether the channel can be currently used for payments (in this one direction).
+	pub fn set_enabled(&self, val: bool) {
+		self.inner.write().unwrap().enabled = val;
 	}
 	/// Most recent update for the channel received from the network
 	/// Mostly redundant with the data we store in fields explicitly.
 	/// Everything else is useful only for sending out for initial routing sync.
 	/// Not stored if contains excess data to prevent DoS.
 	pub fn get_last_update_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>> {
-		let inner_val = &self.inner.last_update_message;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.last_update_message;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Most recent update for the channel received from the network
+	/// Mostly redundant with the data we store in fields explicitly.
+	/// Everything else is useful only for sending out for initial routing sync.
+	/// Not stored if contains excess data to prevent DoS.
+	pub fn set_last_update_message(&self, val: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>>) {
+		self.inner.write().unwrap().last_update_message = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 }
 
@@ -436,54 +477,87 @@ impl ChannelUpdateInfo {
 #[derive(uniffi::Object)]
 pub struct ChannelInfo {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::ChannelInfo,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::gossip::ChannelInfo>,
 }
 #[uniffi::export]
 impl ChannelInfo {
 	/// Serialize the ChannelInfo object into a byte array which can be read by ChannelInfo::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a ChannelInfo from a byte array, created by ChannelInfo::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::gossip::ChannelInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelInfo { inner: res }),
+			Ok(res) => Ok(ChannelInfo { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Source node of the first direction of a channel
 	pub fn get_node_one(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
-		let inner_val = &self.inner.node_one;
-		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.node_one;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Source node of the first direction of a channel
+	pub fn set_node_one(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) {
+		self.inner.write().unwrap().node_one = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Source node of the second direction of a channel
 	pub fn get_node_two(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
-		let inner_val = &self.inner.node_two;
-		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.node_two;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Source node of the second direction of a channel
+	pub fn set_node_two(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) {
+		self.inner.write().unwrap().node_two = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The channel capacity as seen on-chain, if chain lookup is available.
 	pub fn get_capacity_sats(&self) -> Option<u64> {
-		let inner_val = &self.inner.capacity_sats;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.capacity_sats;
 		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The channel capacity as seen on-chain, if chain lookup is available.
+	pub fn set_capacity_sats(&self, val: Option<u64>) {
+		self.inner.write().unwrap().capacity_sats = val.map(|inner_arg| inner_arg);
 	}
 	/// Details about the first direction of a channel
 	pub fn get_one_to_two(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
-		let inner_val = &self.inner.one_to_two;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.one_to_two;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Details about the first direction of a channel
+	pub fn set_one_to_two(&self, val: Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>>) {
+		self.inner.write().unwrap().one_to_two = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Details about the second direction of a channel
 	pub fn get_two_to_one(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
-		let inner_val = &self.inner.two_to_one;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.two_to_one;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Details about the second direction of a channel
+	pub fn set_two_to_one(&self, val: Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>>) {
+		self.inner.write().unwrap().two_to_one = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// An initial announcement of the channel
 	/// Mostly redundant with the data we store in fields explicitly.
 	/// Everything else is useful only for sending out for initial routing sync.
 	/// Not stored if contains excess data to prevent DoS.
 	pub fn get_announcement_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>> {
-		let inner_val = &self.inner.announcement_message;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.announcement_message;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// An initial announcement of the channel
+	/// Mostly redundant with the data we store in fields explicitly.
+	/// Everything else is useful only for sending out for initial routing sync.
+	/// Not stored if contains excess data to prevent DoS.
+	pub fn set_announcement_message(&self, val: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>>) {
+		self.inner.write().unwrap().announcement_message = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 }
 
@@ -573,32 +647,57 @@ impl EffectiveCapacity {
 #[derive(uniffi::Object)]
 pub struct NodeAnnouncementDetails {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::NodeAnnouncementDetails,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::gossip::NodeAnnouncementDetails>,
 }
 #[uniffi::export]
 impl NodeAnnouncementDetails {
 	/// When the last known update to the node state was issued.
 	/// Value is opaque, as set in the announcement.
 	pub fn get_last_update(&self) -> u32 {
-		let inner_val = &self.inner.last_update;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.last_update;
 		*inner_val
+	}
+	/// When the last known update to the node state was issued.
+	/// Value is opaque, as set in the announcement.
+	pub fn set_last_update(&self, val: u32) {
+		self.inner.write().unwrap().last_update = val;
 	}
 	/// Color assigned to the node
 	pub fn get_rgb(&self) -> Vec<u8> {
-		let inner_val = &self.inner.rgb;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.rgb;
 		inner_val.to_vec()
+	}
+	/// Color assigned to the node
+	pub fn set_rgb(&self, val: Vec<u8>) -> Result<(), crate::LdkError> {
+		self.inner.write().unwrap().rgb = val.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?;
+		Ok(())
 	}
 	/// Moniker assigned to the node.
 	/// May be invalid or malicious (eg control chars),
 	/// should not be exposed to the user.
 	pub fn get_alias(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeAlias> {
-		let inner_val = &self.inner.alias;
-		std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.alias;
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Moniker assigned to the node.
+	/// May be invalid or malicious (eg control chars),
+	/// should not be exposed to the user.
+	pub fn set_alias(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeAlias>) {
+		self.inner.write().unwrap().alias = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Internet-level addresses via which one can connect to the node
 	pub fn get_addresses(&self) -> Vec<crate::lightning::ln::msgs::SocketAddress> {
-		let inner_val = &self.inner.addresses;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.addresses;
 		inner_val.iter().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val)).collect()
+	}
+	/// Internet-level addresses via which one can connect to the node
+	pub fn set_addresses(&self, val: Vec<crate::lightning::ln::msgs::SocketAddress>) -> Result<(), crate::LdkError> {
+		self.inner.write().unwrap().addresses = val.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?;
+		Ok(())
 	}
 }
 
@@ -616,8 +715,8 @@ impl NodeAnnouncementInfo {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::routing::gossip::NodeAnnouncementInfo) -> Self {
 		match native {
-			lightning::routing::gossip::NodeAnnouncementInfo::Relayed(orig_a, ..) => NodeAnnouncementInfo::Relayed(std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: Clone::clone(orig_a) })),
-			lightning::routing::gossip::NodeAnnouncementInfo::Local(orig_a, ..) => NodeAnnouncementInfo::Local(std::sync::Arc::new(crate::lightning::routing::gossip::NodeAnnouncementDetails { inner: Clone::clone(orig_a) })),
+			lightning::routing::gossip::NodeAnnouncementInfo::Relayed(orig_a, ..) => NodeAnnouncementInfo::Relayed(std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::routing::gossip::NodeAnnouncementInfo::Local(orig_a, ..) => NodeAnnouncementInfo::Local(std::sync::Arc::new(crate::lightning::routing::gossip::NodeAnnouncementDetails { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of NodeAnnouncementInfo are mapped"),
 		}
@@ -625,8 +724,8 @@ impl NodeAnnouncementInfo {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::routing::gossip::NodeAnnouncementInfo {
 		match self {
-			NodeAnnouncementInfo::Relayed(orig_a) => lightning::routing::gossip::NodeAnnouncementInfo::Relayed(Clone::clone(&orig_a.inner)),
-			NodeAnnouncementInfo::Local(orig_a) => lightning::routing::gossip::NodeAnnouncementInfo::Local(Clone::clone(&orig_a.inner)),
+			NodeAnnouncementInfo::Relayed(orig_a) => lightning::routing::gossip::NodeAnnouncementInfo::Relayed({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			NodeAnnouncementInfo::Local(orig_a) => lightning::routing::gossip::NodeAnnouncementInfo::Local({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }
@@ -638,32 +737,37 @@ impl NodeAnnouncementInfo {
 #[derive(uniffi::Object)]
 pub struct NodeAlias {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::NodeAlias,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::gossip::NodeAlias>,
 }
 #[uniffi::export]
 impl NodeAlias {
 	/// Constructs a new NodeAlias given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: Vec<u8>) -> Result<Self, crate::LdkError> {
-		Ok(Self { inner: lightning::routing::gossip::NodeAlias(
+		Ok(Self { inner: std::sync::RwLock::new(lightning::routing::gossip::NodeAlias(
 			a_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
-		) })
+		)) })
 	}
 	/// Serialize the NodeAlias object into a byte array which can be read by NodeAlias::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a NodeAlias from a byte array, created by NodeAlias::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::gossip::NodeAlias as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(NodeAlias { inner: res }),
+			Ok(res) => Ok(NodeAlias { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	pub fn get_a(&self) -> Vec<u8> {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		inner_val.to_vec()
+	}
+	pub fn set_a(&self, val: Vec<u8>) -> Result<(), crate::LdkError> {
+		self.inner.write().unwrap().0 = val.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?;
+		Ok(())
 	}
 }
 
@@ -671,37 +775,50 @@ impl NodeAlias {
 #[derive(uniffi::Object)]
 pub struct NodeInfo {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::gossip::NodeInfo,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::gossip::NodeInfo>,
 }
 #[uniffi::export]
 impl NodeInfo {
 	/// Serialize the NodeInfo object into a byte array which can be read by NodeInfo::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a NodeInfo from a byte array, created by NodeInfo::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::gossip::NodeInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(NodeInfo { inner: res }),
+			Ok(res) => Ok(NodeInfo { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// All valid channels a node has announced
 	pub fn get_channels(&self) -> Vec<u64> {
-		let inner_val = &self.inner.channels;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channels;
 		inner_val.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// All valid channels a node has announced
+	pub fn set_channels(&self, val: Vec<u64>) {
+		self.inner.write().unwrap().channels = val.into_iter().map(|inner_arg| inner_arg).collect();
 	}
 	/// More information about a node from node_announcement.
 	/// Optional because we store a Node entry after learning about it from
 	/// a channel announcement, but before receiving a node announcement.
 	pub fn get_announcement_info(&self) -> Option<crate::lightning::routing::gossip::NodeAnnouncementInfo> {
-		let inner_val = &self.inner.announcement_info;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.announcement_info;
 		inner_val.as_ref().map(|inner_val| crate::lightning::routing::gossip::NodeAnnouncementInfo::from_native(inner_val))
+	}
+	/// More information about a node from node_announcement.
+	/// Optional because we store a Node entry after learning about it from
+	/// a channel announcement, but before receiving a node announcement.
+	pub fn set_announcement_info(&self, val: Option<crate::lightning::routing::gossip::NodeAnnouncementInfo>) {
+		self.inner.write().unwrap().announcement_info = val.map(|inner_arg| inner_arg.into_native());
 	}
 	/// Returns whether the node has only announced Tor addresses.
 	pub fn is_tor_only(&self) -> bool {
-		let mut ret = self.inner.is_tor_only();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_tor_only();
 		ret
 	}
 }

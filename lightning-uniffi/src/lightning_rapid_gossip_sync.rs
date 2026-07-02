@@ -61,7 +61,7 @@
 #[derive(uniffi::Object)]
 pub struct GraphSyncError {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning_rapid_gossip_sync::GraphSyncError,
+	pub(crate) inner: std::sync::RwLock<lightning_rapid_gossip_sync::GraphSyncError>,
 }
 
 /// The main Rapid Gossip Sync object.

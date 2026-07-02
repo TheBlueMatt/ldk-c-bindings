@@ -30,10 +30,10 @@ impl OffersMessage {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::onion_message::offers::OffersMessage) -> Self {
 		match native {
-			lightning::onion_message::offers::OffersMessage::InvoiceRequest(orig_a, ..) => OffersMessage::InvoiceRequest(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: Clone::clone(orig_a) })),
-			lightning::onion_message::offers::OffersMessage::Invoice(orig_a, ..) => OffersMessage::Invoice(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: Clone::clone(orig_a) })),
-			lightning::onion_message::offers::OffersMessage::StaticInvoice(orig_a, ..) => OffersMessage::StaticInvoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: Clone::clone(orig_a) })),
-			lightning::onion_message::offers::OffersMessage::InvoiceError(orig_a, ..) => OffersMessage::InvoiceError(std::sync::Arc::new(crate::lightning::offers::invoice_error::InvoiceError { inner: Clone::clone(orig_a) })),
+			lightning::onion_message::offers::OffersMessage::InvoiceRequest(orig_a, ..) => OffersMessage::InvoiceRequest(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::offers::OffersMessage::Invoice(orig_a, ..) => OffersMessage::Invoice(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::offers::OffersMessage::StaticInvoice(orig_a, ..) => OffersMessage::StaticInvoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::offers::OffersMessage::InvoiceError(orig_a, ..) => OffersMessage::InvoiceError(std::sync::Arc::new(crate::lightning::offers::invoice_error::InvoiceError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of OffersMessage are mapped"),
 		}
@@ -41,10 +41,10 @@ impl OffersMessage {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::onion_message::offers::OffersMessage {
 		match self {
-			OffersMessage::InvoiceRequest(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceRequest(Clone::clone(&orig_a.inner)),
-			OffersMessage::Invoice(orig_a) => lightning::onion_message::offers::OffersMessage::Invoice(Clone::clone(&orig_a.inner)),
-			OffersMessage::StaticInvoice(orig_a) => lightning::onion_message::offers::OffersMessage::StaticInvoice(Clone::clone(&orig_a.inner)),
-			OffersMessage::InvoiceError(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceError(Clone::clone(&orig_a.inner)),
+			OffersMessage::InvoiceRequest(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceRequest({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			OffersMessage::Invoice(orig_a) => lightning::onion_message::offers::OffersMessage::Invoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			OffersMessage::StaticInvoice(orig_a) => lightning::onion_message::offers::OffersMessage::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			OffersMessage::InvoiceError(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }

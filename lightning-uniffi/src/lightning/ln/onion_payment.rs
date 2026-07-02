@@ -15,18 +15,28 @@
 #[derive(uniffi::Object)]
 pub struct InboundHTLCErr {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::onion_payment::InboundHTLCErr,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::onion_payment::InboundHTLCErr>,
 }
 #[uniffi::export]
 impl InboundHTLCErr {
 	/// BOLT 4 error code.
 	pub fn get_reason(&self) -> crate::lightning::ln::onion_utils::LocalHTLCFailureReason {
-		let inner_val = &self.inner.reason;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.reason;
 		crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(inner_val)
+	}
+	/// BOLT 4 error code.
+	pub fn set_reason(&self, val: crate::lightning::ln::onion_utils::LocalHTLCFailureReason) {
+		self.inner.write().unwrap().reason = val.into_native();
 	}
 	/// Data attached to this error.
 	pub fn get_err_data(&self) -> Vec<u8> {
-		let inner_val = &self.inner.err_data;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.err_data;
 		inner_val.clone()
+	}
+	/// Data attached to this error.
+	pub fn set_err_data(&self, val: Vec<u8>) {
+		self.inner.write().unwrap().err_data = val;
 	}
 }

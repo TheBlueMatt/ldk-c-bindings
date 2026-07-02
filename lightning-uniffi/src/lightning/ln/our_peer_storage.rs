@@ -36,7 +36,7 @@
 #[derive(uniffi::Object)]
 pub struct DecryptedOurPeerStorage {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::our_peer_storage::DecryptedOurPeerStorage,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::our_peer_storage::DecryptedOurPeerStorage>,
 }
 #[uniffi::export]
 impl DecryptedOurPeerStorage {
@@ -44,7 +44,7 @@ impl DecryptedOurPeerStorage {
 	#[uniffi::constructor]
 	pub fn new(data: Vec<u8>) -> Self {
 		let mut ret = <lightning::ln::our_peer_storage::DecryptedOurPeerStorage>::new(data);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }
 
@@ -57,7 +57,7 @@ impl DecryptedOurPeerStorage {
 #[derive(uniffi::Object)]
 pub struct EncryptedOurPeerStorage {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::our_peer_storage::EncryptedOurPeerStorage,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::our_peer_storage::EncryptedOurPeerStorage>,
 }
 #[uniffi::export]
 impl EncryptedOurPeerStorage {
@@ -66,7 +66,7 @@ impl EncryptedOurPeerStorage {
 	pub fn new(cipher: Vec<u8>) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::ln::our_peer_storage::EncryptedOurPeerStorage>::new(cipher);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}

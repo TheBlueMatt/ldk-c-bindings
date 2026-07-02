@@ -31,16 +31,16 @@ pub struct RouterAdapter {
 }
 impl lightning::routing::router::Router for RouterAdapter {
 	fn find_route(&self, payer: &bitcoin::secp256k1::PublicKey, route_params: &lightning::routing::router::RouteParameters, first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, inflight_htlcs: lightning::routing::router::InFlightHtlcs) -> Result<lightning::routing::router::Route, &'static str> {
-		let mut ret = self.inner.find_route(Clone::clone(payer), std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: Clone::clone(route_params) }), first_hops.map(|slice_val| slice_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: Clone::clone((*inner_val)) })).collect()), std::sync::Arc::new(crate::lightning::routing::router::InFlightHtlcs { inner: inflight_htlcs }));
+		let mut ret = self.inner.find_route(Clone::clone(payer), std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: std::sync::RwLock::new(Clone::clone(route_params)) }), first_hops.map(|slice_val| slice_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(Clone::clone((*inner_val))) })).collect()), std::sync::Arc::new(crate::lightning::routing::router::InFlightHtlcs { inner: std::sync::RwLock::new(inflight_htlcs) }));
 		match ret {
-			Ok(res) => Ok(Clone::clone(&res.inner)),
+			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			Err(e) => Err(Box::leak(format!("{}", e).into_boxed_str())),
 		}
 	}
 	fn create_blinded_payment_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, tlvs: lightning::blinded_path::payment::ReceiveTlvs, amount_msats: Option<u64>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
-		let mut ret = self.inner.create_blinded_payment_paths(recipient, first_hops.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: inner_ret })).collect(), std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: tlvs }), amount_msats.map(|inner_ret| inner_ret));
+		let mut ret = self.inner.create_blinded_payment_paths(recipient, first_hops.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(inner_ret) })).collect(), std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: std::sync::RwLock::new(tlvs) }), amount_msats.map(|inner_ret| inner_ret));
 		match ret {
-			Ok(res) => Ok(res.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect()),
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
 			Err(_) => Err(()),
 		}
 	}
@@ -51,19 +51,19 @@ impl lightning::routing::router::Router for RouterAdapter {
 #[derive(uniffi::Object)]
 pub struct InFlightHtlcs {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::InFlightHtlcs,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::InFlightHtlcs>,
 }
 #[uniffi::export]
 impl InFlightHtlcs {
 	/// Serialize the InFlightHtlcs object into a byte array which can be read by InFlightHtlcs::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a InFlightHtlcs from a byte array, created by InFlightHtlcs::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::router::InFlightHtlcs as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(InFlightHtlcs { inner: res }),
+			Ok(res) => Ok(InFlightHtlcs { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -71,12 +71,26 @@ impl InFlightHtlcs {
 	#[uniffi::constructor]
 	pub fn new() -> Self {
 		let mut ret = <lightning::routing::router::InFlightHtlcs>::new();
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Takes in a path with payer's node id and adds the path's details to `InFlightHtlcs`.
+	pub fn process_path(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, payer_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.process_path(&*path.inner.read().unwrap(), payer_node_id);
+		ret
+	}
+	/// Adds a known HTLC given the public key of the HTLC source, target, and short channel
+	/// id.
+	pub fn add_inflight_htlc(&self, source: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, channel_scid: u64, used_msat: u64) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.add_inflight_htlc(&*source.inner.read().unwrap(), &*target.inner.read().unwrap(), channel_scid, used_msat);
+		ret
 	}
 	/// Returns liquidity in msat given the public key of the HTLC source, target, and short channel
 	/// id.
 	pub fn used_liquidity_msat(&self, source: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, channel_scid: u64) -> Option<u64> {
-		let mut ret = self.inner.used_liquidity_msat(&source.inner, &target.inner, channel_scid);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.used_liquidity_msat(&*source.inner.read().unwrap(), &*target.inner.read().unwrap(), channel_scid);
 		ret.map(|inner_ret| inner_ret)
 	}
 }
@@ -86,31 +100,41 @@ impl InFlightHtlcs {
 #[derive(uniffi::Object)]
 pub struct RouteHop {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::RouteHop,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::RouteHop>,
 }
 #[uniffi::export]
 impl RouteHop {
 	/// Serialize the RouteHop object into a byte array which can be read by RouteHop::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a RouteHop from a byte array, created by RouteHop::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::router::RouteHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RouteHop { inner: res }),
+			Ok(res) => Ok(RouteHop { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The node_id of the node at this hop.
 	pub fn get_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
-		let inner_val = &self.inner.pubkey;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.pubkey;
 		Clone::clone(inner_val)
+	}
+	/// The node_id of the node at this hop.
+	pub fn set_pubkey(&self, val: bitcoin::secp256k1::PublicKey) {
+		self.inner.write().unwrap().pubkey = val;
 	}
 	/// The channel that should be used from the previous hop to reach this node.
 	pub fn get_short_channel_id(&self) -> u64 {
-		let inner_val = &self.inner.short_channel_id;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.short_channel_id;
 		*inner_val
+	}
+	/// The channel that should be used from the previous hop to reach this node.
+	pub fn set_short_channel_id(&self, val: u64) {
+		self.inner.write().unwrap().short_channel_id = val;
 	}
 	/// The fee taken on this hop (for paying for the use of the *next* channel in the path).
 	/// If this is the last hop in [`Path::hops`]:
@@ -118,8 +142,17 @@ impl RouteHop {
 	///   blinded path (including any Trampoline hops)
 	/// * otherwise, this is the full value of this [`Path`]'s part of the payment
 	pub fn get_fee_msat(&self) -> u64 {
-		let inner_val = &self.inner.fee_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.fee_msat;
 		*inner_val
+	}
+	/// The fee taken on this hop (for paying for the use of the *next* channel in the path).
+	/// If this is the last hop in [`Path::hops`]:
+	/// * if we're sending to a [`BlindedPaymentPath`], this is the fee paid for use of the entire
+	///   blinded path (including any Trampoline hops)
+	/// * otherwise, this is the full value of this [`Path`]'s part of the payment
+	pub fn set_fee_msat(&self, val: u64) {
+		self.inner.write().unwrap().fee_msat = val;
 	}
 	/// The CLTV delta added for this hop.
 	/// If this is the last hop in [`Path::hops`]:
@@ -127,8 +160,17 @@ impl RouteHop {
 	///   path (including any Trampoline hops)
 	/// * otherwise, this is the CLTV delta expected at the destination
 	pub fn get_cltv_expiry_delta(&self) -> u32 {
-		let inner_val = &self.inner.cltv_expiry_delta;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.cltv_expiry_delta;
 		*inner_val
+	}
+	/// The CLTV delta added for this hop.
+	/// If this is the last hop in [`Path::hops`]:
+	/// * if we're sending to a [`BlindedPaymentPath`], this is the CLTV delta for the entire blinded
+	///   path (including any Trampoline hops)
+	/// * otherwise, this is the CLTV delta expected at the destination
+	pub fn set_cltv_expiry_delta(&self, val: u32) {
+		self.inner.write().unwrap().cltv_expiry_delta = val;
 	}
 	/// Indicates whether this hop is possibly announced in the public network graph.
 	///
@@ -139,8 +181,20 @@ impl RouteHop {
 	///
 	/// Will be `true` for objects serialized with LDK version 0.0.116 and before.
 	pub fn get_maybe_announced_channel(&self) -> bool {
-		let inner_val = &self.inner.maybe_announced_channel;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.maybe_announced_channel;
 		*inner_val
+	}
+	/// Indicates whether this hop is possibly announced in the public network graph.
+	///
+	/// Will be `true` if there is a possibility that the channel is publicly known, i.e., if we
+	/// either know for sure it's announced in the public graph, or if any public channels exist
+	/// for which the given `short_channel_id` could be an alias for. Will be `false` if we believe
+	/// the channel to be unannounced.
+	///
+	/// Will be `true` for objects serialized with LDK version 0.0.116 and before.
+	pub fn set_maybe_announced_channel(&self, val: bool) {
+		self.inner.write().unwrap().maybe_announced_channel = val;
 	}
 }
 
@@ -148,41 +202,61 @@ impl RouteHop {
 #[derive(uniffi::Object)]
 pub struct TrampolineHop {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::TrampolineHop,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::TrampolineHop>,
 }
 #[uniffi::export]
 impl TrampolineHop {
 	/// Serialize the TrampolineHop object into a byte array which can be read by TrampolineHop::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a TrampolineHop from a byte array, created by TrampolineHop::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::router::TrampolineHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(TrampolineHop { inner: res }),
+			Ok(res) => Ok(TrampolineHop { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The node_id of the node at this hop.
 	pub fn get_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
-		let inner_val = &self.inner.pubkey;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.pubkey;
 		Clone::clone(inner_val)
+	}
+	/// The node_id of the node at this hop.
+	pub fn set_pubkey(&self, val: bitcoin::secp256k1::PublicKey) {
+		self.inner.write().unwrap().pubkey = val;
 	}
 	/// The fee this hop should use to pay for routing towards the next Trampoline hop, or to the
 	/// recipient if this is the last Trampoline hop.
 	/// If this is the last Trampoline hop within [`BlindedTail`], this is the fee paid for the use of
 	/// the entire blinded path.
 	pub fn get_fee_msat(&self) -> u64 {
-		let inner_val = &self.inner.fee_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.fee_msat;
 		*inner_val
+	}
+	/// The fee this hop should use to pay for routing towards the next Trampoline hop, or to the
+	/// recipient if this is the last Trampoline hop.
+	/// If this is the last Trampoline hop within [`BlindedTail`], this is the fee paid for the use of
+	/// the entire blinded path.
+	pub fn set_fee_msat(&self, val: u64) {
+		self.inner.write().unwrap().fee_msat = val;
 	}
 	/// The CLTV delta added for this hop.
 	/// If this is the last Trampoline hop within [`BlindedTail`], this is the CLTV delta for the entire
 	/// blinded path.
 	pub fn get_cltv_expiry_delta(&self) -> u32 {
-		let inner_val = &self.inner.cltv_expiry_delta;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.cltv_expiry_delta;
 		*inner_val
+	}
+	/// The CLTV delta added for this hop.
+	/// If this is the last Trampoline hop within [`BlindedTail`], this is the CLTV delta for the entire
+	/// blinded path.
+	pub fn set_cltv_expiry_delta(&self, val: u32) {
+		self.inner.write().unwrap().cltv_expiry_delta = val;
 	}
 }
 
@@ -193,30 +267,30 @@ impl TrampolineHop {
 #[derive(uniffi::Object)]
 pub struct BlindedTail {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::BlindedTail,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::BlindedTail>,
 }
 #[uniffi::export]
 impl BlindedTail {
 	/// Constructs a new BlindedTail given each field
 	#[uniffi::constructor]
 	pub fn new(trampoline_hops_arg: Vec<std::sync::Arc<crate::lightning::routing::router::TrampolineHop>>, hops_arg: Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>>, blinding_point_arg: bitcoin::secp256k1::PublicKey, excess_final_cltv_expiry_delta_arg: u32, final_value_msat_arg: u64) -> Self {
-		Self { inner: lightning::routing::router::BlindedTail {
-			trampoline_hops: trampoline_hops_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
-			hops: hops_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::BlindedTail {
+			trampoline_hops: trampoline_hops_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+			hops: hops_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 			blinding_point: blinding_point_arg,
 			excess_final_cltv_expiry_delta: excess_final_cltv_expiry_delta_arg,
 			final_value_msat: final_value_msat_arg,
-		} }
+		}) }
 	}
 	/// Serialize the BlindedTail object into a byte array which can be read by BlindedTail::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a BlindedTail from a byte array, created by BlindedTail::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::router::BlindedTail as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlindedTail { inner: res }),
+			Ok(res) => Ok(BlindedTail { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -226,29 +300,59 @@ impl BlindedTail {
 	/// where the [`RouteHop`]'s fee_msat is the fee paid for use of the entire blinded path, including
 	/// any Trampoline hops.
 	pub fn get_trampoline_hops(&self) -> Vec<std::sync::Arc<crate::lightning::routing::router::TrampolineHop>> {
-		let inner_val = &self.inner.trampoline_hops;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::TrampolineHop { inner: Clone::clone(inner_val) })).collect()
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.trampoline_hops;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::TrampolineHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// The list of unblinded Trampoline hops. When using Trampoline, must contain at least one hop.
+	///
+	/// Note that the first [`TrampolineHop`] node must also be present as the last [`RouteHop`] node,
+	/// where the [`RouteHop`]'s fee_msat is the fee paid for use of the entire blinded path, including
+	/// any Trampoline hops.
+	pub fn set_trampoline_hops(&self, val: Vec<std::sync::Arc<crate::lightning::routing::router::TrampolineHop>>) {
+		self.inner.write().unwrap().trampoline_hops = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
 	/// The hops of the [`BlindedPaymentPath`] provided by the recipient.
 	pub fn get_hops(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>> {
-		let inner_val = &self.inner.hops;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::BlindedHop { inner: Clone::clone(inner_val) })).collect()
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.hops;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::BlindedHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// The hops of the [`BlindedPaymentPath`] provided by the recipient.
+	pub fn set_hops(&self, val: Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>>) {
+		self.inner.write().unwrap().hops = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
 	/// The blinding point of the [`BlindedPaymentPath`] provided by the recipient.
 	pub fn get_blinding_point(&self) -> bitcoin::secp256k1::PublicKey {
-		let inner_val = &self.inner.blinding_point;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.blinding_point;
 		Clone::clone(inner_val)
+	}
+	/// The blinding point of the [`BlindedPaymentPath`] provided by the recipient.
+	pub fn set_blinding_point(&self, val: bitcoin::secp256k1::PublicKey) {
+		self.inner.write().unwrap().blinding_point = val;
 	}
 	/// Excess CLTV delta added to the recipient's CLTV expiry to deter intermediate nodes from
 	/// inferring the destination. May be 0.
 	pub fn get_excess_final_cltv_expiry_delta(&self) -> u32 {
-		let inner_val = &self.inner.excess_final_cltv_expiry_delta;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.excess_final_cltv_expiry_delta;
 		*inner_val
+	}
+	/// Excess CLTV delta added to the recipient's CLTV expiry to deter intermediate nodes from
+	/// inferring the destination. May be 0.
+	pub fn set_excess_final_cltv_expiry_delta(&self, val: u32) {
+		self.inner.write().unwrap().excess_final_cltv_expiry_delta = val;
 	}
 	/// The total amount paid on this [`Path`], excluding the fees.
 	pub fn get_final_value_msat(&self) -> u64 {
-		let inner_val = &self.inner.final_value_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.final_value_msat;
 		*inner_val
+	}
+	/// The total amount paid on this [`Path`], excluding the fees.
+	pub fn set_final_value_msat(&self, val: u64) {
+		self.inner.write().unwrap().final_value_msat = val;
 	}
 }
 
@@ -257,46 +361,60 @@ impl BlindedTail {
 #[derive(uniffi::Object)]
 pub struct Path {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::Path,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::Path>,
 }
 #[uniffi::export]
 impl Path {
 	/// Constructs a new Path given each field
 	#[uniffi::constructor]
 	pub fn new(hops_arg: Vec<std::sync::Arc<crate::lightning::routing::router::RouteHop>>, blinded_tail_arg: Option<std::sync::Arc<crate::lightning::routing::router::BlindedTail>>) -> Self {
-		Self { inner: lightning::routing::router::Path {
-			hops: hops_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
-			blinded_tail: blinded_tail_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
-		} }
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::Path {
+			hops: hops_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+			blinded_tail: blinded_tail_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}) }
 	}
 	/// The list of unblinded hops in this [`Path`]. Must be at least length one.
 	pub fn get_hops(&self) -> Vec<std::sync::Arc<crate::lightning::routing::router::RouteHop>> {
-		let inner_val = &self.inner.hops;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::RouteHop { inner: Clone::clone(inner_val) })).collect()
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.hops;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::RouteHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// The list of unblinded hops in this [`Path`]. Must be at least length one.
+	pub fn set_hops(&self, val: Vec<std::sync::Arc<crate::lightning::routing::router::RouteHop>>) {
+		self.inner.write().unwrap().hops = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
 	/// The blinded path at which this path terminates, if we're sending to one, and its metadata.
 	pub fn get_blinded_tail(&self) -> Option<std::sync::Arc<crate::lightning::routing::router::BlindedTail>> {
-		let inner_val = &self.inner.blinded_tail;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::BlindedTail { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.blinded_tail;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::BlindedTail { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The blinded path at which this path terminates, if we're sending to one, and its metadata.
+	pub fn set_blinded_tail(&self, val: Option<std::sync::Arc<crate::lightning::routing::router::BlindedTail>>) {
+		self.inner.write().unwrap().blinded_tail = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Gets the fees for a given path, excluding any excess paid to the recipient.
 	pub fn fee_msat(&self) -> u64 {
-		let mut ret = self.inner.fee_msat();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fee_msat();
 		ret
 	}
 	/// Gets the total amount paid on this [`Path`], excluding the fees.
 	pub fn final_value_msat(&self) -> u64 {
-		let mut ret = self.inner.final_value_msat();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.final_value_msat();
 		ret
 	}
 	/// Gets the final hop's CLTV expiry delta.
 	pub fn final_cltv_expiry_delta(&self) -> Option<u32> {
-		let mut ret = self.inner.final_cltv_expiry_delta();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.final_cltv_expiry_delta();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// True if this [`Path`] has at least one Trampoline hop.
 	pub fn has_trampoline_hops(&self) -> bool {
-		let mut ret = self.inner.has_trampoline_hops();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.has_trampoline_hops();
 		ret
 	}
 }
@@ -306,27 +424,27 @@ impl Path {
 #[derive(uniffi::Object)]
 pub struct Route {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::Route,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::Route>,
 }
 #[uniffi::export]
 impl Route {
 	/// Constructs a new Route given each field
 	#[uniffi::constructor]
 	pub fn new(paths_arg: Vec<std::sync::Arc<crate::lightning::routing::router::Path>>, route_params_arg: Option<std::sync::Arc<crate::lightning::routing::router::RouteParameters>>) -> Self {
-		Self { inner: lightning::routing::router::Route {
-			paths: paths_arg.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
-			route_params: route_params_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
-		} }
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::Route {
+			paths: paths_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+			route_params: route_params_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}) }
 	}
 	/// Serialize the Route object into a byte array which can be read by Route::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a Route from a byte array, created by Route::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::router::Route as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Route { inner: res }),
+			Ok(res) => Ok(Route { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -334,8 +452,15 @@ impl Route {
 	/// [`BlindedTail`]s are present, then the pubkey of the last [`RouteHop`] in each path must be
 	/// the same.
 	pub fn get_paths(&self) -> Vec<std::sync::Arc<crate::lightning::routing::router::Path>> {
-		let inner_val = &self.inner.paths;
-		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::Path { inner: Clone::clone(inner_val) })).collect()
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.paths;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// The list of [`Path`]s taken for a single (potentially-)multi-part payment. If no
+	/// [`BlindedTail`]s are present, then the pubkey of the last [`RouteHop`] in each path must be
+	/// the same.
+	pub fn set_paths(&self, val: Vec<std::sync::Arc<crate::lightning::routing::router::Path>>) {
+		self.inner.write().unwrap().paths = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
 	/// The `route_params` parameter passed to [`find_route`].
 	///
@@ -343,8 +468,17 @@ impl Route {
 	///
 	/// Will be `None` for objects serialized with LDK versions prior to 0.0.117.
 	pub fn get_route_params(&self) -> Option<std::sync::Arc<crate::lightning::routing::router::RouteParameters>> {
-		let inner_val = &self.inner.route_params;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.route_params;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The `route_params` parameter passed to [`find_route`].
+	///
+	/// This is used by `ChannelManager` to track information which may be required for retries.
+	///
+	/// Will be `None` for objects serialized with LDK versions prior to 0.0.117.
+	pub fn set_route_params(&self, val: Option<std::sync::Arc<crate::lightning::routing::router::RouteParameters>>) {
+		self.inner.write().unwrap().route_params = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Returns the total amount of fees paid on this [`Route`].
 	///
@@ -354,7 +488,8 @@ impl Route {
 	///
 	/// [`htlc_minimum_msat`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
 	pub fn get_total_fees(&self) -> u64 {
-		let mut ret = self.inner.get_total_fees();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.get_total_fees();
 		ret
 	}
 	/// Returns the total amount paid on this [`Route`], excluding the fees.
@@ -364,7 +499,8 @@ impl Route {
 	///
 	/// [`htlc_minimum_msat`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
 	pub fn get_total_amount(&self) -> u64 {
-		let mut ret = self.inner.get_total_amount();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.get_total_amount();
 		ret
 	}
 }
@@ -375,40 +511,50 @@ impl Route {
 #[derive(uniffi::Object)]
 pub struct RouteParameters {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::RouteParameters,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::RouteParameters>,
 }
 #[uniffi::export]
 impl RouteParameters {
 	/// Constructs a new RouteParameters given each field
 	#[uniffi::constructor]
 	pub fn new(payment_params_arg: std::sync::Arc<crate::lightning::routing::router::PaymentParameters>, final_value_msat_arg: u64, max_total_routing_fee_msat_arg: Option<u64>) -> Self {
-		Self { inner: lightning::routing::router::RouteParameters {
-			payment_params: Clone::clone(&payment_params_arg.inner),
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::RouteParameters {
+			payment_params: { let inner_lock = payment_params_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			final_value_msat: final_value_msat_arg,
 			max_total_routing_fee_msat: max_total_routing_fee_msat_arg.map(|inner_arg| inner_arg),
-		} }
+		}) }
 	}
 	/// Serialize the RouteParameters object into a byte array which can be read by RouteParameters::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a RouteParameters from a byte array, created by RouteParameters::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::router::RouteParameters as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RouteParameters { inner: res }),
+			Ok(res) => Ok(RouteParameters { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The parameters of the failed payment path.
 	pub fn get_payment_params(&self) -> std::sync::Arc<crate::lightning::routing::router::PaymentParameters> {
-		let inner_val = &self.inner.payment_params;
-		std::sync::Arc::new(crate::lightning::routing::router::PaymentParameters { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_params;
+		std::sync::Arc::new(crate::lightning::routing::router::PaymentParameters { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The parameters of the failed payment path.
+	pub fn set_payment_params(&self, val: std::sync::Arc<crate::lightning::routing::router::PaymentParameters>) {
+		self.inner.write().unwrap().payment_params = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The amount in msats sent on the failed payment path.
 	pub fn get_final_value_msat(&self) -> u64 {
-		let inner_val = &self.inner.final_value_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.final_value_msat;
 		*inner_val
+	}
+	/// The amount in msats sent on the failed payment path.
+	pub fn set_final_value_msat(&self, val: u64) {
+		self.inner.write().unwrap().final_value_msat = val;
 	}
 	/// The maximum total fees, in millisatoshi, that may accrue during route finding.
 	///
@@ -417,16 +563,36 @@ impl RouteParameters {
 	///
 	/// Note that values below a few sats may result in some paths being spuriously ignored.
 	pub fn get_max_total_routing_fee_msat(&self) -> Option<u64> {
-		let inner_val = &self.inner.max_total_routing_fee_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_total_routing_fee_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The maximum total fees, in millisatoshi, that may accrue during route finding.
+	///
+	/// This limit also applies to the total fees that may arise while retrying failed payment
+	/// paths.
+	///
+	/// Note that values below a few sats may result in some paths being spuriously ignored.
+	pub fn set_max_total_routing_fee_msat(&self, val: Option<u64>) {
+		self.inner.write().unwrap().max_total_routing_fee_msat = val.map(|inner_arg| inner_arg);
 	}
 	/// Constructs [`RouteParameters`] from the given [`PaymentParameters`] and a payment amount.
 	///
 	/// [`Self::max_total_routing_fee_msat`] defaults to 1% of the payment amount + 50 sats
 	#[uniffi::constructor]
 	pub fn from_payment_params_and_value(payment_params: std::sync::Arc<crate::lightning::routing::router::PaymentParameters>, final_value_msat: u64) -> Self {
-		let mut ret = <lightning::routing::router::RouteParameters>::from_payment_params_and_value(Clone::clone(&payment_params.inner), final_value_msat);
-		Self { inner: ret }
+		let mut ret = <lightning::routing::router::RouteParameters>::from_payment_params_and_value({ let inner_lock = payment_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, final_value_msat);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Sets the maximum number of hops that can be included in a payment path, based on the provided
+	/// [`RecipientOnionFields`] and blinded paths.
+	pub fn set_max_path_length(&self, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, is_keysend: bool, best_block_height: u32) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_max_path_length(&*recipient_onion.inner.read().unwrap(), is_keysend, best_block_height);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 
@@ -434,15 +600,15 @@ impl RouteParameters {
 #[derive(uniffi::Object)]
 pub struct PaymentParameters {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::PaymentParameters,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::PaymentParameters>,
 }
 #[uniffi::export]
 impl PaymentParameters {
 	/// Constructs a new PaymentParameters given each field
 	#[uniffi::constructor]
 	pub fn new(payee_arg: std::sync::Arc<crate::lightning::routing::router::Payee>, expiry_time_arg: Option<u64>, max_total_cltv_expiry_delta_arg: u32, max_path_count_arg: u8, max_path_length_arg: u8, max_channel_saturation_power_of_half_arg: u8, previously_failed_channels_arg: Vec<u64>, previously_failed_blinded_path_idxs_arg: Vec<u64>) -> Self {
-		Self { inner: lightning::routing::router::PaymentParameters {
-			payee: Clone::clone(&payee_arg.inner),
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::PaymentParameters {
+			payee: { let inner_lock = payee_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			expiry_time: expiry_time_arg.map(|inner_arg| inner_arg),
 			max_total_cltv_expiry_delta: max_total_cltv_expiry_delta_arg,
 			max_path_count: max_path_count_arg,
@@ -450,11 +616,11 @@ impl PaymentParameters {
 			max_channel_saturation_power_of_half: max_channel_saturation_power_of_half_arg,
 			previously_failed_channels: previously_failed_channels_arg.into_iter().map(|inner_arg| inner_arg).collect(),
 			previously_failed_blinded_path_idxs: previously_failed_blinded_path_idxs_arg.into_iter().map(|inner_arg| inner_arg).collect(),
-		} }
+		}) }
 	}
 	/// Serialize the PaymentParameters object into a byte array which can be read by PaymentParameters::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a PaymentParameters from a byte array, created by PaymentParameters::write, given the
 	/// additional arguments its deserialization requires.
@@ -462,37 +628,65 @@ impl PaymentParameters {
 	pub fn read(ser: Vec<u8>, arg_a: u32) -> Result<Self, crate::LdkError> {
 		let args = arg_a;
 		match <lightning::routing::router::PaymentParameters as lightning::util::ser::ReadableArgs<u32>>::read(&mut &ser[..], args) {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Information about the payee, such as their features and route hints for their channels.
 	pub fn get_payee(&self) -> std::sync::Arc<crate::lightning::routing::router::Payee> {
-		let inner_val = &self.inner.payee;
-		std::sync::Arc::new(crate::lightning::routing::router::Payee { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payee;
+		std::sync::Arc::new(crate::lightning::routing::router::Payee { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Information about the payee, such as their features and route hints for their channels.
+	pub fn set_payee(&self, val: std::sync::Arc<crate::lightning::routing::router::Payee>) {
+		self.inner.write().unwrap().payee = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Expiration of a payment to the payee, in seconds relative to the UNIX epoch.
 	pub fn get_expiry_time(&self) -> Option<u64> {
-		let inner_val = &self.inner.expiry_time;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.expiry_time;
 		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// Expiration of a payment to the payee, in seconds relative to the UNIX epoch.
+	pub fn set_expiry_time(&self, val: Option<u64>) {
+		self.inner.write().unwrap().expiry_time = val.map(|inner_arg| inner_arg);
 	}
 	/// The maximum total CLTV delta we accept for the route.
 	/// Defaults to [`DEFAULT_MAX_TOTAL_CLTV_EXPIRY_DELTA`].
 	pub fn get_max_total_cltv_expiry_delta(&self) -> u32 {
-		let inner_val = &self.inner.max_total_cltv_expiry_delta;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_total_cltv_expiry_delta;
 		*inner_val
+	}
+	/// The maximum total CLTV delta we accept for the route.
+	/// Defaults to [`DEFAULT_MAX_TOTAL_CLTV_EXPIRY_DELTA`].
+	pub fn set_max_total_cltv_expiry_delta(&self, val: u32) {
+		self.inner.write().unwrap().max_total_cltv_expiry_delta = val;
 	}
 	/// The maximum number of paths that may be used by (MPP) payments.
 	/// Defaults to [`DEFAULT_MAX_PATH_COUNT`].
 	pub fn get_max_path_count(&self) -> u8 {
-		let inner_val = &self.inner.max_path_count;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_path_count;
 		*inner_val
+	}
+	/// The maximum number of paths that may be used by (MPP) payments.
+	/// Defaults to [`DEFAULT_MAX_PATH_COUNT`].
+	pub fn set_max_path_count(&self, val: u8) {
+		self.inner.write().unwrap().max_path_count = val;
 	}
 	/// The maximum number of [`Path::hops`] in any returned path.
 	/// Defaults to [`MAX_PATH_LENGTH_ESTIMATE`].
 	pub fn get_max_path_length(&self) -> u8 {
-		let inner_val = &self.inner.max_path_length;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_path_length;
 		*inner_val
+	}
+	/// The maximum number of [`Path::hops`] in any returned path.
+	/// Defaults to [`MAX_PATH_LENGTH_ESTIMATE`].
+	pub fn set_max_path_length(&self, val: u8) {
+		self.inner.write().unwrap().max_path_length = val;
 	}
 	/// Selects the maximum share of a channel's total capacity which will be sent over a channel,
 	/// as a power of 1/2. A higher value prefers to send the payment using more MPP parts whereas
@@ -508,22 +702,53 @@ impl PaymentParameters {
 	///
 	/// Default value: 2
 	pub fn get_max_channel_saturation_power_of_half(&self) -> u8 {
-		let inner_val = &self.inner.max_channel_saturation_power_of_half;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_channel_saturation_power_of_half;
 		*inner_val
+	}
+	/// Selects the maximum share of a channel's total capacity which will be sent over a channel,
+	/// as a power of 1/2. A higher value prefers to send the payment using more MPP parts whereas
+	/// a lower value prefers to send larger MPP parts, potentially saturating channels and
+	/// increasing failure probability for those paths.
+	///
+	/// Note that this restriction will be relaxed during pathfinding after paths which meet this
+	/// restriction have been found. While paths which meet this criteria will be searched for, it
+	/// is ultimately up to the scorer to select them over other paths.
+	///
+	/// A value of 0 will allow payments up to and including a channel's total announced usable
+	/// capacity, a value of one will only use up to half its capacity, two 1/4, etc.
+	///
+	/// Default value: 2
+	pub fn set_max_channel_saturation_power_of_half(&self, val: u8) {
+		self.inner.write().unwrap().max_channel_saturation_power_of_half = val;
 	}
 	/// A list of SCIDs which this payment was previously attempted over and which caused the
 	/// payment to fail. Future attempts for the same payment shouldn't be relayed through any of
 	/// these SCIDs.
 	pub fn get_previously_failed_channels(&self) -> Vec<u64> {
-		let inner_val = &self.inner.previously_failed_channels;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.previously_failed_channels;
 		inner_val.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// A list of SCIDs which this payment was previously attempted over and which caused the
+	/// payment to fail. Future attempts for the same payment shouldn't be relayed through any of
+	/// these SCIDs.
+	pub fn set_previously_failed_channels(&self, val: Vec<u64>) {
+		self.inner.write().unwrap().previously_failed_channels = val.into_iter().map(|inner_arg| inner_arg).collect();
 	}
 	/// A list of indices corresponding to blinded paths in [`Payee::Blinded::route_hints`] which this
 	/// payment was previously attempted over and which caused the payment to fail. Future attempts
 	/// for the same payment shouldn't be relayed through any of these blinded paths.
 	pub fn get_previously_failed_blinded_path_idxs(&self) -> Vec<u64> {
-		let inner_val = &self.inner.previously_failed_blinded_path_idxs;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.previously_failed_blinded_path_idxs;
 		inner_val.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// A list of indices corresponding to blinded paths in [`Payee::Blinded::route_hints`] which this
+	/// payment was previously attempted over and which caused the payment to fail. Future attempts
+	/// for the same payment shouldn't be relayed through any of these blinded paths.
+	pub fn set_previously_failed_blinded_path_idxs(&self, val: Vec<u64>) {
+		self.inner.write().unwrap().previously_failed_blinded_path_idxs = val.into_iter().map(|inner_arg| inner_arg).collect();
 	}
 	/// Creates a payee with the node id of the given `pubkey`.
 	///
@@ -532,7 +757,7 @@ impl PaymentParameters {
 	#[uniffi::constructor]
 	pub fn from_node_id(payee_pubkey: bitcoin::secp256k1::PublicKey, final_cltv_expiry_delta: u32) -> Self {
 		let mut ret = <lightning::routing::router::PaymentParameters>::from_node_id(payee_pubkey, final_cltv_expiry_delta);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Creates a payee with the node id of the given `pubkey` to use for keysend payments.
 	///
@@ -548,37 +773,37 @@ impl PaymentParameters {
 	#[uniffi::constructor]
 	pub fn for_keysend(payee_pubkey: bitcoin::secp256k1::PublicKey, final_cltv_expiry_delta: u32, allow_mpp: bool) -> Self {
 		let mut ret = <lightning::routing::router::PaymentParameters>::for_keysend(payee_pubkey, final_cltv_expiry_delta, allow_mpp);
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Creates parameters for paying to a blinded payee from the provided invoice. Sets
 	/// [`Payee::Blinded::route_hints`], [`Payee::Blinded::features`], and
 	/// [`PaymentParameters::expiry_time`].
 	#[uniffi::constructor]
 	pub fn from_bolt11_invoice(invoice: std::sync::Arc<crate::lightning_invoice::Bolt11Invoice>) -> Self {
-		let mut ret = <lightning::routing::router::PaymentParameters>::from_bolt11_invoice(&invoice.inner);
-		Self { inner: ret }
+		let mut ret = <lightning::routing::router::PaymentParameters>::from_bolt11_invoice(&*invoice.inner.read().unwrap());
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Creates parameters for paying to a blinded payee from the provided invoice. Sets
 	/// [`Payee::Blinded::route_hints`], [`Payee::Blinded::features`], and
 	/// [`PaymentParameters::expiry_time`].
 	#[uniffi::constructor]
 	pub fn from_bolt12_invoice(invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>) -> Self {
-		let mut ret = <lightning::routing::router::PaymentParameters>::from_bolt12_invoice(&invoice.inner);
-		Self { inner: ret }
+		let mut ret = <lightning::routing::router::PaymentParameters>::from_bolt12_invoice(&*invoice.inner.read().unwrap());
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Creates parameters for paying to a blinded payee from the provided invoice. Sets
 	/// [`Payee::Blinded::route_hints`], [`Payee::Blinded::features`], and
 	/// [`PaymentParameters::expiry_time`].
 	#[uniffi::constructor]
 	pub fn from_static_invoice(invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>) -> Self {
-		let mut ret = <lightning::routing::router::PaymentParameters>::from_static_invoice(&invoice.inner);
-		Self { inner: ret }
+		let mut ret = <lightning::routing::router::PaymentParameters>::from_static_invoice(&*invoice.inner.read().unwrap());
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Creates parameters for paying to a blinded payee from the provided blinded route hints.
 	#[uniffi::constructor]
 	pub fn blinded(blinded_route_hints: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>) -> Self {
-		let mut ret = <lightning::routing::router::PaymentParameters>::blinded(blinded_route_hints.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect());
-		Self { inner: ret }
+		let mut ret = <lightning::routing::router::PaymentParameters>::blinded(blinded_route_hints.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }
 
@@ -586,29 +811,29 @@ impl PaymentParameters {
 #[derive(uniffi::Object)]
 pub struct RouteParametersConfig {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::RouteParametersConfig,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::RouteParametersConfig>,
 }
 #[uniffi::export]
 impl RouteParametersConfig {
 	/// Constructs a new RouteParametersConfig given each field
 	#[uniffi::constructor]
 	pub fn new(max_total_routing_fee_msat_arg: Option<u64>, max_total_cltv_expiry_delta_arg: u32, max_path_count_arg: u8, max_channel_saturation_power_of_half_arg: u8) -> Self {
-		Self { inner: lightning::routing::router::RouteParametersConfig {
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::RouteParametersConfig {
 			max_total_routing_fee_msat: max_total_routing_fee_msat_arg.map(|inner_arg| inner_arg),
 			max_total_cltv_expiry_delta: max_total_cltv_expiry_delta_arg,
 			max_path_count: max_path_count_arg,
 			max_channel_saturation_power_of_half: max_channel_saturation_power_of_half_arg,
-		} }
+		}) }
 	}
 	/// Serialize the RouteParametersConfig object into a byte array which can be read by RouteParametersConfig::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a RouteParametersConfig from a byte array, created by RouteParametersConfig::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::routing::router::RouteParametersConfig as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RouteParametersConfig { inner: res }),
+			Ok(res) => Ok(RouteParametersConfig { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -621,20 +846,44 @@ impl RouteParametersConfig {
 	///
 	/// Defaults to 1% of the payment amount + 50 sats
 	pub fn get_max_total_routing_fee_msat(&self) -> Option<u64> {
-		let inner_val = &self.inner.max_total_routing_fee_msat;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_total_routing_fee_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The maximum total fees, in millisatoshi, that may accrue during route finding.
+	///
+	/// This limit also applies to the total fees that may arise while retrying failed payment
+	/// paths.
+	///
+	/// Note that values below a few sats may result in some paths being spuriously ignored.
+	///
+	/// Defaults to 1% of the payment amount + 50 sats
+	pub fn set_max_total_routing_fee_msat(&self, val: Option<u64>) {
+		self.inner.write().unwrap().max_total_routing_fee_msat = val.map(|inner_arg| inner_arg);
 	}
 	/// The maximum total CLTV delta we accept for the route.
 	/// Defaults to [`DEFAULT_MAX_TOTAL_CLTV_EXPIRY_DELTA`].
 	pub fn get_max_total_cltv_expiry_delta(&self) -> u32 {
-		let inner_val = &self.inner.max_total_cltv_expiry_delta;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_total_cltv_expiry_delta;
 		*inner_val
+	}
+	/// The maximum total CLTV delta we accept for the route.
+	/// Defaults to [`DEFAULT_MAX_TOTAL_CLTV_EXPIRY_DELTA`].
+	pub fn set_max_total_cltv_expiry_delta(&self, val: u32) {
+		self.inner.write().unwrap().max_total_cltv_expiry_delta = val;
 	}
 	/// The maximum number of paths that may be used by (MPP) payments.
 	/// Defaults to [`DEFAULT_MAX_PATH_COUNT`].
 	pub fn get_max_path_count(&self) -> u8 {
-		let inner_val = &self.inner.max_path_count;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_path_count;
 		*inner_val
+	}
+	/// The maximum number of paths that may be used by (MPP) payments.
+	/// Defaults to [`DEFAULT_MAX_PATH_COUNT`].
+	pub fn set_max_path_count(&self, val: u8) {
+		self.inner.write().unwrap().max_path_count = val;
 	}
 	/// Selects the maximum share of a channel's total capacity which will be sent over a channel,
 	/// as a power of 1/2. A higher value prefers to send the payment using more MPP parts whereas
@@ -650,8 +899,25 @@ impl RouteParametersConfig {
 	///
 	/// Default value: 2
 	pub fn get_max_channel_saturation_power_of_half(&self) -> u8 {
-		let inner_val = &self.inner.max_channel_saturation_power_of_half;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.max_channel_saturation_power_of_half;
 		*inner_val
+	}
+	/// Selects the maximum share of a channel's total capacity which will be sent over a channel,
+	/// as a power of 1/2. A higher value prefers to send the payment using more MPP parts whereas
+	/// a lower value prefers to send larger MPP parts, potentially saturating channels and
+	/// increasing failure probability for those paths.
+	///
+	/// Note that this restriction will be relaxed during pathfinding after paths which meet this
+	/// restriction have been found. While paths which meet this criteria will be searched for, it
+	/// is ultimately up to the scorer to select them over other paths.
+	///
+	/// A value of 0 will allow payments up to and including a channel's total announced usable
+	/// capacity, a value of one will only use up to half its capacity, two 1/4, etc.
+	///
+	/// Default value: 2
+	pub fn set_max_channel_saturation_power_of_half(&self, val: u8) {
+		self.inner.write().unwrap().max_channel_saturation_power_of_half = val;
 	}
 }
 
@@ -660,5 +926,5 @@ impl RouteParametersConfig {
 #[derive(uniffi::Object)]
 pub struct Payee {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::routing::router::Payee,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::router::Payee>,
 }

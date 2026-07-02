@@ -12,7 +12,7 @@
 #[derive(uniffi::Object)]
 pub struct Bolt12ParseError {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::parse::Bolt12ParseError,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::parse::Bolt12ParseError>,
 }
 
 /// Error when interpreting a TLV stream as a specific type.

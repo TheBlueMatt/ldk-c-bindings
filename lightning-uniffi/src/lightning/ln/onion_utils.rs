@@ -278,19 +278,19 @@ impl LocalHTLCFailureReason {
 #[derive(uniffi::Object)]
 pub struct AttributionData {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::onion_utils::AttributionData,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::onion_utils::AttributionData>,
 }
 #[uniffi::export]
 impl AttributionData {
 	/// Serialize the AttributionData object into a byte array which can be read by AttributionData::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a AttributionData from a byte array, created by AttributionData::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::ln::onion_utils::AttributionData as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(AttributionData { inner: res }),
+			Ok(res) => Ok(AttributionData { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}

@@ -248,7 +248,7 @@ impl Persist for MonitorUpdatingPersister {
 		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
 	}
 	fn update_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor_update: Option<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::update_persisted_channel(&*self.inner, monitor_name.into_native(), monitor_update.as_ref().map(|inner_arg| &inner_arg.inner), &*monitor.inner);
+		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::update_persisted_channel(&*self.inner, monitor_name.into_native(), monitor_update.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref(), &*monitor.inner);
 		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
 	}
 	fn archive_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName) {
@@ -311,8 +311,8 @@ impl MonitorName {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::util::persist::MonitorName) -> Self {
 		match native {
-			lightning::util::persist::MonitorName::V1Channel(orig_a, ..) => MonitorName::V1Channel(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: Clone::clone(orig_a) })),
-			lightning::util::persist::MonitorName::V2Channel(orig_a, ..) => MonitorName::V2Channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(orig_a) })),
+			lightning::util::persist::MonitorName::V1Channel(orig_a, ..) => MonitorName::V1Channel(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::util::persist::MonitorName::V2Channel(orig_a, ..) => MonitorName::V2Channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of MonitorName are mapped"),
 		}
@@ -320,8 +320,8 @@ impl MonitorName {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::util::persist::MonitorName {
 		match self {
-			MonitorName::V1Channel(orig_a) => lightning::util::persist::MonitorName::V1Channel(Clone::clone(&orig_a.inner)),
-			MonitorName::V2Channel(orig_a) => lightning::util::persist::MonitorName::V2Channel(Clone::clone(&orig_a.inner)),
+			MonitorName::V1Channel(orig_a) => lightning::util::persist::MonitorName::V1Channel({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			MonitorName::V2Channel(orig_a) => lightning::util::persist::MonitorName::V2Channel({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }
@@ -362,13 +362,17 @@ impl MonitorName {
 #[derive(uniffi::Object)]
 pub struct UpdateName {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::persist::UpdateName,
+	pub(crate) inner: std::sync::RwLock<lightning::util::persist::UpdateName>,
 }
 #[uniffi::export]
 impl UpdateName {
 	pub fn get_a(&self) -> u64 {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		*inner_val
+	}
+	pub fn set_a(&self, val: u64) {
+		self.inner.write().unwrap().0 = val;
 	}
 	/// Constructs an [`UpdateName`], after verifying that an update sequence ID
 	/// can be derived from the given `name`.
@@ -376,7 +380,7 @@ impl UpdateName {
 	pub fn new(name: String) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::util::persist::UpdateName>::new(name);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}

@@ -29,19 +29,19 @@
 #[derive(uniffi::Object)]
 pub struct ChannelMonitorUpdate {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::chain::channelmonitor::ChannelMonitorUpdate,
+	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::ChannelMonitorUpdate>,
 }
 #[uniffi::export]
 impl ChannelMonitorUpdate {
 	/// Serialize the ChannelMonitorUpdate object into a byte array which can be read by ChannelMonitorUpdate::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a ChannelMonitorUpdate from a byte array, created by ChannelMonitorUpdate::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::chain::channelmonitor::ChannelMonitorUpdate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelMonitorUpdate { inner: res }),
+			Ok(res) => Ok(ChannelMonitorUpdate { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -59,16 +59,41 @@ impl ChannelMonitorUpdate {
 	///
 	/// [`ChannelMonitorUpdateStatus::InProgress`]: super::ChannelMonitorUpdateStatus::InProgress
 	pub fn get_update_id(&self) -> u64 {
-		let inner_val = &self.inner.update_id;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.update_id;
 		*inner_val
+	}
+	/// The sequence number of this update. Updates *must* be replayed in-order according to this
+	/// sequence number (and updates may panic if they are not). The update_id values are strictly
+	/// increasing and increase by one for each new update, with two exceptions specified below.
+	///
+	/// This sequence number is also used to track up to which points updates which returned
+	/// [`ChannelMonitorUpdateStatus::InProgress`] have been applied to all copies of a given
+	/// ChannelMonitor when ChannelManager::channel_monitor_updated is called.
+	///
+	/// Note that for [`ChannelMonitorUpdate`]s generated on LDK versions prior to 0.1 after the
+	/// channel was closed, this value may be [`u64::MAX`]. In that case, multiple updates may
+	/// appear with the same ID, and all should be replayed.
+	///
+	/// [`ChannelMonitorUpdateStatus::InProgress`]: super::ChannelMonitorUpdateStatus::InProgress
+	pub fn set_update_id(&self, val: u64) {
+		self.inner.write().unwrap().update_id = val;
 	}
 	/// The channel ID associated with these updates.
 	///
 	/// Will be `None` for `ChannelMonitorUpdate`s constructed on LDK versions prior to 0.0.121 and
 	/// always `Some` otherwise.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
-		let inner_val = &self.inner.channel_id;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_id;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The channel ID associated with these updates.
+	///
+	/// Will be `None` for `ChannelMonitorUpdate`s constructed on LDK versions prior to 0.0.121 and
+	/// always `Some` otherwise.
+	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
+		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 }
 
@@ -76,13 +101,13 @@ impl ChannelMonitorUpdate {
 #[derive(uniffi::Object)]
 pub struct MonitorEvent {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::chain::channelmonitor::MonitorEvent,
+	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::MonitorEvent>,
 }
 #[uniffi::export]
 impl MonitorEvent {
 	/// Serialize the MonitorEvent object into a byte array which can be read by MonitorEvent::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 }
 
@@ -92,19 +117,19 @@ impl MonitorEvent {
 #[derive(uniffi::Object)]
 pub struct HTLCUpdate {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::chain::channelmonitor::HTLCUpdate,
+	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::HTLCUpdate>,
 }
 #[uniffi::export]
 impl HTLCUpdate {
 	/// Serialize the HTLCUpdate object into a byte array which can be read by HTLCUpdate::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a HTLCUpdate from a byte array, created by HTLCUpdate::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::chain::channelmonitor::HTLCUpdate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HTLCUpdate { inner: res }),
+			Ok(res) => Ok(HTLCUpdate { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -150,23 +175,29 @@ impl BalanceSource {
 #[derive(uniffi::Object)]
 pub struct HolderCommitmentTransactionBalance {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::chain::channelmonitor::HolderCommitmentTransactionBalance,
+	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::HolderCommitmentTransactionBalance>,
 }
 #[uniffi::export]
 impl HolderCommitmentTransactionBalance {
 	/// Constructs a new HolderCommitmentTransactionBalance given each field
 	#[uniffi::constructor]
 	pub fn new(amount_satoshis_arg: u64, transaction_fee_satoshis_arg: u64) -> Self {
-		Self { inner: lightning::chain::channelmonitor::HolderCommitmentTransactionBalance {
+		Self { inner: std::sync::RwLock::new(lightning::chain::channelmonitor::HolderCommitmentTransactionBalance {
 			amount_satoshis: amount_satoshis_arg,
 			transaction_fee_satoshis: transaction_fee_satoshis_arg,
-		} }
+		}) }
 	}
 	/// The amount available to claim, in satoshis, excluding the on-chain fees which will be
 	/// required to do so.
 	pub fn get_amount_satoshis(&self) -> u64 {
-		let inner_val = &self.inner.amount_satoshis;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.amount_satoshis;
 		*inner_val
+	}
+	/// The amount available to claim, in satoshis, excluding the on-chain fees which will be
+	/// required to do so.
+	pub fn set_amount_satoshis(&self, val: u64) {
+		self.inner.write().unwrap().amount_satoshis = val;
 	}
 	/// The transaction fee we pay for the closing commitment transaction. This amount is not
 	/// included in the [`HolderCommitmentTransactionBalance::amount_satoshis`] value.
@@ -177,8 +208,20 @@ impl HolderCommitmentTransactionBalance {
 	/// transaction fee) this value will be zero. For [`ChannelMonitor`]s created prior to LDK
 	/// 0.0.124, the channel is always treated as outbound (and thus this value is never zero).
 	pub fn get_transaction_fee_satoshis(&self) -> u64 {
-		let inner_val = &self.inner.transaction_fee_satoshis;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.transaction_fee_satoshis;
 		*inner_val
+	}
+	/// The transaction fee we pay for the closing commitment transaction. This amount is not
+	/// included in the [`HolderCommitmentTransactionBalance::amount_satoshis`] value.
+	/// This amount includes the sum of dust HTLCs on the commitment transaction, any elided anchors,
+	/// as well as the sum of msat amounts rounded down from non-dust HTLCs.
+	///
+	/// Note that if this channel is inbound (and thus our counterparty pays the commitment
+	/// transaction fee) this value will be zero. For [`ChannelMonitor`]s created prior to LDK
+	/// 0.0.124, the channel is always treated as outbound (and thus this value is never zero).
+	pub fn set_transaction_fee_satoshis(&self, val: u64) {
+		self.inner.write().unwrap().transaction_fee_satoshis = val;
 	}
 }
 
@@ -313,7 +356,7 @@ impl Balance {
 	pub(crate) fn from_native(native: &lightning::chain::channelmonitor::Balance) -> Self {
 		match native {
 			lightning::chain::channelmonitor::Balance::ClaimableOnChannelClose { balance_candidates, confirmed_balance_candidate_index, outbound_payment_htlc_rounded_msat, outbound_forwarded_htlc_rounded_msat, inbound_claiming_htlc_rounded_msat, inbound_htlc_rounded_msat, .. } => Balance::ClaimableOnChannelClose {
-				balance_candidates: balance_candidates.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::HolderCommitmentTransactionBalance { inner: Clone::clone(inner_val) })).collect(),
+				balance_candidates: balance_candidates.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::HolderCommitmentTransactionBalance { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
 				confirmed_balance_candidate_index: (*confirmed_balance_candidate_index) as u64,
 				outbound_payment_htlc_rounded_msat: *outbound_payment_htlc_rounded_msat,
 				outbound_forwarded_htlc_rounded_msat: *outbound_forwarded_htlc_rounded_msat,
@@ -353,7 +396,7 @@ impl Balance {
 	pub(crate) fn into_native(self) -> lightning::chain::channelmonitor::Balance {
 		match self {
 			Balance::ClaimableOnChannelClose { balance_candidates, confirmed_balance_candidate_index, outbound_payment_htlc_rounded_msat, outbound_forwarded_htlc_rounded_msat, inbound_claiming_htlc_rounded_msat, inbound_htlc_rounded_msat, } => lightning::chain::channelmonitor::Balance::ClaimableOnChannelClose {
-				balance_candidates: balance_candidates.into_iter().map(|inner_arg| Clone::clone(&inner_arg.inner)).collect(),
+				balance_candidates: balance_candidates.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				confirmed_balance_candidate_index: confirmed_balance_candidate_index as usize,
 				outbound_payment_htlc_rounded_msat: outbound_payment_htlc_rounded_msat,
 				outbound_forwarded_htlc_rounded_msat: outbound_forwarded_htlc_rounded_msat,
@@ -445,7 +488,7 @@ impl ChannelMonitor {
 	/// Gets the funding transaction outpoint of the channel this ChannelMonitor is monitoring for.
 	pub fn get_funding_txo(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
 		let mut ret = self.inner.get_funding_txo();
-		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: ret })
+		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Gets the funding script of the channel this ChannelMonitor is monitoring for.
 	pub fn get_funding_script(&self) -> bitcoin::script::ScriptBuf {
@@ -455,13 +498,13 @@ impl ChannelMonitor {
 	/// Gets the channel_id of the channel this ChannelMonitor is monitoring for.
 	pub fn channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let mut ret = self.inner.channel_id();
-		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: ret })
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Get the list of HTLCs who's status has been updated on chain. This should be called by
 	/// ChannelManager via [`chain::Watch::release_pending_monitor_events`].
 	pub fn get_and_clear_pending_monitor_events(&self) -> Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::MonitorEvent>> {
 		let mut ret = self.inner.get_and_clear_pending_monitor_events();
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: inner_ret })).collect()
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
 	/// Gets the counterparty's initial commitment transaction. The returned commitment
 	/// transaction is unsigned. This is intended to be called during the initial persistence of
@@ -477,7 +520,7 @@ impl ChannelMonitor {
 	/// [`Persist::persist_new_channel`]: crate::chain::chainmonitor::Persist::persist_new_channel
 	pub fn initial_counterparty_commitment_tx(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
 		let mut ret = self.inner.initial_counterparty_commitment_tx();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: inner_ret }))
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(inner_ret) }))
 	}
 	/// Gets all of the counterparty commitment transactions provided by the given update. This
 	/// may be empty if the update doesn't include any new counterparty commitments. Returned
@@ -500,8 +543,8 @@ impl ChannelMonitor {
 	///
 	/// [`Persist::update_persisted_channel`]: crate::chain::chainmonitor::Persist::update_persisted_channel
 	pub fn counterparty_commitment_txs_from_update(&self, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> Vec<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
-		let mut ret = self.inner.counterparty_commitment_txs_from_update(&update.inner);
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: inner_ret })).collect()
+		let mut ret = self.inner.counterparty_commitment_txs_from_update(&*update.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
 	/// Wrapper around [`EcdsaChannelSigner::sign_justice_revoked_output`] to make
 	/// signing the justice transaction easier for implementors of
@@ -540,7 +583,7 @@ impl ChannelMonitor {
 	/// [`chain::Confirm`] interfaces.
 	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BestBlock> {
 		let mut ret = self.inner.current_best_block();
-		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: ret })
+		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Returns true if the monitor has pending claim requests that are not fully confirmed yet.
 	pub fn has_pending_claims(&self) -> bool {

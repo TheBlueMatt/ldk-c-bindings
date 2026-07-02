@@ -19,7 +19,7 @@
 #[derive(uniffi::Object)]
 pub struct IgnoringMessageHandler {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::peer_handler::IgnoringMessageHandler,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
 }
 
 /// A dummy struct which implements `ChannelMessageHandler` without having any channels.
@@ -27,7 +27,7 @@ pub struct IgnoringMessageHandler {
 #[derive(uniffi::Object)]
 pub struct ErroringMessageHandler {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::peer_handler::ErroringMessageHandler,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::ErroringMessageHandler>,
 }
 #[uniffi::export]
 impl ErroringMessageHandler {
@@ -35,7 +35,7 @@ impl ErroringMessageHandler {
 	#[uniffi::constructor]
 	pub fn new() -> Self {
 		let mut ret = <lightning::ln::peer_handler::ErroringMessageHandler>::new();
-		Self { inner: ret }
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }
 
@@ -43,7 +43,7 @@ impl ErroringMessageHandler {
 #[derive(uniffi::Object)]
 pub struct PeerDetails {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::peer_handler::PeerDetails,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::PeerDetails>,
 }
 #[uniffi::export]
 impl PeerDetails {
@@ -52,23 +52,47 @@ impl PeerDetails {
 	/// For outbound connections, this [`PublicKey`] will be the same as the `their_node_id` parameter
 	/// passed in to [`PeerManager::new_outbound_connection`].
 	pub fn get_counterparty_node_id(&self) -> bitcoin::secp256k1::PublicKey {
-		let inner_val = &self.inner.counterparty_node_id;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.counterparty_node_id;
 		Clone::clone(inner_val)
+	}
+	/// The node id of the peer.
+	///
+	/// For outbound connections, this [`PublicKey`] will be the same as the `their_node_id` parameter
+	/// passed in to [`PeerManager::new_outbound_connection`].
+	pub fn set_counterparty_node_id(&self, val: bitcoin::secp256k1::PublicKey) {
+		self.inner.write().unwrap().counterparty_node_id = val;
 	}
 	/// The socket address the peer provided in the initial handshake.
 	///
 	/// Will only be `Some` if an address had been previously provided to
 	/// [`PeerManager::new_outbound_connection`] or [`PeerManager::new_inbound_connection`].
 	pub fn get_socket_address(&self) -> Option<crate::lightning::ln::msgs::SocketAddress> {
-		let inner_val = &self.inner.socket_address;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.socket_address;
 		inner_val.as_ref().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val))
+	}
+	/// The socket address the peer provided in the initial handshake.
+	///
+	/// Will only be `Some` if an address had been previously provided to
+	/// [`PeerManager::new_outbound_connection`] or [`PeerManager::new_inbound_connection`].
+	pub fn set_socket_address(&self, val: Option<crate::lightning::ln::msgs::SocketAddress>) -> Result<(), crate::LdkError> {
+		self.inner.write().unwrap().socket_address = val.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).transpose()?;
+		Ok(())
 	}
 	/// Indicates the direction of the peer connection.
 	///
 	/// Will be `true` for inbound connections, and `false` for outbound connections.
 	pub fn get_is_inbound_connection(&self) -> bool {
-		let inner_val = &self.inner.is_inbound_connection;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.is_inbound_connection;
 		*inner_val
+	}
+	/// Indicates the direction of the peer connection.
+	///
+	/// Will be `true` for inbound connections, and `false` for outbound connections.
+	pub fn set_is_inbound_connection(&self, val: bool) {
+		self.inner.write().unwrap().is_inbound_connection = val;
 	}
 }
 
@@ -78,5 +102,5 @@ impl PeerDetails {
 #[derive(uniffi::Object)]
 pub struct PeerHandleError {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::ln::peer_handler::PeerHandleError,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::PeerHandleError>,
 }

@@ -80,32 +80,37 @@
 #[derive(uniffi::Object)]
 pub struct OfferId {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::offer::OfferId,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::OfferId>,
 }
 #[uniffi::export]
 impl OfferId {
 	/// Constructs a new OfferId given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: Vec<u8>) -> Result<Self, crate::LdkError> {
-		Ok(Self { inner: lightning::offers::offer::OfferId(
+		Ok(Self { inner: std::sync::RwLock::new(lightning::offers::offer::OfferId(
 			a_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
-		) })
+		)) })
 	}
 	/// Serialize the OfferId object into a byte array which can be read by OfferId::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a OfferId from a byte array, created by OfferId::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::offers::offer::OfferId as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OfferId { inner: res }),
+			Ok(res) => Ok(OfferId { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	pub fn get_a(&self) -> Vec<u8> {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
 		inner_val.to_vec()
+	}
+	pub fn set_a(&self, val: Vec<u8>) -> Result<(), crate::LdkError> {
+		self.inner.write().unwrap().0 = val.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?;
+		Ok(())
 	}
 }
 
@@ -113,17 +118,17 @@ impl OfferId {
 #[derive(uniffi::Object)]
 pub struct OfferFromHrn {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::offer::OfferFromHrn,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::OfferFromHrn>,
 }
 #[uniffi::export]
 impl OfferFromHrn {
 	/// Constructs a new OfferFromHrn given each field
 	#[uniffi::constructor]
 	pub fn new(offer_arg: std::sync::Arc<crate::lightning::offers::offer::Offer>, hrn_arg: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) -> Self {
-		Self { inner: lightning::offers::offer::OfferFromHrn {
-			offer: Clone::clone(&offer_arg.inner),
-			hrn: Clone::clone(&hrn_arg.inner),
-		} }
+		Self { inner: std::sync::RwLock::new(lightning::offers::offer::OfferFromHrn {
+			offer: { let inner_lock = offer_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			hrn: { let inner_lock = hrn_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+		}) }
 	}
 	/// The offer itself.
 	///
@@ -133,13 +138,29 @@ impl OfferFromHrn {
 	/// If you call [`Self::request_invoice`] rather than [`Offer::request_invoice`] this will be
 	/// handled for you.
 	pub fn get_offer(&self) -> std::sync::Arc<crate::lightning::offers::offer::Offer> {
-		let inner_val = &self.inner.offer;
-		std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.offer;
+		std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The offer itself.
+	///
+	/// When you resolve this into an [`InvoiceRequestBuilder`] you *must* call
+	/// [`InvoiceRequestBuilder::sourced_from_human_readable_name`].
+	///
+	/// If you call [`Self::request_invoice`] rather than [`Offer::request_invoice`] this will be
+	/// handled for you.
+	pub fn set_offer(&self, val: std::sync::Arc<crate::lightning::offers::offer::Offer>) {
+		self.inner.write().unwrap().offer = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The human readable name which was resolved to fetch the [`Self::offer`].
 	pub fn get_hrn(&self) -> std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName> {
-		let inner_val = &self.inner.hrn;
-		std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: Clone::clone(inner_val) })
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.hrn;
+		std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The human readable name which was resolved to fetch the [`Self::offer`].
+	pub fn set_hrn(&self, val: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) {
+		self.inner.write().unwrap().hrn = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 }
 
@@ -159,19 +180,19 @@ impl OfferFromHrn {
 #[derive(uniffi::Object)]
 pub struct Offer {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::offer::Offer,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::Offer>,
 }
 #[uniffi::export]
 impl Offer {
 	/// Serialize the Offer object into a byte array which can be read by Offer::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a Offer from a byte array, created by Offer::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::offers::offer::Offer as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Offer { inner: res }),
+			Ok(res) => Ok(Offer { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -179,20 +200,23 @@ impl Offer {
 	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
 	/// for the selected chain.
 	pub fn chains(&self) -> Vec<bitcoin::constants::ChainHash> {
-		let mut ret = self.inner.chains();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.chains();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// If `None`, the offer does not expire.
 	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
-		let mut ret = self.inner.absolute_expiry();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// The quantity of items supported.
 	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
-		let mut ret = self.inner.supported_quantity();
-		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: ret })
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supported_quantity();
+		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
 	}
 	/// The public key corresponding to the key used by the recipient to sign invoices.
 	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
@@ -206,39 +230,46 @@ impl Offer {
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
 	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = self.inner.issuer_signing_pubkey();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer_signing_pubkey();
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// Returns the id of the offer.
 	pub fn id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
-		let mut ret = self.inner.id();
-		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: ret })
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.id();
+		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Returns whether the given chain is supported by the offer.
 	pub fn supports_chain(&self, chain: bitcoin::constants::ChainHash) -> bool {
-		let mut ret = self.inner.supports_chain(chain);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_chain(chain);
 		ret
 	}
 	/// Whether the offer has expired.
 	pub fn is_expired(&self) -> bool {
-		let mut ret = self.inner.is_expired();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_expired();
 		ret
 	}
 	/// Whether the offer has expired given the duration since the Unix epoch.
 	pub fn is_expired_no_std(&self, duration_since_epoch: std::time::Duration) -> bool {
-		let mut ret = self.inner.is_expired_no_std(duration_since_epoch);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
 	/// Returns whether the given quantity is valid for the offer.
 	pub fn is_valid_quantity(&self, quantity: u64) -> bool {
-		let mut ret = self.inner.is_valid_quantity(quantity);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_valid_quantity(quantity);
 		ret
 	}
 	/// Returns whether a quantity is expected in an [`InvoiceRequest`] for the offer.
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	pub fn expects_quantity(&self) -> bool {
-		let mut ret = self.inner.expects_quantity();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.expects_quantity();
 		ret
 	}
 }
@@ -249,7 +280,7 @@ impl Offer {
 #[derive(uniffi::Object)]
 pub struct CurrencyCode {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::offer::CurrencyCode,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::CurrencyCode>,
 }
 #[uniffi::export]
 impl CurrencyCode {
@@ -260,13 +291,14 @@ impl CurrencyCode {
 	pub fn new(code: Vec<u8>) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::offers::offer::CurrencyCode>::new(code.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
 		match ret {
-			Ok(res) => Ok(Self { inner: res }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 	/// Returns the currency code as a byte array.
 	pub fn as_bytes(&self) -> Vec<u8> {
-		let mut ret = self.inner.as_bytes();
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_bytes();
 		ret.to_vec()
 	}
 }
@@ -275,7 +307,7 @@ impl CurrencyCode {
 #[derive(uniffi::Object)]
 pub struct Quantity {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::offer::Quantity,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::Quantity>,
 }
 
 /// An error indicating that a currency code is invalid.
@@ -286,5 +318,5 @@ pub struct Quantity {
 #[derive(uniffi::Object)]
 pub struct CurrencyCodeError {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::offers::offer::CurrencyCodeError,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::CurrencyCodeError>,
 }

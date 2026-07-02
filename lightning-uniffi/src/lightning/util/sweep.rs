@@ -14,51 +14,70 @@
 #[derive(uniffi::Object)]
 pub struct TrackedSpendableOutput {
 	/// The underlying native Rust object
-	pub(crate) inner: lightning::util::sweep::TrackedSpendableOutput,
+	pub(crate) inner: std::sync::RwLock<lightning::util::sweep::TrackedSpendableOutput>,
 }
 #[uniffi::export]
 impl TrackedSpendableOutput {
 	/// Constructs a new TrackedSpendableOutput given each field
 	#[uniffi::constructor]
 	pub fn new(descriptor_arg: crate::lightning::sign::SpendableOutputDescriptor, channel_id_arg: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, status_arg: crate::lightning::util::sweep::OutputSpendStatus) -> Result<Self, crate::LdkError> {
-		Ok(Self { inner: lightning::util::sweep::TrackedSpendableOutput {
+		Ok(Self { inner: std::sync::RwLock::new(lightning::util::sweep::TrackedSpendableOutput {
 			descriptor: descriptor_arg.into_native()?,
-			channel_id: channel_id_arg.map(|inner_arg| Clone::clone(&inner_arg.inner)),
+			channel_id: channel_id_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			status: status_arg.into_native(),
-		} })
+		}) })
 	}
 	/// Serialize the TrackedSpendableOutput object into a byte array which can be read by TrackedSpendableOutput::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
 	/// Read a TrackedSpendableOutput from a byte array, created by TrackedSpendableOutput::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
 		match <lightning::util::sweep::TrackedSpendableOutput as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(TrackedSpendableOutput { inner: res }),
+			Ok(res) => Ok(TrackedSpendableOutput { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
 	/// The tracked output descriptor.
 	pub fn get_descriptor(&self) -> crate::lightning::sign::SpendableOutputDescriptor {
-		let inner_val = &self.inner.descriptor;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.descriptor;
 		crate::lightning::sign::SpendableOutputDescriptor::from_native(inner_val)
+	}
+	/// The tracked output descriptor.
+	pub fn set_descriptor(&self, val: crate::lightning::sign::SpendableOutputDescriptor) -> Result<(), crate::LdkError> {
+		self.inner.write().unwrap().descriptor = val.into_native()?;
+		Ok(())
 	}
 	/// The channel this output belongs to.
 	///
 	/// Will be `None` if no `channel_id` was given to [`OutputSweeper::track_spendable_outputs`]
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
-		let inner_val = &self.inner.channel_id;
-		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) }))
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_id;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The channel this output belongs to.
+	///
+	/// Will be `None` if no `channel_id` was given to [`OutputSweeper::track_spendable_outputs`]
+	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
+		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// The current status of the output spend.
 	pub fn get_status(&self) -> crate::lightning::util::sweep::OutputSpendStatus {
-		let inner_val = &self.inner.status;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.status;
 		crate::lightning::util::sweep::OutputSpendStatus::from_native(inner_val)
+	}
+	/// The current status of the output spend.
+	pub fn set_status(&self, val: crate::lightning::util::sweep::OutputSpendStatus) {
+		self.inner.write().unwrap().status = val.into_native();
 	}
 	/// Returns whether the output is spent in the given transaction.
 	pub fn is_spent_in(&self, tx: bitcoin::transaction::Transaction) -> bool {
-		let mut ret = self.inner.is_spent_in(&tx);
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_spent_in(&tx);
 		ret
 	}
 }
@@ -218,7 +237,7 @@ impl OutputSweeperSync {
 	/// need to register their [`Filter`] implementation via the given `chain_data_source`.
 	#[uniffi::constructor]
 	pub fn new(best_block: std::sync::Arc<crate::lightning::chain::BestBlock>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, chain_data_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, output_spender: std::sync::Arc<dyn crate::lightning::sign::OutputSpender>, change_destination_source: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>, kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning::util::sweep::OutputSweeperSync<std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::sign::OutputSpenderAdapter>>>::new(Clone::clone(&best_block.inner), std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), chain_data_source.map(|inner_arg| std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::sign::OutputSpenderAdapter { inner: output_spender }), std::sync::Arc::new(crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: change_destination_source }), std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		let mut ret = <lightning::util::sweep::OutputSweeperSync<std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::sign::OutputSpenderAdapter>>>::new({ let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), chain_data_source.map(|inner_arg| std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::sign::OutputSpenderAdapter { inner: output_spender }), std::sync::Arc::new(crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: change_destination_source }), std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Tells the sweeper to track the given outputs descriptors.
@@ -237,7 +256,7 @@ impl OutputSweeperSync {
 	///
 	/// [`Event::SpendableOutputs`]: crate::events::Event::SpendableOutputs
 	pub fn track_spendable_outputs(&self, output_descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, exclude_static_outputs: bool, delay_until_height: Option<u32>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.track_spendable_outputs(output_descriptors.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?, channel_id.map(|inner_arg| Clone::clone(&inner_arg.inner)), exclude_static_outputs, delay_until_height.map(|inner_arg| inner_arg));
+		let mut ret = self.inner.track_spendable_outputs(output_descriptors.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?, channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), exclude_static_outputs, delay_until_height.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -248,13 +267,13 @@ impl OutputSweeperSync {
 	/// Wraps [`OutputSweeper::tracked_spendable_outputs`].
 	pub fn tracked_spendable_outputs(&self) -> Vec<std::sync::Arc<crate::lightning::util::sweep::TrackedSpendableOutput>> {
 		let mut ret = self.inner.tracked_spendable_outputs();
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::sweep::TrackedSpendableOutput { inner: inner_ret })).collect()
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::sweep::TrackedSpendableOutput { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
 	/// Gets the latest best block which was connected either via [`Listen`] or [`Confirm`]
 	/// interfaces.
 	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BestBlock> {
 		let mut ret = self.inner.current_best_block();
-		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: ret })
+		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Regenerates and broadcasts the spending transaction for any outputs that are pending. This method will be a
 	/// no-op if a sweep is already pending.
