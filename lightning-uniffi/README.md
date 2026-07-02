@@ -100,15 +100,22 @@ iteratively. Currently mapped:
    this maps `OnionMessenger` and **`PeerManager`** - two complete nodes can perform a full P2P
    noise handshake with foreign-language socket I/O.
 
+ * Scorers (types implementing `Score`) are held behind an
+   `Arc<MultiThreadedLockableScore<...>>` (the C bindings similarly instantiate
+   `MultiThreadedLockableScore` with their `Score` trait struct): `&self` methods and
+   serialization take its read lock, native `&mut self` methods (`ScoreUpdate`, ie feeding
+   payment results back) take its write lock, and `LockableScore`-bound parameters substitute
+   the canonical `ProbabilisticScorer` behind its lock. This maps **`DefaultRouter`** - LDK's
+   native pathfinder - which (via its exported `Router` implementation) can be passed directly
+   as a `ChannelManager`'s router. Types implementing `Default` also get `default()`
+   constructors (eg `UserConfig.default()`).
+
 Not yet mapped (roughly in planned order):
 
  * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
    to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
  * Traits with associated types, non-trivial supertraits, `Result`-returning methods (foreign
    errors cannot yet be mapped into native error types), or methods returning references.
- * `DefaultRouter` (its scorer parameter is bounded by the higher-ranked
-   `for<'a> LockableScore<'a>`, which needs a dedicated locking/scoring strategy) - foreign
-   code must currently implement the `Router` trait itself.
 
 ## Building
 

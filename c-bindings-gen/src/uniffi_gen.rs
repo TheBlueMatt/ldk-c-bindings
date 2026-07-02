@@ -113,6 +113,11 @@ pub struct UniffiTypes<'a> {
 	/// mapped as constructible one-shot objects which are consumed when passed to a native
 	/// function (like the C bindings' take_inner move semantics).
 	pub consumable: HashSet<String>,
+	/// Generic structs implementing ScoreUpdate (ie scorers), held via
+	/// Arc<MultiThreadedLockableScore<native>> so that they can be locked for score updates and
+	/// shared with routers requiring a LockableScore (the C bindings similarly instantiate
+	/// MultiThreadedLockableScore with their Score trait struct).
+	pub lock_shared: HashSet<String>,
 }
 
 /// Well-known (mostly rust-bitcoin) types which we map into uniffi as "custom types" wrapping a
@@ -256,6 +261,18 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		}
 		return None;
 	}
+	// LockableScore-bound parameters (eg DefaultRouter's scorer) are substituted with the
+	// canonical ProbabilisticScorer behind its MultiThreadedLockableScore (the C bindings
+	// similarly instantiate MultiThreadedLockableScore with their Score trait struct).
+	if trait_path == "lightning::routing::scoring::LockableScore" {
+		let scorer = "lightning::routing::scoring::ProbabilisticScorer";
+		if pending_structs.contains(scorer) { return None; }
+		if let Some((Some(instantiation), _)) = uniffi.objects.get(scorer) {
+			return Some(ParamSubst::SharedObjParam(scorer.to_owned(),
+				format!("lightning::routing::scoring::MultiThreadedLockableScore<{}>", instantiation)));
+		}
+		return None;
+	}
 	// A trait which may still be mapped in a later decision round must not (yet) fall back to
 	// an implementor substitution, as the final mapping must be used consistently.
 	if pending_traits.contains(trait_path) { return None; }
@@ -266,13 +283,20 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		if unique.iter().any(|imp| pending_structs.contains(*imp)) { return None; }
 		let mut mapped = unique.iter().filter_map(|imp| {
 			match uniffi.objects.get(*imp) {
-				Some((Some(instantiation), _)) => Some(((**imp).clone(), instantiation.clone())),
+				Some((Some(instantiation), _)) => {
+					let wrapped = if uniffi.lock_shared.contains(*imp) {
+						format!("lightning::routing::scoring::MultiThreadedLockableScore<{}>", instantiation)
+					} else {
+						instantiation.clone()
+					};
+					Some(((**imp).clone(), wrapped))
+				},
 				_ => None,
 			}
 		});
-		if let Some((path, instantiation)) = mapped.next() {
+		if let Some((path, wrapped)) = mapped.next() {
 			if mapped.next().is_none() {
-				return Some(ParamSubst::SharedObjParam(path, instantiation));
+				return Some(ParamSubst::SharedObjParam(path, wrapped));
 			}
 		}
 		// Failing that, a unique empty-struct implementor (eg IgnoringMessageHandler) is
@@ -362,7 +386,12 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 											// arguments match the instantiation we mapped it
 											// with. rust-lightning is consistent about this,
 											// and inconsistencies fail to compile.
-											subst = Some(ParamSubst::SharedObjParam(resolved.clone(), instantiation.clone()));
+											let wrapped = if uniffi.lock_shared.contains(&resolved) {
+												format!("lightning::routing::scoring::MultiThreadedLockableScore<{}>", instantiation)
+											} else {
+												instantiation.clone()
+											};
+											subst = Some(ParamSubst::SharedObjParam(resolved.clone(), wrapped));
 										}
 									}
 								}
@@ -580,7 +609,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new() };
 
 	// Now that all types are known, decide which mirror candidates have fully-mappable fields.
 	// Note that candidates referencing other candidates are left mapped as objects - mapping
@@ -724,6 +753,11 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						instantiation.push_str(&subst.native_ty());
 					}
 					instantiation.push_str(">");
+					// Scorers are held behind the (lockable) MultiThreadedLockableScore
+					if crate_types.trait_impls.get(&path).map(|traits|
+							traits.iter().any(|t| t == "lightning::routing::scoring::Score")).unwrap_or(false) {
+						uniffi.lock_shared.insert(path.clone());
+					}
 					// Structs which are pure aggregations of their parameters (eg
 					// MessageHandler) are mapped as constructible one-shot objects, consumed
 					// when passed to a native function.
@@ -789,8 +823,9 @@ enum FieldConv {
 	/// is fallible.
 	MirrorEnum(String, bool),
 	/// A mapped object wrapping a generic native type (held via Arc so it can be shared). The
-	/// second string is the concrete instantiation of the native type.
-	SharedObj(String, String),
+	/// second string is the concrete instantiation of the native type; the bool indicates the
+	/// object holds it behind a MultiThreadedLockableScore (see UniffiTypes::lock_shared).
+	SharedObj(String, String, bool),
 	/// An Option of a convertible type
 	Opt(Box<FieldConv>),
 	/// A Vec of a convertible type
@@ -809,7 +844,7 @@ impl FieldConv {
 			FieldConv::Obj(path) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::UnitEnum(path) => format!("crate::{}", path),
 			FieldConv::MirrorEnum(path, _) => format!("crate::{}", path),
-			FieldConv::SharedObj(path, _) => format!("std::sync::Arc<crate::{}>", path),
+			FieldConv::SharedObj(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
 		}
@@ -827,7 +862,13 @@ impl FieldConv {
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Clone::clone({})) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
 			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native({})", path, expr),
-			FieldConv::SharedObj(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(Clone::clone({})) }})", path, expr),
+			FieldConv::SharedObj(path, _, locked) => {
+				if *locked {
+					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(Clone::clone({}))) }})", path, expr)
+				} else {
+					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(Clone::clone({})) }})", path, expr)
+				}
+			},
 			FieldConv::Opt(inner) => format!("{}.as_ref().map(|inner_val| {})", expr, inner.conv_expr("inner_val")),
 			FieldConv::List(inner) => format!("{}.iter().map(|inner_val| {}).collect()", expr, inner.conv_expr("inner_val")),
 		}
@@ -845,7 +886,7 @@ impl FieldConv {
 			FieldConv::Obj(path) => path.clone(),
 			FieldConv::UnitEnum(path) => path.clone(),
 			FieldConv::MirrorEnum(path, _) => path.clone(),
-			FieldConv::SharedObj(_, instantiation) => instantiation.clone(),
+			FieldConv::SharedObj(_, instantiation, _) => instantiation.clone(),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.native_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.native_ty()),
 		}
@@ -864,7 +905,13 @@ impl FieldConv {
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native(&{})", path, expr),
-			FieldConv::SharedObj(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new({}) }})", path, expr),
+			FieldConv::SharedObj(path, _, locked) => {
+				if *locked {
+					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }})", path, expr)
+				} else {
+					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new({}) }})", path, expr)
+				}
+			},
 			FieldConv::Opt(inner) => format!("{}.map(|inner_ret| {})", expr, inner.to_owned_expr("inner_ret")),
 			FieldConv::List(inner) => format!("{}.into_iter().map(|inner_ret| {}).collect()", expr, inner.to_owned_expr("inner_ret")),
 		}
@@ -927,7 +974,13 @@ impl FieldConv {
 			FieldConv::UnitEnum(_) => format!("{}.into_native()", expr),
 			FieldConv::MirrorEnum(_, fallible) =>
 				format!("{}.into_native(){}", expr, if *fallible { "?" } else { "" }),
-			FieldConv::SharedObj(_, _) => format!("Clone::clone(&*{}.inner)", expr),
+			FieldConv::SharedObj(_, _, locked) => {
+				if *locked {
+					format!("Clone::clone(&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner))", expr)
+				} else {
+					format!("Clone::clone(&*{}.inner)", expr)
+				}
+			},
 			FieldConv::Opt(inner) => {
 				if inner.from_conv_fallible() {
 					format!("{}.map(|inner_arg| -> Result<_, crate::LdkError> {{ Ok({}) }}).transpose()?", expr, inner.from_conv_expr("inner_arg"))
@@ -1010,7 +1063,8 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 							return None;
 						}
 						if let Some(instantiation) = shared_instantiation {
-							Some(FieldConv::SharedObj(resolved, instantiation.clone()))
+							let locked = uniffi.lock_shared.contains(&resolved);
+							Some(FieldConv::SharedObj(resolved, instantiation.clone(), locked))
 						} else {
 							Some(FieldConv::Obj(resolved))
 						}
@@ -1045,8 +1099,9 @@ pub enum ParamSubst {
 	/// adapter struct. Contains the (resolved) path of the mapped trait.
 	TraitAdapter(String),
 	/// The parameter is a Deref to (a concrete instantiation of) another mapped generic type,
-	/// substituted with an Arc of that instantiation (shared with the object wrapping it).
-	/// Contains the (resolved) path of the mapped object and its native instantiation.
+	/// substituted with an Arc of what the object's wrapper holds (the native instantiation,
+	/// or a MultiThreadedLockableScore of it for lock-shared scorers). Contains the (resolved)
+	/// path of the mapped object and the Arc'd type.
 	SharedObjParam(String, String),
 	/// The parameter is bounded by a signer trait, substituted with a concrete signer type
 	/// (a mapped object, passed by value). Contains the (resolved) path of that type.
@@ -1182,7 +1237,13 @@ impl ArgConv {
 			ArgConv::Ref(conv) => match conv {
 				// Borrow the native object via a (call-scoped) read guard, no clone required
 				FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
-				FieldConv::SharedObj(_, _) => format!("&*{}.inner", arg),
+				FieldConv::SharedObj(_, _, locked) => {
+					if *locked {
+						format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", arg)
+					} else {
+						format!("&*{}.inner", arg)
+					}
+				},
 				// No conversion needed, just borrow (&String coerces to &str, &Vec<u8> to &[u8])
 				FieldConv::Prim(_)|FieldConv::Str|FieldConv::Bytes|FieldConv::CloneNative(_) =>
 					format!("&{}", arg),
@@ -1249,7 +1310,8 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 					if let Some((shared_instantiation, _)) = uniffi.objects.get(&resolved) {
 						if well_known_custom_type(&resolved).is_none() {
 							if let Some(instantiation) = shared_instantiation {
-								return Some(ArgConv::Ref(FieldConv::SharedObj(resolved, instantiation.clone())));
+								let locked = uniffi.lock_shared.contains(&resolved);
+								return Some(ArgConv::Ref(FieldConv::SharedObj(resolved, instantiation.clone(), locked)));
 							} else {
 								return Some(ArgConv::Ref(FieldConv::Obj(resolved)));
 							}
@@ -1850,7 +1912,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 /// Writes out a `read` constructor (into the given method block buffer) deserializing the
 /// native type via its ReadableArgs implementation, taking each of the (tuple) args as a
 /// constructor argument, if all args are mappable.
-fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let arg_tys: Vec<&syn::Type> = if let syn::Type::Tuple(tup) = args_ty {
 		tup.elems.iter().collect()
 	} else {
@@ -1897,7 +1959,9 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 		args[0].1.owned_native_ty().unwrap()
 	};
 	writeln!(methods, "\t\tmatch <{} as lightning::util::ser::ReadableArgs<{}>>::read(&mut &ser[..], args) {{", self_native_ty, args_native_ty).unwrap();
-	if shared {
+	if locked {
+		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(res)) }}),").unwrap();
+	} else if shared {
 		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::Arc::new(res) }}),").unwrap();
 	} else {
 		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::RwLock::new(res) }}),").unwrap();
@@ -1964,7 +2028,7 @@ fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used
 /// associated functions returning Self are mapped as named constructors; other associated
 /// functions and methods taking `self`/`&mut self` are not (yet) mappable. Returns the name of
 /// the emitted method if one was written.
-fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
@@ -1995,8 +2059,9 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 					}
 					receiver = 3;
 				} else if recv.mutability.is_some() {
-					// Shared (generic machinery) objects cannot be mutated through their Arc
-					if shared { return None; }
+					// Shared (generic machinery) objects cannot be mutated through their Arc,
+					// but lock-shared scorers can take their write lock
+					if shared && !locked { return None; }
 					receiver = 2;
 				} else {
 					receiver = 1;
@@ -2026,11 +2091,13 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 		let inner = if let RetKind::ResultOk(inner) = &ret { &**inner } else { &ret };
 		match inner {
 			RetKind::Owned(FieldConv::Obj(path)) if path == native_path => {},
-			RetKind::Owned(FieldConv::SharedObj(path, _)) if path == native_path => {},
+			RetKind::Owned(FieldConv::SharedObj(path, _, _)) if path == native_path => {},
 			_ => return None,
 		}
 	}
-	let wrap_self = |expr: &str| if shared {
+	let wrap_self = |expr: &str| if locked {
+		format!("Self {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }}", expr)
+	} else if shared {
 		format!("Self {{ inner: std::sync::Arc::new({}) }}", expr)
 	} else {
 		format!("Self {{ inner: std::sync::RwLock::new({}) }}", expr)
@@ -2067,7 +2134,9 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	// Bind the receiver (or, for consuming methods, a clone of the native object) as a named
 	// local so that returned references outlive the call statement
 	match receiver {
+		1 if locked => writeln!(methods, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);").unwrap(),
 		1 if !shared => writeln!(methods, "\t\tlet mut this_lock = self.inner.read().unwrap();").unwrap(),
+		2 if locked => writeln!(methods, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);").unwrap(),
 		2 => writeln!(methods, "\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap(),
 		3 => writeln!(methods, "\t\tlet mut this = Clone::clone(&*self.inner.read().unwrap());").unwrap(),
 		_ => {},
@@ -2078,7 +2147,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 			// Note the angle brackets, required for associated fns on instantiated generic types
 			write!(methods, "<{}>::{}(", self_native_ty, m.sig.ident).unwrap();
 		},
-		1 if shared => write!(methods, "self.inner.{}(", m.sig.ident).unwrap(),
+		1 if shared && !locked => write!(methods, "self.inner.{}(", m.sig.ident).unwrap(),
 		1|2 => write!(methods, "this_lock.{}(", m.sig.ident).unwrap(),
 		3 => write!(methods, "this.{}(", m.sig.ident).unwrap(),
 		_ => unreachable!(),
@@ -2278,7 +2347,7 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 ///
 /// For generic native types, shared_instantiation is the concrete instantiation of the native
 /// type, which the object holds via an Arc (so it can be shared with other machinery).
-fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, shared_instantiation: Option<&str>, module: &str, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, shared_instantiation: Option<&str>, module: &str, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, ident);
 	let self_native_ty = shared_instantiation.unwrap_or(&native_path).to_owned();
 	writeln!(w, "").unwrap();
@@ -2286,7 +2355,12 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 	writeln!(w, "pub struct {} {{", ident).unwrap();
 	writeln!(w, "\t/// The underlying native Rust object").unwrap();
-	if shared_instantiation.is_some() {
+	let locked = uniffi.lock_shared.contains(&native_path);
+	if locked {
+		// Scorers are held behind a MultiThreadedLockableScore so they can be shared with
+		// routers requiring a LockableScore while remaining update-able
+		writeln!(w, "\tpub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<{}>>,", self_native_ty).unwrap();
+	} else if shared_instantiation.is_some() {
 		writeln!(w, "\tpub(crate) inner: std::sync::Arc<{}>,", self_native_ty).unwrap();
 	} else {
 		// Value objects are held behind a lock so that native &mut self methods (and field
@@ -2301,7 +2375,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let mut used_names = HashSet::new();
 	let mut native_methods = Vec::new();
 	for (m, param_substs) in impl_methods.iter() {
-		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, &self_native_ty, shared_instantiation.is_some(), param_substs, resolver, crate_types, uniffi, &used_names) {
+		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, &self_native_ty, shared_instantiation.is_some(), locked, param_substs, resolver, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 		}
 	}
@@ -2315,6 +2389,23 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	}
 
 	let impl_list = crate_types.trait_impls.get(&native_path);
+	// Types implementing Default get a default() constructor
+	let impls_default = has_manual_default || impl_list.map(|traits|
+		traits.iter().any(|t| t == "core::default::Default" || t == "std::default::Default")).unwrap_or(false);
+	if impls_default && !used_names.contains("default") {
+		let wrapped = if locked {
+			"std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(Default::default()))"
+		} else if shared_instantiation.is_some() {
+			"std::sync::Arc::new(Default::default())"
+		} else {
+			"std::sync::RwLock::new(Default::default())"
+		};
+		writeln!(&mut methods, "\t/// Constructs a {} with sane defaults", ident).unwrap();
+		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
+		writeln!(&mut methods, "\tpub fn default() -> Self {{").unwrap();
+		writeln!(&mut methods, "\t\tSelf {{ inner: {} }}", wrapped).unwrap();
+		writeln!(&mut methods, "\t}}").unwrap();
+	}
 	let impls_writeable = impl_list.map(|traits|
 		traits.iter().any(|t| t == "lightning::util::ser::Writeable")).unwrap_or(false);
 	// Note that LengthReadable has a blanket impl for all Readable types, so we can always
@@ -2325,7 +2416,9 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	if impls_writeable && !used_names.contains("write") {
 		writeln!(&mut methods, "\t/// Serialize the {} object into a byte array which can be read by {}::read", ident, ident).unwrap();
 		writeln!(&mut methods, "\tpub fn write(&self) -> Vec<u8> {{").unwrap();
-		if shared_instantiation.is_some() {
+		if locked {
+			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner))").unwrap();
+		} else if shared_instantiation.is_some() {
 			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*self.inner)").unwrap();
 		} else {
 			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())").unwrap();
@@ -2344,7 +2437,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t}}").unwrap();
 	} else if !used_names.contains("read") {
 		if let Some((args_ty, param_substs)) = readable_args {
-			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared_instantiation.is_some(), args_ty, param_substs, resolver, crate_types, uniffi);
+			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared_instantiation.is_some(), locked, args_ty, param_substs, resolver, crate_types, uniffi);
 		}
 	}
 	if let Some(fields) = fields {
@@ -2371,7 +2464,13 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		TraitArgConv::Owned(conv) => conv.from_conv_expr_or_panic(arg),
 		TraitArgConv::Ref(conv) => match conv {
 			FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
-			FieldConv::SharedObj(_, _) => format!("&*{}.inner", arg),
+			FieldConv::SharedObj(_, _, locked) => {
+				if *locked {
+					format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", arg)
+				} else {
+					format!("&*{}.inner", arg)
+				}
+			},
 			FieldConv::Prim(_)|FieldConv::Str|FieldConv::Bytes|FieldConv::CloneNative(_) =>
 				format!("&{}", arg),
 			_ => format!("&({})", conv.from_conv_expr_or_panic(arg)),
@@ -2380,11 +2479,20 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr_or_panic("inner_arg")),
 		TraitArgConv::OptRef(conv) => match conv {
 			FieldConv::Obj(_) => format!("{}.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref()", arg),
-			FieldConv::SharedObj(_, _) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
+			FieldConv::SharedObj(_, _, false) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
+			FieldConv::SharedObj(_, _, false) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
 			FieldConv::Prim(_)|FieldConv::CloneNative(_) => format!("{}.as_ref()", arg),
 			_ => unreachable!(),
 		},
-		TraitArgConv::RefSliceOfRefs(_)|TraitArgConv::OptRefSlice(_, _) => unreachable!(),
+		TraitArgConv::RefSliceOfRefs(_) => unreachable!(),
+		// Chained temporaries all live until the end of the call statement
+		TraitArgConv::OptRefSlice(conv, elem_refs) => {
+			if *elem_refs {
+				format!("{}.as_ref().map(|v| v.iter().map(|inner_arg| {}).collect::<Vec<_>>()).as_ref().map(|v| v.iter().collect::<Vec<_>>()).as_ref().map(|v| &v[..])", arg, conv.from_conv_expr_or_panic("inner_arg"))
+			} else {
+				format!("{}.as_ref().map(|v| v.iter().map(|inner_arg| {}).collect::<Vec<_>>()).as_ref().map(|v| &v[..])", arg, conv.from_conv_expr_or_panic("inner_arg"))
+			}
+		},
 		// &String coerces to &str and &ScriptBuf to &Script
 		TraitArgConv::RefStr|TraitArgConv::RefScript => format!("&{}", arg),
 		// The global context stands in for skipped secp context arguments
@@ -2431,6 +2539,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		let orig_crate = trait_module.splitn(2, "::").next().unwrap();
 		let resolver = ImportResolver::new(orig_crate, libast, trait_module, trait_mod_items);
 
+		let locked = uniffi.lock_shared.contains(native_path);
 		let mut methods = Vec::new();
 		let mut mappable = true;
 		for item in t.items.iter() {
@@ -2439,13 +2548,13 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 				if m.default.is_some() { continue; }
 				match map_trait_method(&m.sig, assoc_substs, &resolver, crate_types, uniffi) {
 					Some((args, ret, _, _, mut_self)) => {
-						if mut_self { mappable = false; break; }
-						// Slice-of-references and Option-of-reference arguments would require
-						// statement-form temporaries
+						// Mutating methods require a write lock, which plain-shared (generic
+						// machinery) objects don't have
+						if mut_self && shared && !locked { mappable = false; break; }
 						if args.iter().any(|(_, conv)| match conv {
-							TraitArgConv::RefSliceOfRefs(_)|TraitArgConv::OptRefSlice(_, _) => true,
+							TraitArgConv::RefSliceOfRefs(_) => true,
 							TraitArgConv::OptRef(inner) => match inner {
-								FieldConv::Obj(_)|FieldConv::SharedObj(_, _)|
+								FieldConv::Obj(_)|FieldConv::SharedObj(_, _, false)|
 								FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
 								_ => true,
 							},
@@ -2454,7 +2563,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 							mappable = false;
 							break;
 						}
-						methods.push((&m.sig.ident, args, ret));
+						methods.push((&m.sig.ident, args, ret, mut_self));
 					},
 					None => { mappable = false; break; },
 				}
@@ -2472,7 +2581,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		writeln!(w, "/// using its native implementation of the trait.").unwrap();
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} for {} {{", trait_name, ident).unwrap();
-		for (method_ident, args, ret) in methods.iter() {
+		for (method_ident, args, ret, mut_self) in methods.iter() {
 			write!(w, "\tfn {}(&self", method_ident).unwrap();
 			for (arg_name, conv) in args.iter() {
 				if let TraitArgConv::SkipSecp(_) = conv { continue; }
@@ -2485,8 +2594,15 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			writeln!(w, " {{").unwrap();
 			// Call the native trait's method fully-qualified - the native trait cannot be
 			// imported by name as it would collide with the mapped uniffi trait.
-			write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident,
-				if shared { "&*self.inner" } else { "&*self.inner.read().unwrap()" }).unwrap();
+			let receiver_expr = match (*mut_self, locked, shared) {
+				(false, true, _) => "&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)",
+				(false, false, true) => "&*self.inner",
+				(false, false, false) => "&*self.inner.read().unwrap()",
+				(true, true, _) => "&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)",
+				(true, false, false) => "&mut *self.inner.write().unwrap()",
+				(true, false, true) => unreachable!("mutating methods on plain-shared objects are unmappable"),
+			};
+			write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident, receiver_expr).unwrap();
 			for (arg_name, conv) in args.iter() {
 				write!(w, ", {}", delegate_arg_expr(conv, arg_name)).unwrap();
 			}
@@ -3252,6 +3368,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 			// substitutions as the type itself did.
 			let mut impl_methods: HashMap<String, Vec<(&syn::ImplItemMethod, HashMap<String, ParamSubst>)>> = HashMap::new();
 			let mut readable_args_impls: HashMap<String, (&syn::Type, HashMap<String, ParamSubst>)> = HashMap::new();
+			let mut manual_default_impls: HashSet<String> = HashSet::new();
 			// Traits imported into this module file for object trait impls (deduplicated)
 			let mut trait_use_imports: HashSet<String> = HashSet::new();
 			for item in items.iter() {
@@ -3262,6 +3379,13 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							_ => continue,
 						};
 						if let Some((_, trait_path, _)) = &i.trait_ {
+							// Manually-written `impl Default` blocks use the (unresolvable)
+							// prelude path, so note them here for default() constructors
+							if trait_path.segments.len() == 1 &&
+									format!("{}", trait_path.segments.last().unwrap().ident) == "Default" {
+								manual_default_impls.insert(resolved);
+								continue;
+							}
 							// Note the trait impls we can map read constructors from
 							if resolver.maybe_resolve_path(trait_path, None).as_deref() != Some("lightning::util::ser::ReadableArgs") {
 								continue;
@@ -3317,7 +3441,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 								writeln_uniffi_consumable(&mut out, &s, shared_instantiation.as_deref().unwrap(), module, &resolver, crate_types, uniffi);
 							} else {
 								let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
-								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), methods, readable_args_impls.get(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
 							}
 						}
 					},
@@ -3329,7 +3453,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							writeln_uniffi_mirror_enum(&mut out, &e, module, &resolver, crate_types, uniffi);
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
-							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, methods, readable_args_impls.get(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
 						}
 					},
 					syn::Item::Trait(t) => {
