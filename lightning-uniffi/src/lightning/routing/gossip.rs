@@ -313,6 +313,25 @@ pub struct P2PGossipSync {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
 }
+#[uniffi::export]
+impl P2PGossipSync {
+	/// Creates a new tracker of the actual state of the network of channels and nodes,
+	/// assuming an existing [`NetworkGraph`].
+	/// UTXO lookup is used to make sure announced channels exist on-chain, channel data is
+	/// correct, and the announcement is signed with channel owners' keys.
+	#[uniffi::constructor]
+	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, utxo_lookup: Option<std::sync::Arc<dyn crate::lightning::routing::utxo::UtxoLookup>>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
+		let mut ret = <lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new(std::sync::Arc::clone(&network_graph.inner), utxo_lookup.map(|inner_arg| std::sync::Arc::new(crate::lightning::routing::utxo::UtxoLookupAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// Adds a provider used to check new announcements. Does not affect
+	/// existing announcements unless they are updated.
+	/// Add, update or remove the provider would replace the current one.
+	pub fn add_utxo_lookup(&self, utxo_lookup: Option<std::sync::Arc<dyn crate::lightning::routing::utxo::UtxoLookup>>) {
+		let mut ret = self.inner.add_utxo_lookup(utxo_lookup.map(|inner_arg| std::sync::Arc::new(crate::lightning::routing::utxo::UtxoLookupAdapter { inner: inner_arg })));
+		ret
+	}
+}
 
 /// Details about one direction of a channel as received within a [`ChannelUpdate`].
 #[derive(uniffi::Object)]

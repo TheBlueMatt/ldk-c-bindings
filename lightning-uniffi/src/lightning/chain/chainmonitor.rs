@@ -21,3 +21,304 @@
 //! would be responsible for routing each update to a remote server and for retrieving monitor
 //! events. The remote server would make use of [`ChainMonitor`] for block processing and for
 //! servicing [`ChannelMonitor`] updates from the client.
+
+/// `Persist` defines behavior for persisting channel monitors: this could mean
+/// writing once to disk, and/or uploading to one or more backup services.
+///
+/// Persistence can happen in one of two ways - synchronously completing before the trait method
+/// calls return or asynchronously in the background.
+///
+/// # For those implementing synchronous persistence
+///
+///  * If persistence completes fully (including any relevant `fsync()` calls), the implementation
+///    should return [`ChannelMonitorUpdateStatus::Completed`], indicating normal channel operation
+///    should continue.
+///
+///  * If persistence fails for some reason, implementations should consider returning
+///    [`ChannelMonitorUpdateStatus::InProgress`] and retry all pending persistence operations in
+///    the background with [`ChainMonitor::list_pending_monitor_updates`] and
+///    [`ChainMonitor::get_monitor`].
+///
+///    Once a full [`ChannelMonitor`] has been persisted, all pending updates for that channel can
+///    be marked as complete via [`ChainMonitor::channel_monitor_updated`].
+///
+///    If at some point no further progress can be made towards persisting the pending updates, the
+///    node should simply shut down.
+///
+///  * If the persistence has failed and cannot be retried further (e.g. because of an outage),
+///    [`ChannelMonitorUpdateStatus::UnrecoverableError`] can be used, though this will result in
+///    an immediate panic and future operations in LDK generally failing.
+///
+/// # For those implementing asynchronous persistence
+///
+///  All calls should generally spawn a background task and immediately return
+///  [`ChannelMonitorUpdateStatus::InProgress`]. Once the update completes,
+///  [`ChainMonitor::channel_monitor_updated`] should be called with the corresponding
+///  [`ChannelMonitor::get_latest_update_id`] or [`ChannelMonitorUpdate::update_id`].
+///
+///  Note that unlike the direct [`chain::Watch`] interface,
+///  [`ChainMonitor::channel_monitor_updated`] must be called once for *each* update which occurs.
+///
+///  If at some point no further progress can be made towards persisting a pending update, the node
+///  should simply shut down. Until then, the background task should either loop indefinitely, or
+///  persistence should be regularly retried with [`ChainMonitor::list_pending_monitor_updates`]
+///  and [`ChainMonitor::get_monitor`] (note that if a full monitor is persisted all pending
+///  monitor updates may be marked completed).
+///
+/// # Using remote watchtowers
+///
+/// Watchtowers may be updated as a part of an implementation of this trait, utilizing the async
+/// update process described above while the watchtower is being updated. The following methods are
+/// provided for bulding transactions for a watchtower:
+/// [`ChannelMonitor::initial_counterparty_commitment_tx`],
+/// [`ChannelMonitor::counterparty_commitment_txs_from_update`],
+/// [`ChannelMonitor::sign_to_local_justice_tx`], [`TrustedCommitmentTransaction::revokeable_output_index`],
+/// [`TrustedCommitmentTransaction::build_to_local_justice_tx`].
+///
+/// [`TrustedCommitmentTransaction::revokeable_output_index`]: crate::ln::chan_utils::TrustedCommitmentTransaction::revokeable_output_index
+/// [`TrustedCommitmentTransaction::build_to_local_justice_tx`]: crate::ln::chan_utils::TrustedCommitmentTransaction::build_to_local_justice_tx
+#[uniffi::export(with_foreign)]
+pub trait Persist: Send + Sync {
+	/// Persist a new channel's data in response to a [`chain::Watch::watch_channel`] call. This is
+	/// called by [`ChannelManager`] for new channels, or may be called directly, e.g. on startup,
+	/// with the `monitor_name` returned by [`ChannelMonitor::persistence_key`].
+	///
+	/// The data can be stored any way you want, so long as `monitor_name` is used to maintain a
+	/// correct mapping with the stored channel data (i.e., calls to `update_persisted_channel` with
+	/// the same `monitor_name` must be applied to or overwrite this data). Note that you **must**
+	/// persist every new monitor to disk.
+	///
+	/// The [`ChannelMonitor::get_latest_update_id`] uniquely links this call to [`ChainMonitor::channel_monitor_updated`].
+	/// For [`Persist::persist_new_channel`], it is only necessary to call [`ChainMonitor::channel_monitor_updated`]
+	/// when you return [`ChannelMonitorUpdateStatus::InProgress`].
+	///
+	/// See [`Writeable::write`] on [`ChannelMonitor`] for writing out a `ChannelMonitor`
+	/// and [`ChannelMonitorUpdateStatus`] for requirements when returning errors.
+	///
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	/// [`Writeable::write`]: crate::util::ser::Writeable::write
+	fn persist_new_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus;
+	/// Update one channel's data. The provided [`ChannelMonitor`] has already applied the given
+	/// update.
+	///
+	/// Note that on every update, you **must** persist either the [`ChannelMonitorUpdate`] or the
+	/// updated monitor itself to disk/backups. See the [`Persist`] trait documentation for more
+	/// details.
+	///
+	/// During blockchain synchronization operations, and in some rare cases, this may be called with
+	/// no [`ChannelMonitorUpdate`], in which case the full [`ChannelMonitor`] needs to be persisted.
+	/// Note that after the full [`ChannelMonitor`] is persisted any previous
+	/// [`ChannelMonitorUpdate`]s which were persisted should be discarded - they can no longer be
+	/// applied to the persisted [`ChannelMonitor`] as they were already applied.
+	///
+	/// If an implementer chooses to persist the updates only, they need to make
+	/// sure that all the updates are applied to the `ChannelMonitors` *before*
+	/// the set of channel monitors is given to the `ChannelManager`
+	/// deserialization routine. If there are any gaps in the persisted [`ChannelMonitorUpdate`]s,
+	/// implementer can safely ignore [`ChannelMonitorUpdate`]s after the gap and load without them.
+	/// See [`ChannelMonitor::update_monitor`] for
+	/// applying a monitor update to a monitor. If full `ChannelMonitors` are
+	/// persisted, then there is no need to persist individual updates.
+	///
+	/// Note that there could be a performance tradeoff between persisting complete
+	/// channel monitors on every update vs. persisting only updates and applying
+	/// them in batches. The size of each monitor grows `O(number of state updates)`
+	/// whereas updates are small and `O(1)`.
+	///
+	/// The [`ChannelMonitorUpdate::update_id`] or [`ChannelMonitor::get_latest_update_id`] uniquely
+	/// links this call to [`ChainMonitor::channel_monitor_updated`].
+	/// For [`Persist::update_persisted_channel`], it is only necessary to call [`ChainMonitor::channel_monitor_updated`]
+	/// when a [`ChannelMonitorUpdate`] is provided and when you return [`ChannelMonitorUpdateStatus::InProgress`].
+	///
+	/// See [`Writeable::write`] on [`ChannelMonitor`] for writing out a `ChannelMonitor`,
+	/// [`Writeable::write`] on [`ChannelMonitorUpdate`] for writing out an update, and
+	/// [`ChannelMonitorUpdateStatus`] for requirements when returning errors.
+	///
+	/// [`Writeable::write`]: crate::util::ser::Writeable::write
+	fn update_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor_update: Option<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus;
+	/// Prevents the channel monitor from being loaded on startup.
+	///
+	/// Archiving the data in a backup location (rather than deleting it fully) is useful for
+	/// hedging against data loss in case of unexpected failure.
+	///
+	/// Note that if a crash occurs during the archiving process, and its implementation is not
+	/// atomic, a state may emerge with the archival operation only being partially complete. In
+	/// that scenario, the monitor may still be loaded on startup pending successful completion of
+	/// the archive process. Additionally, because the archive operation could be retried on
+	/// restart, this method must in that case be idempotent, ensuring it can handle scenarios where
+	/// the monitor already exists in the archive.
+	fn archive_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName);
+}
+
+/// A holder for a (possibly foreign-language) implementation of Persist,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct PersistAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Persist>,
+}
+impl lightning::chain::chainmonitor::Persist<lightning::sign::InMemorySigner> for PersistAdapter {
+	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<lightning::sign::InMemorySigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = self.inner.persist_new_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
+		ret.into_native()
+	}
+	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<lightning::sign::InMemorySigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = self.inner.update_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), monitor_update.map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: Clone::clone(inner_val) })), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
+		ret.into_native()
+	}
+	fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
+		let mut ret = self.inner.archive_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name));
+		ret
+	}
+}
+
+/// An implementation of [`chain::Watch`] for monitoring channels.
+///
+/// Connected and disconnected blocks must be provided to `ChainMonitor` as documented by
+/// [`chain::Watch`]. May be used in conjunction with [`ChannelManager`] to monitor channels locally
+/// or used independently to monitor channels remotely. See the [module-level documentation] for
+/// details.
+///
+/// Note that `ChainMonitor` should regularly trigger rebroadcasts/fee bumps of pending claims from
+/// a force-closed channel. This is crucial in preventing certain classes of pinning attacks,
+/// detecting substantial mempool feerate changes between blocks, and ensuring reliability if
+/// broadcasting fails. We recommend invoking this every 30 seconds, or lower if running in an
+/// environment with spotty connections, like on mobile.
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+/// [module-level documentation]: crate::chain::chainmonitor
+/// [`rebroadcast_pending_claims`]: Self::rebroadcast_pending_claims
+#[derive(uniffi::Object)]
+pub struct ChainMonitor {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>,
+}
+#[uniffi::export]
+impl ChainMonitor {
+	/// Creates a new `ChainMonitor` used to watch on-chain activity pertaining to channels.
+	///
+	/// When an optional chain source implementing [`chain::Filter`] is provided, the chain monitor
+	/// will call back to it indicating transactions and outputs of interest. This allows clients to
+	/// pre-filter blocks or only fetch blocks matching a compact filter. Otherwise, clients may
+	/// always need to fetch full blocks absent another means for determining which blocks contain
+	/// transactions relevant to the watched channels.
+	///
+	/// # Note
+	/// `our_peerstorage_encryption_key` must be obtained from [`NodeSigner::get_peer_storage_key`].
+	/// This key is used to encrypt peer storage backups.
+	///
+	/// **Important**: This key should not be set arbitrarily or changed after initialization. The same key
+	/// is obtained by the [`ChannelManager`] through [`NodeSigner`] to decrypt peer backups.
+	/// Using an inconsistent or incorrect key will result in the inability to decrypt previously encrypted backups.
+	///
+	/// [`NodeSigner`]: crate::sign::NodeSigner
+	/// [`NodeSigner::get_peer_storage_key`]: crate::sign::NodeSigner::get_peer_storage_key
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	#[uniffi::constructor]
+	pub fn new(chain_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, feeest: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, persister: std::sync::Arc<dyn crate::lightning::chain::chainmonitor::Persist>, _entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>) -> Self {
+		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>::new(chain_source.map(|inner_arg| std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }), std::sync::Arc::new(crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }), Clone::clone(&_our_peerstorage_encryption_key.inner));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// Lists the funding outpoint and channel ID of each [`ChannelMonitor`] being monitored.
+	///
+	/// Note that [`ChannelMonitor`]s are not removed when a channel is closed as they are always
+	/// monitoring for on-chain state resolutions.
+	pub fn list_monitors(&self) -> Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		let mut ret = self.inner.list_monitors();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: inner_ret })).collect()
+	}
+	/// Indicates the persistence of a [`ChannelMonitor`] has completed after
+	/// [`ChannelMonitorUpdateStatus::InProgress`] was returned from an update operation.
+	///
+	/// Thus, the anticipated use is, at a high level:
+	///  1) This [`ChainMonitor`] calls [`Persist::update_persisted_channel`] which stores the
+	///     update to disk and begins updating any remote (e.g. watchtower/backup) copies,
+	///     returning [`ChannelMonitorUpdateStatus::InProgress`],
+	///  2) once all remote copies are updated, you call this function with [`ChannelMonitor::get_latest_update_id`]
+	///     or [`ChannelMonitorUpdate::update_id`] as the `completed_update_id`, and once all pending
+	///     updates have completed the channel will be re-enabled.
+	///
+	/// It is only necessary to call [`ChainMonitor::channel_monitor_updated`] when you return [`ChannelMonitorUpdateStatus::InProgress`]
+	/// from [`Persist`] and either:
+	///   1. A new [`ChannelMonitor`] was added in [`Persist::persist_new_channel`], or
+	///   2. A [`ChannelMonitorUpdate`] was provided as part of [`Persist::update_persisted_channel`].
+	/// Note that we don't care about calls to [`Persist::update_persisted_channel`] where no
+	/// [`ChannelMonitorUpdate`] was provided.
+	///
+	/// Returns an [`APIError::APIMisuseError`] if `funding_txo` does not match any currently
+	/// registered [`ChannelMonitor`]s.
+	pub fn channel_monitor_updated(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, completed_update_id: u64) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.channel_monitor_updated(Clone::clone(&channel_id.inner), completed_update_id);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Gets a [`Future`] that completes when an event is available either via
+	/// [`chain::Watch::release_pending_monitor_events`] or
+	/// [`EventsProvider::process_pending_events`].
+	///
+	/// Note that callbacks registered on the [`Future`] MUST NOT call back into this
+	/// [`ChainMonitor`] and should instead register actions to be taken later.
+	///
+	/// [`EventsProvider::process_pending_events`]: crate::events::EventsProvider::process_pending_events
+	pub fn get_update_future(&self) -> std::sync::Arc<crate::lightning::util::wakers::Future> {
+		let mut ret = self.inner.get_update_future();
+		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: ret })
+	}
+	/// Triggers rebroadcasts/fee-bumps of pending claims from a force-closed channel. This is
+	/// crucial in preventing certain classes of pinning attacks, detecting substantial mempool
+	/// feerate changes between blocks, and ensuring reliability if broadcasting fails. We recommend
+	/// invoking this every 30 seconds, or lower if running in an environment with spotty
+	/// connections, like on mobile.
+	pub fn rebroadcast_pending_claims(&self) {
+		let mut ret = self.inner.rebroadcast_pending_claims();
+		ret
+	}
+	/// Triggers rebroadcasts of pending claims from force-closed channels after a transaction
+	/// signature generation failure.
+	///
+	/// `monitor_opt` can be used as a filter to only trigger them for a specific channel monitor.
+	pub fn signer_unblocked(&self, monitor_opt: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
+		let mut ret = self.inner.signer_unblocked(monitor_opt.map(|inner_arg| Clone::clone(&inner_arg.inner)));
+		ret
+	}
+	/// Archives fully resolved channel monitors by calling [`Persist::archive_persisted_channel`].
+	///
+	/// This is useful for pruning fully resolved monitors from the monitor set and primary
+	/// storage so they are not kept in memory and reloaded on restart.
+	///
+	/// Should be called occasionally (once every handful of blocks or on startup).
+	///
+	/// Depending on the implementation of [`Persist::archive_persisted_channel`] the monitor
+	/// data could be moved to an archive location or removed entirely.
+	pub fn archive_fully_resolved_channel_monitors(&self) {
+		let mut ret = self.inner.archive_fully_resolved_channel_monitors();
+		ret
+	}
+	/// Loads a [`ChannelMonitor`] which already exists on disk after startup.
+	///
+	/// Using this over [`chain::Watch::watch_channel`] avoids re-persisting a [`ChannelMonitor`]
+	/// that hasn't changed, slowing down startup.
+	///
+	/// Note that this method *can* be used if additional blocks were replayed against the
+	/// [`ChannelMonitor`] or if a [`ChannelMonitorUpdate`] loaded from disk was replayed such that
+	/// it will replayed on startup, and in general can only *not* be used if you directly accessed
+	/// the [`ChannelMonitor`] and changed its state in some way that will not be replayed again on
+	/// a restart. Such direct access should generally never occur for most LDK-based nodes.
+	///
+	/// For [`ChannelMonitor`]s which were last serialized by an LDK version prior to 0.1 this will
+	/// fall back to calling [`chain::Watch::watch_channel`] and persisting the [`ChannelMonitor`].
+	/// See the release notes for LDK 0.1 for more information on this requirement.
+	///
+	/// [`ChannelMonitor`]s which do not need to be persisted (i.e. were last written by LDK 0.1 or
+	/// later) will be loaded without persistence and this method will return
+	/// [`ChannelMonitorUpdateStatus::Completed`].
+	pub fn load_existing_monitor(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError> {
+		let mut ret = self.inner.load_existing_monitor(Clone::clone(&channel_id.inner), Clone::clone(&*monitor.inner));
+		match ret {
+			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}

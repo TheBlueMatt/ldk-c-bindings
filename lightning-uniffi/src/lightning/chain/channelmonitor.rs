@@ -405,3 +405,203 @@ impl Balance {
 		}
 	}
 }
+
+/// A ChannelMonitor handles chain events (blocks connected and disconnected) and generates
+/// on-chain transactions to ensure no loss of funds occurs.
+///
+/// You MUST ensure that no ChannelMonitors for a given channel anywhere contain out-of-date
+/// information and are actively monitoring the chain.
+///
+/// Like the [`ChannelManager`], deserialization is implemented for `(BlockHash, ChannelMonitor)`,
+/// providing you with the last block hash which was connected before shutting down. You must begin
+/// syncing the chain from that point, disconnecting and connecting blocks as required to get to
+/// the best chain on startup. Note that all [`ChannelMonitor`]s passed to a [`ChainMonitor`] must
+/// by synced as of the same block, so syncing must happen prior to [`ChainMonitor`]
+/// initialization.
+///
+/// For those loading potentially-ancient [`ChannelMonitor`]s, deserialization is also implemented
+/// for `Option<(BlockHash, ChannelMonitor)>`. LDK can no longer deserialize a [`ChannelMonitor`]
+/// that was first created in LDK prior to 0.0.110 and last updated prior to LDK 0.0.119. In such
+/// cases, the `Option<(..)>` deserialization option may return `Ok(None)` rather than failing to
+/// deserialize, allowing you to differentiate between the two cases.
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+/// [`ChainMonitor`]: crate::chain::chainmonitor::ChainMonitor
+#[derive(uniffi::Object)]
+pub struct ChannelMonitor {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::chain::channelmonitor::ChannelMonitor<lightning::sign::InMemorySigner>>,
+}
+#[uniffi::export]
+impl ChannelMonitor {
+	/// Serialize the ChannelMonitor object into a byte array which can be read by ChannelMonitor::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner)
+	}
+	/// Returns a unique id for persisting the [`ChannelMonitor`], which is used as a key in a
+	/// key-value store.
+	///
+	/// Note: Previously, the funding outpoint was used in the [`Persist`] trait. However, since the
+	/// outpoint may change during splicing, this method is used to obtain a unique key instead. For
+	/// v1 channels, the funding outpoint is still used for backwards compatibility, whereas v2
+	/// channels use the channel id since it is fixed.
+	///
+	/// [`Persist`]: crate::chain::chainmonitor::Persist
+	pub fn persistence_key(&self) -> crate::lightning::util::persist::MonitorName {
+		let mut ret = self.inner.persistence_key();
+		crate::lightning::util::persist::MonitorName::from_native(&ret)
+	}
+	/// Gets the update_id from the latest ChannelMonitorUpdate which was applied to this
+	/// ChannelMonitor.
+	///
+	/// Note that for channels closed prior to LDK 0.1, this may return [`u64::MAX`].
+	pub fn get_latest_update_id(&self) -> u64 {
+		let mut ret = self.inner.get_latest_update_id();
+		ret
+	}
+	/// Gets the funding transaction outpoint of the channel this ChannelMonitor is monitoring for.
+	pub fn get_funding_txo(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
+		let mut ret = self.inner.get_funding_txo();
+		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: ret })
+	}
+	/// Gets the funding script of the channel this ChannelMonitor is monitoring for.
+	pub fn get_funding_script(&self) -> bitcoin::script::ScriptBuf {
+		let mut ret = self.inner.get_funding_script();
+		ret
+	}
+	/// Gets the channel_id of the channel this ChannelMonitor is monitoring for.
+	pub fn channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let mut ret = self.inner.channel_id();
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: ret })
+	}
+	/// Get the list of HTLCs who's status has been updated on chain. This should be called by
+	/// ChannelManager via [`chain::Watch::release_pending_monitor_events`].
+	pub fn get_and_clear_pending_monitor_events(&self) -> Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::MonitorEvent>> {
+		let mut ret = self.inner.get_and_clear_pending_monitor_events();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: inner_ret })).collect()
+	}
+	/// Gets the counterparty's initial commitment transaction. The returned commitment
+	/// transaction is unsigned. This is intended to be called during the initial persistence of
+	/// the monitor (inside an implementation of [`Persist::persist_new_channel`]), to allow for
+	/// watchtowers in the persistence pipeline to have enough data to form justice transactions.
+	///
+	/// This is similar to [`Self::counterparty_commitment_txs_from_update`], except
+	/// that for the initial commitment transaction, we don't have a corresponding update.
+	///
+	/// This will only return `Some` for channel monitors that have been created after upgrading
+	/// to LDK 0.0.117+.
+	///
+	/// [`Persist::persist_new_channel`]: crate::chain::chainmonitor::Persist::persist_new_channel
+	pub fn initial_counterparty_commitment_tx(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
+		let mut ret = self.inner.initial_counterparty_commitment_tx();
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: inner_ret }))
+	}
+	/// Gets all of the counterparty commitment transactions provided by the given update. This
+	/// may be empty if the update doesn't include any new counterparty commitments. Returned
+	/// commitment transactions are unsigned.
+	///
+	/// This is provided so that watchtower clients in the persistence pipeline are able to build
+	/// justice transactions for each counterparty commitment upon each update. It's intended to be
+	/// used within an implementation of [`Persist::update_persisted_channel`], which is provided
+	/// with a monitor and an update. Once revoked, signing a justice transaction can be done using
+	/// [`Self::sign_to_local_justice_tx`].
+	///
+	/// It is expected that a watchtower client may use this method to retrieve the latest counterparty
+	/// commitment transaction(s), and then hold the necessary data until a later update in which
+	/// the monitor has been updated with the corresponding revocation data, at which point the
+	/// monitor can sign the justice transaction.
+	///
+	/// This will only return a non-empty list for monitor updates that have been created after
+	/// upgrading to LDK 0.0.117+. Note that no restriction lies on the monitors themselves, which
+	/// may have been created prior to upgrading.
+	///
+	/// [`Persist::update_persisted_channel`]: crate::chain::chainmonitor::Persist::update_persisted_channel
+	pub fn counterparty_commitment_txs_from_update(&self, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> Vec<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
+		let mut ret = self.inner.counterparty_commitment_txs_from_update(&update.inner);
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: inner_ret })).collect()
+	}
+	/// Wrapper around [`EcdsaChannelSigner::sign_justice_revoked_output`] to make
+	/// signing the justice transaction easier for implementors of
+	/// [`chain::chainmonitor::Persist`]. On success this method returns the provided transaction
+	/// signing the input at `input_idx`. This method will only produce a valid signature for
+	/// a transaction spending the `to_local` output of a commitment transaction, i.e. this cannot
+	/// be used for revoked HTLC outputs.
+	///
+	/// `Value` is the value of the output being spent by the input at `input_idx`, committed
+	/// in the BIP 143 signature.
+	///
+	/// This method will only succeed if this monitor has received the revocation secret for the
+	/// provided `commitment_number`. If a commitment number is provided that does not correspond
+	/// to the commitment transaction being revoked, this will return a signed transaction, but
+	/// the signature will not be valid.
+	///
+	/// Note that due to splicing, this can also return an `Err` when the counterparty commitment
+	/// this transaction is attempting to claim is no longer valid because the corresponding funding
+	/// transaction was spliced.
+	///
+	/// [`EcdsaChannelSigner::sign_justice_revoked_output`]: crate::sign::ecdsa::EcdsaChannelSigner::sign_justice_revoked_output
+	/// [`Persist`]: crate::chain::chainmonitor::Persist
+	pub fn sign_to_local_justice_tx(&self, justice_tx: bitcoin::transaction::Transaction, input_idx: u64, value: u64, commitment_number: u64) -> Result<bitcoin::transaction::Transaction, crate::LdkError> {
+		let mut ret = self.inner.sign_to_local_justice_tx(justice_tx, input_idx as usize, value, commitment_number);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Gets the `node_id` of the counterparty for this channel.
+	pub fn get_counterparty_node_id(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = self.inner.get_counterparty_node_id();
+		ret
+	}
+	/// Gets the latest best block which was connected either via the [`chain::Listen`] or
+	/// [`chain::Confirm`] interfaces.
+	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BestBlock> {
+		let mut ret = self.inner.current_best_block();
+		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: ret })
+	}
+	/// Returns true if the monitor has pending claim requests that are not fully confirmed yet.
+	pub fn has_pending_claims(&self) -> bool {
+		let mut ret = self.inner.has_pending_claims();
+		ret
+	}
+	/// Returns the descriptors for relevant outputs (i.e., those that we can spend) within the
+	/// transaction if they exist and the transaction has at least [`ANTI_REORG_DELAY`]
+	/// confirmations. For [`SpendableOutputDescriptor::DelayedPaymentOutput`] descriptors to be
+	/// returned, the transaction must have at least `max(ANTI_REORG_DELAY, to_self_delay)`
+	/// confirmations.
+	///
+	/// Descriptors returned by this method are primarily exposed via [`Event::SpendableOutputs`]
+	/// once they are no longer under reorg risk. This method serves as a way to retrieve these
+	/// descriptors at a later time, either for historical purposes, or to replay any
+	/// missed/unhandled descriptors. For the purpose of gathering historical records, if the
+	/// channel close has fully resolved (i.e., [`ChannelMonitor::get_claimable_balances`] returns
+	/// an empty set), you can retrieve all spendable outputs by providing all descendant spending
+	/// transactions starting from the channel's funding transaction and going down three levels.
+	///
+	/// `tx` is a transaction we'll scan the outputs of. Any transaction can be provided. If any
+	/// outputs which can be spent by us are found, at least one descriptor is returned.
+	///
+	/// `confirmation_height` must be the height of the block in which `tx` was included in.
+	pub fn get_spendable_outputs(&self, tx: bitcoin::transaction::Transaction, confirmation_height: u32) -> Vec<crate::lightning::sign::SpendableOutputDescriptor> {
+		let mut ret = self.inner.get_spendable_outputs(&tx, confirmation_height);
+		ret.into_iter().map(|inner_ret| crate::lightning::sign::SpendableOutputDescriptor::from_native(&inner_ret)).collect()
+	}
+	/// Gets the balances in this channel which are either claimable by us if we were to
+	/// force-close the channel now or which are claimable on-chain (possibly awaiting
+	/// confirmation).
+	///
+	/// Any balances in the channel which are available on-chain (excluding on-chain fees) are
+	/// included here until an [`Event::SpendableOutputs`] event has been generated for the
+	/// balance, or until our counterparty has claimed the balance and accrued several
+	/// confirmations on the claim transaction.
+	///
+	/// Note that for `ChannelMonitors` which track a channel which went on-chain with versions of
+	/// LDK prior to 0.0.111, not all or excess balances may be included.
+	///
+	/// See [`Balance`] for additional details on the types of claimable balances which
+	/// may be returned here and their meanings.
+	pub fn get_claimable_balances(&self) -> Vec<crate::lightning::chain::channelmonitor::Balance> {
+		let mut ret = self.inner.get_claimable_balances();
+		ret.into_iter().map(|inner_ret| crate::lightning::chain::channelmonitor::Balance::from_native(&inner_ret)).collect()
+	}
+}
