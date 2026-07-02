@@ -57,6 +57,13 @@ iteratively. Currently mapped:
    stack: `NetworkGraph`, `P2PGossipSync`, `ProbabilisticScorer`, `CombinedScorer`, and
    `RapidGossipSync` - eg `NetworkGraph("bitcoin", logger)` works from any foreign language
    with a foreign `Logger`.
+ * Type parameters bounded directly by `EcdsaChannelSigner` are substituted with the concrete
+   `InMemorySigner` (so custom signers are not yet supported via uniffi), and generic traits
+   (eg `Persist<ChannelSigner>`) are mapped with their parameters substituted the same way.
+   Trait methods with default implementations are not exposed to foreign implementations - the
+   native default is used. Together this maps `ChannelMonitor`, the `Persist` trait, and
+   `ChainMonitor` - a `ChainMonitor` can be built entirely from a foreign language, with a
+   foreign persistence backend, fee estimator, broadcaster, and logger.
 
 Not yet mapped (roughly in planned order):
 
