@@ -21,6 +21,15 @@ pub struct IgnoringMessageHandler {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
 }
+#[uniffi::export]
+impl IgnoringMessageHandler {
+	/// Constructs a new IgnoringMessageHandler given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {
+		}) }
+	}
+}
 
 /// A dummy struct which implements `ChannelMessageHandler` without having any channels.
 /// You can provide one of these as the route_handler in a MessageHandler.
@@ -36,6 +45,30 @@ impl ErroringMessageHandler {
 	pub fn new() -> Self {
 		let mut ret = <lightning::ln::peer_handler::ErroringMessageHandler>::new();
 		Self { inner: std::sync::RwLock::new(ret) }
+	}
+}
+
+/// Provides references to trait impls which handle different types of messages.
+///
+/// Note that this object is consumed (and cannot be used again) when passed to a
+/// native function taking it.
+#[derive(uniffi::Object)]
+pub struct MessageHandler {
+	/// The underlying native Rust object, taken when consumed
+	pub(crate) inner: std::sync::Mutex<Option<lightning::ln::peer_handler::MessageHandler<std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>>>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>, std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>>>>,
+}
+#[uniffi::export]
+impl MessageHandler {
+	/// Constructs a new MessageHandler given each field
+	#[uniffi::constructor]
+	pub fn new(chan_handler: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, route_handler: std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>, onion_message_handler: std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>, custom_message_handler: std::sync::Arc<crate::lightning::ln::peer_handler::IgnoringMessageHandler>, send_only_message_handler: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>) -> Self {
+		Self { inner: std::sync::Mutex::new(Some(lightning::ln::peer_handler::MessageHandler {
+			chan_handler: std::sync::Arc::clone(&chan_handler.inner),
+			route_handler: std::sync::Arc::clone(&route_handler.inner),
+			onion_message_handler: std::sync::Arc::clone(&onion_message_handler.inner),
+			custom_message_handler: { let _ = custom_message_handler; std::sync::Arc::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) },
+			send_only_message_handler: std::sync::Arc::clone(&send_only_message_handler.inner),
+		})) }
 	}
 }
 
@@ -171,4 +204,237 @@ impl PeerDetails {
 pub struct PeerHandleError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::PeerHandleError>,
+}
+#[uniffi::export]
+impl PeerHandleError {
+	/// Constructs a new PeerHandleError given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::peer_handler::PeerHandleError {
+		}) }
+	}
+}
+
+/// A PeerManager manages a set of peers, described by their [`SocketDescriptor`] and marshalls
+/// socket events into messages which it passes on to its [`MessageHandler`].
+///
+/// Locks are taken internally, so you must never assume that reentrancy from a
+/// [`SocketDescriptor`] call back into [`PeerManager`] methods will not deadlock.
+///
+/// Calls to [`read_event`] will decode relevant messages and pass them to the
+/// [`ChannelMessageHandler`], likely doing message processing in-line. Thus, the primary form of
+/// parallelism in Rust-Lightning is in calls to [`read_event`]. Note, however, that calls to any
+/// [`PeerManager`] functions related to the same connection must occur only in serial, making new
+/// calls only after previous ones have returned.
+///
+/// Rather than using a plain [`PeerManager`], it is preferable to use either a [`SimpleArcPeerManager`]
+/// a [`SimpleRefPeerManager`], for conciseness. See their documentation for more details, but
+/// essentially you should default to using a [`SimpleRefPeerManager`], and use a
+/// [`SimpleArcPeerManager`] when you require a `PeerManager` with a static lifetime, such as when
+/// you're using lightning-net-tokio.
+///
+/// [`read_event`]: PeerManager::read_event
+#[derive(uniffi::Object)]
+pub struct PeerManager {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::ln::peer_handler::PeerManager<crate::lightning::ln::peer_handler::SocketDescriptorAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>>>,
+}
+#[uniffi::export]
+impl PeerManager {
+	/// Constructs a new `PeerManager` with the given message handlers.
+	///
+	/// `ephemeral_random_data` is used to derive per-connection ephemeral keys and must be
+	/// cryptographically secure random bytes.
+	///
+	/// `current_time` is used as an always-increasing counter that survives across restarts and is
+	/// incremented irregularly internally. In general it is best to simply use the current UNIX
+	/// timestamp, however if it is not available a persistent counter that increases once per
+	/// minute should suffice.
+	#[uniffi::constructor]
+	pub fn new(message_handler: std::sync::Arc<crate::lightning::ln::peer_handler::MessageHandler>, current_time: u32, ephemeral_random_data: Vec<u8>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::ln::peer_handler::PeerManager<crate::lightning::ln::peer_handler::SocketDescriptorAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<lightning::sign::InMemorySigner, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>>>::new(message_handler.inner.lock().unwrap().take().expect("MessageHandler was already moved into a consumer"), current_time, &(ephemeral_random_data.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }));
+		Ok(Self { inner: std::sync::Arc::new(ret) })
+	}
+	/// Returns a list of [`PeerDetails`] for connected peers that have completed the initial
+	/// handshake.
+	pub fn list_peers(&self) -> Vec<std::sync::Arc<crate::lightning::ln::peer_handler::PeerDetails>> {
+		let mut ret = self.inner.list_peers();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::peer_handler::PeerDetails { inner: std::sync::RwLock::new(inner_ret) })).collect()
+	}
+	/// Returns the [`PeerDetails`] of a connected peer that has completed the initial handshake.
+	///
+	/// Will return `None` if the peer is unknown or it hasn't completed the initial handshake.
+	pub fn peer_by_node_id(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> Option<std::sync::Arc<crate::lightning::ln::peer_handler::PeerDetails>> {
+		let mut ret = self.inner.peer_by_node_id(&their_node_id);
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::peer_handler::PeerDetails { inner: std::sync::RwLock::new(inner_ret) }))
+	}
+	/// Indicates a new outbound connection has been established to a node with the given `node_id`
+	/// and an optional remote network address.
+	///
+	/// The remote network address adds the option to report a remote IP address back to a connecting
+	/// peer using the init message.
+	/// The user should pass the remote network address of the host they are connected to.
+	///
+	/// If an `Err` is returned here you must disconnect the connection immediately.
+	///
+	/// Returns a small number of bytes to send to the remote node (currently always 50).
+	///
+	/// Panics if descriptor is duplicative with some other descriptor which has not yet been
+	/// [`socket_disconnected`].
+	///
+	/// [`socket_disconnected`]: PeerManager::socket_disconnected
+	pub fn new_outbound_connection(&self, their_node_id: bitcoin::secp256k1::PublicKey, descriptor: std::sync::Arc<dyn crate::lightning::ln::peer_handler::SocketDescriptor>, remote_network_address: Option<crate::lightning::ln::msgs::SocketAddress>) -> Result<Vec<u8>, crate::LdkError> {
+		let mut ret = self.inner.new_outbound_connection(their_node_id, crate::lightning::ln::peer_handler::SocketDescriptorAdapter { inner: descriptor }, remote_network_address.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).transpose()?);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Indicates a new inbound connection has been established to a node with an optional remote
+	/// network address.
+	///
+	/// The remote network address adds the option to report a remote IP address back to a connecting
+	/// peer using the init message.
+	/// The user should pass the remote network address of the host they are connected to.
+	///
+	/// May refuse the connection by returning an Err, but will never write bytes to the remote end
+	/// (outbound connector always speaks first). If an `Err` is returned here you must disconnect
+	/// the connection immediately.
+	///
+	/// Panics if descriptor is duplicative with some other descriptor which has not yet been
+	/// [`socket_disconnected`].
+	///
+	/// [`socket_disconnected`]: PeerManager::socket_disconnected
+	pub fn new_inbound_connection(&self, descriptor: std::sync::Arc<dyn crate::lightning::ln::peer_handler::SocketDescriptor>, remote_network_address: Option<crate::lightning::ln::msgs::SocketAddress>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.new_inbound_connection(crate::lightning::ln::peer_handler::SocketDescriptorAdapter { inner: descriptor }, remote_network_address.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).transpose()?);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Indicates that there is room to write data to the given socket descriptor.
+	///
+	/// May return an Err to indicate that the connection should be closed.
+	///
+	/// May call [`send_data`] on the descriptor passed in (or an equal descriptor) before
+	/// returning. Thus, be very careful with reentrancy issues! The invariants around calling
+	/// [`write_buffer_space_avail`] in case a write did not fully complete must still hold - be
+	/// ready to call [`write_buffer_space_avail`] again if a write call generated here isn't
+	/// sufficient!
+	///
+	/// [`send_data`]: SocketDescriptor::send_data
+	/// [`write_buffer_space_avail`]: PeerManager::write_buffer_space_avail
+	pub fn write_buffer_space_avail(&self, descriptor: std::sync::Arc<dyn crate::lightning::ln::peer_handler::SocketDescriptor>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.write_buffer_space_avail(&mut (crate::lightning::ln::peer_handler::SocketDescriptorAdapter { inner: descriptor }));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Indicates that data was read from the given socket descriptor.
+	///
+	/// May return an Err to indicate that the connection should be closed.
+	///
+	/// Will *not* call back into [`send_data`] on any descriptors to avoid reentrancy complexity.
+	/// Thus, however, you should call [`process_events`] after any `read_event` to generate
+	/// [`send_data`] calls to handle responses. This is also important to give [`send_data`] calls
+	/// a chance to pause reads if too many messages have been queued in response allowing a peer
+	/// to bloat our memory.
+	///
+	/// In order to avoid processing too many messages at once per peer, `data` should be on the
+	/// order of 4KiB.
+	///
+	/// [`send_data`]: SocketDescriptor::send_data
+	/// [`process_events`]: PeerManager::process_events
+	pub fn read_event(&self, peer_descriptor: std::sync::Arc<dyn crate::lightning::ln::peer_handler::SocketDescriptor>, data: Vec<u8>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.read_event(&mut (crate::lightning::ln::peer_handler::SocketDescriptorAdapter { inner: peer_descriptor }), &data);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Checks for any events generated by our handlers and processes them. Includes sending most
+	/// response messages as well as messages generated by calls to handler functions directly (eg
+	/// functions like [`ChannelManager::process_pending_htlc_forwards`] or [`send_payment`]).
+	///
+	/// May call [`send_data`] on [`SocketDescriptor`]s. Thus, be very careful with reentrancy
+	/// issues!
+	///
+	/// This should be called any time we may have messages to send. It is automatically called by
+	/// [`lightning-net-tokio`] after processing incoming messages, and by
+	/// [`lightning-background-processor`] when channel state has changed. Therefore, If you are not
+	/// using both [`lightning-net-tokio`] and [`lightning-background-processor`], you may need to call
+	/// this function manually to prevent messages from being delayed.
+	///
+	/// Note that if there are any other calls to this function waiting on lock(s) this may return
+	/// without doing any work. All available events that need handling will be handled before the
+	/// other calls return.
+	///
+	/// [`send_payment`]: crate::ln::channelmanager::ChannelManager::send_payment
+	/// [`ChannelManager::process_pending_htlc_forwards`]: crate::ln::channelmanager::ChannelManager::process_pending_htlc_forwards
+	/// [`send_data`]: SocketDescriptor::send_data
+	/// [`lightning-net-tokio`]: https://docs.rs/lightning-net-tokio/latest/lightning_net_tokio
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn process_events(&self) {
+		let mut ret = self.inner.process_events();
+		ret
+	}
+	/// Indicates that the given socket descriptor's connection is now closed.
+	pub fn socket_disconnected(&self, descriptor: std::sync::Arc<dyn crate::lightning::ln::peer_handler::SocketDescriptor>) {
+		let mut ret = self.inner.socket_disconnected(&(crate::lightning::ln::peer_handler::SocketDescriptorAdapter { inner: descriptor }));
+		ret
+	}
+	/// Disconnect a peer given its node id.
+	///
+	/// If a peer is connected, this will call [`disconnect_socket`] on the descriptor for the
+	/// peer. Thus, be very careful about reentrancy issues.
+	///
+	/// [`disconnect_socket`]: SocketDescriptor::disconnect_socket
+	pub fn disconnect_by_node_id(&self, node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = self.inner.disconnect_by_node_id(node_id);
+		ret
+	}
+	/// Disconnects all currently-connected peers. This is useful on platforms where there may be
+	/// an indication that TCP sockets have stalled even if we weren't around to time them out
+	/// using regular ping/pongs.
+	pub fn disconnect_all_peers(&self) {
+		let mut ret = self.inner.disconnect_all_peers();
+		ret
+	}
+	/// Send pings to each peer and disconnect those which did not respond to the last round of
+	/// pings.
+	///
+	/// This may be called on any timescale you want, however, roughly once every ten seconds is
+	/// preferred. The call rate determines both how often we send a ping to our peers and how much
+	/// time they have to respond before we disconnect them.
+	///
+	/// May call [`send_data`] on all [`SocketDescriptor`]s. Thus, be very careful with reentrancy
+	/// issues!
+	///
+	/// [`send_data`]: SocketDescriptor::send_data
+	pub fn timer_tick_occurred(&self) {
+		let mut ret = self.inner.timer_tick_occurred();
+		ret
+	}
+	/// Generates a signed node_announcement from the given arguments, sending it to all connected
+	/// peers. Note that peers will likely ignore this message unless we have at least one public
+	/// channel which has at least six confirmations on-chain.
+	///
+	/// `rgb` is a node \"color\" and `alias` is a printable human-readable string to describe this
+	/// node to humans. They carry no in-protocol meaning.
+	///
+	/// `addresses` represent the set (possibly empty) of socket addresses on which this node
+	/// accepts incoming connections. These will be included in the node_announcement, publicly
+	/// tying these addresses together and to this node. If you wish to preserve user privacy,
+	/// addresses should likely contain only Tor Onion addresses.
+	///
+	/// Panics if `addresses` is absurdly large (more than 100).
+	///
+	/// [`get_and_clear_pending_msg_events`]: BaseMessageHandler::get_and_clear_pending_msg_events
+	pub fn broadcast_node_announcement(&self, rgb: Vec<u8>, alias: Vec<u8>, addresses: Vec<crate::lightning::ln::msgs::SocketAddress>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.broadcast_node_announcement(rgb.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?, alias.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?, addresses.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?);
+		let _ = ret;
+		Ok(())
+	}
 }

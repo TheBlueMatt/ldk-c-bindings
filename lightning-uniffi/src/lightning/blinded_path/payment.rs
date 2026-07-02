@@ -683,6 +683,12 @@ pub struct Bolt12RefundContext {
 }
 #[uniffi::export]
 impl Bolt12RefundContext {
+	/// Constructs a new Bolt12RefundContext given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::Bolt12RefundContext {
+		}) }
+	}
 	/// Serialize the Bolt12RefundContext object into a byte array which can be read by Bolt12RefundContext::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())

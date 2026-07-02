@@ -264,6 +264,12 @@ pub struct StaticInvoicePersisted {
 }
 #[uniffi::export]
 impl StaticInvoicePersisted {
+	/// Constructs a new StaticInvoicePersisted given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::async_payments::StaticInvoicePersisted {
+		}) }
+	}
 	/// Serialize the StaticInvoicePersisted object into a byte array which can be read by StaticInvoicePersisted::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -288,6 +294,12 @@ pub struct HeldHtlcAvailable {
 }
 #[uniffi::export]
 impl HeldHtlcAvailable {
+	/// Constructs a new HeldHtlcAvailable given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::async_payments::HeldHtlcAvailable {
+		}) }
+	}
 	/// Serialize the HeldHtlcAvailable object into a byte array which can be read by HeldHtlcAvailable::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -310,6 +322,12 @@ pub struct ReleaseHeldHtlc {
 }
 #[uniffi::export]
 impl ReleaseHeldHtlc {
+	/// Constructs a new ReleaseHeldHtlc given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::async_payments::ReleaseHeldHtlc {
+		}) }
+	}
 	/// Serialize the ReleaseHeldHtlc object into a byte array which can be read by ReleaseHeldHtlc::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())

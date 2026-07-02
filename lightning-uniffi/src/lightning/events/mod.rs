@@ -834,6 +834,15 @@ pub struct ReplayEvent {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::events::ReplayEvent>,
 }
+#[uniffi::export]
+impl ReplayEvent {
+	/// Constructs a new ReplayEvent given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::events::ReplayEvent(
+		)) }
+	}
+}
 
 /// A trait implemented for objects handling events from [`EventsProvider`].
 ///

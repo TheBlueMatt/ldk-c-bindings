@@ -104,6 +104,15 @@ pub struct EmptyNodeIdLookUp {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::EmptyNodeIdLookUp>,
 }
+#[uniffi::export]
+impl EmptyNodeIdLookUp {
+	/// Constructs a new EmptyNodeIdLookUp given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::EmptyNodeIdLookUp {
+		}) }
+	}
+}
 
 /// EmptyNodeIdLookUp can be used directly anywhere an implementation of NodeIdLookUp is expected,
 /// using its native implementation of the trait.
