@@ -64,6 +64,13 @@ iteratively. Currently mapped:
    native default is used. Together this maps `ChannelMonitor`, the `Persist` trait, and
    `ChainMonitor` - a `ChainMonitor` can be built entirely from a foreign language, with a
    foreign persistence backend, fee estimator, broadcaster, and logger.
+ * Traits with associated types bounded by `EcdsaChannelSigner` map with the associated type
+   projected to `InMemorySigner`, which (along with `Scalar`/`SharedSecret`/
+   `RecoverableSignature`/`u128` custom types) maps the `NodeSigner` and `SignerProvider`
+   signer traits. Where a generic parameter is bounded by a trait which cannot be mapped
+   (eg `chain::Watch`), but exactly one mapped generic type implements it natively (eg
+   `ChainMonitor`), that object is substituted instead (deferred until trait mapping decisions
+   settle, so the two never disagree).
 
 Not yet mapped (roughly in planned order):
 
@@ -72,10 +79,11 @@ Not yet mapped (roughly in planned order):
    to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
  * Traits with associated types, non-trivial supertraits, `Result`-returning methods (foreign
    errors cannot yet be mapped into native error types), or methods returning references.
- * The remaining generic machinery: `ChannelManager`, `ChainMonitor`, `PeerManager`,
-   `OnionMessenger`, etc. These require mapping their (much more complex) trait parameters -
-   signers (`EcdsaChannelSigner` and friends, with associated types), `Watch`/`Persist`
-   (generic over the signer), `NodeSigner`/`SignerProvider`, and the message handler traits.
+ * `ChannelManager` itself - its last unresolved parameter chain is `R: Deref<Target: Router>`,
+   as `DefaultRouter`'s scorer parameter is bounded by the higher-ranked
+   `for<'a> LockableScore<'a>` (and `ScoreLookUp` takes lifetime-generic `CandidateRouteHop`s),
+   which needs a dedicated locking/scoring strategy. `PeerManager`/`OnionMessenger` further
+   need the message-handler traits.
 
 ## Building
 

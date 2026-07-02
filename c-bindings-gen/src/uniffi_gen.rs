@@ -76,7 +76,10 @@ pub struct UniffiTypes<'a> {
 	pub mirror_enums: HashMap<String, bool>,
 	/// Traits which are mapped as uniffi callback interfaces (implementable in foreign
 	/// languages), with an adapter struct implementing the native trait.
-	pub traits: HashMap<String, (&'a syn::ItemTrait, Vec<String>)>,
+	/// The value contains the trait's AST, the substitutions for any generic parameters (used
+	/// to instantiate the native trait in the adapter's impl), and the concrete substitutions
+	/// for any associated types.
+	pub traits: HashMap<String, (&'a syn::ItemTrait, Vec<String>, Vec<(String, String)>)>,
 	/// Exported structs with no fields, which can be constructed out of thin air (eg to map
 	/// foreign errors into native ones). The value indicates whether the struct is a
 	/// tuple-style struct (`struct X();`, constructed as `X()`) rather than a unit struct
@@ -176,6 +179,34 @@ fn is_unit_enum(e: &syn::ItemEnum) -> bool {
 	true
 }
 
+/// Resolves a trait bound (on a Deref target) to a parameter substitution: either the trait is
+/// mapped (foreign-implementable, substituted with its adapter), or exactly one mapped shared
+/// object implements it natively (eg chain::Watch, implemented by ChainMonitor), in which case
+/// that object is substituted (shared with the object's wrapper).
+fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>) -> Option<ParamSubst> {
+	if uniffi.traits.contains_key(trait_path) {
+		return Some(ParamSubst::TraitAdapter(trait_path.to_owned()));
+	}
+	// A trait which may still be mapped in a later decision round must not (yet) fall back to
+	// an implementor substitution, as the final mapping must be used consistently.
+	if pending_traits.contains(trait_path) { return None; }
+	if let Some(implementors) = crate_types.traits_impld.get(trait_path) {
+		let unique: HashSet<&String> = implementors.iter().collect();
+		let mut mapped = unique.iter().filter_map(|imp| {
+			match uniffi.objects.get(*imp) {
+				Some((Some(instantiation), _)) => Some(((**imp).clone(), instantiation.clone())),
+				_ => None,
+			}
+		});
+		if let Some((path, instantiation)) = mapped.next() {
+			if mapped.next().is_none() {
+				return Some(ParamSubst::SharedObjParam(path, instantiation));
+			}
+		}
+	}
+	None
+}
+
 /// Attempts to resolve each generic type parameter of a generic type (or impl block) to a
 /// concrete substitution, returning None if any parameter cannot (yet) be substituted.
 ///
@@ -184,7 +215,7 @@ fn is_unit_enum(e: &syn::ItemEnum) -> bool {
 /// Arc of the trait's adapter struct. Parameters `Deref` bound with their `Target` bound to
 /// (an instantiation of) an already-mapped generic type (`P: Deref<Target = Ty<...>>`) are
 /// substituted with the Arc shared with the object wrapping that type.
-fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, uniffi: &UniffiTypes) -> Option<Vec<(String, ParamSubst)>> {
+fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>) -> Option<Vec<(String, ParamSubst)>> {
 	// First learn any `where P::Target: Trait` bounds
 	let mut where_target_traits = HashMap::new();
 	if let Some(wc) = &generics.where_clause {
@@ -197,7 +228,7 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, u
 						for bound in t.bounds.iter() {
 							if let syn::TypeParamBound::Trait(tr) = bound {
 								if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
-									if uniffi.traits.contains_key(&resolved) {
+									if trait_bound_subst(&resolved, crate_types, uniffi, pending_traits).is_some() {
 										where_target_traits.insert(param.clone(), resolved);
 									}
 								}
@@ -253,8 +284,8 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, u
 							for cbound in constraint.bounds.iter() {
 								if let syn::TypeParamBound::Trait(tr) = cbound {
 									if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
-										if uniffi.traits.contains_key(&resolved) {
-											subst = Some(ParamSubst::TraitAdapter(resolved));
+										if let Some(s) = trait_bound_subst(&resolved, crate_types, uniffi, pending_traits) {
+											subst = Some(s);
 										}
 									}
 								}
@@ -266,7 +297,7 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, u
 			}
 			if subst.is_none() {
 				if let Some(trait_path) = where_target_traits.get(&param_name) {
-					subst = Some(ParamSubst::TraitAdapter(trait_path.clone()));
+					subst = trait_bound_subst(trait_path, crate_types, uniffi, pending_traits);
 				}
 			}
 		}
@@ -277,6 +308,46 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, u
 	}
 	if substs.is_empty() { return None; }
 	Some(substs)
+}
+
+/// Clones the given type, substituting `Self::X` associated-type projections per the given
+/// (associated type name -> concrete native path) map.
+fn subst_assoc(ty: &syn::Type, assoc_substs: &[(String, String)]) -> syn::Type {
+	let mut ty = ty.clone();
+	subst_assoc_in_place(&mut ty, assoc_substs);
+	ty
+}
+fn subst_assoc_in_place(ty: &mut syn::Type, assoc_substs: &[(String, String)]) {
+	match ty {
+		syn::Type::Path(p) => {
+			if p.qself.is_none() && p.path.segments.len() == 2 &&
+					format!("{}", p.path.segments[0].ident) == "Self" {
+				let assoc_name = format!("{}", p.path.segments[1].ident);
+				if let Some((_, concrete)) = assoc_substs.iter().find(|(name, _)| *name == assoc_name) {
+					*ty = syn::parse_str(concrete).expect("native paths are valid types");
+					return;
+				}
+			}
+			for seg in p.path.segments.iter_mut() {
+				if let syn::PathArguments::AngleBracketed(args) = &mut seg.arguments {
+					for arg in args.args.iter_mut() {
+						if let syn::GenericArgument::Type(t) = arg {
+							subst_assoc_in_place(t, assoc_substs);
+						}
+					}
+				}
+			}
+		},
+		syn::Type::Reference(r) => subst_assoc_in_place(&mut r.elem, assoc_substs),
+		syn::Type::Slice(s) => subst_assoc_in_place(&mut s.elem, assoc_substs),
+		syn::Type::Array(a) => subst_assoc_in_place(&mut a.elem, assoc_substs),
+		syn::Type::Tuple(t) => {
+			for elem in t.elems.iter_mut() {
+				subst_assoc_in_place(elem, assoc_substs);
+			}
+		},
+		_ => {},
+	}
 }
 
 /// Returns true if all variants of the given enum are exported (and it thus may be mirrorable).
@@ -458,8 +529,17 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// ChannelMonitor generic struct), so we iterate rounds of both until no progress is made.
 	let mut remaining_traits = trait_candidates;
 	let mut remaining_generics = generic_candidates;
+	// In the first stage, parameters bounded by not-yet-decided trait candidates are deferred;
+	// once no further progress is made, a second stage allows falling back to implementor
+	// substitutions for traits which will never be mapped (eg chain::Watch).
+	let mut allow_impl_fallback = false;
 	loop {
 		let mut progressed = false;
+		let pending_traits: HashSet<String> = if allow_impl_fallback {
+			HashSet::new()
+		} else {
+			remaining_traits.iter().map(|(_, path, _)| path.clone()).collect()
+		};
 
 		let mut next_traits = Vec::new();
 		for (module, path, t) in remaining_traits {
@@ -469,9 +549,29 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let substs = if t.generics.params.is_empty() {
 				Some(Vec::new())
 			} else {
-				resolve_generic_params(&t.generics, &resolver, &uniffi)
+				resolve_generic_params(&t.generics, &resolver, crate_types, &uniffi, &pending_traits)
 			};
 			let mut mappable = substs.is_some();
+			let mut assoc_substs = Vec::new();
+			if mappable {
+				// Associated types bounded by the ECDSA signer trait are substituted with the
+				// concrete in-memory signer (like generic parameters, see ParamSubst::Concrete)
+				for item in t.items.iter() {
+					if let syn::TraitItem::Type(at) = item {
+						let mut substituted = false;
+						for bound in at.bounds.iter() {
+							if let syn::TypeParamBound::Trait(tr) = bound {
+								if resolver.maybe_resolve_path(&tr.path, None).as_deref() ==
+										Some("lightning::sign::ecdsa::EcdsaChannelSigner") {
+									assoc_substs.push((format!("{}", at.ident), "lightning::sign::InMemorySigner".to_owned()));
+									substituted = true;
+								}
+							}
+						}
+						if !substituted { mappable = false; break; }
+					}
+				}
+			}
 			if mappable {
 				for item in t.items.iter() {
 					match item {
@@ -480,19 +580,20 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 							// implementations - the native default is used instead.
 							if m.default.is_some() { continue; }
 							if export_status(&m.attrs) != ExportStatus::Export { mappable = false; break; }
-							if map_trait_method(&m.sig, &resolver, crate_types, &uniffi).is_none() {
+							if map_trait_method(&m.sig, &assoc_substs, &resolver, crate_types, &uniffi).is_none() {
 								mappable = false;
 								break;
 							}
 						},
-						// Traits with associated types/consts cannot be mapped
+						syn::TraitItem::Type(_) => {},
+						// Traits with associated consts cannot be mapped
 						_ => { mappable = false; break; },
 					}
 				}
 			}
 			if mappable {
 				let subst_tys = substs.unwrap().iter().map(|(_, subst)| subst.native_ty()).collect();
-				uniffi.traits.insert(path, (t, subst_tys));
+				uniffi.traits.insert(path, (t, subst_tys, assoc_substs));
 				progressed = true;
 			} else {
 				// The method may only be unmappable until some other type is decided, so retry
@@ -507,7 +608,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let items = &ast_storage.modules.get(&module).unwrap().items;
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
-			match resolve_generic_params(&s.generics, &resolver, &uniffi) {
+			match resolve_generic_params(&s.generics, &resolver, crate_types, &uniffi, &pending_traits) {
 				Some(substs) => {
 					let mut instantiation = format!("{}<", path);
 					for (idx, (_, subst)) in substs.iter().enumerate() {
@@ -523,7 +624,13 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 		remaining_generics = next_generics;
 
-		if !progressed { break; }
+		if !progressed {
+			if !allow_impl_fallback {
+				allow_impl_fallback = true;
+			} else {
+				break;
+			}
+		}
 	}
 
 	uniffi
@@ -1156,7 +1263,7 @@ impl TraitRet {
 /// Maps a native trait method into per-argument conversions and a return conversion, or None if
 /// the method (and thus its trait) cannot be mapped. Note that trait method returns are
 /// converted uniffi-to-native (the implementation may be foreign).
-fn map_trait_method(sig: &syn::Signature, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<(Vec<(String, TraitArgConv)>, TraitRet)> {
+fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<(Vec<(String, TraitArgConv)>, TraitRet)> {
 	if sig.asyncness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || sig.variadic.is_some() {
 		return None;
 	}
@@ -1177,7 +1284,8 @@ fn map_trait_method(sig: &syn::Signature, resolver: &ImportResolver, crate_types
 				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 					format!("{}", id.ident)
 				} else { return None; };
-				args.push((arg_name, map_trait_arg_ty(&arg.ty, resolver, crate_types, uniffi)?));
+				let arg_ty = subst_assoc(&arg.ty, assoc_substs);
+				args.push((arg_name, map_trait_arg_ty(&arg_ty, resolver, crate_types, uniffi)?));
 			},
 		}
 	}
@@ -1186,7 +1294,8 @@ fn map_trait_method(sig: &syn::Signature, resolver: &ImportResolver, crate_types
 	let ret = match &sig.output {
 		syn::ReturnType::Default => TraitRet::Unit,
 		syn::ReturnType::Type(_, ty) => {
-			match &**ty {
+			let ty = subst_assoc(ty, assoc_substs);
+			match &ty {
 				syn::Type::Tuple(tup) if tup.elems.is_empty() => TraitRet::Unit,
 				// Returning references from a (possibly-foreign) implementation would require
 				// stashing the returned object somewhere, which we don't (yet) support.
@@ -1907,7 +2016,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 	};
 	let mut done_traits = HashSet::new();
 	for trait_path in impl_list.iter() {
-		let (t, _) = match uniffi.traits.get(trait_path) {
+		let (t, _, assoc_substs) = match uniffi.traits.get(trait_path) {
 			Some(t) => t,
 			None => continue,
 		};
@@ -1924,9 +2033,10 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		let mut methods = Vec::new();
 		let mut mappable = true;
 		for item in t.items.iter() {
+			if let syn::TraitItem::Type(_) = item { continue; }
 			if let syn::TraitItem::Method(m) = item {
 				if m.default.is_some() { continue; }
-				match map_trait_method(&m.sig, &resolver, crate_types, uniffi) {
+				match map_trait_method(&m.sig, assoc_substs, &resolver, crate_types, uniffi) {
 					Some((args, ret)) => {
 						// Slice-of-references and Option-of-reference arguments would require
 						// statement-form temporaries
@@ -2005,7 +2115,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let trait_name = format!("{}", t.ident);
 	let native_path = format!("{}::{}", module, trait_name);
-	let subst_tys = &uniffi.traits.get(&native_path).expect("mapped traits are tracked").1;
+	let (_, subst_tys, assoc_substs) = uniffi.traits.get(&native_path).expect("mapped traits are tracked");
 	let native_impl_target = if subst_tys.is_empty() {
 		native_path.clone()
 	} else {
@@ -2015,13 +2125,17 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, r
 
 	let mut methods = Vec::new();
 	for item in t.items.iter() {
-		if let syn::TraitItem::Method(m) = item {
-			// Default-implemented methods are not exposed - the native default is used
-			if m.default.is_some() { continue; }
-			let (args, ret) = map_trait_method(&m.sig, resolver, crate_types, uniffi)
-				.expect("mapped traits have mappable methods");
-			methods.push((&m.sig.ident, &m.attrs, args, ret));
-		} else { unreachable!("mapped traits only contain methods"); }
+		match item {
+			syn::TraitItem::Method(m) => {
+				// Default-implemented methods are not exposed - the native default is used
+				if m.default.is_some() { continue; }
+				let (args, ret) = map_trait_method(&m.sig, assoc_substs, resolver, crate_types, uniffi)
+					.expect("mapped traits have mappable methods");
+				methods.push((&m.sig.ident, &m.attrs, args, ret));
+			},
+			syn::TraitItem::Type(_) => {},
+			_ => unreachable!("mapped traits only contain methods and associated types"),
+		}
 	}
 
 	writeln!(w, "").unwrap();
@@ -2058,6 +2172,9 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, r
 		writeln!(w, "}}").unwrap();
 	}
 	writeln!(w, "impl {} for {}Adapter {{", native_impl_target, trait_name).unwrap();
+	for (assoc_name, concrete) in assoc_substs.iter() {
+		writeln!(w, "\ttype {} = {};", assoc_name, concrete).unwrap();
+	}
 	for (ident, _, args, ret) in methods.iter() {
 		write!(w, "\tfn {}(&self", ident).unwrap();
 		for (arg_name, conv) in args.iter() {
@@ -2716,7 +2833,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							let param_substs = if i.generics.params.is_empty() {
 								HashMap::new()
 							} else {
-								match resolve_generic_params(&i.generics, &resolver, uniffi) {
+								match resolve_generic_params(&i.generics, &resolver, crate_types, uniffi, &HashSet::new()) {
 									Some(substs) => substs.into_iter().collect(),
 									None => continue,
 								}
@@ -2731,7 +2848,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						let param_substs = if i.generics.params.is_empty() {
 							HashMap::new()
 						} else {
-							match resolve_generic_params(&i.generics, &resolver, uniffi) {
+							match resolve_generic_params(&i.generics, &resolver, crate_types, uniffi, &HashSet::new()) {
 								Some(substs) => substs.into_iter().collect(),
 								None => {
 									eprintln!("Skipping uniffi mapping of methods in a generic impl block for {}", resolved);
