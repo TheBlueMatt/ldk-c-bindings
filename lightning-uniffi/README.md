@@ -40,12 +40,16 @@ iteratively. Currently mapped:
  * Traits whose methods are all mappable (and whose supertraits are limited to
    Send/Sync/Clone/Debug) as uniffi callback interfaces, implementable in foreign languages
    (currently `Logger`, `FeeEstimator`, `BroadcasterInterface`, `UtxoLookup`, `NodeIdLookUp`,
-   `FutureCallback`, `EntropySource`, `EventHandler`, and `KVStoreSync`). For each, a `*Adapter`
-   struct implements the native rust-lightning trait for (possibly-foreign) implementations,
-   for use by the generic machinery as it gets mapped. Trait methods returning fixed-size byte
-   arrays panic if the implementation returns the wrong number of bytes, and methods returning
-   `Result`s are mapped when the native error type can be built from an error message (io) or
-   out of thin air (empty structs like `ReplayEvent`).
+   `FutureCallback`, `EntropySource`, `EventHandler`, `KVStoreSync`, `Filter`, and several
+   more). For each, a `*Adapter` struct implements the native rust-lightning trait for
+   (possibly-foreign) implementations, for use by the generic machinery as it gets mapped.
+   Trait methods returning fixed-size byte arrays panic if the implementation returns the wrong
+   number of bytes, and methods returning `Result`s are mapped when the native error type can
+   be built from an error message (io), out of thin air (empty structs like `ReplayEvent`), or
+   is the unit type.
+ * Where a mapped object's native type implements a mapped trait, the object exports that trait
+   implementation and can be used directly anywhere an implementation of the trait is expected -
+   eg a `FilesystemStore` is a `KVStoreSync` and a `KeysManager` is an `EntropySource`.
  * Generic types whose type parameters are all `Deref`s to either mapped traits (substituted
    with the trait's adapter) or to other mapped generic types (substituted with the shared
    native object). Such objects hold their native type via an `Arc` so they can be shared
