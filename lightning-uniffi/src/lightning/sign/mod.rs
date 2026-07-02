@@ -549,6 +549,53 @@ impl lightning::sign::EntropySource for EntropySourceAdapter {
 	}
 }
 
+/// A synchronous helper trait that describes an on-chain wallet capable of returning a (change) destination script.
+#[uniffi::export(with_foreign)]
+pub trait ChangeDestinationSourceSync: Send + Sync {
+	/// Returns a script pubkey which can be used as a change destination for
+	/// [`OutputSpender::spend_spendable_outputs`].
+	///
+	/// This method should return a different value each time it is called, to avoid linking
+	/// on-chain funds controlled to the same user.
+	fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of ChangeDestinationSourceSync,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct ChangeDestinationSourceSyncAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn ChangeDestinationSourceSync>,
+}
+impl lightning::sign::ChangeDestinationSourceSync for ChangeDestinationSourceSyncAdapter {
+	fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
+		let mut ret = self.inner.get_change_destination_script();
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+
+/// A wrapper around [`ChangeDestinationSource`] to allow for async calls.
+///
+/// You should likely never use this directly but rather allow LDK to build this when required to
+/// build higher-level sync wrappers.
+#[derive(uniffi::Object)]
+pub struct ChangeDestinationSourceSyncWrapper {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::sign::ChangeDestinationSourceSyncWrapper<std::sync::Arc<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>>>,
+}
+#[uniffi::export]
+impl ChangeDestinationSourceSyncWrapper {
+	/// Creates a new [`ChangeDestinationSourceSyncWrapper`].
+	#[uniffi::constructor]
+	pub fn new(source: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>) -> Self {
+		let mut ret = <lightning::sign::ChangeDestinationSourceSyncWrapper<std::sync::Arc<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>>>::new(std::sync::Arc::new(crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: source }));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+}
+
 /// A simple implementation of [`EcdsaChannelSigner`] that just keeps the private keys in memory.
 ///
 /// This implementation performs no policy checks and is insufficient by itself as
@@ -585,6 +632,16 @@ impl InMemorySigner {
 	pub fn funding_key(&self, splice_parent_funding_txid: Option<bitcoin::hash_types::Txid>) -> bitcoin::secp256k1::SecretKey {
 		let mut ret = self.inner.funding_key(splice_parent_funding_txid.map(|inner_arg| inner_arg));
 		ret
+	}
+}
+
+/// InMemorySigner can be used directly anywhere an implementation of EntropySource is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl EntropySource for InMemorySigner {
+	fn get_secure_random_bytes(&self) -> Vec<u8> {
+		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&self.inner);
+		ret.to_vec()
 	}
 }
 
@@ -647,6 +704,16 @@ impl KeysManager {
 	}
 }
 
+/// KeysManager can be used directly anywhere an implementation of EntropySource is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl EntropySource for KeysManager {
+	fn get_secure_random_bytes(&self) -> Vec<u8> {
+		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&self.inner);
+		ret.to_vec()
+	}
+}
+
 /// Similar to [`KeysManager`], but allows the node using this struct to receive phantom node
 /// payments.
 ///
@@ -703,6 +770,16 @@ impl PhantomKeysManager {
 	}
 }
 
+/// PhantomKeysManager can be used directly anywhere an implementation of EntropySource is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl EntropySource for PhantomKeysManager {
+	fn get_secure_random_bytes(&self) -> Vec<u8> {
+		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&self.inner);
+		ret.to_vec()
+	}
+}
+
 /// An implementation of [`EntropySource`] using ChaCha20.
 #[derive(uniffi::Object)]
 pub struct RandomBytes {
@@ -716,5 +793,15 @@ impl RandomBytes {
 	pub fn new(seed: Vec<u8>) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::sign::RandomBytes>::new(seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
 		Ok(Self { inner: ret })
+	}
+}
+
+/// RandomBytes can be used directly anywhere an implementation of EntropySource is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl EntropySource for RandomBytes {
+	fn get_secure_random_bytes(&self) -> Vec<u8> {
+		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&self.inner);
+		ret.to_vec()
 	}
 }

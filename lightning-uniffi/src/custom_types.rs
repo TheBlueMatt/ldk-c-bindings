@@ -179,6 +179,14 @@ uniffi::custom_type!(LockTime, u32, {
 	try_lift: |v| Ok(bitcoin::locktime::absolute::LockTime::from_consensus(v)),
 });
 
+/// A filesystem path, passed across the FFI as a (UTF-8) string.
+pub use std::path::PathBuf;
+uniffi::custom_type!(PathBuf, String, {
+	remote,
+	lower: |path| path.to_string_lossy().into_owned(),
+	try_lift: |v| Ok(std::path::PathBuf::from(v)),
+});
+
 /// The hash of a lightning payment, passed across the FFI as 32 bytes.
 pub use lightning_types::payment::PaymentHash;
 uniffi::custom_type!(PaymentHash, Vec<u8>, {

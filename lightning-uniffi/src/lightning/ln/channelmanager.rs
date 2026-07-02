@@ -217,6 +217,37 @@ impl BlindedFailure {
 	}
 }
 
+/// A trait defining behavior for creating and verifing the HMAC for authenticating a given data.
+#[uniffi::export(with_foreign)]
+pub trait Verification: Send + Sync {
+	/// Constructs an HMAC to include in [`OffersContext`] for the data along with the given
+	/// [`Nonce`].
+	fn hmac_for_offer_payment(&self, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Vec<u8>;
+	/// Authenticates the data using an HMAC and a [`Nonce`] taken from an [`OffersContext`].
+	fn verify_for_offer_payment(&self, hmac: Vec<u8>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<(), crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of Verification,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct VerificationAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Verification>,
+}
+impl lightning::ln::channelmanager::Verification for VerificationAdapter {
+	fn hmac_for_offer_payment(&self, nonce: lightning::offers::nonce::Nonce, expanded_key: &lightning::ln::inbound_payment::ExpandedKey) -> [u8; 32] {
+		let mut ret = self.inner.hmac_for_offer_payment(std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: nonce }), std::sync::Arc::new(crate::lightning::ln::inbound_payment::ExpandedKey { inner: Clone::clone(expanded_key) }));
+		TryInto::<[u8; 32]>::try_into(ret).expect("trait implementations must return the correct number of bytes")
+	}
+	fn verify_for_offer_payment(&self, hmac: [u8; 32], nonce: lightning::offers::nonce::Nonce, expanded_key: &lightning::ln::inbound_payment::ExpandedKey) -> Result<(), ()> {
+		let mut ret = self.inner.verify_for_offer_payment(hmac.to_vec(), std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: nonce }), std::sync::Arc::new(crate::lightning::ln::inbound_payment::ExpandedKey { inner: Clone::clone(expanded_key) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+
 /// Optional arguments to [`ChannelManager::pay_for_offer`]
 ///and [`ChannelManager::pay_for_offer_from_human_readable_name`]
 /// .

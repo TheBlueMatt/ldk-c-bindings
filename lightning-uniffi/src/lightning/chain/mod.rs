@@ -158,6 +158,66 @@ impl ChannelMonitorUpdateStatus {
 	}
 }
 
+/// The `Filter` trait defines behavior for indicating chain activity of interest pertaining to
+/// channels.
+///
+/// This is useful in order to have a [`Watch`] implementation convey to a chain source which
+/// transactions to be notified of. Notification may take the form of pre-filtering blocks or, in
+/// the case of [BIP 157]/[BIP 158], only fetching a block if the compact filter matches. If
+/// receiving full blocks from a chain source, any further filtering is unnecessary.
+///
+/// After an output has been registered, subsequent block retrievals from the chain source must not
+/// exclude any transactions matching the new criteria nor any in-block descendants of such
+/// transactions.
+///
+/// Note that use as part of a [`Watch`] implementation involves reentrancy. Therefore, the `Filter`
+/// should not block on I/O. Implementations should instead queue the newly monitored data to be
+/// processed later. Then, in order to block until the data has been processed, any [`Watch`]
+/// invocation that has called the `Filter` must return [`InProgress`].
+///
+/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
+/// [BIP 157]: https://github.com/bitcoin/bips/blob/master/bip-0157.mediawiki
+/// [BIP 158]: https://github.com/bitcoin/bips/blob/master/bip-0158.mediawiki
+#[uniffi::export(with_foreign)]
+pub trait Filter: Send + Sync {
+	/// Registers interest in a transaction with `txid` and having an output with `script_pubkey` as
+	/// a spending condition.
+	///
+	/// This may be used, for example, to monitor for when a funding transaction confirms.
+	///
+	/// The `script_pubkey` is provided for informational purposes and may be useful for block
+	/// sources which only support filtering on scripts.
+	fn register_tx(&self, txid: bitcoin::hash_types::Txid, script_pubkey: bitcoin::script::ScriptBuf);
+	/// Registers interest in spends of a transaction output.
+	///
+	/// Note that this method might be called during processing of a new block. You therefore need
+	/// to ensure that also dependent output spents within an already connected block are correctly
+	/// handled, e.g., by re-scanning the block in question whenever new outputs have been
+	/// registered mid-processing.
+	///
+	/// This may be used, for example, to monitor for when a funding output is spent (by any
+	/// transaction).
+	fn register_output(&self, output: std::sync::Arc<crate::lightning::chain::WatchedOutput>);
+}
+
+/// A holder for a (possibly foreign-language) implementation of Filter,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct FilterAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Filter>,
+}
+impl lightning::chain::Filter for FilterAdapter {
+	fn register_tx(&self, txid: &bitcoin::hash_types::Txid, script_pubkey: &bitcoin::script::Script) {
+		let mut ret = self.inner.register_tx(Clone::clone(txid), script_pubkey.to_owned());
+		ret
+	}
+	fn register_output(&self, output: lightning::chain::WatchedOutput) {
+		let mut ret = self.inner.register_output(std::sync::Arc::new(crate::lightning::chain::WatchedOutput { inner: output }));
+		ret
+	}
+}
+
 /// A transaction output watched by a [`ChannelMonitor`] for spends on-chain.
 ///
 /// Used to convey to a [`Filter`] such an output with a given spending condition. Any transaction

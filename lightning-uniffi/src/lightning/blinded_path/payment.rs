@@ -268,6 +268,24 @@ impl UnauthenticatedReceiveTlvs {
 	}
 }
 
+use crate::lightning::ln::channelmanager::Verification;
+/// UnauthenticatedReceiveTlvs can be used directly anywhere an implementation of Verification is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Verification for UnauthenticatedReceiveTlvs {
+	fn hmac_for_offer_payment(&self, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Vec<u8> {
+		let mut ret = lightning::ln::channelmanager::Verification::hmac_for_offer_payment(&self.inner, Clone::clone(&nonce.inner), &expanded_key.inner);
+		ret.to_vec()
+	}
+	fn verify_for_offer_payment(&self, hmac: Vec<u8>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::channelmanager::Verification::verify_for_offer_payment(&self.inner, TryInto::<[u8; 32]>::try_into(hmac).expect("trait implementations must return the correct number of bytes"), Clone::clone(&nonce.inner), &expanded_key.inner);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
 /// Parameters for relaying over a given [`BlindedHop`].
 ///
 /// [`BlindedHop`]: crate::blinded_path::BlindedHop

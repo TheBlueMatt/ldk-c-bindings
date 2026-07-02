@@ -232,6 +232,30 @@ impl UnsignedBolt12Invoice {
 	}
 }
 
+/// A function for signing an [`UnsignedBolt12Invoice`].
+#[uniffi::export(with_foreign)]
+pub trait SignBolt12InvoiceFn: Send + Sync {
+	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
+	fn sign_invoice(&self, message: std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of SignBolt12InvoiceFn,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct SignBolt12InvoiceFnAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn SignBolt12InvoiceFn>,
+}
+impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdapter {
+	fn sign_invoice(&self, message: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		let mut ret = self.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: Clone::clone(message) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+
 /// A `Bolt12Invoice` is a payment request, typically corresponding to an [`Offer`] or a [`Refund`].
 ///
 /// An invoice may be sent in response to an [`InvoiceRequest`] in the case of an offer or sent

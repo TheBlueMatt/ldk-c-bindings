@@ -160,6 +160,30 @@ impl UnsignedInvoiceRequest {
 	}
 }
 
+/// A function for signing an [`UnsignedInvoiceRequest`].
+#[uniffi::export(with_foreign)]
+pub trait SignInvoiceRequestFn: Send + Sync {
+	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
+	fn sign_invoice_request(&self, message: std::sync::Arc<crate::lightning::offers::invoice_request::UnsignedInvoiceRequest>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of SignInvoiceRequestFn,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct SignInvoiceRequestFnAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn SignInvoiceRequestFn>,
+}
+impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceRequestFnAdapter {
+	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		let mut ret = self.inner.sign_invoice_request(std::sync::Arc::new(crate::lightning::offers::invoice_request::UnsignedInvoiceRequest { inner: Clone::clone(message) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+
 /// An `InvoiceRequest` is a request for a [`Bolt12Invoice`] formulated from an [`Offer`].
 ///
 /// An offer may provide choices such as quantity, amount, chain, features, etc. An invoice request
