@@ -191,6 +191,18 @@ pub struct ClaimedHTLC {
 }
 #[uniffi::export]
 impl ClaimedHTLC {
+	/// Constructs a new ClaimedHTLC given each field
+	#[uniffi::constructor]
+	pub fn new(counterparty_node_id_arg: Option<bitcoin::secp256k1::PublicKey>, channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, user_channel_id_arg: u128, cltv_expiry_arg: u32, value_msat_arg: u64, counterparty_skimmed_fee_msat_arg: u64) -> Self {
+		Self { inner: lightning::events::ClaimedHTLC {
+			counterparty_node_id: counterparty_node_id_arg.map(|inner_arg| inner_arg),
+			channel_id: Clone::clone(&channel_id_arg.inner),
+			user_channel_id: user_channel_id_arg,
+			cltv_expiry: cltv_expiry_arg,
+			value_msat: value_msat_arg,
+			counterparty_skimmed_fee_msat: counterparty_skimmed_fee_msat_arg,
+		} }
+	}
 	/// Serialize the ClaimedHTLC object into a byte array which can be read by ClaimedHTLC::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
@@ -215,6 +227,23 @@ impl ClaimedHTLC {
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_val = &self.inner.channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: Clone::clone(inner_val) })
+	}
+	/// The `user_channel_id` of the channel over which the HTLC was received. This is the value
+	/// passed in to [`ChannelManager::create_channel`] for outbound channels, or to
+	/// [`ChannelManager::accept_inbound_channel`] for inbound channels if
+	/// [`UserConfig::manually_accept_inbound_channels`] config flag is set to true. Otherwise
+	/// `user_channel_id` will be randomized for an inbound channel.
+	///
+	/// This field will be zero for a payment that was serialized prior to LDK version 0.0.117. (This
+	/// should only happen in the case that a payment was claimable prior to LDK version 0.0.117, but
+	/// was not actually claimed until after upgrading.)
+	///
+	/// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
+	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
+	/// [`UserConfig::manually_accept_inbound_channels`]: crate::util::config::UserConfig::manually_accept_inbound_channels
+	pub fn get_user_channel_id(&self) -> u128 {
+		let inner_val = &self.inner.user_channel_id;
+		*inner_val
 	}
 	/// The block height at which this HTLC expires.
 	pub fn get_cltv_expiry(&self) -> u32 {

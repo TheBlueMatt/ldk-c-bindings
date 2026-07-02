@@ -549,6 +549,168 @@ impl lightning::sign::EntropySource for EntropySourceAdapter {
 	}
 }
 
+/// A trait that can handle cryptographic operations at the scope level of a node.
+#[uniffi::export(with_foreign)]
+pub trait NodeSigner: Send + Sync {
+	/// Get the [`ExpandedKey`] which provides cryptographic material for various Lightning Network operations.
+	///
+	/// This key set is used for:
+	/// - Encrypting and decrypting inbound payment metadata
+	/// - Authenticating payment hashes (both LDK-provided and user-provided)
+	/// - Supporting BOLT 12 Offers functionality (key derivation and authentication)
+	/// - Authenticating spontaneous payments' metadata
+	///
+	/// This method must return the same value each time it is called.
+	///
+	/// If the implementor of this trait supports [phantom node payments], then every node that is
+	/// intended to be included in the phantom invoice route hints must return the same value from
+	/// this method. This is because LDK avoids storing inbound payment data. Instead, this key
+	/// is used to construct a payment secret which is received in the payment onion and used to
+	/// reconstruct the payment preimage. Therefore, for a payment to be receivable by multiple
+	/// nodes, they must share the same key.
+	///
+	/// [phantom node payments]: PhantomKeysManager
+	fn get_expanded_key(&self) -> std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>;
+	/// Defines a method to derive a 32-byte encryption key for peer storage.
+	///
+	/// Implementations of this method must derive a secure encryption key.
+	/// The key is used to encrypt or decrypt backups of our state stored with our peers.
+	///
+	/// Thus, if you wish to rely on recovery using this method, you should use a key which
+	/// can be re-derived from data which would be available after state loss (eg the wallet seed).
+	fn get_peer_storage_key(&self) -> std::sync::Arc<crate::lightning::sign::PeerStorageKey>;
+	/// Returns the [`ReceiveAuthKey`] used to authenticate incoming [`BlindedMessagePath`] contexts.
+	///
+	/// This key is used as additional associated data (AAD) during MAC verification of the
+	/// [`MessageContext`] at the final hop of a blinded path. It ensures that only paths
+	/// constructed by this node will be accepted, preventing unauthorized parties from forging
+	/// valid-looking messages.
+	///
+	/// Implementers must ensure that this key remains secret and consistent across invocations.
+	///
+	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+	/// [`MessageContext`]: crate::blinded_path::message::MessageContext
+	fn get_receive_auth_key(&self) -> std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>;
+	/// Get node id based on the provided [`Recipient`].
+	///
+	/// This method must return the same value each time it is called with a given [`Recipient`]
+	/// parameter.
+	///
+	/// Errors if the [`Recipient`] variant is not supported by the implementation.
+	fn get_node_id(&self, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError>;
+	/// Gets the ECDH shared secret of our node secret and `other_key`, multiplying by `tweak` if
+	/// one is provided. Note that this tweak can be applied to `other_key` instead of our node
+	/// secret, though this is less efficient.
+	///
+	/// Note that if this fails while attempting to forward an HTLC, LDK will panic. The error
+	/// should be resolved to allow LDK to resume forwarding HTLCs.
+	///
+	/// Errors if the [`Recipient`] variant is not supported by the implementation.
+	fn ecdh(&self, recipient: crate::lightning::sign::Recipient, other_key: bitcoin::secp256k1::PublicKey, tweak: Option<bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, crate::LdkError>;
+	/// Sign an invoice.
+	///
+	/// By parameterizing by the raw invoice bytes instead of the hash, we allow implementors of
+	/// this trait to parse the invoice and make sure they're signing what they expect, rather than
+	/// blindly signing the hash.
+	///
+	/// The `hrp_bytes` are ASCII bytes, while the `invoice_data` is base32.
+	///
+	/// The secret key used to sign the invoice is dependent on the [`Recipient`].
+	///
+	/// Errors if the [`Recipient`] variant is not supported by the implementation.
+	fn sign_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice>, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, crate::LdkError>;
+	/// Signs the [`TaggedHash`] of a BOLT 12 invoice.
+	///
+	/// Implementors may check that the `invoice` is expected rather than blindly signing the tagged
+	/// hash. An `Ok` result should sign `invoice.tagged_hash().as_digest()` with the node's signing
+	/// key or an ephemeral key to preserve privacy, whichever is associated with
+	/// [`UnsignedBolt12Invoice::signing_pubkey`].
+	///
+	/// [`TaggedHash`]: crate::offers::merkle::TaggedHash
+	fn sign_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::LdkError>;
+	/// Sign a gossip message.
+	///
+	/// Note that if this fails, LDK may panic and the message will not be broadcast to the network
+	/// or a possible channel counterparty. If LDK panics, the error should be resolved to allow the
+	/// message to be broadcast, as otherwise it may prevent one from receiving funds over the
+	/// corresponding channel.
+	fn sign_gossip_message(&self, msg: crate::lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::LdkError>;
+	/// Sign an arbitrary message with the node's secret key.
+	///
+	/// Creates a digital signature of a message given the node's secret. The message is prefixed
+	/// with \"Lightning Signed Message:\" before signing. See [this description of the format](https://web.archive.org/web/20191010011846/https://twitter.com/rusty_twit/status/1182102005914800128)
+	/// for more details.
+	///
+	/// A receiver knowing the node's id and the message can be sure that the signature was generated by the caller.
+	/// An `Err` can be returned to signal that the signer is unavailable / cannot produce a valid
+	/// signature.
+	fn sign_message(&self, msg: Vec<u8>) -> Result<String, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of NodeSigner,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct NodeSignerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn NodeSigner>,
+}
+impl lightning::sign::NodeSigner for NodeSignerAdapter {
+	fn get_expanded_key(&self) -> lightning::ln::inbound_payment::ExpandedKey {
+		let mut ret = self.inner.get_expanded_key();
+		Clone::clone(&ret.inner)
+	}
+	fn get_peer_storage_key(&self) -> lightning::sign::PeerStorageKey {
+		let mut ret = self.inner.get_peer_storage_key();
+		Clone::clone(&ret.inner)
+	}
+	fn get_receive_auth_key(&self) -> lightning::sign::ReceiveAuthKey {
+		let mut ret = self.inner.get_receive_auth_key();
+		Clone::clone(&ret.inner)
+	}
+	fn get_node_id(&self, recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, ()> {
+		let mut ret = self.inner.get_node_id(crate::lightning::sign::Recipient::from_native(&recipient));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn ecdh(&self, recipient: lightning::sign::Recipient, other_key: &bitcoin::secp256k1::PublicKey, tweak: Option<&bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, ()> {
+		let mut ret = self.inner.ecdh(crate::lightning::sign::Recipient::from_native(&recipient), Clone::clone(other_key), tweak.map(|inner_val| Clone::clone(inner_val)));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn sign_invoice(&self, invoice: &lightning_invoice::RawBolt11Invoice, recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, ()> {
+		let mut ret = self.inner.sign_invoice(std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: Clone::clone(invoice) }), crate::lightning::sign::Recipient::from_native(&recipient));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn sign_bolt12_invoice(&self, invoice: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		let mut ret = self.inner.sign_bolt12_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: Clone::clone(invoice) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn sign_gossip_message(&self, msg: lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
+		let mut ret = self.inner.sign_gossip_message(crate::lightning::ln::msgs::UnsignedGossipMessage::from_native(&msg));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn sign_message(&self, msg: &[u8]) -> Result<String, ()> {
+		let mut ret = self.inner.sign_message(msg.iter().map(|inner_val| *inner_val).collect());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+
 /// A synchronous helper trait that describes an on-chain wallet capable of returning a (change) destination script.
 #[uniffi::export(with_foreign)]
 pub trait ChangeDestinationSourceSync: Send + Sync {
@@ -594,6 +756,28 @@ impl ChangeDestinationSourceSyncWrapper {
 		let mut ret = <lightning::sign::ChangeDestinationSourceSyncWrapper<std::sync::Arc<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>>>::new(std::sync::Arc::new(crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: source }));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
+}
+
+/// Computes the tweak to apply to the base funding key of a channel.
+///
+/// The tweak is computed similar to existing tweaks used in
+/// [BOLT-3](https://github.com/lightning/bolts/blob/master/03-transactions.md#key-derivation):
+///
+/// 1. We use the txid of the funding transaction the splice transaction is spending instead of the
+///    `per_commitment_point` to guarantee uniqueness.
+/// 2. We include the private key instead of the public key to guarantee only those with knowledge
+///    of it can re-derive the new funding key.
+///
+///   tweak = SHA256(splice_parent_funding_txid || base_funding_secret_key)
+///   tweaked_funding_key = base_funding_key + tweak
+///
+/// While the use of this tweak is not required (signers may choose to compute a tweak of their
+/// choice), signers must ensure their tweak guarantees the two properties mentioned above:
+/// uniqueness and derivable only by one or both of the channel participants.
+#[uniffi::export]
+pub fn compute_funding_key_tweak(base_funding_secret_key: bitcoin::secp256k1::SecretKey, splice_parent_funding_txid: bitcoin::hash_types::Txid) -> bitcoin::secp256k1::Scalar {
+	let mut ret = lightning::sign::compute_funding_key_tweak(&base_funding_secret_key, &splice_parent_funding_txid);
+	ret
 }
 
 /// A simple implementation of [`EcdsaChannelSigner`] that just keeps the private keys in memory.

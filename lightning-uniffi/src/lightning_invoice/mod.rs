@@ -604,6 +604,20 @@ pub struct Bolt11InvoiceSignature {
 	/// The underlying native Rust object
 	pub(crate) inner: lightning_invoice::Bolt11InvoiceSignature,
 }
+#[uniffi::export]
+impl Bolt11InvoiceSignature {
+	/// Constructs a new Bolt11InvoiceSignature given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: bitcoin::secp256k1::ecdsa::RecoverableSignature) -> Self {
+		Self { inner: lightning_invoice::Bolt11InvoiceSignature(
+			a_arg,
+		) }
+	}
+	pub fn get_a(&self) -> bitcoin::secp256k1::ecdsa::RecoverableSignature {
+		let inner_val = &self.inner.0;
+		Clone::clone(inner_val)
+	}
+}
 
 /// Private routing information
 ///

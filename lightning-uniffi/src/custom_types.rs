@@ -187,6 +187,58 @@ uniffi::custom_type!(PathBuf, String, {
 	try_lift: |v| Ok(std::path::PathBuf::from(v)),
 });
 
+// u128s are passed across the FFI as 16 little-endian bytes.
+uniffi::custom_type!(u128, Vec<u8>, {
+	remote,
+	lower: |v| v.to_le_bytes().to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 16] = v[..].try_into()?;
+		Ok(u128::from_le_bytes(arr))
+	},
+});
+
+/// A secp256k1 scalar, passed across the FFI as 32 big-endian bytes.
+pub use bitcoin::secp256k1::Scalar;
+uniffi::custom_type!(Scalar, Vec<u8>, {
+	remote,
+	lower: |scalar| scalar.to_be_bytes().to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::secp256k1::Scalar::from_be_bytes(arr)?)
+	},
+});
+
+/// The result of an ECDH key agreement, passed across the FFI as 32 bytes.
+pub use bitcoin::secp256k1::ecdh::SharedSecret;
+uniffi::custom_type!(SharedSecret, Vec<u8>, {
+	remote,
+	lower: |secret| secret.secret_bytes().to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::secp256k1::ecdh::SharedSecret::from_bytes(arr))
+	},
+});
+
+/// A recoverable ECDSA signature, passed across the FFI as the 64-byte compact signature
+/// followed by the recovery id byte (0-3).
+pub use bitcoin::secp256k1::ecdsa::RecoverableSignature;
+uniffi::custom_type!(RecoverableSignature, Vec<u8>, {
+	remote,
+	lower: |sig| {
+		let (recid, compact) = sig.serialize_compact();
+		let mut res = compact.to_vec();
+		res.push(recid.to_i32() as u8);
+		res
+	},
+	try_lift: |v| {
+		if v.len() != 65 {
+			return Err(uniffi::deps::anyhow::anyhow!("RecoverableSignatures must be 65 bytes"));
+		}
+		let recid = bitcoin::secp256k1::ecdsa::RecoveryId::from_i32(v[64] as i32)?;
+		Ok(bitcoin::secp256k1::ecdsa::RecoverableSignature::from_compact(&v[..64], recid)?)
+	},
+});
+
 /// The hash of a lightning payment, passed across the FFI as 32 bytes.
 pub use lightning_types::payment::PaymentHash;
 uniffi::custom_type!(PaymentHash, Vec<u8>, {
