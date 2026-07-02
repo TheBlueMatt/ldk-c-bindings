@@ -76,6 +76,12 @@ iteratively. Currently mapped:
    (eg `chain::Watch`), but exactly one mapped generic type implements it natively (eg
    `ChainMonitor`), that object is substituted instead (deferred until trait mapping decisions
    settle, so the two never disagree).
+ * Trait methods generic over a `Deref` parameter whose target is a mapped trait (eg the
+   `EventHandler` in `EventsProvider::process_pending_events`) substitute the parameter like a
+   generic type's. Such traits (and traits marked `(C-not implementable)`, like
+   `EventsProvider`) are exported without `with_foreign` - foreign code can hold and call
+   native implementations (eg `channel_manager.process_pending_events(handler)`, the event
+   loop) but cannot provide its own.
  * Secp256k1 context arguments are skipped entirely (mirroring the C bindings): they never
    appear in foreign-facing signatures, and the global context is passed when calling native
    functions. Methods generic only over context types are thus mappable, and trait methods
