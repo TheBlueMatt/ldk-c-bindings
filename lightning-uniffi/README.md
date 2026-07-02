@@ -25,7 +25,9 @@ iteratively. Currently mapped:
    `PaymentHash`, etc.) as uniffi "custom types", passed over the FFI as their canonical byte
    encodings (see `src/custom_types.rs`).
  * Serialization as `write` methods and deserialization as `read` constructors, for objects whose
-   native type implements the relevant `lightning::util::ser` traits.
+   native type implements the relevant `lightning::util::ser` traits. Types deserialized via
+   `ReadableArgs` (eg `NetworkGraph`, `ProbabilisticScorer`) get `read` constructors taking the
+   required additional arguments (eg `NetworkGraph.read(ser, logger)`).
  * Getters (as `get_*` methods, matching the C bindings' naming) for public fields with trivially
    mappable types - ints, bools, `String`s, byte arrays/`Vec`s, the well-known types above, other
    mapped objects and enums, and `Option`s/`Vec`s thereof.
@@ -38,9 +40,12 @@ iteratively. Currently mapped:
  * Traits whose methods are all mappable (and whose supertraits are limited to
    Send/Sync/Clone/Debug) as uniffi callback interfaces, implementable in foreign languages
    (currently `Logger`, `FeeEstimator`, `BroadcasterInterface`, `UtxoLookup`, `NodeIdLookUp`,
-   and `FutureCallback`). For each, a `*Adapter` struct implements the native rust-lightning
-   trait for (possibly-foreign) implementations, for use by the generic machinery as it gets
-   mapped.
+   `FutureCallback`, `EntropySource`, `EventHandler`, and `KVStoreSync`). For each, a `*Adapter`
+   struct implements the native rust-lightning trait for (possibly-foreign) implementations,
+   for use by the generic machinery as it gets mapped. Trait methods returning fixed-size byte
+   arrays panic if the implementation returns the wrong number of bytes, and methods returning
+   `Result`s are mapped when the native error type can be built from an error message (io) or
+   out of thin air (empty structs like `ReplayEvent`).
  * Generic types whose type parameters are all `Deref`s to either mapped traits (substituted
    with the trait's adapter) or to other mapped generic types (substituted with the shared
    native object). Such objects hold their native type via an `Arc` so they can be shared
@@ -58,9 +63,8 @@ Not yet mapped (roughly in planned order):
    errors cannot yet be mapped into native error types), or methods returning references.
  * The remaining generic machinery: `ChannelManager`, `ChainMonitor`, `PeerManager`,
    `OnionMessenger`, etc. These require mapping their (much more complex) trait parameters -
-   signers (`EcdsaChannelSigner` and friends, with associated types), `Watch`/`Persist` (generic
-   over the signer), `EntropySource` (fallible byte-array returns), `EventHandler`
-   (Result-returning callbacks), and the message handler traits.
+   signers (`EcdsaChannelSigner` and friends, with associated types), `Watch`/`Persist`
+   (generic over the signer), `NodeSigner`/`SignerProvider`, and the message handler traits.
 
 ## Building
 
