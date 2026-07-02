@@ -28,9 +28,14 @@ iteratively. Currently mapped:
    native type implements the relevant `lightning::util::ser` traits. Types deserialized via
    `ReadableArgs` (eg `NetworkGraph`, `ProbabilisticScorer`) get `read` constructors taking the
    required additional arguments (eg `NetworkGraph.read(ser, logger)`).
- * Getters (as `get_*` methods, matching the C bindings' naming) for public fields with trivially
-   mappable types - ints, bools, `String`s, byte arrays/`Vec`s, the well-known types above, other
-   mapped objects and enums, and `Option`s/`Vec`s thereof.
+ * Getters and setters (as `get_*`/`set_*` methods, matching the C bindings' naming) for public
+   fields with trivially mappable types - ints, bools, `String`s, byte arrays/`Vec`s, the
+   well-known types above, other mapped objects and enums, and `Option`s/`Vec`s thereof.
+   Non-generic ("value") objects hold their native type behind an `RwLock` to allow mutation
+   despite uniffi objects always being shared: `&self` methods take the read lock, setters and
+   native `&mut self` methods take the write lock, and native methods consuming `self` operate
+   on a clone of the native object (leaving the wrapper usable, unlike the native semantics;
+   only mapped for `Clone` native types). Generic (`Arc`-shared) objects remain `&self`-only.
  * `new` constructors taking each field, for structs where every field is public and mappable.
  * Inherent `&self` methods and free-standing functions whose argument and return types are all
    mappable (including `&T` arguments, `&[T]` slices, and `Result`s - errors are currently
@@ -82,7 +87,6 @@ iteratively. Currently mapped:
 
 Not yet mapped (roughly in planned order):
 
- * Methods taking `&mut self` or `self` (requires an interior-mutability strategy).
  * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
    to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
  * Traits with associated types, non-trivial supertraits, `Result`-returning methods (foreign

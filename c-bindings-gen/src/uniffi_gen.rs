@@ -754,7 +754,7 @@ impl FieldConv {
 			FieldConv::ByteArr(_) => format!("{}.to_vec()", expr),
 			FieldConv::Bytes => format!("{}.clone()", expr),
 			FieldConv::CloneNative(_) => format!("Clone::clone({})", expr),
-			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: Clone::clone({}) }})", path, expr),
+			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Clone::clone({})) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
 			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native({})", path, expr),
 			FieldConv::SharedObj(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(Clone::clone({})) }})", path, expr),
@@ -791,7 +791,7 @@ impl FieldConv {
 			FieldConv::ByteArr(_) => format!("{}.to_vec()", expr),
 			FieldConv::Bytes => expr.to_owned(),
 			FieldConv::CloneNative(_) => expr.to_owned(),
-			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, expr),
+			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::SharedObj(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new({}) }})", path, expr),
@@ -853,7 +853,7 @@ impl FieldConv {
 			FieldConv::ByteArr(_) => format!("{}.try_into().map_err(|_| crate::LdkError::Decode {{ msg: \"byte array of invalid length\".to_owned() }})?", expr),
 			FieldConv::Bytes => expr.to_owned(),
 			FieldConv::CloneNative(_) => expr.to_owned(),
-			FieldConv::Obj(_) => format!("Clone::clone(&{}.inner)", expr),
+			FieldConv::Obj(_) => format!("{{ let inner_lock = {}.inner.read().unwrap(); Clone::clone(&*inner_lock) }}", expr),
 			FieldConv::UnitEnum(_) => format!("{}.into_native()", expr),
 			FieldConv::MirrorEnum(_, fallible) =>
 				format!("{}.into_native(){}", expr, if *fallible { "?" } else { "" }),
@@ -1040,7 +1040,7 @@ impl ParamSubst {
 				format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", adapter_path(trait_path), arg),
 			ParamSubst::SharedObjParam(_, _) => format!("std::sync::Arc::clone(&{}.inner)", arg),
 			// Note that concrete substitutions are always clonable mapped objects
-			ParamSubst::Concrete(_) => format!("Clone::clone(&{}.inner)", arg),
+			ParamSubst::Concrete(_) => format!("{{ let inner_lock = {}.inner.read().unwrap(); Clone::clone(&*inner_lock) }}", arg),
 		}
 	}
 }
@@ -1080,8 +1080,8 @@ impl ArgConv {
 		match self {
 			ArgConv::Owned(conv) => conv.from_conv_expr(arg),
 			ArgConv::Ref(conv) => match conv {
-				// Borrow the native object out of the wrapper directly, no clone required
-				FieldConv::Obj(_) => format!("&{}.inner", arg),
+				// Borrow the native object via a (call-scoped) read guard, no clone required
+				FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
 				FieldConv::SharedObj(_, _) => format!("&*{}.inner", arg),
 				// No conversion needed, just borrow (&String coerces to &str, &Vec<u8> to &[u8])
 				FieldConv::Prim(_)|FieldConv::Str|FieldConv::Bytes|FieldConv::CloneNative(_) =>
@@ -1672,17 +1672,17 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 	}
 	let (self_pfx, self_sfx) = if fallible { ("Ok(", ")") } else { ("", "") };
 	if named {
-		writeln!(methods, "\t\t{}Self {{ inner: {} {{", self_pfx, native_path).unwrap();
+		writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({} {{", self_pfx, native_path).unwrap();
 		for (arg_name, field_pfx, conv) in field_convs.iter() {
 			writeln!(methods, "\t\t\t{}{},", field_pfx, conv.from_conv_expr(arg_name)).unwrap();
 		}
-		writeln!(methods, "\t\t}} }}{}", self_sfx).unwrap();
+		writeln!(methods, "\t\t}}) }}{}", self_sfx).unwrap();
 	} else {
-		writeln!(methods, "\t\t{}Self {{ inner: {}(", self_pfx, native_path).unwrap();
+		writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({}(", self_pfx, native_path).unwrap();
 		for (arg_name, _, conv) in field_convs.iter() {
 			writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
 		}
-		writeln!(methods, "\t\t) }}{}", self_sfx).unwrap();
+		writeln!(methods, "\t\t)) }}{}", self_sfx).unwrap();
 	}
 	writeln!(methods, "\t}}").unwrap();
 }
@@ -1740,7 +1740,7 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 	if shared {
 		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::Arc::new(res) }}),").unwrap();
 	} else {
-		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: res }}),").unwrap();
+		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::RwLock::new(res) }}),").unwrap();
 	}
 	writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
 	writeln!(methods, "\t\t}}").unwrap();
@@ -1749,17 +1749,36 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 
 /// Writes out getter methods (into the given method block buffer) for any fields of the given
 /// struct which we know how to map.
-fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let mut write_getter = |getter_name: &str, accessor: &str, field: &syn::Field| {
 		if let syn::Visibility::Public(_) = field.vis {} else { return; }
 		if export_status(&field.attrs) != ExportStatus::Export { return; }
-		if used_names.contains(&format!("get_{}", getter_name)) { return; }
 		if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
-			writeln_docs_capped(methods, &field.attrs, "\t", 1000);
-			writeln!(methods, "\tpub fn get_{}(&self) -> {} {{", getter_name, conv.uniffi_ty()).unwrap();
-			writeln!(methods, "\t\tlet inner_val = &self.inner.{};", accessor).unwrap();
-			writeln!(methods, "\t\t{}", conv.conv_expr("inner_val")).unwrap();
-			writeln!(methods, "\t}}").unwrap();
+			if !used_names.contains(&format!("get_{}", getter_name)) {
+				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
+				writeln!(methods, "\tpub fn get_{}(&self) -> {} {{", getter_name, conv.uniffi_ty()).unwrap();
+				if shared {
+					writeln!(methods, "\t\tlet inner_val = &self.inner.{};", accessor).unwrap();
+				} else {
+					writeln!(methods, "\t\tlet inner_lock = self.inner.read().unwrap();").unwrap();
+					writeln!(methods, "\t\tlet inner_val = &inner_lock.{};", accessor).unwrap();
+				}
+				writeln!(methods, "\t\t{}", conv.conv_expr("inner_val")).unwrap();
+				writeln!(methods, "\t}}").unwrap();
+			}
+			// Value objects (held behind a lock) also get setters
+			if !shared && !used_names.contains(&format!("set_{}", getter_name)) {
+				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
+				if conv.from_conv_fallible() {
+					writeln!(methods, "\tpub fn set_{}(&self, val: {}) -> Result<(), crate::LdkError> {{", getter_name, conv.uniffi_ty()).unwrap();
+					writeln!(methods, "\t\tself.inner.write().unwrap().{} = {};", accessor, conv.from_conv_expr("val")).unwrap();
+					writeln!(methods, "\t\tOk(())").unwrap();
+				} else {
+					writeln!(methods, "\tpub fn set_{}(&self, val: {}) {{", getter_name, conv.uniffi_ty()).unwrap();
+					writeln!(methods, "\t\tself.inner.write().unwrap().{} = {};", accessor, conv.from_conv_expr("val")).unwrap();
+				}
+				writeln!(methods, "\t}}").unwrap();
+			}
 		}
 	};
 	match fields {
@@ -1802,15 +1821,26 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 		return None;
 	}
 
-	let mut have_receiver = false;
+	// 0 = no receiver, 1 = &self, 2 = &mut self, 3 = consuming self
+	let mut receiver = 0;
 	let mut args = Vec::new();
 	for inp in m.sig.inputs.iter() {
 		match inp {
 			syn::FnArg::Receiver(recv) => {
-				// Methods taking `self` or `&mut self` require an interior-mutability strategy
-				// which we don't (yet) have, so only map `&self` methods.
-				if recv.reference.is_none() || recv.mutability.is_some() { return None; }
-				have_receiver = true;
+				if recv.reference.is_none() {
+					// Consuming methods are mapped by consuming a clone of the native object
+					// (the wrapper remains usable, unlike the native semantics)
+					if shared || !crate_types.is_clonable(&format!("crate::{}", native_path)) {
+						return None;
+					}
+					receiver = 3;
+				} else if recv.mutability.is_some() {
+					// Shared (generic machinery) objects cannot be mutated through their Arc
+					if shared { return None; }
+					receiver = 2;
+				} else {
+					receiver = 1;
+				}
 			},
 			syn::FnArg::Typed(arg) => {
 				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
@@ -1830,7 +1860,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 		},
 	};
 
-	let is_ctor = !have_receiver;
+	let is_ctor = receiver == 0;
 	if is_ctor {
 		// Associated functions can only be mapped if they return Self (as named constructors)
 		let inner = if let RetKind::ResultOk(inner) = &ret { &**inner } else { &ret };
@@ -1843,7 +1873,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	let wrap_self = |expr: &str| if shared {
 		format!("Self {{ inner: std::sync::Arc::new({}) }}", expr)
 	} else {
-		format!("Self {{ inner: {} }}", expr)
+		format!("Self {{ inner: std::sync::RwLock::new({}) }}", expr)
 	};
 
 	let args_fallible = args.iter().any(|(_, conv)| conv.fallible());
@@ -1855,7 +1885,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	}
 	write!(methods, "\tpub fn {}(", name).unwrap();
 	let mut first_arg = true;
-	if have_receiver {
+	if receiver != 0 {
 		write!(methods, "&self").unwrap();
 		first_arg = false;
 	}
@@ -1874,12 +1904,24 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	}
 	writeln!(methods, " {{").unwrap();
 
+	// Bind the receiver (or, for consuming methods, a clone of the native object) as a named
+	// local so that returned references outlive the call statement
+	match receiver {
+		1 if !shared => writeln!(methods, "\t\tlet mut this_lock = self.inner.read().unwrap();").unwrap(),
+		2 => writeln!(methods, "\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap(),
+		3 => writeln!(methods, "\t\tlet mut this = Clone::clone(&*self.inner.read().unwrap());").unwrap(),
+		_ => {},
+	}
 	write!(methods, "\t\tlet mut ret = ").unwrap();
-	if have_receiver {
-		write!(methods, "self.inner.{}(", m.sig.ident).unwrap();
-	} else {
-		// Note the angle brackets, required for associated fns on instantiated generic types
-		write!(methods, "<{}>::{}(", self_native_ty, m.sig.ident).unwrap();
+	match receiver {
+		0 => {
+			// Note the angle brackets, required for associated fns on instantiated generic types
+			write!(methods, "<{}>::{}(", self_native_ty, m.sig.ident).unwrap();
+		},
+		1 if shared => write!(methods, "self.inner.{}(", m.sig.ident).unwrap(),
+		1|2 => write!(methods, "this_lock.{}(", m.sig.ident).unwrap(),
+		3 => write!(methods, "this.{}(", m.sig.ident).unwrap(),
+		_ => unreachable!(),
 	}
 	for (idx, (arg_name, conv)) in args.iter().enumerate() {
 		if idx != 0 { write!(methods, ", ").unwrap(); }
@@ -2040,7 +2082,9 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	if shared_instantiation.is_some() {
 		writeln!(w, "\tpub(crate) inner: std::sync::Arc<{}>,", self_native_ty).unwrap();
 	} else {
-		writeln!(w, "\tpub(crate) inner: {},", native_path).unwrap();
+		// Value objects are held behind a lock so that native &mut self methods (and field
+		// setters) can be mapped despite uniffi objects always being shared references.
+		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<{}>,", native_path).unwrap();
 	}
 	writeln!(w, "}}").unwrap();
 
@@ -2077,7 +2121,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		if shared_instantiation.is_some() {
 			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*self.inner)").unwrap();
 		} else {
-			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&self.inner)").unwrap();
+			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())").unwrap();
 		}
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
@@ -2087,7 +2131,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {{").unwrap();
 		writeln!(&mut methods, "\t\tmatch <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {{", native_path).unwrap();
-		writeln!(&mut methods, "\t\t\tOk(res) => Ok({} {{ inner: res }}),", ident).unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({} {{ inner: std::sync::RwLock::new(res) }}),", ident).unwrap();
 		writeln!(&mut methods, "\t\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
@@ -2097,7 +2141,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		}
 	}
 	if let Some(fields) = fields {
-		write_getters(&mut methods, fields, &used_names, resolver, crate_types, uniffi);
+		write_getters(&mut methods, fields, shared_instantiation.is_some(), &used_names, resolver, crate_types, uniffi);
 	}
 
 	methods.extend_from_slice(&native_methods);
@@ -2119,7 +2163,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 	match conv {
 		TraitArgConv::Owned(conv) => conv.from_conv_expr_or_panic(arg),
 		TraitArgConv::Ref(conv) => match conv {
-			FieldConv::Obj(_) => format!("&{}.inner", arg),
+			FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
 			FieldConv::SharedObj(_, _) => format!("&*{}.inner", arg),
 			FieldConv::Prim(_)|FieldConv::Str|FieldConv::Bytes|FieldConv::CloneNative(_) =>
 				format!("&{}", arg),
@@ -2128,7 +2172,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		TraitArgConv::RefSlice(conv) =>
 			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr_or_panic("inner_arg")),
 		TraitArgConv::OptRef(conv) => match conv {
-			FieldConv::Obj(_) => format!("{}.as_ref().map(|inner_arg| &inner_arg.inner)", arg),
+			FieldConv::Obj(_) => format!("{}.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref()", arg),
 			FieldConv::SharedObj(_, _) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
 			FieldConv::Prim(_)|FieldConv::CloneNative(_) => format!("{}.as_ref()", arg),
 			_ => unreachable!(),
@@ -2226,7 +2270,8 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			writeln!(w, " {{").unwrap();
 			// Call the native trait's method fully-qualified - the native trait cannot be
 			// imported by name as it would collide with the mapped uniffi trait.
-			write!(w, "\t\tlet mut ret = {}::{}({}self.inner", native_call_path, method_ident, if shared { "&*" } else { "&" }).unwrap();
+			write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident,
+				if shared { "&*self.inner" } else { "&*self.inner.read().unwrap()" }).unwrap();
 			for (arg_name, conv) in args.iter() {
 				write!(w, ", {}", delegate_arg_expr(conv, arg_name)).unwrap();
 			}
