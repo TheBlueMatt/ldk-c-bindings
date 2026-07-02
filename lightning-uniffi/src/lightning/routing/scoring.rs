@@ -97,6 +97,16 @@ impl FixedPenaltyScorer {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
 	}
+	/// Read a FixedPenaltyScorer from a byte array, created by FixedPenaltyScorer::write, given the
+	/// additional arguments its deserialization requires.
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>, arg_a: u64) -> Result<Self, crate::LdkError> {
+		let args = arg_a;
+		match <lightning::routing::scoring::FixedPenaltyScorer as lightning::util::ser::ReadableArgs<u64>>::read(&mut &ser[..], args) {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Creates a new scorer using `penalty_msat`.
 	#[uniffi::constructor]
 	pub fn with_penalty(penalty_msat: u64) -> Self {
@@ -146,6 +156,16 @@ impl ProbabilisticScorer {
 	/// Serialize the ProbabilisticScorer object into a byte array which can be read by ProbabilisticScorer::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner)
+	}
+	/// Read a ProbabilisticScorer from a byte array, created by ProbabilisticScorer::write, given the
+	/// additional arguments its deserialization requires.
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, arg_b: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, arg_c: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<Self, crate::LdkError> {
+		let args = (Clone::clone(&arg_a.inner), std::sync::Arc::clone(&arg_b.inner), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: arg_c }));
+		match <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>> as lightning::util::ser::ReadableArgs<(lightning::routing::scoring::ProbabilisticScoringDecayParameters, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>)>>::read(&mut &ser[..], args) {
+			Ok(res) => Ok(Self { inner: std::sync::Arc::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
 	}
 	/// Creates a new scorer using the given scoring parameters for sending payments from a node
 	/// through a network graph.

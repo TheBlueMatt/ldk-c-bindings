@@ -709,6 +709,36 @@ pub struct ReplayEvent {
 	pub(crate) inner: lightning::events::ReplayEvent,
 }
 
+/// A trait implemented for objects handling events from [`EventsProvider`].
+///
+/// An async variation also exists for implementations of [`EventsProvider`] that support async
+/// event handling. The async event handler should satisfy the generic bounds: `F:
+/// core::future::Future<Output = Result<(), ReplayEvent>>, H: Fn(Event) -> F`.
+#[uniffi::export(with_foreign)]
+pub trait EventHandler: Send + Sync {
+	/// Handles the given [`Event`].
+	///
+	/// See [`EventsProvider`] for details that must be considered when implementing this method.
+	fn handle_event(&self, event: std::sync::Arc<crate::lightning::events::Event>) -> Result<(), crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of EventHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct EventHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn EventHandler>,
+}
+impl lightning::events::EventHandler for EventHandlerAdapter {
+	fn handle_event(&self, event: lightning::events::Event) -> Result<(), lightning::events::ReplayEvent> {
+		let mut ret = self.inner.handle_event(std::sync::Arc::new(crate::lightning::events::Event { inner: event }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(lightning::events::ReplayEvent()),
+		}
+	}
+}
+
 /// The BOLT 12 invoice that was paid, surfaced in [`Event::PaymentSent::bolt12_invoice`].
 #[derive(Clone, uniffi::Enum)]
 pub enum PaidBolt12Invoice {

@@ -418,6 +418,16 @@ impl PaymentParameters {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
 	}
+	/// Read a PaymentParameters from a byte array, created by PaymentParameters::write, given the
+	/// additional arguments its deserialization requires.
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>, arg_a: u32) -> Result<Self, crate::LdkError> {
+		let args = arg_a;
+		match <lightning::routing::router::PaymentParameters as lightning::util::ser::ReadableArgs<u32>>::read(&mut &ser[..], args) {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Information about the payee, such as their features and route hints for their channels.
 	pub fn get_payee(&self) -> std::sync::Arc<crate::lightning::routing::router::Payee> {
 		let inner_val = &self.inner.payee;

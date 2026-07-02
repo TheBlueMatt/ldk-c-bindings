@@ -375,6 +375,16 @@ impl ChannelTransactionParameters {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&self.inner)
 	}
+	/// Read a ChannelTransactionParameters from a byte array, created by ChannelTransactionParameters::write, given the
+	/// additional arguments its deserialization requires.
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>, arg_a: Option<u64>) -> Result<Self, crate::LdkError> {
+		let args = arg_a.map(|inner_arg| inner_arg);
+		match <lightning::ln::chan_utils::ChannelTransactionParameters as lightning::util::ser::ReadableArgs<Option<u64>>>::read(&mut &ser[..], args) {
+			Ok(res) => Ok(Self { inner: res }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Holder public keys
 	pub fn get_holder_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
 		let inner_val = &self.inner.holder_pubkeys;

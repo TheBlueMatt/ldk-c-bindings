@@ -13,6 +13,118 @@
 //! [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 //! [`NetworkGraph`]: crate::routing::gossip::NetworkGraph
 
+/// Provides an interface that allows storage and retrieval of persisted values that are associated
+/// with given keys.
+///
+/// In order to avoid collisions the key space is segmented based on the given `primary_namespace`s
+/// and `secondary_namespace`s. Implementations of this trait are free to handle them in different
+/// ways, as long as per-namespace key uniqueness is asserted.
+///
+/// Keys and namespaces are required to be valid ASCII strings in the range of
+/// [`KVSTORE_NAMESPACE_KEY_ALPHABET`] and no longer than [`KVSTORE_NAMESPACE_KEY_MAX_LEN`]. Empty
+/// primary namespaces and secondary namespaces (`\"\"`) are assumed to be a valid, however, if
+/// `primary_namespace` is empty, `secondary_namespace` is required to be empty, too. This means
+/// that concerns should always be separated by primary namespace first, before secondary
+/// namespaces are used. While the number of primary namespaces will be relatively small and is
+/// determined at compile time, there may be many secondary namespaces per primary namespace. Note
+/// that per-namespace uniqueness needs to also hold for keys *and* namespaces in any given
+/// namespace, i.e., conflicts between keys and equally named
+/// primary namespaces/secondary namespaces must be avoided.
+///
+/// **Note:** Users migrating custom persistence backends from the pre-v0.0.117 `KVStorePersister`
+/// interface can use a concatenation of `[{primary_namespace}/[{secondary_namespace}/]]{key}` to
+/// recover a `key` compatible with the data model previously assumed by `KVStorePersister::persist`.
+///
+/// For an asynchronous version of this trait, see [`KVStore`].
+#[uniffi::export(with_foreign)]
+pub trait KVStoreSync: Send + Sync {
+	/// Returns the data stored for the given `primary_namespace`, `secondary_namespace`, and
+	/// `key`.
+	///
+	/// Returns an [`ErrorKind::NotFound`] if the given `key` could not be found in the given
+	/// `primary_namespace` and `secondary_namespace`.
+	///
+	/// [`ErrorKind::NotFound`]: io::ErrorKind::NotFound
+	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::LdkError>;
+	/// Persists the given data under the given `key`.
+	///
+	/// Will create the given `primary_namespace` and `secondary_namespace` if not already present in the store.
+	fn write(&self, primary_namespace: String, secondary_namespace: String, key: String, buf: Vec<u8>) -> Result<(), crate::LdkError>;
+	/// Removes any data that had previously been persisted under the given `key`.
+	///
+	/// If the `lazy` flag is set to `true`, the backend implementation might choose to lazily
+	/// remove the given `key` at some point in time after the method returns, e.g., as part of an
+	/// eventual batch deletion of multiple keys. As a consequence, subsequent calls to
+	/// [`KVStoreSync::list`] might include the removed key until the changes are actually persisted.
+	///
+	/// Note that while setting the `lazy` flag reduces the I/O burden of multiple subsequent
+	/// `remove` calls, it also influences the atomicity guarantees as lazy `remove`s could
+	/// potentially get lost on crash after the method returns. Therefore, this flag should only be
+	/// set for `remove` operations that can be safely replayed at a later time.
+	///
+	/// All removal operations must complete in a consistent total order with [`Self::write`]s
+	/// to the same key. Whether a removal operation is `lazy` or not, [`Self::write`] operations
+	/// to the same key which occur before a removal completes must cancel/overwrite the pending
+	/// removal.
+	///
+	/// Returns successfully if no data will be stored for the given `primary_namespace`,
+	/// `secondary_namespace`, and `key`, independently of whether it was present before its
+	/// invokation or not.
+	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::LdkError>;
+	/// Returns a list of keys that are stored under the given `secondary_namespace` in
+	/// `primary_namespace`.
+	///
+	/// Returns the keys in arbitrary order, so users requiring a particular order need to sort the
+	/// returned keys. Returns an empty list if `primary_namespace` or `secondary_namespace` is unknown.
+	fn list(&self, primary_namespace: String, secondary_namespace: String) -> Result<Vec<String>, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of KVStoreSync,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct KVStoreSyncAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn KVStoreSync>,
+}
+impl lightning::util::persist::KVStoreSync for KVStoreSyncAdapter {
+	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
+		let mut ret = self.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn write(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, buf: Vec<u8>) -> Result<(), lightning::io::Error> {
+		let mut ret = self.inner.write(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn remove(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, lazy: bool) -> Result<(), lightning::io::Error> {
+		let mut ret = self.inner.remove(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn list(&self, primary_namespace: &str, secondary_namespace: &str) -> Result<Vec<String>, lightning::io::Error> {
+		let mut ret = self.inner.list(primary_namespace.to_owned(), secondary_namespace.to_owned());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| inner_arg).collect()),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
+
+/// A wrapper around a [`KVStoreSync`] that implements the [`KVStore`] trait. It is not necessary to use this type
+/// directly.
+#[derive(uniffi::Object)]
+pub struct KVStoreSyncWrapper {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::util::persist::KVStoreSyncWrapper<std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>>>,
+}
+
 /// A struct representing a name for a channel monitor.
 ///
 /// `MonitorName` is primarily used within the [`MonitorUpdatingPersister`]

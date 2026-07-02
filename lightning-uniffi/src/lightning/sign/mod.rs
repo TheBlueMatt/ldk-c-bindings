@@ -527,6 +527,28 @@ impl Recipient {
 	}
 }
 
+/// A trait that describes a source of entropy.
+#[uniffi::export(with_foreign)]
+pub trait EntropySource: Send + Sync {
+	/// Gets a unique, cryptographically-secure, random 32-byte value. This method must return a
+	/// different value each time it is called.
+	fn get_secure_random_bytes(&self) -> Vec<u8>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of EntropySource,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct EntropySourceAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn EntropySource>,
+}
+impl lightning::sign::EntropySource for EntropySourceAdapter {
+	fn get_secure_random_bytes(&self) -> [u8; 32] {
+		let mut ret = self.inner.get_secure_random_bytes();
+		TryInto::<[u8; 32]>::try_into(ret).expect("trait implementations must return the correct number of bytes")
+	}
+}
+
 /// A simple implementation of [`EcdsaChannelSigner`] that just keeps the private keys in memory.
 ///
 /// This implementation performs no policy checks and is insufficient by itself as

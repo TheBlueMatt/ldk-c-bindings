@@ -75,6 +75,16 @@ impl NetworkGraph {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner)
 	}
+	/// Read a NetworkGraph from a byte array, created by NetworkGraph::write, given the
+	/// additional arguments its deserialization requires.
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<Self, crate::LdkError> {
+		let args = std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: arg_a });
+		match <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>> as lightning::util::ser::ReadableArgs<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read(&mut &ser[..], args) {
+			Ok(res) => Ok(Self { inner: std::sync::Arc::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Handles any network updates originating from [`Event`]s.
 	///
 	/// [`Event`]: crate::events::Event
