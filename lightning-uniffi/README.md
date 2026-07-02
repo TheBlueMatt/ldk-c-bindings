@@ -91,6 +91,15 @@ iteratively. Currently mapped:
    constructible entirely from a foreign language (with `KeysManager` serving as the entropy
    source, node signer, and signer provider via its exported native trait implementations).
 
+ * Generic structs which are pure aggregations of their parameters (eg `MessageHandler`) are
+   constructible one-shot objects, consumed when passed to a native function (the safe analog
+   of the C bindings' `take_inner` move semantics; using them again panics). Parameters whose
+   only mapped implementor is an empty struct (eg `IgnoringMessageHandler`) substitute a
+   freshly-constructed instance, and substitution decisions defer until all trait *and* generic
+   struct candidates settle, so instantiations never disagree. Together with `SocketDescriptor`
+   this maps `OnionMessenger` and **`PeerManager`** - two complete nodes can perform a full P2P
+   noise handshake with foreign-language socket I/O.
+
 Not yet mapped (roughly in planned order):
 
  * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
@@ -99,8 +108,7 @@ Not yet mapped (roughly in planned order):
    errors cannot yet be mapped into native error types), or methods returning references.
  * `DefaultRouter` (its scorer parameter is bounded by the higher-ranked
    `for<'a> LockableScore<'a>`, which needs a dedicated locking/scoring strategy) - foreign
-   code must currently implement the `Router` trait itself. `PeerManager`/`OnionMessenger`
-   further need the message-handler traits.
+   code must currently implement the `Router` trait itself.
 
 ## Building
 
