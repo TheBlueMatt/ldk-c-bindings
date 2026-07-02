@@ -50,6 +50,54 @@
 //!
 //! [`find_route`]: crate::routing::router::find_route
 
+/// `ScoreUpdate` is used to update the scorer's internal state after a payment attempt.
+#[uniffi::export(with_foreign)]
+pub trait ScoreUpdate: Send + Sync {
+	/// Handles updating channel penalties after failing to route through a channel.
+	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration);
+	/// Handles updating channel penalties after successfully routing along a path.
+	fn payment_path_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration);
+	/// Handles updating channel penalties after a probe over the given path failed.
+	fn probe_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration);
+	/// Handles updating channel penalties after a probe over the given path succeeded.
+	fn probe_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration);
+	/// Scorers may wish to reduce their certainty of channel liquidity information over time.
+	/// Thus, this method is provided to allow scorers to observe the passage of time - the holder
+	/// of this object should call this method regularly (generally via the
+	/// `lightning-background-processor` crate).
+	fn time_passed(&self, duration_since_epoch: std::time::Duration);
+}
+
+/// A holder for a (possibly foreign-language) implementation of ScoreUpdate,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct ScoreUpdateAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn ScoreUpdate>,
+}
+impl lightning::routing::scoring::ScoreUpdate for ScoreUpdateAdapter {
+	fn payment_path_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.payment_path_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn payment_path_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.payment_path_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn probe_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.probe_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn probe_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.probe_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn time_passed(&mut self, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.time_passed(duration_since_epoch);
+		ret
+	}
+}
+
 /// Proposed use of a channel passed as a parameter to [`ScoreLookUp::channel_penalty_msat`].
 #[derive(uniffi::Object)]
 pub struct ChannelUsage {

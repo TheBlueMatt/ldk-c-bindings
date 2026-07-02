@@ -39,6 +39,74 @@ impl ErroringMessageHandler {
 	}
 }
 
+/// Provides an object which can be used to send data to and which uniquely identifies a connection
+/// to a remote host. You will need to be able to generate multiple of these which meet Eq and
+/// implement Hash to meet the PeerManager API.
+///
+/// For efficiency, [`Clone`] should be relatively cheap for this type.
+///
+/// Two descriptors may compare equal (by [`cmp::Eq`] and [`hash::Hash`]) as long as the original
+/// has been disconnected, the [`PeerManager`] has been informed of the disconnection (either by it
+/// having triggered the disconnection or a call to [`PeerManager::socket_disconnected`]), and no
+/// further calls to the [`PeerManager`] related to the original socket occur. This allows you to
+/// use a file descriptor for your SocketDescriptor directly, however for simplicity you may wish
+/// to simply use another value which is guaranteed to be globally unique instead.
+#[uniffi::export(with_foreign)]
+pub trait SocketDescriptor: Send + Sync {
+	/// Attempts to send some data from the given slice to the peer.
+	///
+	/// Returns the amount of data which was sent, possibly 0 if the socket has since disconnected.
+	/// Note that in the disconnected case, [`PeerManager::socket_disconnected`] must still be
+	/// called and further write attempts may occur until that time.
+	///
+	/// If the returned size is smaller than `data.len()`, a
+	/// [`PeerManager::write_buffer_space_avail`] call must be made the next time more data can be
+	/// written.
+	///
+	/// If `continue_read` is *not* set, further [`PeerManager::read_event`] calls should be
+	/// avoided until another call is made with it set. This allows us to pause read if there are
+	/// too many outgoing messages queued for a peer to avoid DoS issues where a peer fills our
+	/// buffer by sending us messages that need response without reading the responses.
+	///
+	/// Note that calls may be made with an empty `data` to update the `continue_read` flag.
+	fn send_data(&self, data: Vec<u8>, continue_read: bool) -> u64;
+	/// Disconnect the socket pointed to by this SocketDescriptor.
+	///
+	/// You do *not* need to call [`PeerManager::socket_disconnected`] with this socket after this
+	/// call (doing so is a noop).
+	fn disconnect_socket(&self);
+	/// Checks if two objects are equal given this object and another SocketDescriptor
+	fn eq(&self, other: std::sync::Arc<dyn SocketDescriptor>) -> bool;
+	/// Calculate a succinct non-cryptographic hash for the object.
+	/// This is used, for example, for inclusion of this object in a hash map.
+	fn hash(&self) -> u64;
+}
+
+/// A holder for a (possibly foreign-language) implementation of SocketDescriptor,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct SocketDescriptorAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn SocketDescriptor>,
+}
+impl core::cmp::PartialEq for SocketDescriptorAdapter {
+	fn eq(&self, other: &Self) -> bool { self.inner.eq(std::sync::Arc::clone(&other.inner)) }
+}
+impl core::cmp::Eq for SocketDescriptorAdapter {}
+impl core::hash::Hash for SocketDescriptorAdapter {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) { hasher.write_u64(self.inner.hash()) }
+}
+impl lightning::ln::peer_handler::SocketDescriptor for SocketDescriptorAdapter {
+	fn send_data(&mut self, data: &[u8], continue_read: bool) -> usize {
+		let mut ret = self.inner.send_data(data.iter().map(|inner_val| *inner_val).collect(), continue_read);
+		ret as usize
+	}
+	fn disconnect_socket(&mut self) {
+		let mut ret = self.inner.disconnect_socket();
+		ret
+	}
+}
+
 /// Details of a connected peer as returned by [`PeerManager::list_peers`].
 #[derive(uniffi::Object)]
 pub struct PeerDetails {
