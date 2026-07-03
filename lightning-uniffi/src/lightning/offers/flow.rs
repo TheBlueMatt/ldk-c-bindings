@@ -177,6 +177,16 @@ impl OffersMessageFlow {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
+	/// If we are holding an HTLC on behalf of an often-offline sender, this method allows us to
+	/// create a path for the sender to use as the reply path when they send the recipient a
+	/// [`HeldHtlcAvailable`] onion message, so the recipient's [`ReleaseHeldHtlc`] response will be
+	/// received to our node.
+	///
+	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+	pub fn path_for_release_held_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId, prev_outbound_scid_alias: u64, htlc_id: u64, entropy: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath> {
+		let mut ret = self.inner.path_for_release_held_htlc(intercept_id, prev_outbound_scid_alias, htlc_id, std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy }));
+		std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(ret) })
+	}
 	/// Enqueues the created [`DNSSECQuery`] to be sent to the counterparty.
 	///
 	/// # Peers
@@ -188,6 +198,24 @@ impl OffersMessageFlow {
 	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 	pub fn enqueue_dns_onion_message(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECQuery>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>, dns_resolvers: Vec<crate::lightning::onion_message::messenger::Destination>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::LdkError> {
 		let mut ret = self.inner.enqueue_dns_onion_message({ let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) }, dns_resolvers.into_iter().map(|inner_arg| inner_arg.into_native()).collect(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sends out [`OfferPathsRequest`] and [`ServeStaticInvoice`] onion messages if we are an
+	/// often-offline recipient and are configured to interactively build offers and static invoices
+	/// with a static invoice server.
+	///
+	/// # Usage
+	///
+	/// This method should be called on peer connection and once per minute or so, to keep the offers
+	/// cache updated. When calling this method once per minute, SHOULD set `timer_tick_occurred` so
+	/// the cache can self-regulate the number of messages sent out.
+	///
+	/// Errors if we failed to create blinded reply paths when sending an [`OfferPathsRequest`] message.
+	pub fn check_refresh_async_receive_offer_cache(&self, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, entropy: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, timer_tick_occurred: bool) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.check_refresh_async_receive_offer_cache(peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy }), std::sync::Arc::new(crate::lightning::routing::router::RouterAdapter { inner: router }), timer_tick_occurred);
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

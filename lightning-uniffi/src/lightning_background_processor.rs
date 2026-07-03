@@ -44,3 +44,40 @@ pub struct BackgroundProcessor {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_background_processor::BackgroundProcessor>,
 }
+#[uniffi::export]
+impl BackgroundProcessor {
+	/// Start a background thread that takes care of responsibilities enumerated in the [top-level
+	/// documentation].
+	///
+	/// The thread runs indefinitely unless the object is dropped, [`stop`] is called, or
+	/// [`KVStoreSync`] returns an error. In case of an error, the error is retrieved by calling
+	/// either [`join`] or [`stop`].
+	///
+	/// # Data Persistence
+	///
+	/// [`KVStoreSync`] is responsible for writing out the [`ChannelManager`] to disk, and/or
+	/// uploading to one or more backup services. See [`ChannelManager::write`] for writing out a
+	/// [`ChannelManager`]. See the `lightning-persister` crate for LDK's
+	/// provided implementation.
+	///
+	/// [`KVStoreSync`] is also responsible for writing out the [`NetworkGraph`] to disk, if
+	/// [`GossipSync`] is supplied. See [`NetworkGraph::write`] for writing out a [`NetworkGraph`].
+	/// See the `lightning-persister` crate for LDK's provided implementation.
+	///
+	/// Typically, users should either implement [`KVStoreSync`] to never return an
+	/// error or call [`join`] and handle any error that may arise. For the latter case,
+	/// `BackgroundProcessor` must be restarted by calling `start` again after handling the error.
+	///
+	/// # Event Handling
+	///
+	/// `event_handler` is responsible for handling events that users should be notified of (e.g.,
+	/// payment failed). [`BackgroundProcessor`] may decorate the given [`EventHandler`] with common
+	/// functionality implemented by other handlers.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	#[uniffi::constructor]
+	pub fn start(kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, event_handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, onion_messenger: std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>, gossip_sync: Option<std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>>, peer_manager: std::sync::Arc<crate::lightning::ln::peer_handler::PeerManager>, sweeper: Option<std::sync::Arc<crate::lightning::util::sweep::OutputSweeperSync>>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, scorer: Option<std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScorer>>) -> Self {
+		let mut ret = <lightning_background_processor::BackgroundProcessor>::start(std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), crate::lightning::events::EventHandlerAdapter { inner: event_handler }, std::sync::Arc::clone(&chain_monitor.inner), std::sync::Arc::clone(&channel_manager.inner), std::sync::Arc::clone(&onion_messenger.inner), match gossip_sync { Some(gs) => lightning_background_processor::GossipSync::<std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>::P2P(std::sync::Arc::clone(&gs.inner)), None => lightning_background_processor::GossipSync::<std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>::None }, std::sync::Arc::clone(&peer_manager.inner), sweeper.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), scorer.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)));
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+}

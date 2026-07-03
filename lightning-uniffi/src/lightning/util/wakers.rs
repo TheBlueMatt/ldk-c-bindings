@@ -86,6 +86,13 @@ pub struct Future {
 }
 #[uniffi::export]
 impl Future {
+	/// Registers a callback to be called upon completion of this future. If the future has already
+	/// completed, the callback will be called immediately.
+	pub fn register_callback_fn(&self, callback: std::sync::Arc<dyn crate::lightning::util::wakers::FutureCallback>) {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.register_callback_fn(crate::lightning::util::wakers::FutureCallbackAdapter { inner: callback });
+		ret
+	}
 	/// Waits until this [`Future`] completes.
 	pub fn wait(&self) {
 		let mut this_lock = self.inner.read().unwrap();

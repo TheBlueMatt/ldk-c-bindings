@@ -35,4 +35,10 @@ impl Nonce {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Creates a `Nonce` from the given [`EntropySource`].
+	#[uniffi::constructor]
+	pub fn from_entropy_source(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
+		let mut ret = <lightning::offers::nonce::Nonce>::from_entropy_source(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }));
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 }

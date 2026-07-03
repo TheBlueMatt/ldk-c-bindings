@@ -477,6 +477,17 @@ impl ChannelMonitor {
 		let mut ret = self.inner.persistence_key();
 		crate::lightning::util::persist::MonitorName::from_native(&ret)
 	}
+	/// Updates a ChannelMonitor on the basis of some new information provided by the Channel
+	/// itself.
+	///
+	/// panics if the given update is not the next update by update_id.
+	pub fn update_monitor(&self, updates: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_monitor(&*updates.inner.read().unwrap(), &(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster })), &(std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Gets the update_id from the latest ChannelMonitorUpdate which was applied to this
 	/// ChannelMonitor.
 	///
@@ -500,11 +511,40 @@ impl ChannelMonitor {
 		let mut ret = self.inner.channel_id();
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(ret) })
 	}
+	/// Loads the funding txo and outputs to watch into the given `chain::Filter` by repeatedly
+	/// calling `chain::Filter::register_output` and `chain::Filter::register_tx` until all outputs
+	/// have been registered.
+	pub fn load_outputs_to_watch(&self, filter: std::sync::Arc<dyn crate::lightning::chain::Filter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.load_outputs_to_watch(&(std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: filter })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		ret
+	}
 	/// Get the list of HTLCs who's status has been updated on chain. This should be called by
 	/// ChannelManager via [`chain::Watch::release_pending_monitor_events`].
 	pub fn get_and_clear_pending_monitor_events(&self) -> Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::MonitorEvent>> {
 		let mut ret = self.inner.get_and_clear_pending_monitor_events();
 		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect()
+	}
+	/// Processes [`SpendableOutputs`] events produced from each [`ChannelMonitor`] upon maturity.
+	///
+	/// For channels featuring anchor outputs, this method will also process [`BumpTransaction`]
+	/// events produced from each [`ChannelMonitor`] while there is a balance to claim onchain
+	/// within each channel. As the confirmation of a commitment transaction may be critical to the
+	/// safety of funds, we recommend invoking this every 30 seconds, or lower if running in an
+	/// environment with spotty connections, like on mobile.
+	///
+	/// An [`EventHandler`] may safely call back to the provider, though this shouldn't be needed in
+	/// order to handle these events.
+	///
+	/// Will return a [`ReplayEvent`] error if event handling failed and should eventually be retried.
+	///
+	/// [`SpendableOutputs`]: crate::events::Event::SpendableOutputs
+	/// [`BumpTransaction`]: crate::events::Event::BumpTransaction
+	pub fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.process_pending_events(&(std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 	/// Gets the counterparty's initial commitment transaction. The returned commitment
 	/// transaction is unsigned. This is intended to be called during the initial persistence of
@@ -579,15 +619,69 @@ impl ChannelMonitor {
 		let mut ret = self.inner.get_counterparty_node_id();
 		ret
 	}
+	/// You may use this to broadcast the latest local commitment transaction, either because
+	/// a monitor update failed or because we've fallen behind (i.e. we've received proof that our
+	/// counterparty side knows a revocation secret we gave them that they shouldn't know).
+	///
+	/// Broadcasting these transactions in this manner is UNSAFE, as they allow counterparty
+	/// side to punish you. Nevertheless you may want to broadcast them if counterparty doesn't
+	/// close channel with their commitment transaction after a substantial amount of time. Best
+	/// may be to contact the other node operator out-of-band to coordinate other options available
+	/// to you.
+	///
+	/// Note: For channels using manual funding broadcast (see
+	/// [`crate::ln::channelmanager::ChannelManager::funding_transaction_generated_manual_broadcast`]),
+	/// automatic broadcasts are suppressed until the funding transaction has been observed on-chain.
+	/// Calling this method overrides that suppression and queues the latest holder commitment
+	/// transaction for broadcast even if the funding has not yet been seen on-chain. This may result
+	/// in unconfirmable transactions being broadcast or [`Event::BumpTransaction`] notifications for
+	/// transactions that cannot be confirmed until the funding transaction is visible.
+	///
+	/// [`Event::BumpTransaction`]: crate::events::Event::BumpTransaction
+	pub fn broadcast_latest_holder_commitment_txn(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.broadcast_latest_holder_commitment_txn(&(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster })), &(std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		ret
+	}
+	/// Determines if the disconnected block contained any transactions of interest and updates
+	/// appropriately.
+	pub fn blocks_disconnected(&self, fork_point: std::sync::Arc<crate::lightning::chain::BestBlock>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.blocks_disconnected({ let inner_lock = fork_point.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		ret
+	}
+	/// Processes a transaction that was reorganized out of the chain.
+	///
+	/// Used instead of [`blocks_disconnected`] by clients that are notified of transactions rather
+	/// than blocks. See [`chain::Confirm`] for calling expectations.
+	///
+	/// [`blocks_disconnected`]: Self::blocks_disconnected
+	pub fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.transaction_unconfirmed(&txid, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		ret
+	}
 	/// Gets the latest best block which was connected either via the [`chain::Listen`] or
 	/// [`chain::Confirm`] interfaces.
 	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BestBlock> {
 		let mut ret = self.inner.current_best_block();
 		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(ret) })
 	}
+	/// Triggers rebroadcasts/fee-bumps of pending claims from a force-closed channel. This is
+	/// crucial in preventing certain classes of pinning attacks, detecting substantial mempool
+	/// feerate changes between blocks, and ensuring reliability if broadcasting fails. We recommend
+	/// invoking this every 30 seconds, or lower if running in an environment with spotty
+	/// connections, like on mobile.
+	pub fn rebroadcast_pending_claims(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.rebroadcast_pending_claims(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		ret
+	}
 	/// Returns true if the monitor has pending claim requests that are not fully confirmed yet.
 	pub fn has_pending_claims(&self) -> bool {
 		let mut ret = self.inner.has_pending_claims();
+		ret
+	}
+	/// Triggers rebroadcasts of pending claims from a force-closed channel after a transaction
+	/// signature generation failure.
+	pub fn signer_unblocked(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.signer_unblocked(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
 		ret
 	}
 	/// Returns the descriptors for relevant outputs (i.e., those that we can spend) within the
