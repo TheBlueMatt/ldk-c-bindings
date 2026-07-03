@@ -98,12 +98,7 @@ pub struct UniffiTypes<'a> {
 	pub mirror_enums: HashMap<String, bool>,
 	/// Traits which are mapped as uniffi callback interfaces (implementable in foreign
 	/// languages), with an adapter struct implementing the native trait.
-	/// The value contains the trait's AST, the substitutions for any generic parameters (used
-	/// to instantiate the native trait in the adapter's impl), the concrete substitutions for
-	/// any associated types, and whether an adapter (implementing the native trait for foreign
-	/// implementations) exists - traits with param-generic methods have no adapter and are
-	/// usable only via objects' native implementations.
-	pub traits: HashMap<String, (&'a syn::ItemTrait, Vec<String>, Vec<(String, String)>, bool, bool)>,
+	pub traits: HashMap<String, MappedTrait<'a>>,
 	/// Exported structs with no fields, which can be constructed out of thin air (eg to map
 	/// foreign errors into native ones). The value is the suffix required to construct the
 	/// struct ("" for unit structs, "()" for empty tuple structs, " {}" for empty structs
@@ -124,6 +119,38 @@ pub struct UniffiTypes<'a> {
 	/// Filled lazily (from map_field_ty) as tuples are encountered, hence the RefCell; a BTreeMap
 	/// keeps the generated module deterministic.
 	pub tuples: std::cell::RefCell<std::collections::BTreeMap<String, Vec<String>>>,
+	/// The mapped traits whose adapters appear in some substitution (a generic instantiation or
+	/// an associated-type projection). An object filling such a trait's slot must export that
+	/// trait's impl, so these win method-name conflicts among an object's exported trait impls
+	/// (see write_object_trait_impls).
+	pub slot_traits: HashSet<String>,
+}
+
+/// A trait mapped as a uniffi callback interface (see UniffiTypes::traits)
+pub struct MappedTrait<'a> {
+	/// The trait's AST item
+	pub t: &'a syn::ItemTrait,
+	/// The substitutions for any generic parameters, used to instantiate the native trait in
+	/// the adapter's impl
+	pub subst_tys: Vec<String>,
+	/// The concrete substitutions for any associated types (name, native path). Associated
+	/// types bounded by a mapped trait are projected to that trait's adapter.
+	pub assoc_substs: Vec<(String, String)>,
+	/// Whether an adapter (implementing the native trait for foreign implementations) exists -
+	/// traits with param-generic methods have no adapter and are usable only via objects'
+	/// native implementations.
+	pub has_adapter: bool,
+	pub foreign_implementable: bool,
+	/// The trait's exported-trait supertraits (transitively) plus the trait itself (always
+	/// last). uniffi has no trait inheritance, so a mapped trait flattens its supertraits'
+	/// methods into a single interface, and its adapter implements each chain member's native
+	/// trait separately (the C bindings similarly embed supertrait jump tables in the subtrait
+	/// struct). Contains (path, module, item) for each; single-element for plain traits.
+	pub chain: Vec<(String, String, &'a syn::ItemTrait)>,
+	/// Whether Debug/Eq/Hash appear among the (whole chain's) supertraits
+	pub has_debug: bool,
+	pub has_eq: bool,
+	pub has_hash: bool,
 }
 
 /// Well-known (mostly rust-bitcoin) types which we map into uniffi as "custom types" wrapping a
@@ -261,11 +288,19 @@ fn secp_only_generics(generics: &syn::Generics, resolver: &ImportResolver) -> Op
 /// object implements it natively (eg chain::Watch, implemented by ChainMonitor), in which case
 /// that object is substituted (shared with the object's wrapper).
 fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>, pending_structs: &HashSet<String>) -> Option<ParamSubst> {
-	if let Some((_, _, _, has_adapter, _)) = uniffi.traits.get(trait_path) {
-		if *has_adapter {
+	if let Some(mt) = uniffi.traits.get(trait_path) {
+		// Flattened traits (those with exported-trait supertraits, eg the message-handler
+		// family) are not substituted for Deref-bound parameters: existing machinery (eg
+		// PeerManager) instantiates concrete handler stacks via the implementor fallbacks
+		// below, and flipping those to adapters would churn every dependent instantiation.
+		// They are still used for direct (by-value) bounds and associated-type projections
+		// (the signer chain), see resolve_generic_params.
+		if mt.has_adapter && mt.chain.len() == 1 {
 			return Some(ParamSubst::TraitAdapter(trait_path.to_owned()));
 		}
-		return None;
+		if mt.chain.len() == 1 {
+			return None;
+		}
 	}
 	// LockableScore/WriteableScore-bound parameters (eg DefaultRouter's scorer) are
 	// substituted with the canonical ProbabilisticScorer behind its
@@ -368,13 +403,10 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 			let trait_bound = if let syn::TypeParamBound::Trait(t) = bound { t } else { continue; };
 			if format!("{}", trait_bound.path.segments.last().unwrap().ident) != "Deref" {
 				if let Some(resolved) = resolver.maybe_resolve_path(&trait_bound.path, None) {
-					// Parameters directly bounded by the ECDSA signer trait are substituted
-					// with the concrete in-memory signer (see ParamSubst::Concrete).
-					if resolved == "lightning::sign::ecdsa::EcdsaChannelSigner" {
-						subst = Some(ParamSubst::Concrete("lightning::sign::InMemorySigner".to_owned()));
-					} else if let Some((_, _, _, true, _)) = uniffi.traits.get(&resolved) {
-						// Parameters directly bounded by a mapped trait are substituted with
-						// the trait's adapter struct itself
+					if uniffi.traits.get(&resolved).map(|mt| mt.has_adapter).unwrap_or(false) {
+						// Parameters directly bounded by a mapped trait (eg
+						// Descriptor: SocketDescriptor, Signer: EcdsaChannelSigner) are
+						// substituted with the trait's adapter struct itself
 						if !pending_traits.contains(&resolved) {
 							subst = Some(ParamSubst::DirectAdapter(resolved));
 						}
@@ -547,7 +579,7 @@ fn ty_references_candidate(ty: &syn::Type, resolver: &ImportResolver, candidates
 }
 
 /// Walk the FullLibraryAST, deciding how types will be mapped in the uniffi crate.
-pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes) -> UniffiTypes<'a> {
+pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>) -> UniffiTypes<'a> {
 	let mut objects = HashMap::new();
 	let mut unit_enums = HashMap::new();
 	let mut unit_structs = HashMap::new();
@@ -636,19 +668,24 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						if let syn::GenericParam::Type(_) = param {} else { only_type_params = false; }
 					}
 					if !only_type_params { continue; }
-					if mappable_supertraits(t).is_none() { continue; }
+					let path = format!("{}::{}", module, t.ident);
+					let (chain, has_debug, has_eq, has_hash) =
+						match resolve_trait_chain(&path, module, t, ast_storage, crate_types) {
+							Some(chain_info) => chain_info,
+							None => continue,
+						};
 					if !claimed_idents.insert(format!("{}", t.ident)) {
 						eprintln!("Skipping uniffi mapping of {}::{} as another type with the same name exists", module, t.ident);
 						continue;
 					}
-					trait_candidates.push((module.clone(), format!("{}::{}", module, t.ident), t, foreign_implementable));
+					trait_candidates.push((module.clone(), path, t, foreign_implementable, chain, has_debug, has_eq, has_hash));
 				},
 				_ => {},
 			}
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new() };
 
 	// Now that all types are known, decide which mirror candidates have fully-mappable fields.
 	// Note that candidates referencing other candidates are left mapped as objects - mapping
@@ -703,7 +740,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		let pending_traits: HashSet<String> = if stage >= 1 {
 			HashSet::new()
 		} else {
-			remaining_traits.iter().map(|(_, path, _, _)| path.clone()).collect()
+			remaining_traits.iter().map(|(_, path, _, _, _, _, _, _)| path.clone()).collect()
 		};
 		let pending_structs: HashSet<String> = if stage >= 2 {
 			HashSet::new()
@@ -712,7 +749,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		};
 
 		let mut next_traits = Vec::new();
-		for (module, path, t, foreign_implementable) in remaining_traits {
+		for (module, path, t, foreign_implementable, chain, has_debug, has_eq, has_hash) in remaining_traits {
 			let items = &ast_storage.modules.get(&module).unwrap().items;
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
@@ -724,17 +761,22 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let mut mappable = substs.is_some();
 			let mut assoc_substs = Vec::new();
 			if mappable {
-				// Associated types bounded by the ECDSA signer trait are substituted with the
-				// concrete in-memory signer (like generic parameters, see ParamSubst::Concrete)
+				// Associated types bounded by a mapped (adapter-having) trait are projected to
+				// that trait's adapter (eg SignerProvider's EcdsaSigner). Bounding traits which
+				// are not (yet) mapped defer the decision to a later round.
 				for item in t.items.iter() {
 					if let syn::TraitItem::Type(at) = item {
 						let mut substituted = false;
 						for bound in at.bounds.iter() {
 							if let syn::TypeParamBound::Trait(tr) = bound {
-								if resolver.maybe_resolve_path(&tr.path, None).as_deref() ==
-										Some("lightning::sign::ecdsa::EcdsaChannelSigner") {
-									assoc_substs.push((format!("{}", at.ident), "lightning::sign::InMemorySigner".to_owned()));
-									substituted = true;
+								if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
+									if let Some(bound_mt) = uniffi.traits.get(&resolved) {
+										if bound_mt.has_adapter && bound_mt.foreign_implementable {
+											assoc_substs.push((format!("{}", at.ident),
+												format!("crate::{}", adapter_path(&resolved))));
+											substituted = true;
+										}
+									}
 								}
 							}
 						}
@@ -744,37 +786,47 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			}
 			let mut has_adapter = foreign_implementable;
 			if mappable {
-				for item in t.items.iter() {
-					match item {
-						syn::TraitItem::Method(m) => {
-							// Methods with default implementations are not exposed to foreign
-							// implementations - the native default is used instead.
-							if m.default.is_some() { continue; }
-							if export_status(&m.attrs) != ExportStatus::Export { mappable = false; break; }
-							match map_trait_method(&m.sig, &assoc_substs, &resolver, crate_types, &uniffi) {
-								Some((_, _, _, uses_param, _)) => {
-									if uses_param { has_adapter = false; }
-								},
-								None => {
-									mappable = false;
-									break;
-								},
-							}
-						},
-						syn::TraitItem::Type(_) => {},
-						// Traits with associated consts cannot be mapped
-						_ => { mappable = false; break; },
+				// Check all methods across the flatten chain (supertraits' methods resolve in
+				// their own defining module)
+				'chain: for (_, chain_module, chain_t) in chain.iter() {
+					let chain_items = &ast_storage.modules.get(chain_module).unwrap().items;
+					let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+					let chain_resolver = ImportResolver::new(chain_crate, ast_storage, chain_module, chain_items);
+					for item in chain_t.items.iter() {
+						match item {
+							syn::TraitItem::Method(m) => {
+								// Methods with default implementations are not exposed to foreign
+								// implementations - the native default is used instead.
+								if m.default.is_some() { continue; }
+								if export_status(&m.attrs) != ExportStatus::Export { mappable = false; break 'chain; }
+								match map_trait_method(&m.sig, &assoc_substs, &chain_resolver, crate_types, &uniffi) {
+									Some((_, _, _, uses_param, _)) => {
+										if uses_param { has_adapter = false; }
+									},
+									None => {
+										mappable = false;
+										break 'chain;
+									},
+								}
+							},
+							syn::TraitItem::Type(_) => {},
+							// Traits with associated consts cannot be mapped
+							_ => { mappable = false; break 'chain; },
+						}
 					}
 				}
 			}
 			if mappable {
 				let subst_tys = substs.unwrap().iter().map(|(_, subst)| subst.native_ty()).collect();
-				uniffi.traits.insert(path, (t, subst_tys, assoc_substs, has_adapter, foreign_implementable));
+				uniffi.traits.insert(path, MappedTrait {
+					t, subst_tys, assoc_substs, has_adapter, foreign_implementable, chain,
+					has_debug, has_eq, has_hash,
+				});
 				progressed = true;
 			} else {
 				// The method may only be unmappable until some other type is decided, so retry
 				// as long as later rounds make progress.
-				next_traits.push((module, path, t, foreign_implementable));
+				next_traits.push((module, path, t, foreign_implementable, chain, has_debug, has_eq, has_hash));
 			}
 		}
 		remaining_traits = next_traits;
@@ -835,6 +887,27 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			}
 		}
 	}
+
+	// Record which mapped traits' adapters appear in some substitution: generic
+	// instantiations (both Deref-bound Arc<Adapter>s and direct by-value adapters) or
+	// associated-type projections. Objects filling these traits' slots must export the
+	// trait's impl, so they win method-name conflicts (see write_object_trait_impls).
+	let mut slot_traits = HashSet::new();
+	let mut haystacks: Vec<String> = Vec::new();
+	for (_, (instantiation, _)) in uniffi.objects.iter() {
+		if let Some(instantiation) = instantiation { haystacks.push(instantiation.clone()); }
+	}
+	for (_, mt) in uniffi.traits.iter() {
+		haystacks.extend(mt.subst_tys.iter().cloned());
+		haystacks.extend(mt.assoc_substs.iter().map(|(_, concrete)| concrete.clone()));
+	}
+	for (trait_path, _) in uniffi.traits.iter() {
+		let needle = format!("crate::{}", adapter_path(trait_path));
+		if haystacks.iter().any(|hay| hay.contains(&needle)) {
+			slot_traits.insert(trait_path.clone());
+		}
+	}
+	uniffi.slot_traits = slot_traits;
 
 	uniffi
 }
@@ -1231,15 +1304,10 @@ pub enum ParamSubst {
 	/// or a MultiThreadedLockableScore of it for lock-shared scorers). Contains the (resolved)
 	/// path of the mapped object and the Arc'd type.
 	SharedObjParam(String, String),
-	/// The parameter is bounded by a signer trait, substituted with a concrete signer type
-	/// (a mapped object, passed by value). Contains the (resolved) path of that type.
-	///
-	/// Note that this hard-codes the signer for foreign users of the affected machinery -
-	/// custom signer support requires mapping the signer traits themselves.
-	Concrete(String),
-	/// The parameter is bounded directly by a mapped trait (eg Descriptor: SocketDescriptor),
-	/// substituted with the trait's adapter struct itself (by value, like the C bindings use
-	/// their jump-table struct). Contains the (resolved) path of the mapped trait.
+	/// The parameter is bounded directly by a mapped trait (eg Descriptor: SocketDescriptor,
+	/// Signer: EcdsaChannelSigner), substituted with the trait's adapter struct itself (by
+	/// value, like the C bindings use their jump-table struct). Contains the (resolved) path
+	/// of the mapped trait.
 	DirectAdapter(String),
 	/// The parameter is a Deref to a trait whose only mapped implementor is an empty struct
 	/// (eg IgnoringMessageHandler), substituted with an Arc of a freshly-constructed one.
@@ -1255,7 +1323,6 @@ impl ParamSubst {
 				format!("std::sync::Arc<crate::{}>", adapter_path(trait_path)),
 			ParamSubst::SharedObjParam(_, instantiation) =>
 				format!("std::sync::Arc<{}>", instantiation),
-			ParamSubst::Concrete(path) => path.clone(),
 			ParamSubst::DirectAdapter(trait_path) => format!("crate::{}", adapter_path(trait_path)),
 			ParamSubst::EmptyArc(path, _) => format!("std::sync::Arc<{}>", path),
 		}
@@ -1306,7 +1373,7 @@ impl ParamSubst {
 		match self {
 			ParamSubst::TraitAdapter(trait_path)|ParamSubst::DirectAdapter(trait_path) =>
 				format!("std::sync::Arc<dyn crate::{}>", trait_path),
-			ParamSubst::SharedObjParam(path, _)|ParamSubst::Concrete(path)|ParamSubst::EmptyArc(path, _) =>
+			ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
 				format!("std::sync::Arc<crate::{}>", path),
 		}
 	}
@@ -1316,8 +1383,6 @@ impl ParamSubst {
 			ParamSubst::TraitAdapter(trait_path) =>
 				format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", adapter_path(trait_path), arg),
 			ParamSubst::SharedObjParam(_, _) => format!("std::sync::Arc::clone(&{}.inner)", arg),
-			// Note that concrete substitutions are always clonable mapped objects
-			ParamSubst::Concrete(_) => format!("{{ let inner_lock = {}.inner.read().unwrap(); Clone::clone(&*inner_lock) }}", arg),
 			ParamSubst::DirectAdapter(trait_path) =>
 				format!("crate::{} {{ inner: {} }}", adapter_path(trait_path), arg),
 			// The passed object is only witness to the (stateless) implementor's use - a fresh
@@ -1678,6 +1743,12 @@ enum TraitRet {
 	/// Result<_, crate::LdkError>, with errors from the foreign implementation converted into
 	/// the native error type as described by the TraitErrConv.
 	ResultRet(Option<FieldConv>, TraitErrConv),
+	/// The native trait method returns an associated type which is projected to a trait
+	/// adapter (eg SignerProvider::derive_channel_signer). The uniffi side returns the (dyn)
+	/// uniffi trait itself, which the adapter wraps; objects' native implementations wrap
+	/// their own concrete associated type into its mapped object. Contains the mapped trait's
+	/// path and the associated type's name.
+	TraitObj(String, String),
 }
 
 /// Describes how an LdkError returned by a (possibly-foreign) trait implementation is converted
@@ -1704,6 +1775,8 @@ impl TraitRet {
 			TraitRet::Plain(conv) => Some(conv.uniffi_ty()),
 			TraitRet::ResultRet(ok, _) =>
 				Some(format!("Result<{}, crate::LdkError>", ok.as_ref().map(|c| c.uniffi_ty()).unwrap_or_else(|| "()".to_owned()))),
+			TraitRet::TraitObj(trait_path, _) =>
+				Some(format!("std::sync::Arc<dyn crate::{}>", trait_path)),
 		}
 	}
 	/// The native Rust return type (None for no return value)
@@ -1720,6 +1793,8 @@ impl TraitRet {
 				};
 				Some(format!("Result<{}, {}>", ok.as_ref().map(|c| c.native_ty()).unwrap_or_else(|| "()".to_owned()), err_ty))
 			},
+			TraitRet::TraitObj(trait_path, _) =>
+				Some(format!("crate::{}", adapter_path(trait_path))),
 		}
 	}
 }
@@ -1784,6 +1859,20 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 	let ret = match &sig.output {
 		syn::ReturnType::Default => TraitRet::Unit,
 		syn::ReturnType::Type(_, ty) => {
+			// Methods returning an associated type projected to a trait adapter (eg
+			// SignerProvider::derive_channel_signer) return the uniffi trait object itself
+			if let syn::Type::Path(p) = &**ty {
+				if p.qself.is_none() && p.path.segments.len() == 2 &&
+						format!("{}", p.path.segments[0].ident) == "Self" {
+					let assoc_name = format!("{}", p.path.segments[1].ident);
+					if let Some((_, concrete)) = assoc_substs.iter().find(|(name, _)| *name == assoc_name) {
+						if concrete.starts_with("crate::") && concrete.ends_with("Adapter") {
+							let trait_path = concrete["crate::".len()..concrete.len() - "Adapter".len()].to_owned();
+							return Some((args, TraitRet::TraitObj(trait_path, assoc_name), generics_str, uses_param, mut_self));
+						}
+					}
+				}
+			}
 			let ty = subst_assoc(ty, assoc_substs);
 			match &ty {
 				syn::Type::Tuple(tup) if tup.elems.is_empty() => TraitRet::Unit,
@@ -1850,33 +1939,79 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 	Some((args, ret, generics_str, uses_param, mut_self))
 }
 
-/// Returns the allowed supertraits of a mappable trait (specifically whether Debug, Eq, and
-/// Hash are among them), or None if the trait has supertraits which prevent mapping it.
-fn mappable_supertraits(t: &syn::ItemTrait) -> Option<(bool, bool, bool)> {
-	let mut has_debug = false;
-	let mut has_eq = false;
-	let mut has_hash = false;
-	if t.colon_token.is_some() {
-		for st in t.supertraits.iter() {
-			match st {
-				syn::TypeParamBound::Trait(supertrait) => {
-					match &format!("{}", supertrait.path.segments.last().unwrap().ident) as &str {
-						// Send/Sync are required by uniffi anyway and Clone/Debug can be
-						// implemented on the adapter struct itself.
-						"Send"|"Sync"|"Sized"|"Clone" => {},
-						"Debug" => has_debug = true,
-						// Eq/Hash are satisfied by injecting eq/hash methods into the uniffi
-						// trait (mirroring the C bindings' eq/hash jump table fields)
-						"Eq"|"PartialEq" => has_eq = true,
-						"Hash" => has_hash = true,
-						_ => return None,
-					}
-				},
-				syn::TypeParamBound::Lifetime(_) => return None,
+/// Resolves the exported-trait supertrait chain of a trait (see MappedTrait::chain),
+/// classifying builtin supertraits along the way: Send/Sync/Sized are required by uniffi
+/// anyway, Clone/Debug can be implemented on the adapter struct itself, and Eq/Hash are
+/// satisfied by injecting eq/hash methods into the uniffi trait (mirroring the C bindings'
+/// eq/hash jump table fields). Any other supertrait must be an exported, non-generic,
+/// method-only trait, whose methods are flattened into the mapped trait (uniffi has no trait
+/// inheritance; the C bindings similarly embed supertrait jump tables in the subtrait's
+/// struct).
+///
+/// Returns the chain in supertraits-first order (the trait itself last, so single-element for
+/// plain traits) along with the merged Debug/Eq/Hash flags, or None if a supertrait prevents
+/// mapping the trait.
+fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>) -> Option<(Vec<(String, String, &'a syn::ItemTrait)>, bool, bool, bool)> {
+	fn walk_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, chain: &mut Vec<(String, String, &'a syn::ItemTrait)>, flags: &mut (bool, bool, bool), visiting: &mut HashSet<String>, is_root: bool) -> bool {
+		// Diamond supertrait graphs flatten each trait once
+		if chain.iter().any(|(chain_path, _, _)| chain_path == path) { return true; }
+		// ... while cyclic ones cannot be mapped at all
+		if !visiting.insert(path.to_owned()) { return false; }
+		if !is_root {
+			// Chain members' methods are flattened into the mapped trait, which we only
+			// support for simple supertraits: exported, non-generic, and consisting only of
+			// methods (the root trait's associated types are handled by the normal mapping).
+			if export_status(&t.attrs) != ExportStatus::Export { return false; }
+			if !t.generics.params.is_empty() { return false; }
+			if t.items.iter().any(|item| if let syn::TraitItem::Method(_) = item { false } else { true }) {
+				return false;
 			}
 		}
+		let items = &ast_storage.modules.get(module).unwrap().items;
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, items);
+		if t.colon_token.is_some() {
+			for st in t.supertraits.iter() {
+				match st {
+					syn::TypeParamBound::Trait(supertrait) => {
+						match &format!("{}", supertrait.path.segments.last().unwrap().ident) as &str {
+							"Send"|"Sync"|"Sized"|"Clone" => {},
+							"Debug" => flags.0 = true,
+							"Eq"|"PartialEq" => flags.1 = true,
+							"Hash" => flags.2 = true,
+							_ => {
+								let resolved = match resolver.maybe_resolve_path(&supertrait.path, None) {
+									Some(resolved) => resolved,
+									None => return false,
+								};
+								let supertrait_t = match crate_types.traits.get(&resolved) {
+									Some(supertrait_t) => *supertrait_t,
+									None => return false,
+								};
+								let supertrait_module = match resolved.rsplitn(2, "::").skip(1).next() {
+									Some(supertrait_module) => supertrait_module.to_owned(),
+									None => return false,
+								};
+								if !walk_chain(&resolved, &supertrait_module, supertrait_t, ast_storage, crate_types, chain, flags, visiting, false) {
+									return false;
+								}
+							},
+						}
+					},
+					syn::TypeParamBound::Lifetime(_) => return false,
+				}
+			}
+		}
+		chain.push((path.to_owned(), module.to_owned(), t));
+		true
 	}
-	Some((has_debug, has_eq, has_hash))
+	let mut chain = Vec::new();
+	let mut flags = (false, false, false);
+	let mut visiting = HashSet::new();
+	if !walk_chain(path, module, t, ast_storage, crate_types, &mut chain, &mut flags, &mut visiting, true) {
+		return None;
+	}
+	Some((chain, flags.0, flags.1, flags.2))
 }
 
 /// Describes how a native function return value is mapped into a uniffi-exportable type.
@@ -2702,7 +2837,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(w, "}}").unwrap();
 	}
 
-	write_object_trait_impls(w, ident, &native_path, shared_instantiation.is_some(), module, trait_use_imports, libast, crate_types, uniffi);
+	write_object_trait_impls(w, ident, &native_path, shared_instantiation.is_some(), module, &used_names, trait_use_imports, libast, crate_types, uniffi);
 }
 
 /// An expression converting the owned uniffi argument `arg` into what a native trait method
@@ -2754,73 +2889,96 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 /// native_path implements, delegating to the native implementation. This allows the object to
 /// be used directly anywhere an implementation of the trait is expected (eg a FilesystemStore
 /// anywhere a KVStoreSync is required).
-fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, shared: bool, module: &str, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, shared: bool, module: &str, used_names: &HashSet<String>, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let impl_list = match crate_types.trait_impls.get(native_path) {
 		Some(list) => list,
 		None => return,
 	};
-	let mut done_traits = HashSet::new();
+	// uniffi names exported methods by object + method name, so an object cannot export two
+	// traits sharing a method name (eg InMemorySigner's ChannelSigner impl and its (flattened)
+	// EcdsaChannelSigner impl, which contains every ChannelSigner method). Traits whose
+	// adapters fill substitution slots are exported first (objects must be usable in those
+	// slots); among the rest, first in source order wins, and later conflicting traits are
+	// skipped below.
+	let mut order: Vec<&String> = Vec::new();
+	let mut seen_traits = HashSet::new();
 	for trait_path in impl_list.iter() {
-		let (t, subst_tys, assoc_substs, _, _) = match uniffi.traits.get(trait_path) {
-			Some(t) => t,
-			None => continue,
-		};
-		// Generic native traits must be called with their substituted parameters, which cannot
-		// be inferred for methods whose signatures don't mention them
-		let native_call_path = if subst_tys.is_empty() {
-			trait_path.clone()
-		} else {
-			format!("{}::<{}>", trait_path, subst_tys.join(", "))
-		};
-		if !done_traits.insert(trait_path.clone()) { continue; }
+		if uniffi.traits.contains_key(trait_path) && seen_traits.insert(trait_path.clone()) {
+			order.push(trait_path);
+		}
+	}
+	order.sort_by_key(|trait_path| !uniffi.slot_traits.contains(*trait_path));
+	let mut taken_names: HashSet<String> = used_names.clone();
+
+	let obj_items = &libast.modules.get(module).unwrap().items;
+	let obj_crate = module.splitn(2, "::").next().unwrap();
+	let obj_resolver = ImportResolver::new(obj_crate, libast, module, obj_items);
+
+	for trait_path in order {
+		let mt = uniffi.traits.get(trait_path).expect("only mapped traits are ordered");
 
 		// Traits with injected eq/hash methods cannot be delegated (the native impls cannot
 		// compare against arbitrary foreign implementations)
-		match mappable_supertraits(t) {
-			Some((_, false, false)) => {},
-			_ => continue,
-		}
-		// The trait's method signatures must be mapped with the trait's own module's imports
-		let mut path_it = trait_path.rsplitn(2, "::");
-		let trait_name = path_it.next().unwrap();
-		let trait_module = path_it.next().unwrap();
-		let trait_mod_items = &libast.modules.get(trait_module).unwrap().items;
-		let orig_crate = trait_module.splitn(2, "::").next().unwrap();
-		let resolver = ImportResolver::new(orig_crate, libast, trait_module, trait_mod_items);
+		if mt.has_eq || mt.has_hash { continue; }
 
 		let locked = uniffi.lock_shared.contains(native_path);
 		let mut methods = Vec::new();
 		let mut mappable = true;
-		for item in t.items.iter() {
-			if let syn::TraitItem::Type(_) = item { continue; }
-			if let syn::TraitItem::Method(m) = item {
-				if m.default.is_some() { continue; }
-				match map_trait_method(&m.sig, assoc_substs, &resolver, crate_types, uniffi) {
-					Some((args, ret, _, _, mut_self)) => {
-						// Mutating methods require a write lock, which plain-shared (generic
-						// machinery) objects don't have
-						if mut_self && shared && !locked { mappable = false; break; }
-						if args.iter().any(|(_, conv)| match conv {
-							TraitArgConv::RefSliceOfRefs(_) => true,
-							TraitArgConv::OptRef(inner) => match inner {
-								FieldConv::Obj(_)|FieldConv::SharedObj(_, _, false)|
-								FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
-								_ => true,
-							},
-							_ => false,
-						}) {
-							mappable = false;
-							break;
-						}
-						methods.push((&m.sig.ident, args, ret, mut_self));
-					},
-					None => { mappable = false; break; },
-				}
-			} else { mappable = false; break; }
+		// The chain members' method signatures must be mapped with their own modules' imports
+		'chain: for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+			let chain_items = &libast.modules.get(chain_module).unwrap().items;
+			let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
+			for item in chain_t.items.iter() {
+				if let syn::TraitItem::Type(_) = item { continue; }
+				if let syn::TraitItem::Method(m) = item {
+					if m.default.is_some() { continue; }
+					match map_trait_method(&m.sig, &mt.assoc_substs, &resolver, crate_types, uniffi) {
+						Some((args, ret, _, _, mut_self)) => {
+							// Mutating methods require a write lock, which plain-shared (generic
+							// machinery) objects don't have
+							if mut_self && shared && !locked { mappable = false; break 'chain; }
+							if args.iter().any(|(_, conv)| match conv {
+								TraitArgConv::RefSliceOfRefs(_) => true,
+								TraitArgConv::OptRef(inner) => match inner {
+									FieldConv::Obj(_)|FieldConv::SharedObj(_, _, false)|
+									FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
+									_ => true,
+								},
+								_ => false,
+							}) {
+								mappable = false;
+								break 'chain;
+							}
+							// Methods returning a projected associated type return the object's
+							// own concrete associated type natively, so find the impl block's
+							// binding to wrap the returned value
+							let ret_obj_conv = if let TraitRet::TraitObj(_, assoc_name) = &ret {
+								match impl_assoc_conv(ident, trait_path, assoc_name, obj_items, &obj_resolver, crate_types, uniffi) {
+									Some(conv) => Some(conv),
+									None => { mappable = false; break 'chain; },
+								}
+							} else { None };
+							methods.push((chain_idx, &m.sig.ident, args, ret, mut_self, ret_obj_conv));
+						},
+						None => { mappable = false; break 'chain; },
+					}
+				} else { mappable = false; break 'chain; }
+			}
 		}
 		if !mappable { continue; }
+		if methods.iter().any(|(_, m_ident, _, _, _, _)| taken_names.contains(&format!("{}", m_ident))) {
+			eprintln!("Skipping uniffi export of {} on {}::{} as its methods conflict with already-exported ones", trait_path, module, ident);
+			continue;
+		}
+		for (_, m_ident, _, _, _, _) in methods.iter() {
+			taken_names.insert(format!("{}", m_ident));
+		}
 
 		writeln!(w, "").unwrap();
+		let mut path_it = trait_path.rsplitn(2, "::");
+		let trait_name = path_it.next().unwrap();
+		let trait_module = path_it.next().unwrap();
 		// uniffi requires a bare trait name in exported trait impls, so import the (mapped)
 		// trait if it lives in another module (in its own module it is already in scope).
 		if trait_module != module && trait_use_imports.insert(trait_path.clone()) {
@@ -2830,7 +2988,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		writeln!(w, "/// using its native implementation of the trait.").unwrap();
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} for {} {{", trait_name, ident).unwrap();
-		for (method_ident, args, ret, mut_self) in methods.iter() {
+		for (chain_idx, method_ident, args, ret, mut_self, ret_obj_conv) in methods.iter() {
 			write!(w, "\tfn {}(&self", method_ident).unwrap();
 			for (arg_name, conv) in args.iter() {
 				if let TraitArgConv::SkipSecp(_) = conv { continue; }
@@ -2842,7 +3000,16 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			}
 			writeln!(w, " {{").unwrap();
 			// Call the native trait's method fully-qualified - the native trait cannot be
-			// imported by name as it would collide with the mapped uniffi trait.
+			// imported by name as it would collide with the mapped uniffi trait. Flattened
+			// methods are called via the chain member which defines them; generic native
+			// traits must be called with their substituted parameters, which cannot be
+			// inferred for methods whose signatures don't mention them.
+			let (origin_path, _, _) = &mt.chain[*chain_idx];
+			let native_call_path = if *chain_idx == mt.chain.len() - 1 && !mt.subst_tys.is_empty() {
+				format!("{}::<{}>", origin_path, mt.subst_tys.join(", "))
+			} else {
+				origin_path.clone()
+			};
 			let receiver_expr = match (*mut_self, locked, shared) {
 				(false, true, _) => "&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)",
 				(false, false, true) => "&*self.inner",
@@ -2859,6 +3026,11 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			match ret {
 				TraitRet::Unit => writeln!(w, "\t\tret").unwrap(),
 				TraitRet::Plain(conv) => writeln!(w, "\t\t{}", conv.to_owned_expr("ret")).unwrap(),
+				TraitRet::TraitObj(obj_trait_path, _) => {
+					writeln!(w, "\t\t{} as std::sync::Arc<dyn crate::{}>",
+						ret_obj_conv.as_ref().expect("TraitObj methods have an assoc conv").to_owned_expr("ret"),
+						obj_trait_path).unwrap();
+				},
 				TraitRet::ResultRet(ok, err) => {
 					writeln!(w, "\t\tmatch ret {{").unwrap();
 					match ok {
@@ -2883,44 +3055,73 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 	}
 }
 
+/// Finds the concrete type an object's native trait impl binds the given associated type to
+/// (eg KeysManager's SignerProvider::EcdsaSigner = InMemorySigner) and returns the conversion
+/// which wraps values of it into their mapped uniffi type.
+fn impl_assoc_conv(obj_ident: &syn::Ident, trait_path: &str, assoc_name: &str, obj_items: &[syn::Item], obj_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<FieldConv> {
+	for item in obj_items.iter() {
+		if let syn::Item::Impl(i) = item {
+			let trait_p = match &i.trait_ {
+				Some((_, trait_p, _)) => trait_p,
+				None => continue,
+			};
+			if obj_resolver.maybe_resolve_path(trait_p, None).as_deref() != Some(trait_path) { continue; }
+			match &*i.self_ty {
+				syn::Type::Path(self_p)
+					if self_p.path.segments.last().map(|seg| seg.ident == *obj_ident).unwrap_or(false) => {},
+				_ => continue,
+			}
+			for impl_item in i.items.iter() {
+				if let syn::ImplItem::Type(at) = impl_item {
+					if format!("{}", at.ident) == assoc_name {
+						return map_field_ty(&at.ty, obj_resolver, crate_types, uniffi, false);
+					}
+				}
+			}
+		}
+	}
+	None
+}
+
 /// Writes out a uniffi callback interface trait mirroring the native trait at module::(t.ident)
 /// (implementable in foreign languages), plus an adapter struct implementing the native trait
 /// for (possibly-foreign) implementations of the uniffi trait.
-fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let trait_name = format!("{}", t.ident);
 	let native_path = format!("{}::{}", module, trait_name);
-	let (_, subst_tys, assoc_substs, has_adapter, foreign_implementable) = uniffi.traits.get(&native_path).expect("mapped traits are tracked");
-	let native_impl_target = if subst_tys.is_empty() {
-		native_path.clone()
-	} else {
-		format!("{}<{}>", native_path, subst_tys.join(", "))
-	};
-	let (has_debug, has_eq, has_hash) = mappable_supertraits(t).expect("mapped traits have mappable supertraits");
+	let mt = uniffi.traits.get(&native_path).expect("mapped traits are tracked");
 
+	// Collect the methods of the whole flatten chain (see MappedTrait::chain), resolving each
+	// chain member's signatures with its own defining module's imports
 	let mut methods = Vec::new();
-	for item in t.items.iter() {
-		match item {
-			syn::TraitItem::Method(m) => {
-				// Default-implemented methods are not exposed - the native default is used
-				if m.default.is_some() { continue; }
-				let (args, ret, generics_str, _, mut_self) = map_trait_method(&m.sig, assoc_substs, resolver, crate_types, uniffi)
-					.expect("mapped traits have mappable methods");
-				methods.push((&m.sig.ident, &m.attrs, args, ret, generics_str, mut_self));
-			},
-			syn::TraitItem::Type(_) => {},
-			_ => unreachable!("mapped traits only contain methods and associated types"),
+	for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+		let chain_items = &libast.modules.get(chain_module).unwrap().items;
+		let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+		let chain_resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
+		for item in chain_t.items.iter() {
+			match item {
+				syn::TraitItem::Method(m) => {
+					// Default-implemented methods are not exposed - the native default is used
+					if m.default.is_some() { continue; }
+					let (args, ret, generics_str, _, mut_self) = map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, uniffi)
+						.expect("mapped traits have mappable methods");
+					methods.push((chain_idx, &m.sig.ident, &m.attrs, args, ret, generics_str, mut_self));
+				},
+				syn::TraitItem::Type(_) => {},
+				_ => unreachable!("mapped traits only contain methods and associated types"),
+			}
 		}
 	}
 
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &t.attrs, "", 3000);
-	if *foreign_implementable {
+	if mt.foreign_implementable {
 		writeln!(w, "#[uniffi::export(with_foreign)]").unwrap();
 	} else {
 		writeln!(w, "#[uniffi::export]").unwrap();
 	}
 	writeln!(w, "pub trait {}: Send + Sync {{", trait_name).unwrap();
-	for (ident, attrs, args, ret, _, _) in methods.iter() {
+	for (_, ident, attrs, args, ret, _, _) in methods.iter() {
 		writeln_docs_capped(w, attrs, "\t", 1000);
 		write!(w, "\tfn {}(&self", ident).unwrap();
 		for (arg_name, conv) in args.iter() {
@@ -2935,18 +3136,18 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, r
 	}
 	// Eq/Hash supertraits are satisfied by injecting eq/hash methods, mirroring the C
 	// bindings' eq/hash jump table fields
-	if *foreign_implementable && has_eq {
+	if mt.foreign_implementable && mt.has_eq {
 		writeln!(w, "\t/// Checks if two objects are equal given this object and another {}", trait_name).unwrap();
 		writeln!(w, "\tfn eq(&self, other: std::sync::Arc<dyn {}>) -> bool;", trait_name).unwrap();
 	}
-	if *foreign_implementable && has_hash {
+	if mt.foreign_implementable && mt.has_hash {
 		writeln!(w, "\t/// Calculate a succinct non-cryptographic hash for the object.").unwrap();
 		writeln!(w, "\t/// This is used, for example, for inclusion of this object in a hash map.").unwrap();
 		writeln!(w, "\tfn hash(&self) -> u64;").unwrap();
 	}
 	writeln!(w, "}}").unwrap();
 
-	if !has_adapter { return; }
+	if !mt.has_adapter { return; }
 	writeln!(w, "").unwrap();
 	writeln!(w, "/// A holder for a (possibly foreign-language) implementation of {},", trait_name).unwrap();
 	writeln!(w, "/// implementing the native rust-lightning trait for it.").unwrap();
@@ -2955,76 +3156,91 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, r
 	writeln!(w, "\t/// The underlying implementation").unwrap();
 	writeln!(w, "\tpub inner: std::sync::Arc<dyn {}>,", trait_name).unwrap();
 	writeln!(w, "}}").unwrap();
-	if has_debug {
+	if mt.has_debug {
 		writeln!(w, "impl core::fmt::Debug for {}Adapter {{", trait_name).unwrap();
 		writeln!(w, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
 		writeln!(w, "\t\tf.write_str(\"{}Adapter\")", trait_name).unwrap();
 		writeln!(w, "\t}}").unwrap();
 		writeln!(w, "}}").unwrap();
 	}
-	if has_eq {
+	if mt.has_eq {
 		writeln!(w, "impl core::cmp::PartialEq for {}Adapter {{", trait_name).unwrap();
 		writeln!(w, "\tfn eq(&self, other: &Self) -> bool {{ self.inner.eq(std::sync::Arc::clone(&other.inner)) }}").unwrap();
 		writeln!(w, "}}").unwrap();
 		writeln!(w, "impl core::cmp::Eq for {}Adapter {{}}", trait_name).unwrap();
 	}
-	if has_hash {
+	if mt.has_hash {
 		writeln!(w, "impl core::hash::Hash for {}Adapter {{", trait_name).unwrap();
 		writeln!(w, "\tfn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {{ hasher.write_u64(self.inner.hash()) }}").unwrap();
 		writeln!(w, "}}").unwrap();
 	}
-	writeln!(w, "impl {} for {}Adapter {{", native_impl_target, trait_name).unwrap();
-	for (assoc_name, concrete) in assoc_substs.iter() {
-		writeln!(w, "\ttype {} = {};", assoc_name, concrete).unwrap();
+	// The adapter implements each chain member's native trait separately (the flattened uniffi
+	// trait has no inheritance structure to mirror)
+	for (chain_idx, (chain_path, _, _)) in mt.chain.iter().enumerate() {
+		let is_root = chain_idx == mt.chain.len() - 1;
+		let native_impl_target = if is_root && !mt.subst_tys.is_empty() {
+			format!("{}<{}>", chain_path, mt.subst_tys.join(", "))
+		} else {
+			chain_path.clone()
+		};
+		writeln!(w, "impl {} for {}Adapter {{", native_impl_target, trait_name).unwrap();
+		if is_root {
+			for (assoc_name, concrete) in mt.assoc_substs.iter() {
+				writeln!(w, "\ttype {} = {};", assoc_name, concrete).unwrap();
+			}
+		}
+		for (m_chain_idx, ident, _, args, ret, generics_str, mut_self) in methods.iter() {
+			if *m_chain_idx != chain_idx { continue; }
+			write!(w, "\tfn {}{}(&{}self", ident, generics_str, if *mut_self { "mut " } else { "" }).unwrap();
+			for (arg_name, conv) in args.iter() {
+				write!(w, ", {}: {}", arg_name, conv.native_ty()).unwrap();
+			}
+			write!(w, ")").unwrap();
+			if let Some(ty) = ret.native_ty() {
+				write!(w, " -> {}", ty).unwrap();
+			}
+			writeln!(w, " {{").unwrap();
+			write!(w, "\t\tlet mut ret = self.inner.{}(", ident).unwrap();
+			let mut first_arg = true;
+			for (arg_name, conv) in args.iter() {
+				if let TraitArgConv::SkipSecp(_) = conv { continue; }
+				if !first_arg { write!(w, ", ").unwrap(); }
+				first_arg = false;
+				write!(w, "{}", conv.conv_expr(arg_name)).unwrap();
+			}
+			writeln!(w, ");").unwrap();
+			match ret {
+				TraitRet::Unit => writeln!(w, "\t\tret").unwrap(),
+				TraitRet::Plain(conv) => writeln!(w, "\t\t{}", conv.from_conv_expr_or_panic("ret")).unwrap(),
+				TraitRet::TraitObj(trait_path, _) =>
+					writeln!(w, "\t\tcrate::{} {{ inner: ret }}", adapter_path(trait_path)).unwrap(),
+				TraitRet::ResultRet(ok, err) => {
+					writeln!(w, "\t\tmatch ret {{").unwrap();
+					match ok {
+						Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.from_conv_expr_or_panic("res")).unwrap(),
+						None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
+					}
+					match err {
+						TraitErrConv::UnitStruct(path, suffix) => {
+							writeln!(w, "\t\t\tErr(_) => Err({}{}),", path, suffix).unwrap();
+						},
+						TraitErrConv::UnitTuple => {
+							writeln!(w, "\t\t\tErr(_) => Err(()),").unwrap();
+						},
+						TraitErrConv::StaticStr => {
+							writeln!(w, "\t\t\tErr(e) => Err(Box::leak(format!(\"{{}}\", e).into_boxed_str())),").unwrap();
+						},
+						TraitErrConv::IoError => {
+							writeln!(w, "\t\t\tErr(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),").unwrap();
+						},
+					}
+					writeln!(w, "\t\t}}").unwrap();
+				},
+			}
+			writeln!(w, "\t}}").unwrap();
+		}
+		writeln!(w, "}}").unwrap();
 	}
-	for (ident, _, args, ret, generics_str, mut_self) in methods.iter() {
-		write!(w, "\tfn {}{}(&{}self", ident, generics_str, if *mut_self { "mut " } else { "" }).unwrap();
-		for (arg_name, conv) in args.iter() {
-			write!(w, ", {}: {}", arg_name, conv.native_ty()).unwrap();
-		}
-		write!(w, ")").unwrap();
-		if let Some(ty) = ret.native_ty() {
-			write!(w, " -> {}", ty).unwrap();
-		}
-		writeln!(w, " {{").unwrap();
-		write!(w, "\t\tlet mut ret = self.inner.{}(", ident).unwrap();
-		let mut first_arg = true;
-		for (arg_name, conv) in args.iter() {
-			if let TraitArgConv::SkipSecp(_) = conv { continue; }
-			if !first_arg { write!(w, ", ").unwrap(); }
-			first_arg = false;
-			write!(w, "{}", conv.conv_expr(arg_name)).unwrap();
-		}
-		writeln!(w, ");").unwrap();
-		match ret {
-			TraitRet::Unit => writeln!(w, "\t\tret").unwrap(),
-			TraitRet::Plain(conv) => writeln!(w, "\t\t{}", conv.from_conv_expr_or_panic("ret")).unwrap(),
-			TraitRet::ResultRet(ok, err) => {
-				writeln!(w, "\t\tmatch ret {{").unwrap();
-				match ok {
-					Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.from_conv_expr_or_panic("res")).unwrap(),
-					None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
-				}
-				match err {
-					TraitErrConv::UnitStruct(path, suffix) => {
-						writeln!(w, "\t\t\tErr(_) => Err({}{}),", path, suffix).unwrap();
-					},
-					TraitErrConv::UnitTuple => {
-						writeln!(w, "\t\t\tErr(_) => Err(()),").unwrap();
-					},
-					TraitErrConv::StaticStr => {
-						writeln!(w, "\t\t\tErr(e) => Err(Box::leak(format!(\"{{}}\", e).into_boxed_str())),").unwrap();
-					},
-					TraitErrConv::IoError => {
-						writeln!(w, "\t\t\tErr(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),").unwrap();
-					},
-				}
-				writeln!(w, "\t\t}}").unwrap();
-			},
-		}
-		writeln!(w, "\t}}").unwrap();
-	}
-	writeln!(w, "}}").unwrap();
 }
 
 /// Writes out a plain uniffi enum mirroring the native enum at module::(e.ident), with conversion
@@ -3709,7 +3925,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 					syn::Item::Trait(t) => {
 						let path = format!("{}::{}", module, t.ident);
 						if uniffi.traits.contains_key(&path) {
-							writeln_uniffi_trait(&mut out, &t, module, &resolver, crate_types, uniffi);
+							writeln_uniffi_trait(&mut out, &t, module, libast, crate_types, uniffi);
 						}
 					},
 					syn::Item::Fn(f) => {
@@ -3749,8 +3965,8 @@ fn write_tuples_mod(uniffi: &UniffiTypes, out_dir: &str) {
 		writeln!(out, "#[derive(Clone, uniffi::Record)]").unwrap();
 		writeln!(out, "pub struct {} {{", name).unwrap();
 		for (idx, ty) in elem_tys.iter().enumerate() {
-			writeln!(out, "\t/// The tuple's {} element", ordinal.get(idx).unwrap_or(&"next")).unwrap();
-			writeln!(out, "\tpub {}: {},", tuple_field_name(idx), ty).unwrap();
+			writeln!(out, "	/// The tuple's {} element", ordinal.get(idx).unwrap_or(&"next")).unwrap();
+			writeln!(out, "	pub {}: {},", tuple_field_name(idx), ty).unwrap();
 		}
 		writeln!(out, "}}").unwrap();
 	}
