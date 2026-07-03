@@ -164,6 +164,21 @@ impl OutputSpendStatus {
 	}
 }
 
+/// Serialize the OutputSpendStatus into a byte array which can be read by output_spend_status_read
+#[uniffi::export]
+pub fn output_spend_status_write(obj: crate::lightning::util::sweep::OutputSpendStatus) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a OutputSpendStatus from a byte array, created by output_spend_status_write
+#[uniffi::export]
+pub fn output_spend_status_read(ser: Vec<u8>) -> Result<crate::lightning::util::sweep::OutputSpendStatus, crate::LdkError> {
+	match <lightning::util::sweep::OutputSpendStatus as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::util::sweep::OutputSpendStatus::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
 /// A `enum` signalling to the [`OutputSweeper`] that it should delay spending an output until a
 /// future block height is reached.
 #[derive(Clone, uniffi::Enum)]
@@ -285,5 +300,43 @@ impl OutputSweeperSync {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
+	}
+}
+
+use crate::lightning::chain::Listen;
+/// OutputSweeperSync can be used directly anywhere an implementation of Listen is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Listen for OutputSweeperSync {
+	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
+		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..], height);
+		ret
+	}
+	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BestBlock>) {
+		let mut ret = lightning::chain::Listen::blocks_disconnected(&*self.inner, { let inner_lock = fork_point_block.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret
+	}
+}
+
+use crate::lightning::chain::Confirm;
+/// OutputSweeperSync can be used directly anywhere an implementation of Confirm is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Confirm for OutputSweeperSync {
+	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
+		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..], height);
+		ret
+	}
+	fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid) {
+		let mut ret = lightning::chain::Confirm::transaction_unconfirmed(&*self.inner, &txid);
+		ret
+	}
+	fn best_block_updated(&self, header: bitcoin::block::Header, height: u32) {
+		let mut ret = lightning::chain::Confirm::best_block_updated(&*self.inner, &header, height);
+		ret
+	}
+	fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
+		let mut ret = lightning::chain::Confirm::get_relevant_txids(&*self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
 	}
 }

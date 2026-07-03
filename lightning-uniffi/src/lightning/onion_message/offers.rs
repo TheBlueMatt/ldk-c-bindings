@@ -84,3 +84,9 @@ impl OffersMessage {
 		}
 	}
 }
+
+/// Serialize the OffersMessage into a byte array which can be read by offers_message_read
+#[uniffi::export]
+pub fn offers_message_write(obj: crate::lightning::onion_message::offers::OffersMessage) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}

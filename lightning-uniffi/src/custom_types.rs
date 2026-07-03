@@ -106,6 +106,14 @@ uniffi::custom_type!(Transaction, Vec<u8>, {
 	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
 });
 
+/// A bitcoin block header, passed across the FFI in its 80-byte consensus encoding.
+pub use bitcoin::block::Header;
+uniffi::custom_type!(Header, Vec<u8>, {
+	remote,
+	lower: |header| bitcoin::consensus::encode::serialize(&header),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+});
+
 /// An input of a bitcoin transaction, passed across the FFI in its consensus encoding.
 pub use bitcoin::transaction::TxIn;
 uniffi::custom_type!(TxIn, Vec<u8>, {

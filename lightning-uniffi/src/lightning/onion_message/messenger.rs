@@ -191,9 +191,9 @@ impl Responder {
 	/// Creates a [`ResponseInstruction`] for responding including a reply path.
 	///
 	/// Use when the recipient needs to send back a reply to us.
-	pub fn respond_with_reply_path(&self, context: std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>) -> std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction> {
+	pub fn respond_with_reply_path(&self, context: crate::lightning::blinded_path::message::MessageContext) -> std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.respond_with_reply_path({ let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		let mut ret = this.respond_with_reply_path(context.into_native());
 		std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(ret) })
 	}
 }
@@ -208,80 +208,108 @@ pub struct ResponseInstruction {
 impl ResponseInstruction {
 	/// Converts this [`ResponseInstruction`] into a [`MessageSendInstructions`] so that it can be
 	/// used to send the response via a normal message sending method.
-	pub fn into_instructions(&self) -> std::sync::Arc<crate::lightning::onion_message::messenger::MessageSendInstructions> {
+	pub fn into_instructions(&self) -> crate::lightning::onion_message::messenger::MessageSendInstructions {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.into_instructions();
-		std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageSendInstructions { inner: std::sync::RwLock::new(ret) })
+		crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&ret)
 	}
 }
 
 /// Instructions for how and where to send a message.
-#[derive(uniffi::Object)]
-pub struct MessageSendInstructions {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::onion_message::messenger::MessageSendInstructions>,
+#[derive(Clone, uniffi::Enum)]
+pub enum MessageSendInstructions {
+	/// Indicates that a message should be sent including the provided reply path for the recipient
+	/// to respond.
+	WithSpecifiedReplyPath {
+		/// The destination where we need to send our message.
+		destination: crate::lightning::onion_message::messenger::Destination,
+		/// The reply path which should be included in the message.
+		reply_path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>,
+	},
+	/// Indicates that a message should be sent including a reply path for the recipient to
+	/// respond.
+	WithReplyPath {
+		/// The destination where we need to send our message.
+		destination: crate::lightning::onion_message::messenger::Destination,
+		/// The context to include in the reply path we'll give the recipient so they can respond
+		/// to us.
+		context: crate::lightning::blinded_path::message::MessageContext,
+	},
+	/// Indicates that a message should be sent without including a reply path, preventing the
+	/// recipient from responding.
+	WithoutReplyPath {
+		/// The destination where we need to send our message.
+		destination: crate::lightning::onion_message::messenger::Destination,
+	},
+	/// Indicates that a message is being sent as a reply to a received message.
+	ForReply {
+		/// The instructions provided by the [`Responder`].
+		instructions: std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>,
+	},
+	/// Indicates that this onion message did not originate from our node and is being forwarded
+	/// through us from another node on the network to the destination.
+	///
+	/// We separate out this case because forwarded onion messages are treated differently from
+	/// outbound onion messages initiated by our node. Outbounds are buffered internally, whereas, for
+	/// DoS protection, forwards should never be buffered internally and instead will either be
+	/// dropped or generate an [`Event::OnionMessageIntercepted`] if the next-hop node is
+	/// disconnected.
+	ForwardedMessage {
+		/// The destination where we need to send the forwarded onion message.
+		destination: crate::lightning::onion_message::messenger::Destination,
+		/// The reply path which should be included in the message, that terminates at the original
+		/// sender of this forwarded message.
+		reply_path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>,
+	},
 }
-#[uniffi::export]
 impl MessageSendInstructions {
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath { .. } => "WithSpecifiedReplyPath".to_owned(),
-			lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath { .. } => "WithReplyPath".to_owned(),
-			lightning::onion_message::messenger::MessageSendInstructions::WithoutReplyPath { .. } => "WithoutReplyPath".to_owned(),
-			lightning::onion_message::messenger::MessageSendInstructions::ForReply { .. } => "ForReply".to_owned(),
-			lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage { .. } => "ForwardedMessage".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::onion_message::messenger::MessageSendInstructions) -> Self {
+		match native {
+			lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath { destination, reply_path, .. } => MessageSendInstructions::WithSpecifiedReplyPath {
+				destination: crate::lightning::onion_message::messenger::Destination::from_native(destination),
+				reply_path: std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(reply_path)) }),
+			},
+			lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath { destination, context, .. } => MessageSendInstructions::WithReplyPath {
+				destination: crate::lightning::onion_message::messenger::Destination::from_native(destination),
+				context: crate::lightning::blinded_path::message::MessageContext::from_native(context),
+			},
+			lightning::onion_message::messenger::MessageSendInstructions::WithoutReplyPath { destination, .. } => MessageSendInstructions::WithoutReplyPath {
+				destination: crate::lightning::onion_message::messenger::Destination::from_native(destination),
+			},
+			lightning::onion_message::messenger::MessageSendInstructions::ForReply { instructions, .. } => MessageSendInstructions::ForReply {
+				instructions: std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(Clone::clone(instructions)) }),
+			},
+			lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage { destination, reply_path, .. } => MessageSendInstructions::ForwardedMessage {
+				destination: crate::lightning::onion_message::messenger::Destination::from_native(destination),
+				reply_path: reply_path.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
+			},
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of MessageSendInstructions are mapped"),
 		}
 	}
-	/// Returns the destination of a WithSpecifiedReplyPath, or None for other variants
-	pub fn with_specified_reply_path_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath { destination, .. } = &*self.inner.read().unwrap() {
-			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
-		} else { None }
-	}
-	/// Returns the reply_path of a WithSpecifiedReplyPath, or None for other variants
-	pub fn with_specified_reply_path_reply_path(&self) -> Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath { reply_path, .. } = &*self.inner.read().unwrap() {
-			Some(std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(reply_path)) }))
-		} else { None }
-	}
-	/// Returns the destination of a WithReplyPath, or None for other variants
-	pub fn with_reply_path_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath { destination, .. } = &*self.inner.read().unwrap() {
-			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
-		} else { None }
-	}
-	/// Returns the context of a WithReplyPath, or None for other variants
-	pub fn with_reply_path_context(&self) -> Option<std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath { context, .. } = &*self.inner.read().unwrap() {
-			Some(std::sync::Arc::new(crate::lightning::blinded_path::message::MessageContext { inner: std::sync::RwLock::new(Clone::clone(context)) }))
-		} else { None }
-	}
-	/// Returns the destination of a WithoutReplyPath, or None for other variants
-	pub fn without_reply_path_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::WithoutReplyPath { destination, .. } = &*self.inner.read().unwrap() {
-			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
-		} else { None }
-	}
-	/// Returns the instructions of a ForReply, or None for other variants
-	pub fn for_reply_instructions(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::ForReply { instructions, .. } = &*self.inner.read().unwrap() {
-			Some(std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(Clone::clone(instructions)) }))
-		} else { None }
-	}
-	/// Returns the destination of a ForwardedMessage, or None for other variants
-	pub fn forwarded_message_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage { destination, .. } = &*self.inner.read().unwrap() {
-			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
-		} else { None }
-	}
-	/// Returns the reply_path of a ForwardedMessage, or None for other variants
-	pub fn forwarded_message_reply_path(&self) -> Option<Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>> {
-		if let lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage { reply_path, .. } = &*self.inner.read().unwrap() {
-			Some(reply_path.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::onion_message::messenger::MessageSendInstructions {
+		match self {
+			MessageSendInstructions::WithSpecifiedReplyPath { destination, reply_path, } => lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath {
+				destination: destination.into_native(),
+				reply_path: { let inner_lock = reply_path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			},
+			MessageSendInstructions::WithReplyPath { destination, context, } => lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath {
+				destination: destination.into_native(),
+				context: context.into_native(),
+			},
+			MessageSendInstructions::WithoutReplyPath { destination, } => lightning::onion_message::messenger::MessageSendInstructions::WithoutReplyPath {
+				destination: destination.into_native(),
+			},
+			MessageSendInstructions::ForReply { instructions, } => lightning::onion_message::messenger::MessageSendInstructions::ForReply {
+				instructions: { let inner_lock = instructions.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			},
+			MessageSendInstructions::ForwardedMessage { destination, reply_path, } => lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage {
+				destination: destination.into_native(),
+				reply_path: reply_path.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			},
+		}
 	}
 }
 
@@ -292,7 +320,7 @@ pub trait MessageRouter: Send + Sync {
 	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Result<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, crate::LdkError>;
 	/// Creates [`BlindedMessagePath`]s to the `recipient` node. The nodes in `peers` are assumed to
 	/// be direct peers with the `recipient`.
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError>;
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of MessageRouter,
@@ -311,7 +339,7 @@ impl lightning::onion_message::messenger::MessageRouter for MessageRouterAdapter
 		}
 	}
 	fn create_blinded_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: lightning::sign::ReceiveAuthKey, context: lightning::blinded_path::message::MessageContext, peers: Vec<lightning::blinded_path::message::MessageForwardNode>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::message::BlindedMessagePath>, ()> {
-		let mut ret = self.inner.create_blinded_paths(recipient, std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(local_node_receive_key) }), std::sync::Arc::new(crate::lightning::blinded_path::message::MessageContext { inner: std::sync::RwLock::new(context) }), peers.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::MessageForwardNode { inner: std::sync::RwLock::new(inner_ret) })).collect());
+		let mut ret = self.inner.create_blinded_paths(recipient, std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(local_node_receive_key) }), crate::lightning::blinded_path::message::MessageContext::from_native(&context), peers.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::MessageForwardNode { inner: std::sync::RwLock::new(inner_ret) })).collect());
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
 			Err(_) => Err(()),
@@ -369,8 +397,8 @@ impl MessageRouter for DefaultMessageRouter {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
-		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) }, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
+		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -415,8 +443,8 @@ impl MessageRouter for NodeIdMessageRouter {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
-		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) }, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
+		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -466,8 +494,8 @@ impl MessageRouter for NullMessageRouter {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
-		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner.read().unwrap(), recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) }, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
+		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner.read().unwrap(), recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

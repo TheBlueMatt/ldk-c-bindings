@@ -1822,6 +1822,44 @@ impl EventsProvider for ChannelManager {
 	}
 }
 
+use crate::lightning::chain::Listen;
+/// ChannelManager can be used directly anywhere an implementation of Listen is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Listen for ChannelManager {
+	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
+		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..], height);
+		ret
+	}
+	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BestBlock>) {
+		let mut ret = lightning::chain::Listen::blocks_disconnected(&*self.inner, { let inner_lock = fork_point_block.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret
+	}
+}
+
+use crate::lightning::chain::Confirm;
+/// ChannelManager can be used directly anywhere an implementation of Confirm is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Confirm for ChannelManager {
+	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
+		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..], height);
+		ret
+	}
+	fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid) {
+		let mut ret = lightning::chain::Confirm::transaction_unconfirmed(&*self.inner, &txid);
+		ret
+	}
+	fn best_block_updated(&self, header: bitcoin::block::Header, height: u32) {
+		let mut ret = lightning::chain::Confirm::best_block_updated(&*self.inner, &header, height);
+		ret
+	}
+	fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
+		let mut ret = lightning::chain::Confirm::get_relevant_txids(&*self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
+	}
+}
+
 /// Chain-related parameters used to construct a new `ChannelManager`.
 ///
 /// Typically, the block-specific parameters are derived from the best block hash for the network,

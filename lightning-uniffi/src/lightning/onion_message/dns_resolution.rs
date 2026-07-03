@@ -86,6 +86,12 @@ impl DNSResolverMessage {
 	}
 }
 
+/// Serialize the DNSResolverMessage into a byte array which can be read by d_n_s_resolver_message_read
+#[uniffi::export]
+pub fn d_n_s_resolver_message_write(obj: crate::lightning::onion_message::dns_resolution::DNSResolverMessage) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
 /// A message which is sent to a DNSSEC prover requesting a DNSSEC proof for the given name.
 #[derive(uniffi::Object)]
 pub struct DNSSECQuery {

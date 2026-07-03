@@ -42,6 +42,21 @@ impl Retry {
 	}
 }
 
+/// Serialize the Retry into a byte array which can be read by retry_read
+#[uniffi::export]
+pub fn retry_write(obj: crate::lightning::ln::outbound_payment::Retry) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a Retry from a byte array, created by retry_write
+#[uniffi::export]
+pub fn retry_read(ser: Vec<u8>) -> Result<crate::lightning::ln::outbound_payment::Retry, crate::LdkError> {
+	match <lightning::ln::outbound_payment::Retry as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::ln::outbound_payment::Retry::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Indicates an immediate error on [`ChannelManager::send_payment`]. Further errors may be
 /// surfaced later via [`Event::PaymentPathFailed`] and [`Event::PaymentFailed`].
 ///
@@ -180,28 +195,47 @@ impl Bolt12PaymentError {
 /// [`Event::ProbeFailed`].
 ///
 /// [`Event::ProbeFailed`]: crate::events::Event::ProbeFailed
-#[derive(uniffi::Object)]
-pub struct ProbeSendFailure {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::ln::outbound_payment::ProbeSendFailure>,
+#[derive(Clone, uniffi::Enum)]
+pub enum ProbeSendFailure {
+	/// We were unable to find a route to the destination.
+	RouteNotFound,
+	/// A parameter which was passed to [`ChannelManager::send_probe`] was invalid, preventing us from
+	/// attempting to send the probe at all.
+	///
+	/// You can freely resend the probe (with the parameter error fixed).
+	///
+	/// Because the probe failed outright, no payment tracking is done and no
+	/// [`Event::ProbeFailed`] events will be generated.
+	///
+	/// [`ChannelManager::send_probe`]: crate::ln::channelmanager::ChannelManager::send_probe
+	/// [`Event::ProbeFailed`]: crate::events::Event::ProbeFailed
+	ParameterError(crate::lightning::util::errors::APIError),
+	/// Indicates that a payment for the provided [`PaymentId`] is already in-flight and has not
+	/// yet completed (i.e. generated an [`Event::ProbeSuccessful`] or [`Event::ProbeFailed`]).
+	///
+	/// [`PaymentId`]: crate::ln::channelmanager::PaymentId
+	/// [`Event::ProbeSuccessful`]: crate::events::Event::ProbeSuccessful
+	/// [`Event::ProbeFailed`]: crate::events::Event::ProbeFailed
+	DuplicateProbe,
 }
-#[uniffi::export]
 impl ProbeSendFailure {
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::ln::outbound_payment::ProbeSendFailure::RouteNotFound => "RouteNotFound".to_owned(),
-			lightning::ln::outbound_payment::ProbeSendFailure::ParameterError(..) => "ParameterError".to_owned(),
-			lightning::ln::outbound_payment::ProbeSendFailure::DuplicateProbe => "DuplicateProbe".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::outbound_payment::ProbeSendFailure) -> Self {
+		match native {
+			lightning::ln::outbound_payment::ProbeSendFailure::RouteNotFound => ProbeSendFailure::RouteNotFound,
+			lightning::ln::outbound_payment::ProbeSendFailure::ParameterError(orig_a, ..) => ProbeSendFailure::ParameterError(crate::lightning::util::errors::APIError::from_native(orig_a)),
+			lightning::ln::outbound_payment::ProbeSendFailure::DuplicateProbe => ProbeSendFailure::DuplicateProbe,
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of ProbeSendFailure are mapped"),
 		}
 	}
-	/// Returns the a of a ParameterError, or None for other variants
-	pub fn parameter_error_a(&self) -> Option<crate::lightning::util::errors::APIError> {
-		if let lightning::ln::outbound_payment::ProbeSendFailure::ParameterError(a, ..) = &*self.inner.read().unwrap() {
-			Some(crate::lightning::util::errors::APIError::from_native(a))
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::outbound_payment::ProbeSendFailure {
+		match self {
+			ProbeSendFailure::RouteNotFound => lightning::ln::outbound_payment::ProbeSendFailure::RouteNotFound,
+			ProbeSendFailure::ParameterError(orig_a) => lightning::ln::outbound_payment::ProbeSendFailure::ParameterError(orig_a.into_native()),
+			ProbeSendFailure::DuplicateProbe => lightning::ln::outbound_payment::ProbeSendFailure::DuplicateProbe,
+		}
 	}
 }
 

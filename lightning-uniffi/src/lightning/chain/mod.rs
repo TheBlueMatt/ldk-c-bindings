@@ -69,6 +69,180 @@ impl BestBlock {
 	}
 }
 
+/// The `Listen` trait is used to notify when blocks have been connected or disconnected from the
+/// chain.
+///
+/// Useful when needing to replay chain data upon startup or as new chain events occur. Clients
+/// sourcing chain data using a block-oriented API should prefer this interface over [`Confirm`].
+/// Such clients fetch the entire header chain whereas clients using [`Confirm`] only fetch headers
+/// when needed.
+///
+/// By using [`Listen::filtered_block_connected`] this interface supports clients fetching the
+/// entire header chain and only blocks with matching transaction data using BIP 157 filters or
+/// other similar filtering.
+///
+/// # Requirements
+///
+/// Each block must be connected in chain order with one call to either
+/// [`Listen::block_connected`] or [`Listen::filtered_block_connected`]. If a call to the
+/// [`Filter`] interface was made during block processing and further transaction(s) from the same
+/// block now match the filter, a second call to [`Listen::filtered_block_connected`] should be
+/// made immediately for the same block (prior to any other calls to the [`Listen`] interface).
+///
+/// In case of a reorg, you must call [`Listen::blocks_disconnected`] once with information on the
+/// \"fork point\" block, i.e. the highest block that is in both forks. You may call
+/// [`Listen::blocks_disconnected`] multiple times as you walk the chain backwards, but each must
+/// include a fork point block that is before the last.
+///
+/// # Object Birthday
+///
+/// Note that most implementations take a [`BestBlock`] on construction and blocks only need to be
+/// applied starting from that point.
+#[uniffi::export(with_foreign)]
+pub trait Listen: Send + Sync {
+	/// Notifies the listener that a block was added at the given height, with the transaction data
+	/// possibly filtered.
+	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32);
+	/// Notifies the listener that one or more blocks were removed in anticipation of a reorg.
+	///
+	/// The provided [`BestBlock`] is the new best block after disconnecting blocks in the reorg
+	/// but before connecting new ones (i.e. the \"fork point\" block). For backwards compatibility,
+	/// you may instead walk the chain backwards, calling `blocks_disconnected` for each block
+	/// that is disconnected in a reorg.
+	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BestBlock>);
+}
+
+/// A holder for a (possibly foreign-language) implementation of Listen,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct ListenAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Listen>,
+}
+impl lightning::chain::Listen for ListenAdapter {
+	fn filtered_block_connected(&self, header: &bitcoin::block::Header, txdata: &lightning::chain::transaction::TransactionData, height: u32) {
+		let mut ret = self.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|(tx_idx, tx)| crate::tuples::TupleU64Transaction { a: *tx_idx as u64, b: (*tx).clone() }).collect(), height);
+		ret
+	}
+	fn blocks_disconnected(&self, fork_point_block: lightning::chain::BestBlock) {
+		let mut ret = self.inner.blocks_disconnected(std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(fork_point_block) }));
+		ret
+	}
+}
+
+/// The `Confirm` trait is used to notify LDK when relevant transactions have been confirmed on
+/// chain or unconfirmed during a chain reorganization.
+///
+/// Clients sourcing chain data using a transaction-oriented API should prefer this interface over
+/// [`Listen`]. For instance, an Electrum-based transaction sync implementation may implement
+/// [`Filter`] to subscribe to relevant transactions and unspent outputs it should monitor for
+/// on-chain activity. Then, it needs to notify LDK via this interface upon observing any changes
+/// with reference to the confirmation status of the monitored objects.
+///
+/// # Use
+/// The intended use is as follows:
+/// - Call [`transactions_confirmed`] to notify LDK whenever any of the registered transactions or
+///   outputs are, respectively, confirmed or spent on chain.
+/// - Call [`transaction_unconfirmed`] to notify LDK whenever any transaction returned by
+///   [`get_relevant_txids`] is no longer confirmed in the block with the given block hash.
+/// - Call [`best_block_updated`] to notify LDK whenever a new chain tip becomes available.
+///
+/// # Order
+///
+/// Clients must call these methods in chain order. Specifically:
+/// - Transactions which are confirmed in a particular block must be given before transactions
+///   confirmed in a later block.
+/// - Dependent transactions within the same block must be given in topological order, possibly in
+///   separate calls.
+/// - All unconfirmed transactions must be given after the original confirmations and before *any*
+///   reconfirmations, i.e., [`transactions_confirmed`] and [`transaction_unconfirmed`] calls should
+///   never be interleaved, but always conduced *en bloc*.
+/// - Any reconfirmed transactions need to be explicitly unconfirmed before they are reconfirmed
+///   in regard to the new block.
+///
+/// See individual method documentation for further details.
+///
+/// [`transactions_confirmed`]: Self::transactions_confirmed
+/// [`transaction_unconfirmed`]: Self::transaction_unconfirmed
+/// [`best_block_updated`]: Self::best_block_updated
+/// [`get_relevant_txids`]: Self::get_relevant_txids
+#[uniffi::export(with_foreign)]
+pub trait Confirm: Send + Sync {
+	/// Notifies LDK of transactions confirmed in a block with a given header and height.
+	///
+	/// Must be called for any transactions registered by [`Filter::register_tx`] or any
+	/// transactions spending an output registered by [`Filter::register_output`]. Such transactions
+	/// appearing in the same block do not need to be included in the same call; instead, multiple
+	/// calls with additional transactions may be made so long as they are made in [chain order].
+	///
+	/// May be called before or after [`best_block_updated`] for the corresponding block. However,
+	/// in the event of a chain reorganization, it must not be called with a `header` that is no
+	/// longer in the chain as of the last call to [`best_block_updated`].
+	///
+	/// [chain order]: Confirm#order
+	/// [`best_block_updated`]: Self::best_block_updated
+	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32);
+	/// Notifies LDK of a transaction that is no longer confirmed as result of a chain reorganization.
+	///
+	/// Must be called for any transaction returned by [`get_relevant_txids`] if it has been
+	/// reorganized out of the best chain or if it is no longer confirmed in the block with the
+	/// given block hash. Once called, the given transaction will not be returned
+	/// by [`get_relevant_txids`], unless it has been reconfirmed via [`transactions_confirmed`].
+	///
+	/// [`get_relevant_txids`]: Self::get_relevant_txids
+	/// [`transactions_confirmed`]: Self::transactions_confirmed
+	fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid);
+	/// Notifies LDK of an update to the best header connected at the given height.
+	///
+	/// Must be called whenever a new chain tip becomes available. May be skipped for intermediary
+	/// blocks.
+	fn best_block_updated(&self, header: bitcoin::block::Header, height: u32);
+	/// Returns transactions that must be monitored for reorganization out of the chain along
+	/// with the height and the hash of the block as part of which it had been previously confirmed.
+	///
+	/// Note that the returned `Option<BlockHash>` might be `None` for channels created with LDK
+	/// 0.0.112 and prior, in which case you need to manually track previous confirmations.
+	///
+	/// Will include any transactions passed to [`transactions_confirmed`] that have insufficient
+	/// confirmations to be safe from a chain reorganization. Will not include any transactions
+	/// passed to [`transaction_unconfirmed`], unless later reconfirmed.
+	///
+	/// Must be called to determine the subset of transactions that must be monitored for
+	/// reorganization. Will be idempotent between calls but may change as a result of calls to the
+	/// other interface methods. Thus, this is useful to determine which transactions must be
+	/// given to [`transaction_unconfirmed`].
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of Confirm,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct ConfirmAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Confirm>,
+}
+impl lightning::chain::Confirm for ConfirmAdapter {
+	fn transactions_confirmed(&self, header: &bitcoin::block::Header, txdata: &lightning::chain::transaction::TransactionData, height: u32) {
+		let mut ret = self.inner.transactions_confirmed(Clone::clone(header), txdata.iter().map(|(tx_idx, tx)| crate::tuples::TupleU64Transaction { a: *tx_idx as u64, b: (*tx).clone() }).collect(), height);
+		ret
+	}
+	fn transaction_unconfirmed(&self, txid: &bitcoin::hash_types::Txid) {
+		let mut ret = self.inner.transaction_unconfirmed(Clone::clone(txid));
+		ret
+	}
+	fn best_block_updated(&self, header: &bitcoin::block::Header, height: u32) {
+		let mut ret = self.inner.best_block_updated(Clone::clone(header), height);
+		ret
+	}
+	fn get_relevant_txids(&self) -> Vec<(bitcoin::hash_types::Txid, u32, Option<bitcoin::hash_types::BlockHash>)> {
+		let mut ret = self.inner.get_relevant_txids();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b, tuple_conv_val.c.map(|inner_arg| inner_arg)) }).collect()
+	}
+}
+
 /// An enum representing the status of a channel monitor update persistence.
 ///
 /// These are generally used as the return value for an implementation of [`Persist`] which is used

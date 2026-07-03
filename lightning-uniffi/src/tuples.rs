@@ -15,7 +15,7 @@ pub struct TupleAsyncPaymentsMessageMessageSendInstructions {
 	/// The tuple's first element
 	pub a: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage,
 	/// The tuple's second element
-	pub b: std::sync::Arc<crate::lightning::onion_message::messenger::MessageSendInstructions>,
+	pub b: crate::lightning::onion_message::messenger::MessageSendInstructions,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -69,7 +69,7 @@ pub struct TupleDNSResolverMessageMessageSendInstructions {
 	/// The tuple's first element
 	pub a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage,
 	/// The tuple's second element
-	pub b: std::sync::Arc<crate::lightning::onion_message::messenger::MessageSendInstructions>,
+	pub b: crate::lightning::onion_message::messenger::MessageSendInstructions,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -123,7 +123,7 @@ pub struct TupleOfferPathsMessageContext {
 	/// The tuple's first element
 	pub a: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>,
 	/// The tuple's second element
-	pub b: std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>,
+	pub b: crate::lightning::blinded_path::message::MessageContext,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -141,7 +141,7 @@ pub struct TupleOffersMessageMessageSendInstructions {
 	/// The tuple's first element
 	pub a: crate::lightning::onion_message::offers::OffersMessage,
 	/// The tuple's second element
-	pub b: std::sync::Arc<crate::lightning::onion_message::messenger::MessageSendInstructions>,
+	pub b: crate::lightning::onion_message::messenger::MessageSendInstructions,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -150,7 +150,7 @@ pub struct TupleOffersMessageOptionMessageContext {
 	/// The tuple's first element
 	pub a: crate::lightning::onion_message::offers::OffersMessage,
 	/// The tuple's second element
-	pub b: Option<std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>>,
+	pub b: Option<crate::lightning::blinded_path::message::MessageContext>,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -237,7 +237,7 @@ pub struct TupleServeStaticInvoiceMessageContext {
 	/// The tuple's first element
 	pub a: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>,
 	/// The tuple's second element
-	pub b: std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>,
+	pub b: crate::lightning::blinded_path::message::MessageContext,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -305,6 +305,15 @@ pub struct TupleU64Bytes {
 	pub a: u64,
 	/// The tuple's second element
 	pub b: Vec<u8>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleU64Transaction {
+	/// The tuple's first element
+	pub a: u64,
+	/// The tuple's second element
+	pub b: bitcoin::transaction::Transaction,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)

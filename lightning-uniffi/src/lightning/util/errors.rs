@@ -110,3 +110,9 @@ impl APIError {
 		}
 	}
 }
+
+/// Serialize the APIError into a byte array which can be read by a_p_i_error_read
+#[uniffi::export]
+pub fn a_p_i_error_write(obj: crate::lightning::util::errors::APIError) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}

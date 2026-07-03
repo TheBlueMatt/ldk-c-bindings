@@ -140,59 +140,61 @@ impl MessageForwardNode {
 /// This data is encrypted by the recipient and will be given to the corresponding message handler
 /// when handling a message sent over the [`BlindedMessagePath`]. The recipient can use this data to
 /// authenticate the message or for further processing if needed.
-#[derive(uniffi::Object)]
-pub struct MessageContext {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::message::MessageContext>,
+#[derive(Clone, uniffi::Enum)]
+pub enum MessageContext {
+	/// Context specific to an [`OffersMessage`].
+	///
+	/// [`OffersMessage`]: crate::onion_message::offers::OffersMessage
+	Offers(crate::lightning::blinded_path::message::OffersContext),
+	/// Context specific to an [`AsyncPaymentsMessage`].
+	///
+	/// [`AsyncPaymentsMessage`]: crate::onion_message::async_payments::AsyncPaymentsMessage
+	AsyncPayments(crate::lightning::blinded_path::message::AsyncPaymentsContext),
+	/// Represents a context for a blinded path used in a reply path when requesting a DNSSEC proof
+	/// in a [`DNSResolverMessage`].
+	///
+	/// [`DNSResolverMessage`]: crate::onion_message::dns_resolution::DNSResolverMessage
+	DNSResolver(std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>),
+	/// Context specific to a [`CustomOnionMessageHandler::CustomMessage`].
+	///
+	/// [`CustomOnionMessageHandler::CustomMessage`]: crate::onion_message::messenger::CustomOnionMessageHandler::CustomMessage
+	Custom(Vec<u8>),
 }
-#[uniffi::export]
 impl MessageContext {
-	/// Serialize the MessageContext object into a byte array which can be read by MessageContext::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	/// Read a MessageContext from a byte array, created by MessageContext::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::blinded_path::message::MessageContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(MessageContext { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
-		}
-	}
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::blinded_path::message::MessageContext::Offers(..) => "Offers".to_owned(),
-			lightning::blinded_path::message::MessageContext::AsyncPayments(..) => "AsyncPayments".to_owned(),
-			lightning::blinded_path::message::MessageContext::DNSResolver(..) => "DNSResolver".to_owned(),
-			lightning::blinded_path::message::MessageContext::Custom(..) => "Custom".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::blinded_path::message::MessageContext) -> Self {
+		match native {
+			lightning::blinded_path::message::MessageContext::Offers(orig_a, ..) => MessageContext::Offers(crate::lightning::blinded_path::message::OffersContext::from_native(orig_a)),
+			lightning::blinded_path::message::MessageContext::AsyncPayments(orig_a, ..) => MessageContext::AsyncPayments(crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(orig_a)),
+			lightning::blinded_path::message::MessageContext::DNSResolver(orig_a, ..) => MessageContext::DNSResolver(std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::blinded_path::message::MessageContext::Custom(orig_a, ..) => MessageContext::Custom(orig_a.clone()),
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of MessageContext are mapped"),
 		}
 	}
-	/// Returns the a of a Offers, or None for other variants
-	pub fn offers_a(&self) -> Option<crate::lightning::blinded_path::message::OffersContext> {
-		if let lightning::blinded_path::message::MessageContext::Offers(a, ..) = &*self.inner.read().unwrap() {
-			Some(crate::lightning::blinded_path::message::OffersContext::from_native(a))
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::blinded_path::message::MessageContext {
+		match self {
+			MessageContext::Offers(orig_a) => lightning::blinded_path::message::MessageContext::Offers(orig_a.into_native()),
+			MessageContext::AsyncPayments(orig_a) => lightning::blinded_path::message::MessageContext::AsyncPayments(orig_a.into_native()),
+			MessageContext::DNSResolver(orig_a) => lightning::blinded_path::message::MessageContext::DNSResolver({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			MessageContext::Custom(orig_a) => lightning::blinded_path::message::MessageContext::Custom(orig_a),
+		}
 	}
-	/// Returns the a of a AsyncPayments, or None for other variants
-	pub fn async_payments_a(&self) -> Option<crate::lightning::blinded_path::message::AsyncPaymentsContext> {
-		if let lightning::blinded_path::message::MessageContext::AsyncPayments(a, ..) = &*self.inner.read().unwrap() {
-			Some(crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(a))
-		} else { None }
-	}
-	/// Returns the a of a DNSResolver, or None for other variants
-	pub fn d_n_s_resolver_a(&self) -> Option<std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>> {
-		if let lightning::blinded_path::message::MessageContext::DNSResolver(a, ..) = &*self.inner.read().unwrap() {
-			Some(std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(Clone::clone(a)) }))
-		} else { None }
-	}
-	/// Returns the a of a Custom, or None for other variants
-	pub fn custom_a(&self) -> Option<Vec<u8>> {
-		if let lightning::blinded_path::message::MessageContext::Custom(a, ..) = &*self.inner.read().unwrap() {
-			Some(a.clone())
-		} else { None }
+}
+
+/// Serialize the MessageContext into a byte array which can be read by message_context_read
+#[uniffi::export]
+pub fn message_context_write(obj: crate::lightning::blinded_path::message::MessageContext) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a MessageContext from a byte array, created by message_context_write
+#[uniffi::export]
+pub fn message_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::MessageContext, crate::LdkError> {
+	match <lightning::blinded_path::message::MessageContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::blinded_path::message::MessageContext::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }
 
@@ -322,6 +324,21 @@ impl OffersContext {
 				payment_hash: payment_hash,
 			},
 		}
+	}
+}
+
+/// Serialize the OffersContext into a byte array which can be read by offers_context_read
+#[uniffi::export]
+pub fn offers_context_write(obj: crate::lightning::blinded_path::message::OffersContext) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a OffersContext from a byte array, created by offers_context_write
+#[uniffi::export]
+pub fn offers_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::OffersContext, crate::LdkError> {
+	match <lightning::blinded_path::message::OffersContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::blinded_path::message::OffersContext::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }
 
@@ -538,6 +555,21 @@ impl AsyncPaymentsContext {
 				htlc_id: htlc_id,
 			},
 		}
+	}
+}
+
+/// Serialize the AsyncPaymentsContext into a byte array which can be read by async_payments_context_read
+#[uniffi::export]
+pub fn async_payments_context_write(obj: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a AsyncPaymentsContext from a byte array, created by async_payments_context_write
+#[uniffi::export]
+pub fn async_payments_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::AsyncPaymentsContext, crate::LdkError> {
+	match <lightning::blinded_path::message::AsyncPaymentsContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }
 

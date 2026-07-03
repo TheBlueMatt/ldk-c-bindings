@@ -62,6 +62,21 @@ impl FundingInfo {
 	}
 }
 
+/// Serialize the FundingInfo into a byte array which can be read by funding_info_read
+#[uniffi::export]
+pub fn funding_info_write(obj: crate::lightning::events::FundingInfo) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a FundingInfo from a byte array, created by funding_info_write
+#[uniffi::export]
+pub fn funding_info_read(ser: Vec<u8>) -> Result<crate::lightning::events::FundingInfo, crate::LdkError> {
+	match <lightning::events::FundingInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::events::FundingInfo::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Some information provided on receipt of payment depends on whether the payment received is a
 /// spontaneous payment or a \"conventional\" lightning payment that's paying an invoice.
 #[derive(Clone, uniffi::Enum)]
@@ -179,6 +194,29 @@ impl PaymentPurpose {
 			PaymentPurpose::SpontaneousPayment(orig_a) => lightning::events::PaymentPurpose::SpontaneousPayment(orig_a),
 		}
 	}
+}
+
+/// Serialize the PaymentPurpose into a byte array which can be read by payment_purpose_read
+#[uniffi::export]
+pub fn payment_purpose_write(obj: crate::lightning::events::PaymentPurpose) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a PaymentPurpose from a byte array, created by payment_purpose_write
+#[uniffi::export]
+pub fn payment_purpose_read(ser: Vec<u8>) -> Result<crate::lightning::events::PaymentPurpose, crate::LdkError> {
+	match <lightning::events::PaymentPurpose as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::events::PaymentPurpose::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Returns the preimage for this payment, if it is known.
+#[uniffi::export]
+pub fn payment_purpose_preimage(this: crate::lightning::events::PaymentPurpose) -> Option<lightning_types::payment::PaymentPreimage> {
+	let this_native = this.into_native();
+	let mut ret = lightning::events::PaymentPurpose::preimage(&this_native);
+	ret.map(|inner_ret| inner_ret)
 }
 
 /// Information about an HTLC that is part of a payment that can be claimed.
@@ -318,38 +356,55 @@ impl ClaimedHTLC {
 ///
 /// [`NetworkUpdate`]: crate::routing::gossip::NetworkUpdate
 /// [`NetworkGraph`]: crate::routing::gossip::NetworkGraph
-#[derive(uniffi::Object)]
-pub struct PathFailure {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::events::PathFailure>,
+#[derive(Clone, uniffi::Enum)]
+pub enum PathFailure {
+	/// We failed to initially send the payment and no HTLC was committed to. Contains the relevant
+	/// error.
+	InitialSend {
+		/// The error surfaced from initial send.
+		err: crate::lightning::util::errors::APIError,
+	},
+	/// A hop on the path failed to forward our payment.
+	OnPath {
+		/// If present, this [`NetworkUpdate`] should be applied to the [`NetworkGraph`] so that routing
+		/// decisions can take into account the update.
+		///
+		/// [`NetworkUpdate`]: crate::routing::gossip::NetworkUpdate
+		/// [`NetworkGraph`]: crate::routing::gossip::NetworkGraph
+		network_update: Option<crate::lightning::routing::gossip::NetworkUpdate>,
+	},
 }
-#[uniffi::export]
 impl PathFailure {
-	/// Serialize the PathFailure object into a byte array which can be read by PathFailure::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::events::PathFailure::InitialSend { .. } => "InitialSend".to_owned(),
-			lightning::events::PathFailure::OnPath { .. } => "OnPath".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::PathFailure) -> Self {
+		match native {
+			lightning::events::PathFailure::InitialSend { err, .. } => PathFailure::InitialSend {
+				err: crate::lightning::util::errors::APIError::from_native(err),
+			},
+			lightning::events::PathFailure::OnPath { network_update, .. } => PathFailure::OnPath {
+				network_update: network_update.as_ref().map(|inner_val| crate::lightning::routing::gossip::NetworkUpdate::from_native(inner_val)),
+			},
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of PathFailure are mapped"),
 		}
 	}
-	/// Returns the err of a InitialSend, or None for other variants
-	pub fn initial_send_err(&self) -> Option<crate::lightning::util::errors::APIError> {
-		if let lightning::events::PathFailure::InitialSend { err, .. } = &*self.inner.read().unwrap() {
-			Some(crate::lightning::util::errors::APIError::from_native(err))
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::PathFailure {
+		match self {
+			PathFailure::InitialSend { err, } => lightning::events::PathFailure::InitialSend {
+				err: err.into_native(),
+			},
+			PathFailure::OnPath { network_update, } => lightning::events::PathFailure::OnPath {
+				network_update: network_update.map(|inner_arg| inner_arg.into_native()),
+			},
+		}
 	}
-	/// Returns the network_update of a OnPath, or None for other variants
-	pub fn on_path_network_update(&self) -> Option<Option<crate::lightning::routing::gossip::NetworkUpdate>> {
-		if let lightning::events::PathFailure::OnPath { network_update, .. } = &*self.inner.read().unwrap() {
-			Some(network_update.as_ref().map(|inner_val| crate::lightning::routing::gossip::NetworkUpdate::from_native(inner_val)))
-		} else { None }
-	}
+}
+
+/// Serialize the PathFailure into a byte array which can be read by path_failure_read
+#[uniffi::export]
+pub fn path_failure_write(obj: crate::lightning::events::PathFailure) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
 /// The reason the channel was closed. See individual variants for more details.
@@ -543,6 +598,12 @@ impl ClosureReason {
 	}
 }
 
+/// Serialize the ClosureReason into a byte array which can be read by closure_reason_read
+#[uniffi::export]
+pub fn closure_reason_write(obj: crate::lightning::events::ClosureReason) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
 /// The type of HTLC handling performed in [`Event::HTLCHandlingFailed`].
 #[derive(Clone, uniffi::Enum)]
 pub enum HTLCHandlingFailureType {
@@ -632,40 +693,58 @@ impl HTLCHandlingFailureType {
 	}
 }
 
-/// The reason for HTLC failures in [`Event::HTLCHandlingFailed`].
-#[derive(uniffi::Object)]
-pub struct HTLCHandlingFailureReason {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::events::HTLCHandlingFailureReason>,
-}
+/// Serialize the HTLCHandlingFailureType into a byte array which can be read by h_t_l_c_handling_failure_type_read
 #[uniffi::export]
+pub fn h_t_l_c_handling_failure_type_write(obj: crate::lightning::events::HTLCHandlingFailureType) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// The reason for HTLC failures in [`Event::HTLCHandlingFailed`].
+#[derive(Clone, uniffi::Enum)]
+pub enum HTLCHandlingFailureReason {
+	/// The forwarded HTLC was failed back by the downstream node with an encrypted error reason.
+	Downstream,
+	/// The HTLC was failed locally by our node.
+	Local {
+		/// The reason that our node chose to fail the HTLC.
+		reason: crate::lightning::ln::onion_utils::LocalHTLCFailureReason,
+	},
+}
 impl HTLCHandlingFailureReason {
-	/// Serialize the HTLCHandlingFailureReason object into a byte array which can be read by HTLCHandlingFailureReason::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	/// Read a HTLCHandlingFailureReason from a byte array, created by HTLCHandlingFailureReason::write
-	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::events::HTLCHandlingFailureReason as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HTLCHandlingFailureReason { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
-		}
-	}
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::events::HTLCHandlingFailureReason::Downstream => "Downstream".to_owned(),
-			lightning::events::HTLCHandlingFailureReason::Local { .. } => "Local".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::HTLCHandlingFailureReason) -> Self {
+		match native {
+			lightning::events::HTLCHandlingFailureReason::Downstream => HTLCHandlingFailureReason::Downstream,
+			lightning::events::HTLCHandlingFailureReason::Local { reason, .. } => HTLCHandlingFailureReason::Local {
+				reason: crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(reason),
+			},
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of HTLCHandlingFailureReason are mapped"),
 		}
 	}
-	/// Returns the reason of a Local, or None for other variants
-	pub fn local_reason(&self) -> Option<crate::lightning::ln::onion_utils::LocalHTLCFailureReason> {
-		if let lightning::events::HTLCHandlingFailureReason::Local { reason, .. } = &*self.inner.read().unwrap() {
-			Some(crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(reason))
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::HTLCHandlingFailureReason {
+		match self {
+			HTLCHandlingFailureReason::Downstream => lightning::events::HTLCHandlingFailureReason::Downstream,
+			HTLCHandlingFailureReason::Local { reason, } => lightning::events::HTLCHandlingFailureReason::Local {
+				reason: reason.into_native(),
+			},
+		}
+	}
+}
+
+/// Serialize the HTLCHandlingFailureReason into a byte array which can be read by h_t_l_c_handling_failure_reason_read
+#[uniffi::export]
+pub fn h_t_l_c_handling_failure_reason_write(obj: crate::lightning::events::HTLCHandlingFailureReason) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a HTLCHandlingFailureReason from a byte array, created by h_t_l_c_handling_failure_reason_write
+#[uniffi::export]
+pub fn h_t_l_c_handling_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::events::HTLCHandlingFailureReason, crate::LdkError> {
+	match <lightning::events::HTLCHandlingFailureReason as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::events::HTLCHandlingFailureReason::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }
 
@@ -1141,9 +1220,9 @@ impl Event {
 		} else { None }
 	}
 	/// Returns the failure of a PaymentPathFailed, or None for other variants
-	pub fn payment_path_failed_failure(&self) -> Option<std::sync::Arc<crate::lightning::events::PathFailure>> {
+	pub fn payment_path_failed_failure(&self) -> Option<crate::lightning::events::PathFailure> {
 		if let lightning::events::Event::PaymentPathFailed { failure, .. } = &*self.inner.read().unwrap() {
-			Some(std::sync::Arc::new(crate::lightning::events::PathFailure { inner: std::sync::RwLock::new(Clone::clone(failure)) }))
+			Some(crate::lightning::events::PathFailure::from_native(failure))
 		} else { None }
 	}
 	/// Returns the path of a PaymentPathFailed, or None for other variants
@@ -1537,9 +1616,9 @@ impl Event {
 		} else { None }
 	}
 	/// Returns the failure_reason of a HTLCHandlingFailed, or None for other variants
-	pub fn h_t_l_c_handling_failed_failure_reason(&self) -> Option<Option<std::sync::Arc<crate::lightning::events::HTLCHandlingFailureReason>>> {
+	pub fn h_t_l_c_handling_failed_failure_reason(&self) -> Option<Option<crate::lightning::events::HTLCHandlingFailureReason>> {
 		if let lightning::events::Event::HTLCHandlingFailed { failure_reason, .. } = &*self.inner.read().unwrap() {
-			Some(failure_reason.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::events::HTLCHandlingFailureReason { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+			Some(failure_reason.as_ref().map(|inner_val| crate::lightning::events::HTLCHandlingFailureReason::from_native(inner_val)))
 		} else { None }
 	}
 	/// Returns the a of a BumpTransaction, or None for other variants
@@ -1770,5 +1849,20 @@ impl PaidBolt12Invoice {
 			PaidBolt12Invoice::Bolt12Invoice(orig_a) => lightning::events::PaidBolt12Invoice::Bolt12Invoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			PaidBolt12Invoice::StaticInvoice(orig_a) => lightning::events::PaidBolt12Invoice::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
+	}
+}
+
+/// Serialize the PaidBolt12Invoice into a byte array which can be read by paid_bolt12_invoice_read
+#[uniffi::export]
+pub fn paid_bolt12_invoice_write(obj: crate::lightning::events::PaidBolt12Invoice) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a PaidBolt12Invoice from a byte array, created by paid_bolt12_invoice_write
+#[uniffi::export]
+pub fn paid_bolt12_invoice_read(ser: Vec<u8>) -> Result<crate::lightning::events::PaidBolt12Invoice, crate::LdkError> {
+	match <lightning::events::PaidBolt12Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::events::PaidBolt12Invoice::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }

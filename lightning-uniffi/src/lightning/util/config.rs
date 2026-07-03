@@ -763,6 +763,21 @@ impl MaxDustHTLCExposure {
 	}
 }
 
+/// Serialize the MaxDustHTLCExposure into a byte array which can be read by max_dust_h_t_l_c_exposure_read
+#[uniffi::export]
+pub fn max_dust_h_t_l_c_exposure_write(obj: crate::lightning::util::config::MaxDustHTLCExposure) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a MaxDustHTLCExposure from a byte array, created by max_dust_h_t_l_c_exposure_write
+#[uniffi::export]
+pub fn max_dust_h_t_l_c_exposure_read(ser: Vec<u8>) -> Result<crate::lightning::util::config::MaxDustHTLCExposure, crate::LdkError> {
+	match <lightning::util::config::MaxDustHTLCExposure as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::util::config::MaxDustHTLCExposure::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Options which apply on a per-channel basis and may change at runtime or based on negotiation
 /// with our counterparty.
 #[derive(uniffi::Object)]

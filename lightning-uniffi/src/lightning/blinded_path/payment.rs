@@ -564,6 +564,21 @@ impl PaymentContext {
 	}
 }
 
+/// Serialize the PaymentContext into a byte array which can be read by payment_context_read
+#[uniffi::export]
+pub fn payment_context_write(obj: crate::lightning::blinded_path::payment::PaymentContext) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a PaymentContext from a byte array, created by payment_context_write
+#[uniffi::export]
+pub fn payment_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::payment::PaymentContext, crate::LdkError> {
+	match <lightning::blinded_path::payment::PaymentContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::blinded_path::payment::PaymentContext::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
 /// The context of a payment made for an invoice requested from a BOLT 12 [`Offer`].
 ///
 /// [`Offer`]: crate::offers::offer::Offer

@@ -359,6 +359,29 @@ impl SpendableOutputDescriptor {
 	}
 }
 
+/// Serialize the SpendableOutputDescriptor into a byte array which can be read by spendable_output_descriptor_read
+#[uniffi::export]
+pub fn spendable_output_descriptor_write(obj: crate::lightning::sign::SpendableOutputDescriptor) -> Result<Vec<u8>, crate::LdkError> {
+	Ok(lightning::util::ser::Writeable::encode(&obj.into_native()?))
+}
+
+/// Read a SpendableOutputDescriptor from a byte array, created by spendable_output_descriptor_write
+#[uniffi::export]
+pub fn spendable_output_descriptor_read(ser: Vec<u8>) -> Result<crate::lightning::sign::SpendableOutputDescriptor, crate::LdkError> {
+	match <lightning::sign::SpendableOutputDescriptor as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::sign::SpendableOutputDescriptor::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Returns the outpoint of the spendable output.
+#[uniffi::export]
+pub fn spendable_output_descriptor_spendable_outpoint(this: crate::lightning::sign::SpendableOutputDescriptor) -> Result<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>, crate::LdkError> {
+	let this_native = this.into_native()?;
+	let mut ret = lightning::sign::SpendableOutputDescriptor::spendable_outpoint(&this_native);
+	Ok(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(ret) }))
+}
+
 /// The parameters required to derive a channel signer via [`SignerProvider`].
 #[derive(uniffi::Object)]
 pub struct ChannelDerivationParameters {

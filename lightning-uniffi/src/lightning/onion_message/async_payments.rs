@@ -137,6 +137,12 @@ impl AsyncPaymentsMessage {
 	}
 }
 
+/// Serialize the AsyncPaymentsMessage into a byte array which can be read by async_payments_message_read
+#[uniffi::export]
+pub fn async_payments_message_write(obj: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
 /// A request from an async recipient for [`BlindedMessagePath`]s from a static invoice server.
 /// These paths will be used in the async recipient's [`Offer::paths`], so payers can request
 /// [`StaticInvoice`]s from the static invoice server.
