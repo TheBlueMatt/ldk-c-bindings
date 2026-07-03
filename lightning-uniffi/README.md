@@ -18,9 +18,13 @@ iteratively. Currently mapped:
    `Object`s wrapping the underlying native Rust type by value.
  * Exported enums where no variant has a field as plain (mirrored) uniffi `Enum`s.
  * Exported enums with fields as mirrored uniffi `Enum`s with fields, where every field is
-   mappable (pattern-matchable in foreign languages, eg `Balance`, `PaymentPurpose`, `Retry`).
-   Enums whose fields cannot (yet) be mapped remain opaque `Object`s. Note that mirrored enums
-   lose any inherent methods and serialization support the native enum has.
+   mappable (pattern-matchable in foreign languages, eg `Balance`, `PaymentPurpose`,
+   `SpendableOutputDescriptor`, `MessageSendEvent`; candidates referencing other candidates
+   decide via rounds of deferral). Enums whose fields cannot (yet) be mapped remain opaque
+   `Object`s. Mirrored enums are plain uniffi `Enum`s which cannot carry methods, so their
+   native serialization and inherent methods are exposed as `{snake_case_enum}_`-prefixed free
+   functions (eg `payment_purpose_preimage(purpose)`,
+   `spendable_output_descriptor_write(desc)`).
  * Enums mapped as opaque `Object`s (most importantly `Event`) still expose their contents: a
    `variant_name()` method returns the current variant's name, and each mappable variant field
    gets a `{variant}_{field}()` accessor (tuple fields lettered `a`/`b`/...) returning `None`
@@ -140,19 +144,26 @@ iteratively. Currently mapped:
    foreign `KVStoreSync` and `EventHandler`, and is stopped (with a final persistence pass)
    when the object is destroyed, via the native `Drop`.
 
-Together the above is enough for a complete payment flow driven entirely from a foreign
-language: two nodes connecting over foreign-provided sockets, opening a 0-conf channel
-(reacting to `OpenChannelRequest`/`FundingGenerationReady` events via the enum-object
-accessors), routing a payment over it with the native `DefaultRouter`, and claiming it
-(`PaymentClaimable` -> `claim_funds` -> `PaymentSent`).
+ * Chain synchronization: a `Header` custom type (80-byte consensus encoding) and the
+   `TransactionData` transaction list (mapped as a `Vec` of `TupleU64Transaction` Records) map
+   the `Confirm` and `Listen` traits, exported on both `ChannelManager` and `ChainMonitor` -
+   foreign code drives block connection (`transactions_confirmed`/`best_block_updated`, or
+   `filtered_block_connected`) and reorg handling (`get_relevant_txids`) directly. This also
+   maps **`OutputSweeperSync`**, which slots into `BackgroundProcessor.start`.
+
+Together the above is enough for a complete node driven entirely from a foreign language:
+two nodes connecting over foreign-provided sockets, opening a channel (0-conf, or confirmed
+by feeding blocks in via `Confirm`), routing a payment over it with the native
+`DefaultRouter`, and claiming it (`PaymentClaimable` -> `claim_funds` -> `PaymentSent`) -
+optionally with the channel signers themselves implemented in the foreign language.
 
 Not yet mapped (roughly in planned order):
 
- * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
-   to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
  * Traits with associated types not bounded by a mapped trait, supertraits which are
    generic/unexported/associated-type-bearing, `Result`-returning methods whose native error
    type cannot be built from an error message, or methods returning references.
+ * Constructors/associated functions on mirrored enums, and `&mut self` methods on them (the
+   mirrored value is passed by value, so mutations would be discarded).
 
 ## Building
 
