@@ -66,17 +66,36 @@ iteratively. Currently mapped:
    stack: `NetworkGraph`, `P2PGossipSync`, `ProbabilisticScorer`, `CombinedScorer`, and
    `RapidGossipSync` - eg `NetworkGraph("bitcoin", logger)` works from any foreign language
    with a foreign `Logger`.
- * Type parameters bounded directly by `EcdsaChannelSigner` are substituted with the concrete
-   `InMemorySigner` (so custom signers are not yet supported via uniffi), and generic traits
-   (eg `Persist<ChannelSigner>`) are mapped with their parameters substituted the same way.
+ * Native tuple types map as generated uniffi Records (in the `tuples` module) with lettered
+   fields (`a`, `b`, `c`...), named after their element types - the safe analog of the C
+   bindings' `C2Tuple_*` structs. This covers eg `create_inbound_payment`
+   (`TuplePaymentHashPaymentSecret`) and `sign_counterparty_commitment`'s
+   `(Signature, Vec<Signature>)` return.
+ * Traits whose supertraits are themselves mappable traits flatten the whole chain's methods
+   into a single uniffi interface (uniffi has no trait inheritance; the C bindings similarly
+   embed supertrait jump tables in the subtrait's struct), with the adapter implementing each
+   chain member's native trait. This maps the **channel signer traits** (`ChannelSigner` ->
+   `BaseEcdsaChannelSigner` -> `EcdsaChannelSigner` under `cfg=c_bindings`) as
+   foreign-implementable interfaces: `EcdsaChannelSigner`-bounded type parameters substitute
+   the trait's adapter (and generic traits like `Persist<ChannelSigner>` are mapped with their
+   parameters substituted the same way), so **custom signers written in any supported language
+   sit directly in the signing path** of `ChannelMonitor`, `ChainMonitor`, and
+   `ChannelManager`. Note that LDK clones signers internally and the adapter's clone shares
+   the foreign instance (unlike the C bindings' `cloned` callback, which lets foreign code
+   deep-copy), so signer implementations must tolerate concurrent shared use. Since uniffi
+   exports an object's methods in a single flat namespace, an object implementing several
+   chain members exports only one impl: traits whose adapters fill substitution slots win (eg
+   `InMemorySigner` exports the flattened `EcdsaChannelSigner`, usable anywhere a signer is
+   expected), and other conflicting traits are skipped.
    Trait methods with default implementations are not exposed to foreign implementations - the
-   native default is used. Together this maps `ChannelMonitor`, the `Persist` trait, and
-   `ChainMonitor` - a `ChainMonitor` can be built entirely from a foreign language, with a
-   foreign persistence backend, fee estimator, broadcaster, and logger.
- * Traits with associated types bounded by `EcdsaChannelSigner` map with the associated type
-   projected to `InMemorySigner`, which (along with `Scalar`/`SharedSecret`/
-   `RecoverableSignature`/`u128` custom types) maps the `NodeSigner` and `SignerProvider`
-   signer traits. Where a generic parameter is bounded by a trait which cannot be mapped
+   native default is used.
+ * Traits with associated types bounded by a mapped trait project the associated type to that
+   trait's adapter, and methods returning such an associated type return the `dyn` uniffi
+   trait itself. This (along with `Scalar`/`SharedSecret`/`RecoverableSignature`/`u128` custom
+   types) maps the `NodeSigner` and `SignerProvider` signer traits - a foreign
+   `SignerProvider.derive_channel_signer` can return its own signer implementation or a
+   derived native one (`KeysManager`'s exported impl wraps its `InMemorySigner`s the same
+   way). Where a generic parameter is bounded by a trait which cannot be mapped
    (eg `chain::Watch`), but exactly one mapped generic type implements it natively (eg
    `ChainMonitor`), that object is substituted instead (deferred until trait mapping decisions
    settle, so the two never disagree).
@@ -131,8 +150,9 @@ Not yet mapped (roughly in planned order):
 
  * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
    to avoid a fixed-point mapping decision), and methods/serialization on mirrored enums.
- * Traits with associated types, non-trivial supertraits, `Result`-returning methods (foreign
-   errors cannot yet be mapped into native error types), or methods returning references.
+ * Traits with associated types not bounded by a mapped trait, supertraits which are
+   generic/unexported/associated-type-bearing, `Result`-returning methods whose native error
+   type cannot be built from an error message, or methods returning references.
 
 ## Building
 
