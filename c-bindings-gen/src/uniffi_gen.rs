@@ -261,10 +261,12 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		}
 		return None;
 	}
-	// LockableScore-bound parameters (eg DefaultRouter's scorer) are substituted with the
-	// canonical ProbabilisticScorer behind its MultiThreadedLockableScore (the C bindings
-	// similarly instantiate MultiThreadedLockableScore with their Score trait struct).
-	if trait_path == "lightning::routing::scoring::LockableScore" {
+	// LockableScore/WriteableScore-bound parameters (eg DefaultRouter's scorer) are
+	// substituted with the canonical ProbabilisticScorer behind its
+	// MultiThreadedLockableScore (the C bindings similarly instantiate
+	// MultiThreadedLockableScore with their Score trait struct).
+	if trait_path == "lightning::routing::scoring::LockableScore" ||
+			trait_path == "lightning::routing::scoring::WriteableScore" {
 		let scorer = "lightning::routing::scoring::ProbabilisticScorer";
 		if pending_structs.contains(scorer) { return None; }
 		if let Some((Some(instantiation), _)) = uniffi.objects.get(scorer) {
@@ -348,7 +350,12 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 
 	let mut substs = Vec::new();
 	for param in generics.params.iter() {
-		let type_param = if let syn::GenericParam::Type(t) = param { t } else { return None; };
+		let type_param = match param {
+			syn::GenericParam::Type(t) => t,
+			// Lifetimes (eg on BackgroundProcessor::start) don't need substitution
+			syn::GenericParam::Lifetime(_) => continue,
+			syn::GenericParam::Const(_) => return None,
+		};
 		let param_name = format!("{}", type_param.ident);
 		let mut subst = None;
 		for bound in type_param.bounds.iter() {
@@ -365,6 +372,12 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 						if !pending_traits.contains(&resolved) {
 							subst = Some(ParamSubst::DirectAdapter(resolved));
 						}
+					} else if resolved == "lightning::routing::scoring::WriteableScore" ||
+							resolved == "lightning::routing::scoring::LockableScore" {
+						// Score-lock-bound params (eg BackgroundProcessor's SC) resolve like
+						// Deref targets bound by the same traits. Note that such params only
+						// appear as other parameters' Deref targets, never as arguments.
+						subst = trait_bound_subst(&resolved, crate_types, uniffi, pending_traits, pending_structs);
 					}
 				}
 				continue;
@@ -378,6 +391,26 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 							// P: Deref<Target = Ty<...>>
 							if let syn::Type::Path(target_p) = &binding.ty {
 								if target_p.qself.is_none() {
+									// P: Deref<Target = Q> where Q is another parameter (eg
+									// BackgroundProcessor's S: Deref<Target = SC>): resolve
+									// via Q's own trait bounds
+									if let Some(target_ident) = target_p.path.get_ident() {
+										for other in generics.params.iter() {
+											if let syn::GenericParam::Type(other_tp) = other {
+												if other_tp.ident == *target_ident {
+													for other_bound in other_tp.bounds.iter() {
+														if let syn::TypeParamBound::Trait(tr) = other_bound {
+															if let Some(other_resolved) = resolver.maybe_resolve_path(&tr.path, None) {
+																if let Some(s) = trait_bound_subst(&other_resolved, crate_types, uniffi, pending_traits, pending_structs) {
+																	subst = Some(s);
+																}
+															}
+														}
+													}
+												}
+											}
+										}
+									}
 									if let Some(resolved) = resolver.maybe_resolve_path(&target_p.path, None) {
 										if uniffi.traits.contains_key(&resolved) {
 											subst = Some(ParamSubst::TraitAdapter(resolved));
@@ -1166,6 +1199,10 @@ enum ArgConv {
 	/// the native object out of the wrapper (which panics if used again). Contains the type's
 	/// path, ident, and native instantiation.
 	Consume(String, String, String),
+	/// The native function takes the (generic) GossipSync enum, special-cased (like the C
+	/// bindings hand-map it) as an optional P2PGossipSync. Contains the turbofished native
+	/// enum type.
+	GossipSync(String),
 }
 
 impl ParamSubst {
@@ -1206,6 +1243,8 @@ impl ArgConv {
 			ArgConv::OptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::RefParam(subst, _) => subst.arg_uniffi_ty(),
 			ArgConv::Consume(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
+			ArgConv::GossipSync(_) =>
+				"Option<std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>>".to_owned(),
 			ArgConv::SkipSecp => unreachable!("skipped arguments have no uniffi type"),
 		}
 	}
@@ -1217,7 +1256,7 @@ impl ArgConv {
 			ArgConv::Ref(_)|ArgConv::RefSlice(_) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
-			ArgConv::RefParam(_, _)|ArgConv::SkipSecp => None,
+			ArgConv::RefParam(_, _)|ArgConv::SkipSecp|ArgConv::GossipSync(_) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
 		}
 	}
@@ -1227,7 +1266,7 @@ impl ArgConv {
 			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.from_conv_fallible(),
 			ArgConv::RefSlice(_) => false,
 			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::SkipSecp => false,
-			ArgConv::Consume(_, _, _) => false,
+			ArgConv::Consume(_, _, _)|ArgConv::GossipSync(_) => false,
 		}
 	}
 	/// An expression converting the owned uniffi argument `arg` into what the native fn expects
@@ -1258,6 +1297,8 @@ impl ArgConv {
 				format!("&{}({})", if *mutable { "mut " } else { "" }, subst.arg_conv_expr(arg)),
 			ArgConv::Consume(_, ident, _) =>
 				format!("{}.inner.lock().unwrap().take().expect(\"{} was already moved into a consumer\")", arg, ident),
+			ArgConv::GossipSync(enum_ty) =>
+				format!("match {} {{ Some(gs) => {}::P2P(std::sync::Arc::clone(&gs.inner)), None => {}::None }}", arg, enum_ty, enum_ty),
 			// The global context stands in for skipped secp context arguments
 			ArgConv::SkipSecp => "&bitcoin::secp256k1::global::SECP256K1".to_owned(),
 		}
@@ -1331,6 +1372,24 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 				}
 			}
 			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				// The GossipSync enum (generic over both sync types) is special-cased as an
+				// optional P2PGossipSync, like the C bindings hand-map it
+				if resolved == "lightning_background_processor::GossipSync" {
+					let p2p = match uniffi.objects.get("lightning::routing::gossip::P2PGossipSync") {
+						Some((Some(inst), _)) => format!("std::sync::Arc<{}>", inst),
+						_ => return None,
+					};
+					let rgs = match uniffi.objects.get("lightning_rapid_gossip_sync::RapidGossipSync") {
+						Some((Some(inst), _)) => format!("std::sync::Arc<{}>", inst),
+						_ => return None,
+					};
+					let graph = match uniffi.objects.get("lightning::routing::gossip::NetworkGraph") {
+						Some((Some(inst), _)) => format!("std::sync::Arc<{}>", inst),
+						_ => return None,
+					};
+					let enum_ty = format!("lightning_background_processor::GossipSync::<{}, {}, {}, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>", p2p, rgs, graph);
+					return Some(ArgConv::GossipSync(enum_ty));
+				}
 				if uniffi.consumable.contains(&resolved) {
 					let (instantiation, ident) = match uniffi.objects.get(&resolved) {
 						Some((Some(instantiation), ident)) => (instantiation.clone(), format!("{}", ident)),
@@ -2035,9 +2094,25 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 			m.sig.variadic.is_some() {
 		return None;
 	}
-	// Methods may only be generic over secp contexts (whose arguments are skipped entirely)
-	secp_only_generics(&m.sig.generics, resolver)?;
-	if m.sig.generics.where_clause.is_some() { return None; }
+	// Methods may be generic over secp contexts (whose arguments are skipped entirely) or
+	// over Deref parameters which can be substituted like a generic type's (eg
+	// BackgroundProcessor::start's many handler parameters)
+	let mut merged_substs;
+	let param_substs = match secp_only_generics(&m.sig.generics, resolver) {
+		Some(_) if m.sig.generics.where_clause.is_none() => param_substs,
+		_ => {
+			match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+				Some(substs) => {
+					merged_substs = param_substs.clone();
+					for (name, subst) in substs {
+						merged_substs.insert(name, subst);
+					}
+					&merged_substs
+				},
+				None => return None,
+			}
+		},
+	};
 
 	let name = format!("{}", m.sig.ident);
 	if used_names.contains(&name) {

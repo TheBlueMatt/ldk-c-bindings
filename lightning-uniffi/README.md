@@ -110,6 +110,13 @@ iteratively. Currently mapped:
    as a `ChannelManager`'s router. Types implementing `Default` also get `default()`
    constructors (eg `UserConfig.default()`).
 
+ * Inherent methods (like trait methods before them) may be generic over substitutable `Deref`
+   parameters, which (with the generic `GossipSync` enum special-cased as an optional
+   `P2PGossipSync`, as the C bindings hand-map it) maps **`BackgroundProcessor.start(...)`**:
+   the background thread driving event processing, persistence, and pruning runs with a
+   foreign `KVStoreSync` and `EventHandler`, and is stopped (with a final persistence pass)
+   when the object is destroyed, via the native `Drop`.
+
 Not yet mapped (roughly in planned order):
 
  * Mirrored enums which reference other mirrorable enums in their fields (currently left opaque
