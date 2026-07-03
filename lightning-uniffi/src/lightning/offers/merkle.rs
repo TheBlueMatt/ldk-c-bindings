@@ -34,6 +34,18 @@ pub struct SignError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::merkle::SignError>,
 }
+#[uniffi::export]
+impl SignError {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::offers::merkle::SignError::Signing => "Signing".to_owned(),
+			lightning::offers::merkle::SignError::Verification(..) => "Verification".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+}
 
 /// Verifies the signature with a pubkey over the given message using a tagged hash as the message
 /// digest.

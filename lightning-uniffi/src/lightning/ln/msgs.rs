@@ -29,6 +29,24 @@ pub struct DecodeError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::msgs::DecodeError>,
 }
+#[uniffi::export]
+impl DecodeError {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::ln::msgs::DecodeError::UnknownVersion => "UnknownVersion".to_owned(),
+			lightning::ln::msgs::DecodeError::UnknownRequiredFeature => "UnknownRequiredFeature".to_owned(),
+			lightning::ln::msgs::DecodeError::InvalidValue => "InvalidValue".to_owned(),
+			lightning::ln::msgs::DecodeError::ShortRead => "ShortRead".to_owned(),
+			lightning::ln::msgs::DecodeError::BadLengthDescriptor => "BadLengthDescriptor".to_owned(),
+			lightning::ln::msgs::DecodeError::Io(..) => "Io".to_owned(),
+			lightning::ln::msgs::DecodeError::UnsupportedCompression => "UnsupportedCompression".to_owned(),
+			lightning::ln::msgs::DecodeError::DangerousValue => "DangerousValue".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+}
 
 /// An [`init`] message to be sent to or received from a peer.
 ///
@@ -4837,6 +4855,536 @@ impl CommitmentUpdate {
 pub struct MessageSendEvent {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::msgs::MessageSendEvent>,
+}
+#[uniffi::export]
+impl MessageSendEvent {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::ln::msgs::MessageSendEvent::SendAcceptChannel { .. } => "SendAcceptChannel".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendAcceptChannelV2 { .. } => "SendAcceptChannelV2".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendOpenChannel { .. } => "SendOpenChannel".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendOpenChannelV2 { .. } => "SendOpenChannelV2".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendFundingCreated { .. } => "SendFundingCreated".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendFundingSigned { .. } => "SendFundingSigned".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendStfu { .. } => "SendStfu".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendSpliceInit { .. } => "SendSpliceInit".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendSpliceAck { .. } => "SendSpliceAck".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendSpliceLocked { .. } => "SendSpliceLocked".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxAddInput { .. } => "SendTxAddInput".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxAddOutput { .. } => "SendTxAddOutput".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxRemoveInput { .. } => "SendTxRemoveInput".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxRemoveOutput { .. } => "SendTxRemoveOutput".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxComplete { .. } => "SendTxComplete".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxSignatures { .. } => "SendTxSignatures".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxInitRbf { .. } => "SendTxInitRbf".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxAckRbf { .. } => "SendTxAckRbf".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendTxAbort { .. } => "SendTxAbort".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendChannelReady { .. } => "SendChannelReady".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendAnnouncementSignatures { .. } => "SendAnnouncementSignatures".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::UpdateHTLCs { .. } => "UpdateHTLCs".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendRevokeAndACK { .. } => "SendRevokeAndACK".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendClosingSigned { .. } => "SendClosingSigned".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendClosingComplete { .. } => "SendClosingComplete".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendClosingSig { .. } => "SendClosingSig".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendShutdown { .. } => "SendShutdown".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendChannelReestablish { .. } => "SendChannelReestablish".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendChannelAnnouncement { .. } => "SendChannelAnnouncement".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::BroadcastChannelAnnouncement { .. } => "BroadcastChannelAnnouncement".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::BroadcastChannelUpdate { .. } => "BroadcastChannelUpdate".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::BroadcastNodeAnnouncement { .. } => "BroadcastNodeAnnouncement".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendChannelUpdate { .. } => "SendChannelUpdate".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::HandleError { .. } => "HandleError".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendChannelRangeQuery { .. } => "SendChannelRangeQuery".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendShortIdsQuery { .. } => "SendShortIdsQuery".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendReplyChannelRange { .. } => "SendReplyChannelRange".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendGossipTimestampFilter { .. } => "SendGossipTimestampFilter".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendPeerStorage { .. } => "SendPeerStorage".to_owned(),
+			lightning::ln::msgs::MessageSendEvent::SendPeerStorageRetrieval { .. } => "SendPeerStorageRetrieval".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the node_id of a SendAcceptChannel, or None for other variants
+	pub fn send_accept_channel_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendAcceptChannel { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendAcceptChannel, or None for other variants
+	pub fn send_accept_channel_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::AcceptChannel>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendAcceptChannel { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendAcceptChannelV2, or None for other variants
+	pub fn send_accept_channel_v2_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendAcceptChannelV2 { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendAcceptChannelV2, or None for other variants
+	pub fn send_accept_channel_v2_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::AcceptChannelV2>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendAcceptChannelV2 { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendOpenChannel, or None for other variants
+	pub fn send_open_channel_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendOpenChannel { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendOpenChannel, or None for other variants
+	pub fn send_open_channel_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendOpenChannel { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendOpenChannelV2, or None for other variants
+	pub fn send_open_channel_v2_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendOpenChannelV2 { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendOpenChannelV2, or None for other variants
+	pub fn send_open_channel_v2_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::OpenChannelV2>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendOpenChannelV2 { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendFundingCreated, or None for other variants
+	pub fn send_funding_created_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendFundingCreated { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendFundingCreated, or None for other variants
+	pub fn send_funding_created_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::FundingCreated>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendFundingCreated { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::FundingCreated { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendFundingSigned, or None for other variants
+	pub fn send_funding_signed_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendFundingSigned { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendFundingSigned, or None for other variants
+	pub fn send_funding_signed_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::FundingSigned>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendFundingSigned { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::FundingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendStfu, or None for other variants
+	pub fn send_stfu_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendStfu { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendStfu, or None for other variants
+	pub fn send_stfu_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::Stfu>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendStfu { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::Stfu { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendSpliceInit, or None for other variants
+	pub fn send_splice_init_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendSpliceInit { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendSpliceInit, or None for other variants
+	pub fn send_splice_init_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::SpliceInit>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendSpliceInit { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::SpliceInit { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendSpliceAck, or None for other variants
+	pub fn send_splice_ack_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendSpliceAck { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendSpliceAck, or None for other variants
+	pub fn send_splice_ack_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::SpliceAck>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendSpliceAck { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::SpliceAck { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendSpliceLocked, or None for other variants
+	pub fn send_splice_locked_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendSpliceLocked { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendSpliceLocked, or None for other variants
+	pub fn send_splice_locked_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::SpliceLocked>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendSpliceLocked { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::SpliceLocked { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxAddInput, or None for other variants
+	pub fn send_tx_add_input_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAddInput { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxAddInput, or None for other variants
+	pub fn send_tx_add_input_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxAddInput>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAddInput { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxAddInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxAddOutput, or None for other variants
+	pub fn send_tx_add_output_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAddOutput { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxAddOutput, or None for other variants
+	pub fn send_tx_add_output_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxAddOutput>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAddOutput { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxAddOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxRemoveInput, or None for other variants
+	pub fn send_tx_remove_input_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxRemoveInput { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxRemoveInput, or None for other variants
+	pub fn send_tx_remove_input_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxRemoveInput>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxRemoveInput { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxRemoveOutput, or None for other variants
+	pub fn send_tx_remove_output_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxRemoveOutput { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxRemoveOutput, or None for other variants
+	pub fn send_tx_remove_output_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxRemoveOutput>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxRemoveOutput { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxComplete, or None for other variants
+	pub fn send_tx_complete_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxComplete { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxComplete, or None for other variants
+	pub fn send_tx_complete_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxComplete>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxComplete { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxComplete { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxSignatures, or None for other variants
+	pub fn send_tx_signatures_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxSignatures { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxSignatures, or None for other variants
+	pub fn send_tx_signatures_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxSignatures>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxSignatures { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxInitRbf, or None for other variants
+	pub fn send_tx_init_rbf_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxInitRbf { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxInitRbf, or None for other variants
+	pub fn send_tx_init_rbf_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxInitRbf>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxInitRbf { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxInitRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxAckRbf, or None for other variants
+	pub fn send_tx_ack_rbf_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAckRbf { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxAckRbf, or None for other variants
+	pub fn send_tx_ack_rbf_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxAckRbf>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAckRbf { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxAckRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendTxAbort, or None for other variants
+	pub fn send_tx_abort_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAbort { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendTxAbort, or None for other variants
+	pub fn send_tx_abort_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TxAbort>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendTxAbort { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TxAbort { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendChannelReady, or None for other variants
+	pub fn send_channel_ready_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelReady { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendChannelReady, or None for other variants
+	pub fn send_channel_ready_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelReady>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelReady { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReady { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendAnnouncementSignatures, or None for other variants
+	pub fn send_announcement_signatures_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendAnnouncementSignatures { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendAnnouncementSignatures, or None for other variants
+	pub fn send_announcement_signatures_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::AnnouncementSignatures>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendAnnouncementSignatures { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::AnnouncementSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a UpdateHTLCs, or None for other variants
+	pub fn update_h_t_l_cs_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::UpdateHTLCs { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the channel_id of a UpdateHTLCs, or None for other variants
+	pub fn update_h_t_l_cs_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::ln::msgs::MessageSendEvent::UpdateHTLCs { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the updates of a UpdateHTLCs, or None for other variants
+	pub fn update_h_t_l_cs_updates(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::CommitmentUpdate>> {
+		if let lightning::ln::msgs::MessageSendEvent::UpdateHTLCs { updates, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentUpdate { inner: std::sync::RwLock::new(Clone::clone(updates)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendRevokeAndACK, or None for other variants
+	pub fn send_revoke_and_a_c_k_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendRevokeAndACK { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendRevokeAndACK, or None for other variants
+	pub fn send_revoke_and_a_c_k_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::RevokeAndACK>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendRevokeAndACK { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::RevokeAndACK { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendClosingSigned, or None for other variants
+	pub fn send_closing_signed_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendClosingSigned { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendClosingSigned, or None for other variants
+	pub fn send_closing_signed_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ClosingSigned>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendClosingSigned { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendClosingComplete, or None for other variants
+	pub fn send_closing_complete_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendClosingComplete { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendClosingComplete, or None for other variants
+	pub fn send_closing_complete_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ClosingComplete>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendClosingComplete { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ClosingComplete { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendClosingSig, or None for other variants
+	pub fn send_closing_sig_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendClosingSig { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendClosingSig, or None for other variants
+	pub fn send_closing_sig_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ClosingSig>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendClosingSig { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSig { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendShutdown, or None for other variants
+	pub fn send_shutdown_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendShutdown { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendShutdown, or None for other variants
+	pub fn send_shutdown_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::Shutdown>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendShutdown { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::Shutdown { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendChannelReestablish, or None for other variants
+	pub fn send_channel_reestablish_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelReestablish { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendChannelReestablish, or None for other variants
+	pub fn send_channel_reestablish_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelReestablish>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelReestablish { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReestablish { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendChannelAnnouncement, or None for other variants
+	pub fn send_channel_announcement_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelAnnouncement { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendChannelAnnouncement, or None for other variants
+	pub fn send_channel_announcement_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelAnnouncement { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the update_msg of a SendChannelAnnouncement, or None for other variants
+	pub fn send_channel_announcement_update_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelAnnouncement { update_msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(update_msg)) }))
+		} else { None }
+	}
+	/// Returns the msg of a BroadcastChannelAnnouncement, or None for other variants
+	pub fn broadcast_channel_announcement_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>> {
+		if let lightning::ln::msgs::MessageSendEvent::BroadcastChannelAnnouncement { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the update_msg of a BroadcastChannelAnnouncement, or None for other variants
+	pub fn broadcast_channel_announcement_update_msg(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>>> {
+		if let lightning::ln::msgs::MessageSendEvent::BroadcastChannelAnnouncement { update_msg, .. } = &*self.inner.read().unwrap() {
+			Some(update_msg.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the msg of a BroadcastChannelUpdate, or None for other variants
+	pub fn broadcast_channel_update_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>> {
+		if let lightning::ln::msgs::MessageSendEvent::BroadcastChannelUpdate { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the msg of a BroadcastNodeAnnouncement, or None for other variants
+	pub fn broadcast_node_announcement_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
+		if let lightning::ln::msgs::MessageSendEvent::BroadcastNodeAnnouncement { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendChannelUpdate, or None for other variants
+	pub fn send_channel_update_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelUpdate { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendChannelUpdate, or None for other variants
+	pub fn send_channel_update_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelUpdate { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a HandleError, or None for other variants
+	pub fn handle_error_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::HandleError { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the action of a HandleError, or None for other variants
+	pub fn handle_error_action(&self) -> Option<crate::lightning::ln::msgs::ErrorAction> {
+		if let lightning::ln::msgs::MessageSendEvent::HandleError { action, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::ln::msgs::ErrorAction::from_native(action))
+		} else { None }
+	}
+	/// Returns the node_id of a SendChannelRangeQuery, or None for other variants
+	pub fn send_channel_range_query_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelRangeQuery { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendChannelRangeQuery, or None for other variants
+	pub fn send_channel_range_query_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::QueryChannelRange>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendChannelRangeQuery { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::QueryChannelRange { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendShortIdsQuery, or None for other variants
+	pub fn send_short_ids_query_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendShortIdsQuery { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendShortIdsQuery, or None for other variants
+	pub fn send_short_ids_query_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::QueryShortChannelIds>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendShortIdsQuery { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::QueryShortChannelIds { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendReplyChannelRange, or None for other variants
+	pub fn send_reply_channel_range_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendReplyChannelRange { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendReplyChannelRange, or None for other variants
+	pub fn send_reply_channel_range_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ReplyChannelRange>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendReplyChannelRange { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ReplyChannelRange { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendGossipTimestampFilter, or None for other variants
+	pub fn send_gossip_timestamp_filter_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendGossipTimestampFilter { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendGossipTimestampFilter, or None for other variants
+	pub fn send_gossip_timestamp_filter_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::GossipTimestampFilter>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendGossipTimestampFilter { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::GossipTimestampFilter { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendPeerStorage, or None for other variants
+	pub fn send_peer_storage_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendPeerStorage { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendPeerStorage, or None for other variants
+	pub fn send_peer_storage_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::PeerStorage>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendPeerStorage { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorage { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a SendPeerStorageRetrieval, or None for other variants
+	pub fn send_peer_storage_retrieval_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::msgs::MessageSendEvent::SendPeerStorageRetrieval { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the msg of a SendPeerStorageRetrieval, or None for other variants
+	pub fn send_peer_storage_retrieval_msg(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::PeerStorageRetrieval>> {
+		if let lightning::ln::msgs::MessageSendEvent::SendPeerStorageRetrieval { msg, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorageRetrieval { inner: std::sync::RwLock::new(Clone::clone(msg)) }))
+		} else { None }
+	}
 }
 
 /// Information communicated in the onion to the recipient for multi-part tracking and proof that

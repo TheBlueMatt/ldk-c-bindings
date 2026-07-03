@@ -309,6 +309,19 @@ pub struct Quantity {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::Quantity>,
 }
+#[uniffi::export]
+impl Quantity {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::offers::offer::Quantity::Bounded(..) => "Bounded".to_owned(),
+			lightning::offers::offer::Quantity::Unbounded => "Unbounded".to_owned(),
+			lightning::offers::offer::Quantity::One => "One".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+}
 
 /// An error indicating that a currency code is invalid.
 ///

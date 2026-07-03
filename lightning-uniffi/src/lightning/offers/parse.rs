@@ -14,6 +14,35 @@ pub struct Bolt12ParseError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::parse::Bolt12ParseError>,
 }
+#[uniffi::export]
+impl Bolt12ParseError {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::offers::parse::Bolt12ParseError::InvalidContinuation => "InvalidContinuation".to_owned(),
+			lightning::offers::parse::Bolt12ParseError::InvalidLeadingWhitespace => "InvalidLeadingWhitespace".to_owned(),
+			lightning::offers::parse::Bolt12ParseError::InvalidBech32Hrp => "InvalidBech32Hrp".to_owned(),
+			lightning::offers::parse::Bolt12ParseError::Bech32(..) => "Bech32".to_owned(),
+			lightning::offers::parse::Bolt12ParseError::Decode(..) => "Decode".to_owned(),
+			lightning::offers::parse::Bolt12ParseError::InvalidSemantics(..) => "InvalidSemantics".to_owned(),
+			lightning::offers::parse::Bolt12ParseError::InvalidSignature(..) => "InvalidSignature".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a Decode, or None for other variants
+	pub fn decode_a(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::DecodeError>> {
+		if let lightning::offers::parse::Bolt12ParseError::Decode(a, ..) = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::DecodeError { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+		} else { None }
+	}
+	/// Returns the a of a InvalidSemantics, or None for other variants
+	pub fn invalid_semantics_a(&self) -> Option<crate::lightning::offers::parse::Bolt12SemanticError> {
+		if let lightning::offers::parse::Bolt12ParseError::InvalidSemantics(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::lightning::offers::parse::Bolt12SemanticError::from_native(a))
+		} else { None }
+	}
+}
 
 /// Error when interpreting a TLV stream as a specific type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

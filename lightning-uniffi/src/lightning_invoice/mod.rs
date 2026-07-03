@@ -25,6 +25,45 @@ pub struct Bolt11ParseError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::Bolt11ParseError>,
 }
+#[uniffi::export]
+impl Bolt11ParseError {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning_invoice::Bolt11ParseError::Bech32Error(..) => "Bech32Error".to_owned(),
+			lightning_invoice::Bolt11ParseError::ParseAmountError(..) => "ParseAmountError".to_owned(),
+			lightning_invoice::Bolt11ParseError::MalformedSignature(..) => "MalformedSignature".to_owned(),
+			lightning_invoice::Bolt11ParseError::BadPrefix => "BadPrefix".to_owned(),
+			lightning_invoice::Bolt11ParseError::UnknownCurrency => "UnknownCurrency".to_owned(),
+			lightning_invoice::Bolt11ParseError::UnknownSiPrefix => "UnknownSiPrefix".to_owned(),
+			lightning_invoice::Bolt11ParseError::MalformedHRP => "MalformedHRP".to_owned(),
+			lightning_invoice::Bolt11ParseError::TooShortDataPart => "TooShortDataPart".to_owned(),
+			lightning_invoice::Bolt11ParseError::UnexpectedEndOfTaggedFields => "UnexpectedEndOfTaggedFields".to_owned(),
+			lightning_invoice::Bolt11ParseError::DescriptionDecodeError(..) => "DescriptionDecodeError".to_owned(),
+			lightning_invoice::Bolt11ParseError::PaddingError => "PaddingError".to_owned(),
+			lightning_invoice::Bolt11ParseError::IntegerOverflowError => "IntegerOverflowError".to_owned(),
+			lightning_invoice::Bolt11ParseError::InvalidSegWitProgramLength => "InvalidSegWitProgramLength".to_owned(),
+			lightning_invoice::Bolt11ParseError::InvalidPubKeyHashLength => "InvalidPubKeyHashLength".to_owned(),
+			lightning_invoice::Bolt11ParseError::InvalidScriptHashLength => "InvalidScriptHashLength".to_owned(),
+			lightning_invoice::Bolt11ParseError::InvalidSliceLength(..) => "InvalidSliceLength".to_owned(),
+			lightning_invoice::Bolt11ParseError::Skip => "Skip".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a InvalidSliceLength, or None for other variants
+	pub fn invalid_slice_length_a(&self) -> Option<u64> {
+		if let lightning_invoice::Bolt11ParseError::InvalidSliceLength(a, ..) = &*self.inner.read().unwrap() {
+			Some((*a) as u64)
+		} else { None }
+	}
+	/// Returns the b of a InvalidSliceLength, or None for other variants
+	pub fn invalid_slice_length_b(&self) -> Option<u64> {
+		if let lightning_invoice::Bolt11ParseError::InvalidSliceLength(_, b, ..) = &*self.inner.read().unwrap() {
+			Some((*b) as u64)
+		} else { None }
+	}
+}
 
 /// Indicates that something went wrong while parsing or validating the invoice. Parsing errors
 /// should be mostly seen as opaque and are only there for debugging reasons. Semantic errors
@@ -663,6 +702,25 @@ impl MinFinalCltvExpiryDelta {
 pub struct Fallback {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::Fallback>,
+}
+#[uniffi::export]
+impl Fallback {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning_invoice::Fallback::SegWitProgram { .. } => "SegWitProgram".to_owned(),
+			lightning_invoice::Fallback::PubKeyHash(..) => "PubKeyHash".to_owned(),
+			lightning_invoice::Fallback::ScriptHash(..) => "ScriptHash".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the program of a SegWitProgram, or None for other variants
+	pub fn seg_wit_program_program(&self) -> Option<Vec<u8>> {
+		if let lightning_invoice::Fallback::SegWitProgram { program, .. } = &*self.inner.read().unwrap() {
+			Some(program.clone())
+		} else { None }
+	}
 }
 
 /// Recoverable signature

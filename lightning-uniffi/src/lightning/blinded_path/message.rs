@@ -159,6 +159,41 @@ impl MessageContext {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::blinded_path::message::MessageContext::Offers(..) => "Offers".to_owned(),
+			lightning::blinded_path::message::MessageContext::AsyncPayments(..) => "AsyncPayments".to_owned(),
+			lightning::blinded_path::message::MessageContext::DNSResolver(..) => "DNSResolver".to_owned(),
+			lightning::blinded_path::message::MessageContext::Custom(..) => "Custom".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a Offers, or None for other variants
+	pub fn offers_a(&self) -> Option<crate::lightning::blinded_path::message::OffersContext> {
+		if let lightning::blinded_path::message::MessageContext::Offers(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::lightning::blinded_path::message::OffersContext::from_native(a))
+		} else { None }
+	}
+	/// Returns the a of a AsyncPayments, or None for other variants
+	pub fn async_payments_a(&self) -> Option<crate::lightning::blinded_path::message::AsyncPaymentsContext> {
+		if let lightning::blinded_path::message::MessageContext::AsyncPayments(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(a))
+		} else { None }
+	}
+	/// Returns the a of a DNSResolver, or None for other variants
+	pub fn d_n_s_resolver_a(&self) -> Option<std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>> {
+		if let lightning::blinded_path::message::MessageContext::DNSResolver(a, ..) = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+		} else { None }
+	}
+	/// Returns the a of a Custom, or None for other variants
+	pub fn custom_a(&self) -> Option<Vec<u8>> {
+		if let lightning::blinded_path::message::MessageContext::Custom(a, ..) = &*self.inner.read().unwrap() {
+			Some(a.clone())
+		} else { None }
+	}
 }
 
 /// Contains data specific to an [`OffersMessage`].

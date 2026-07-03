@@ -109,6 +109,66 @@ impl MonitorEvent {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::chain::channelmonitor::MonitorEvent::HTLCEvent(..) => "HTLCEvent".to_owned(),
+			lightning::chain::channelmonitor::MonitorEvent::HolderForceClosedWithInfo { .. } => "HolderForceClosedWithInfo".to_owned(),
+			lightning::chain::channelmonitor::MonitorEvent::HolderForceClosed(..) => "HolderForceClosed".to_owned(),
+			lightning::chain::channelmonitor::MonitorEvent::CommitmentTxConfirmed(..) => "CommitmentTxConfirmed".to_owned(),
+			lightning::chain::channelmonitor::MonitorEvent::Completed { .. } => "Completed".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a HTLCEvent, or None for other variants
+	pub fn h_t_l_c_event_a(&self) -> Option<std::sync::Arc<crate::lightning::chain::channelmonitor::HTLCUpdate>> {
+		if let lightning::chain::channelmonitor::MonitorEvent::HTLCEvent(a, ..) = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::chain::channelmonitor::HTLCUpdate { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+		} else { None }
+	}
+	/// Returns the reason of a HolderForceClosedWithInfo, or None for other variants
+	pub fn holder_force_closed_with_info_reason(&self) -> Option<crate::lightning::events::ClosureReason> {
+		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosedWithInfo { reason, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::ClosureReason::from_native(reason))
+		} else { None }
+	}
+	/// Returns the outpoint of a HolderForceClosedWithInfo, or None for other variants
+	pub fn holder_force_closed_with_info_outpoint(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
+		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosedWithInfo { outpoint, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(outpoint)) }))
+		} else { None }
+	}
+	/// Returns the channel_id of a HolderForceClosedWithInfo, or None for other variants
+	pub fn holder_force_closed_with_info_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosedWithInfo { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the a of a HolderForceClosed, or None for other variants
+	pub fn holder_force_closed_a(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
+		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosed(a, ..) = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+		} else { None }
+	}
+	/// Returns the funding_txo of a Completed, or None for other variants
+	pub fn completed_funding_txo(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
+		if let lightning::chain::channelmonitor::MonitorEvent::Completed { funding_txo, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(funding_txo)) }))
+		} else { None }
+	}
+	/// Returns the channel_id of a Completed, or None for other variants
+	pub fn completed_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::chain::channelmonitor::MonitorEvent::Completed { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the monitor_update_id of a Completed, or None for other variants
+	pub fn completed_monitor_update_id(&self) -> Option<u64> {
+		if let lightning::chain::channelmonitor::MonitorEvent::Completed { monitor_update_id, .. } = &*self.inner.read().unwrap() {
+			Some(*monitor_update_id)
+		} else { None }
+	}
 }
 
 /// Simple structure sent back by `chain::Watch` when an HTLC from a forward channel is detected on

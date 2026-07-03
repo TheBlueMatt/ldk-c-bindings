@@ -47,6 +47,24 @@ pub struct UtxoResult {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::routing::utxo::UtxoResult>,
 }
+#[uniffi::export]
+impl UtxoResult {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::routing::utxo::UtxoResult::Sync(..) => "Sync".to_owned(),
+			lightning::routing::utxo::UtxoResult::Async(..) => "Async".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a Async, or None for other variants
+	pub fn async_a(&self) -> Option<std::sync::Arc<crate::lightning::routing::utxo::UtxoFuture>> {
+		if let lightning::routing::utxo::UtxoResult::Async(a, ..) = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::routing::utxo::UtxoFuture { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+		} else { None }
+	}
+}
 
 /// The `UtxoLookup` trait defines behavior for accessing on-chain UTXOs.
 #[uniffi::export(with_foreign)]

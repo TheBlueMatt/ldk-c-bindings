@@ -329,6 +329,27 @@ impl PathFailure {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::events::PathFailure::InitialSend { .. } => "InitialSend".to_owned(),
+			lightning::events::PathFailure::OnPath { .. } => "OnPath".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the err of a InitialSend, or None for other variants
+	pub fn initial_send_err(&self) -> Option<crate::lightning::util::errors::APIError> {
+		if let lightning::events::PathFailure::InitialSend { err, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::util::errors::APIError::from_native(err))
+		} else { None }
+	}
+	/// Returns the network_update of a OnPath, or None for other variants
+	pub fn on_path_network_update(&self) -> Option<Option<crate::lightning::routing::gossip::NetworkUpdate>> {
+		if let lightning::events::PathFailure::OnPath { network_update, .. } = &*self.inner.read().unwrap() {
+			Some(network_update.as_ref().map(|inner_val| crate::lightning::routing::gossip::NetworkUpdate::from_native(inner_val)))
+		} else { None }
+	}
 }
 
 /// The reason the channel was closed. See individual variants for more details.
@@ -631,6 +652,21 @@ impl HTLCHandlingFailureReason {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::events::HTLCHandlingFailureReason::Downstream => "Downstream".to_owned(),
+			lightning::events::HTLCHandlingFailureReason::Local { .. } => "Local".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the reason of a Local, or None for other variants
+	pub fn local_reason(&self) -> Option<crate::lightning::ln::onion_utils::LocalHTLCFailureReason> {
+		if let lightning::events::HTLCHandlingFailureReason::Local { reason, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(reason))
+		} else { None }
+	}
 }
 
 /// The reason the payment failed. Used in [`Event::PaymentFailed`].
@@ -773,6 +809,834 @@ impl Event {
 	/// Serialize the Event object into a byte array which can be read by Event::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::events::Event::FundingGenerationReady { .. } => "FundingGenerationReady".to_owned(),
+			lightning::events::Event::FundingTxBroadcastSafe { .. } => "FundingTxBroadcastSafe".to_owned(),
+			lightning::events::Event::PaymentClaimable { .. } => "PaymentClaimable".to_owned(),
+			lightning::events::Event::PaymentClaimed { .. } => "PaymentClaimed".to_owned(),
+			lightning::events::Event::ConnectionNeeded { .. } => "ConnectionNeeded".to_owned(),
+			lightning::events::Event::InvoiceReceived { .. } => "InvoiceReceived".to_owned(),
+			lightning::events::Event::PaymentSent { .. } => "PaymentSent".to_owned(),
+			lightning::events::Event::PaymentFailed { .. } => "PaymentFailed".to_owned(),
+			lightning::events::Event::PaymentPathSuccessful { .. } => "PaymentPathSuccessful".to_owned(),
+			lightning::events::Event::PaymentPathFailed { .. } => "PaymentPathFailed".to_owned(),
+			lightning::events::Event::ProbeSuccessful { .. } => "ProbeSuccessful".to_owned(),
+			lightning::events::Event::ProbeFailed { .. } => "ProbeFailed".to_owned(),
+			lightning::events::Event::HTLCIntercepted { .. } => "HTLCIntercepted".to_owned(),
+			lightning::events::Event::SpendableOutputs { .. } => "SpendableOutputs".to_owned(),
+			lightning::events::Event::PaymentForwarded { .. } => "PaymentForwarded".to_owned(),
+			lightning::events::Event::ChannelPending { .. } => "ChannelPending".to_owned(),
+			lightning::events::Event::ChannelReady { .. } => "ChannelReady".to_owned(),
+			lightning::events::Event::ChannelClosed { .. } => "ChannelClosed".to_owned(),
+			lightning::events::Event::SplicePending { .. } => "SplicePending".to_owned(),
+			lightning::events::Event::SpliceFailed { .. } => "SpliceFailed".to_owned(),
+			lightning::events::Event::DiscardFunding { .. } => "DiscardFunding".to_owned(),
+			lightning::events::Event::OpenChannelRequest { .. } => "OpenChannelRequest".to_owned(),
+			lightning::events::Event::HTLCHandlingFailed { .. } => "HTLCHandlingFailed".to_owned(),
+			lightning::events::Event::BumpTransaction(..) => "BumpTransaction".to_owned(),
+			lightning::events::Event::OnionMessageIntercepted { .. } => "OnionMessageIntercepted".to_owned(),
+			lightning::events::Event::OnionMessagePeerConnected { .. } => "OnionMessagePeerConnected".to_owned(),
+			lightning::events::Event::PersistStaticInvoice { .. } => "PersistStaticInvoice".to_owned(),
+			lightning::events::Event::StaticInvoiceRequested { .. } => "StaticInvoiceRequested".to_owned(),
+			lightning::events::Event::FundingTransactionReadyForSigning { .. } => "FundingTransactionReadyForSigning".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the temporary_channel_id of a FundingGenerationReady, or None for other variants
+	pub fn funding_generation_ready_temporary_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::FundingGenerationReady { temporary_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(temporary_channel_id)) }))
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a FundingGenerationReady, or None for other variants
+	pub fn funding_generation_ready_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::FundingGenerationReady { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the channel_value_satoshis of a FundingGenerationReady, or None for other variants
+	pub fn funding_generation_ready_channel_value_satoshis(&self) -> Option<u64> {
+		if let lightning::events::Event::FundingGenerationReady { channel_value_satoshis, .. } = &*self.inner.read().unwrap() {
+			Some(*channel_value_satoshis)
+		} else { None }
+	}
+	/// Returns the output_script of a FundingGenerationReady, or None for other variants
+	pub fn funding_generation_ready_output_script(&self) -> Option<bitcoin::script::ScriptBuf> {
+		if let lightning::events::Event::FundingGenerationReady { output_script, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(output_script))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a FundingGenerationReady, or None for other variants
+	pub fn funding_generation_ready_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::FundingGenerationReady { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the channel_id of a FundingTxBroadcastSafe, or None for other variants
+	pub fn funding_tx_broadcast_safe_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::FundingTxBroadcastSafe { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a FundingTxBroadcastSafe, or None for other variants
+	pub fn funding_tx_broadcast_safe_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::FundingTxBroadcastSafe { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the funding_txo of a FundingTxBroadcastSafe, or None for other variants
+	pub fn funding_tx_broadcast_safe_funding_txo(&self) -> Option<bitcoin::transaction::OutPoint> {
+		if let lightning::events::Event::FundingTxBroadcastSafe { funding_txo, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(funding_txo))
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a FundingTxBroadcastSafe, or None for other variants
+	pub fn funding_tx_broadcast_safe_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::FundingTxBroadcastSafe { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the former_temporary_channel_id of a FundingTxBroadcastSafe, or None for other variants
+	pub fn funding_tx_broadcast_safe_former_temporary_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::FundingTxBroadcastSafe { former_temporary_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(former_temporary_channel_id)) }))
+		} else { None }
+	}
+	/// Returns the receiver_node_id of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_receiver_node_id(&self) -> Option<Option<bitcoin::secp256k1::PublicKey>> {
+		if let lightning::events::Event::PaymentClaimable { receiver_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(receiver_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the payment_hash of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		if let lightning::events::Event::PaymentClaimable { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_hash))
+		} else { None }
+	}
+	/// Returns the onion_fields of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_onion_fields(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>>> {
+		if let lightning::events::Event::PaymentClaimable { onion_fields, .. } = &*self.inner.read().unwrap() {
+			Some(onion_fields.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the amount_msat of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_amount_msat(&self) -> Option<u64> {
+		if let lightning::events::Event::PaymentClaimable { amount_msat, .. } = &*self.inner.read().unwrap() {
+			Some(*amount_msat)
+		} else { None }
+	}
+	/// Returns the counterparty_skimmed_fee_msat of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_counterparty_skimmed_fee_msat(&self) -> Option<u64> {
+		if let lightning::events::Event::PaymentClaimable { counterparty_skimmed_fee_msat, .. } = &*self.inner.read().unwrap() {
+			Some(*counterparty_skimmed_fee_msat)
+		} else { None }
+	}
+	/// Returns the purpose of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_purpose(&self) -> Option<crate::lightning::events::PaymentPurpose> {
+		if let lightning::events::Event::PaymentClaimable { purpose, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::PaymentPurpose::from_native(purpose))
+		} else { None }
+	}
+	/// Returns the claim_deadline of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_claim_deadline(&self) -> Option<Option<u32>> {
+		if let lightning::events::Event::PaymentClaimable { claim_deadline, .. } = &*self.inner.read().unwrap() {
+			Some(claim_deadline.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the payment_id of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_payment_id(&self) -> Option<Option<lightning::ln::channelmanager::PaymentId>> {
+		if let lightning::events::Event::PaymentClaimable { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(payment_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the receiver_node_id of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_receiver_node_id(&self) -> Option<Option<bitcoin::secp256k1::PublicKey>> {
+		if let lightning::events::Event::PaymentClaimed { receiver_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(receiver_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the payment_hash of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		if let lightning::events::Event::PaymentClaimed { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_hash))
+		} else { None }
+	}
+	/// Returns the amount_msat of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_amount_msat(&self) -> Option<u64> {
+		if let lightning::events::Event::PaymentClaimed { amount_msat, .. } = &*self.inner.read().unwrap() {
+			Some(*amount_msat)
+		} else { None }
+	}
+	/// Returns the purpose of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_purpose(&self) -> Option<crate::lightning::events::PaymentPurpose> {
+		if let lightning::events::Event::PaymentClaimed { purpose, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::PaymentPurpose::from_native(purpose))
+		} else { None }
+	}
+	/// Returns the htlcs of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_htlcs(&self) -> Option<Vec<std::sync::Arc<crate::lightning::events::ClaimedHTLC>>> {
+		if let lightning::events::Event::PaymentClaimed { htlcs, .. } = &*self.inner.read().unwrap() {
+			Some(htlcs.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::events::ClaimedHTLC { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect())
+		} else { None }
+	}
+	/// Returns the sender_intended_total_msat of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_sender_intended_total_msat(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::PaymentClaimed { sender_intended_total_msat, .. } = &*self.inner.read().unwrap() {
+			Some(sender_intended_total_msat.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the onion_fields of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_onion_fields(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>>> {
+		if let lightning::events::Event::PaymentClaimed { onion_fields, .. } = &*self.inner.read().unwrap() {
+			Some(onion_fields.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the payment_id of a PaymentClaimed, or None for other variants
+	pub fn payment_claimed_payment_id(&self) -> Option<Option<lightning::ln::channelmanager::PaymentId>> {
+		if let lightning::events::Event::PaymentClaimed { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(payment_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the node_id of a ConnectionNeeded, or None for other variants
+	pub fn connection_needed_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::ConnectionNeeded { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the addresses of a ConnectionNeeded, or None for other variants
+	pub fn connection_needed_addresses(&self) -> Option<Vec<crate::lightning::ln::msgs::SocketAddress>> {
+		if let lightning::events::Event::ConnectionNeeded { addresses, .. } = &*self.inner.read().unwrap() {
+			Some(addresses.iter().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val)).collect())
+		} else { None }
+	}
+	/// Returns the payment_id of a InvoiceReceived, or None for other variants
+	pub fn invoice_received_payment_id(&self) -> Option<lightning::ln::channelmanager::PaymentId> {
+		if let lightning::events::Event::InvoiceReceived { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_id))
+		} else { None }
+	}
+	/// Returns the invoice of a InvoiceReceived, or None for other variants
+	pub fn invoice_received_invoice(&self) -> Option<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>> {
+		if let lightning::events::Event::InvoiceReceived { invoice, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(invoice)) }))
+		} else { None }
+	}
+	/// Returns the context of a InvoiceReceived, or None for other variants
+	pub fn invoice_received_context(&self) -> Option<Option<crate::lightning::blinded_path::message::OffersContext>> {
+		if let lightning::events::Event::InvoiceReceived { context, .. } = &*self.inner.read().unwrap() {
+			Some(context.as_ref().map(|inner_val| crate::lightning::blinded_path::message::OffersContext::from_native(inner_val)))
+		} else { None }
+	}
+	/// Returns the responder of a InvoiceReceived, or None for other variants
+	pub fn invoice_received_responder(&self) -> Option<Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>> {
+		if let lightning::events::Event::InvoiceReceived { responder, .. } = &*self.inner.read().unwrap() {
+			Some(responder.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the payment_id of a PaymentSent, or None for other variants
+	pub fn payment_sent_payment_id(&self) -> Option<Option<lightning::ln::channelmanager::PaymentId>> {
+		if let lightning::events::Event::PaymentSent { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(payment_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the payment_preimage of a PaymentSent, or None for other variants
+	pub fn payment_sent_payment_preimage(&self) -> Option<lightning_types::payment::PaymentPreimage> {
+		if let lightning::events::Event::PaymentSent { payment_preimage, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_preimage))
+		} else { None }
+	}
+	/// Returns the payment_hash of a PaymentSent, or None for other variants
+	pub fn payment_sent_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		if let lightning::events::Event::PaymentSent { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_hash))
+		} else { None }
+	}
+	/// Returns the amount_msat of a PaymentSent, or None for other variants
+	pub fn payment_sent_amount_msat(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::PaymentSent { amount_msat, .. } = &*self.inner.read().unwrap() {
+			Some(amount_msat.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the fee_paid_msat of a PaymentSent, or None for other variants
+	pub fn payment_sent_fee_paid_msat(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::PaymentSent { fee_paid_msat, .. } = &*self.inner.read().unwrap() {
+			Some(fee_paid_msat.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the bolt12_invoice of a PaymentSent, or None for other variants
+	pub fn payment_sent_bolt12_invoice(&self) -> Option<Option<crate::lightning::events::PaidBolt12Invoice>> {
+		if let lightning::events::Event::PaymentSent { bolt12_invoice, .. } = &*self.inner.read().unwrap() {
+			Some(bolt12_invoice.as_ref().map(|inner_val| crate::lightning::events::PaidBolt12Invoice::from_native(inner_val)))
+		} else { None }
+	}
+	/// Returns the payment_id of a PaymentFailed, or None for other variants
+	pub fn payment_failed_payment_id(&self) -> Option<lightning::ln::channelmanager::PaymentId> {
+		if let lightning::events::Event::PaymentFailed { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_id))
+		} else { None }
+	}
+	/// Returns the payment_hash of a PaymentFailed, or None for other variants
+	pub fn payment_failed_payment_hash(&self) -> Option<Option<lightning_types::payment::PaymentHash>> {
+		if let lightning::events::Event::PaymentFailed { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(payment_hash.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the reason of a PaymentFailed, or None for other variants
+	pub fn payment_failed_reason(&self) -> Option<Option<crate::lightning::events::PaymentFailureReason>> {
+		if let lightning::events::Event::PaymentFailed { reason, .. } = &*self.inner.read().unwrap() {
+			Some(reason.as_ref().map(|inner_val| crate::lightning::events::PaymentFailureReason::from_native(inner_val)))
+		} else { None }
+	}
+	/// Returns the payment_id of a PaymentPathSuccessful, or None for other variants
+	pub fn payment_path_successful_payment_id(&self) -> Option<lightning::ln::channelmanager::PaymentId> {
+		if let lightning::events::Event::PaymentPathSuccessful { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_id))
+		} else { None }
+	}
+	/// Returns the payment_hash of a PaymentPathSuccessful, or None for other variants
+	pub fn payment_path_successful_payment_hash(&self) -> Option<Option<lightning_types::payment::PaymentHash>> {
+		if let lightning::events::Event::PaymentPathSuccessful { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(payment_hash.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the path of a PaymentPathSuccessful, or None for other variants
+	pub fn payment_path_successful_path(&self) -> Option<std::sync::Arc<crate::lightning::routing::router::Path>> {
+		if let lightning::events::Event::PaymentPathSuccessful { path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }))
+		} else { None }
+	}
+	/// Returns the hold_times of a PaymentPathSuccessful, or None for other variants
+	pub fn payment_path_successful_hold_times(&self) -> Option<Vec<u32>> {
+		if let lightning::events::Event::PaymentPathSuccessful { hold_times, .. } = &*self.inner.read().unwrap() {
+			Some(hold_times.iter().map(|inner_val| *inner_val).collect())
+		} else { None }
+	}
+	/// Returns the payment_id of a PaymentPathFailed, or None for other variants
+	pub fn payment_path_failed_payment_id(&self) -> Option<Option<lightning::ln::channelmanager::PaymentId>> {
+		if let lightning::events::Event::PaymentPathFailed { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(payment_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the payment_hash of a PaymentPathFailed, or None for other variants
+	pub fn payment_path_failed_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		if let lightning::events::Event::PaymentPathFailed { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_hash))
+		} else { None }
+	}
+	/// Returns the payment_failed_permanently of a PaymentPathFailed, or None for other variants
+	pub fn payment_path_failed_payment_failed_permanently(&self) -> Option<bool> {
+		if let lightning::events::Event::PaymentPathFailed { payment_failed_permanently, .. } = &*self.inner.read().unwrap() {
+			Some(*payment_failed_permanently)
+		} else { None }
+	}
+	/// Returns the failure of a PaymentPathFailed, or None for other variants
+	pub fn payment_path_failed_failure(&self) -> Option<std::sync::Arc<crate::lightning::events::PathFailure>> {
+		if let lightning::events::Event::PaymentPathFailed { failure, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::events::PathFailure { inner: std::sync::RwLock::new(Clone::clone(failure)) }))
+		} else { None }
+	}
+	/// Returns the path of a PaymentPathFailed, or None for other variants
+	pub fn payment_path_failed_path(&self) -> Option<std::sync::Arc<crate::lightning::routing::router::Path>> {
+		if let lightning::events::Event::PaymentPathFailed { path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }))
+		} else { None }
+	}
+	/// Returns the short_channel_id of a PaymentPathFailed, or None for other variants
+	pub fn payment_path_failed_short_channel_id(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::PaymentPathFailed { short_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(short_channel_id.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the hold_times of a PaymentPathFailed, or None for other variants
+	pub fn payment_path_failed_hold_times(&self) -> Option<Vec<u32>> {
+		if let lightning::events::Event::PaymentPathFailed { hold_times, .. } = &*self.inner.read().unwrap() {
+			Some(hold_times.iter().map(|inner_val| *inner_val).collect())
+		} else { None }
+	}
+	/// Returns the payment_id of a ProbeSuccessful, or None for other variants
+	pub fn probe_successful_payment_id(&self) -> Option<lightning::ln::channelmanager::PaymentId> {
+		if let lightning::events::Event::ProbeSuccessful { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_id))
+		} else { None }
+	}
+	/// Returns the payment_hash of a ProbeSuccessful, or None for other variants
+	pub fn probe_successful_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		if let lightning::events::Event::ProbeSuccessful { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_hash))
+		} else { None }
+	}
+	/// Returns the path of a ProbeSuccessful, or None for other variants
+	pub fn probe_successful_path(&self) -> Option<std::sync::Arc<crate::lightning::routing::router::Path>> {
+		if let lightning::events::Event::ProbeSuccessful { path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }))
+		} else { None }
+	}
+	/// Returns the payment_id of a ProbeFailed, or None for other variants
+	pub fn probe_failed_payment_id(&self) -> Option<lightning::ln::channelmanager::PaymentId> {
+		if let lightning::events::Event::ProbeFailed { payment_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_id))
+		} else { None }
+	}
+	/// Returns the payment_hash of a ProbeFailed, or None for other variants
+	pub fn probe_failed_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		if let lightning::events::Event::ProbeFailed { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_hash))
+		} else { None }
+	}
+	/// Returns the path of a ProbeFailed, or None for other variants
+	pub fn probe_failed_path(&self) -> Option<std::sync::Arc<crate::lightning::routing::router::Path>> {
+		if let lightning::events::Event::ProbeFailed { path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }))
+		} else { None }
+	}
+	/// Returns the short_channel_id of a ProbeFailed, or None for other variants
+	pub fn probe_failed_short_channel_id(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::ProbeFailed { short_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(short_channel_id.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the intercept_id of a HTLCIntercepted, or None for other variants
+	pub fn h_t_l_c_intercepted_intercept_id(&self) -> Option<lightning::ln::channelmanager::InterceptId> {
+		if let lightning::events::Event::HTLCIntercepted { intercept_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(intercept_id))
+		} else { None }
+	}
+	/// Returns the requested_next_hop_scid of a HTLCIntercepted, or None for other variants
+	pub fn h_t_l_c_intercepted_requested_next_hop_scid(&self) -> Option<u64> {
+		if let lightning::events::Event::HTLCIntercepted { requested_next_hop_scid, .. } = &*self.inner.read().unwrap() {
+			Some(*requested_next_hop_scid)
+		} else { None }
+	}
+	/// Returns the payment_hash of a HTLCIntercepted, or None for other variants
+	pub fn h_t_l_c_intercepted_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		if let lightning::events::Event::HTLCIntercepted { payment_hash, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_hash))
+		} else { None }
+	}
+	/// Returns the inbound_amount_msat of a HTLCIntercepted, or None for other variants
+	pub fn h_t_l_c_intercepted_inbound_amount_msat(&self) -> Option<u64> {
+		if let lightning::events::Event::HTLCIntercepted { inbound_amount_msat, .. } = &*self.inner.read().unwrap() {
+			Some(*inbound_amount_msat)
+		} else { None }
+	}
+	/// Returns the expected_outbound_amount_msat of a HTLCIntercepted, or None for other variants
+	pub fn h_t_l_c_intercepted_expected_outbound_amount_msat(&self) -> Option<u64> {
+		if let lightning::events::Event::HTLCIntercepted { expected_outbound_amount_msat, .. } = &*self.inner.read().unwrap() {
+			Some(*expected_outbound_amount_msat)
+		} else { None }
+	}
+	/// Returns the outputs of a SpendableOutputs, or None for other variants
+	pub fn spendable_outputs_outputs(&self) -> Option<Vec<crate::lightning::sign::SpendableOutputDescriptor>> {
+		if let lightning::events::Event::SpendableOutputs { outputs, .. } = &*self.inner.read().unwrap() {
+			Some(outputs.iter().map(|inner_val| crate::lightning::sign::SpendableOutputDescriptor::from_native(inner_val)).collect())
+		} else { None }
+	}
+	/// Returns the channel_id of a SpendableOutputs, or None for other variants
+	pub fn spendable_outputs_channel_id(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>> {
+		if let lightning::events::Event::SpendableOutputs { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(channel_id.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the prev_channel_id of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_prev_channel_id(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>> {
+		if let lightning::events::Event::PaymentForwarded { prev_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(prev_channel_id.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the next_channel_id of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_next_channel_id(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>> {
+		if let lightning::events::Event::PaymentForwarded { next_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(next_channel_id.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the prev_user_channel_id of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_prev_user_channel_id(&self) -> Option<Option<u128>> {
+		if let lightning::events::Event::PaymentForwarded { prev_user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(prev_user_channel_id.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the next_user_channel_id of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_next_user_channel_id(&self) -> Option<Option<u128>> {
+		if let lightning::events::Event::PaymentForwarded { next_user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(next_user_channel_id.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the prev_node_id of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_prev_node_id(&self) -> Option<Option<bitcoin::secp256k1::PublicKey>> {
+		if let lightning::events::Event::PaymentForwarded { prev_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(prev_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the next_node_id of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_next_node_id(&self) -> Option<Option<bitcoin::secp256k1::PublicKey>> {
+		if let lightning::events::Event::PaymentForwarded { next_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(next_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the total_fee_earned_msat of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_total_fee_earned_msat(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::PaymentForwarded { total_fee_earned_msat, .. } = &*self.inner.read().unwrap() {
+			Some(total_fee_earned_msat.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the skimmed_fee_msat of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_skimmed_fee_msat(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::PaymentForwarded { skimmed_fee_msat, .. } = &*self.inner.read().unwrap() {
+			Some(skimmed_fee_msat.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the claim_from_onchain_tx of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_claim_from_onchain_tx(&self) -> Option<bool> {
+		if let lightning::events::Event::PaymentForwarded { claim_from_onchain_tx, .. } = &*self.inner.read().unwrap() {
+			Some(*claim_from_onchain_tx)
+		} else { None }
+	}
+	/// Returns the outbound_amount_forwarded_msat of a PaymentForwarded, or None for other variants
+	pub fn payment_forwarded_outbound_amount_forwarded_msat(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::PaymentForwarded { outbound_amount_forwarded_msat, .. } = &*self.inner.read().unwrap() {
+			Some(outbound_amount_forwarded_msat.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the channel_id of a ChannelPending, or None for other variants
+	pub fn channel_pending_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::ChannelPending { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a ChannelPending, or None for other variants
+	pub fn channel_pending_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::ChannelPending { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the former_temporary_channel_id of a ChannelPending, or None for other variants
+	pub fn channel_pending_former_temporary_channel_id(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>> {
+		if let lightning::events::Event::ChannelPending { former_temporary_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(former_temporary_channel_id.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a ChannelPending, or None for other variants
+	pub fn channel_pending_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::ChannelPending { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the funding_txo of a ChannelPending, or None for other variants
+	pub fn channel_pending_funding_txo(&self) -> Option<bitcoin::transaction::OutPoint> {
+		if let lightning::events::Event::ChannelPending { funding_txo, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(funding_txo))
+		} else { None }
+	}
+	/// Returns the funding_redeem_script of a ChannelPending, or None for other variants
+	pub fn channel_pending_funding_redeem_script(&self) -> Option<Option<bitcoin::script::ScriptBuf>> {
+		if let lightning::events::Event::ChannelPending { funding_redeem_script, .. } = &*self.inner.read().unwrap() {
+			Some(funding_redeem_script.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the channel_id of a ChannelReady, or None for other variants
+	pub fn channel_ready_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::ChannelReady { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a ChannelReady, or None for other variants
+	pub fn channel_ready_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::ChannelReady { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a ChannelReady, or None for other variants
+	pub fn channel_ready_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::ChannelReady { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the funding_txo of a ChannelReady, or None for other variants
+	pub fn channel_ready_funding_txo(&self) -> Option<Option<bitcoin::transaction::OutPoint>> {
+		if let lightning::events::Event::ChannelReady { funding_txo, .. } = &*self.inner.read().unwrap() {
+			Some(funding_txo.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the channel_id of a ChannelClosed, or None for other variants
+	pub fn channel_closed_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::ChannelClosed { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a ChannelClosed, or None for other variants
+	pub fn channel_closed_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::ChannelClosed { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the reason of a ChannelClosed, or None for other variants
+	pub fn channel_closed_reason(&self) -> Option<crate::lightning::events::ClosureReason> {
+		if let lightning::events::Event::ChannelClosed { reason, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::ClosureReason::from_native(reason))
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a ChannelClosed, or None for other variants
+	pub fn channel_closed_counterparty_node_id(&self) -> Option<Option<bitcoin::secp256k1::PublicKey>> {
+		if let lightning::events::Event::ChannelClosed { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(counterparty_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the channel_capacity_sats of a ChannelClosed, or None for other variants
+	pub fn channel_closed_channel_capacity_sats(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::ChannelClosed { channel_capacity_sats, .. } = &*self.inner.read().unwrap() {
+			Some(channel_capacity_sats.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the channel_funding_txo of a ChannelClosed, or None for other variants
+	pub fn channel_closed_channel_funding_txo(&self) -> Option<Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>> {
+		if let lightning::events::Event::ChannelClosed { channel_funding_txo, .. } = &*self.inner.read().unwrap() {
+			Some(channel_funding_txo.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the last_local_balance_msat of a ChannelClosed, or None for other variants
+	pub fn channel_closed_last_local_balance_msat(&self) -> Option<Option<u64>> {
+		if let lightning::events::Event::ChannelClosed { last_local_balance_msat, .. } = &*self.inner.read().unwrap() {
+			Some(last_local_balance_msat.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the channel_id of a SplicePending, or None for other variants
+	pub fn splice_pending_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::SplicePending { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a SplicePending, or None for other variants
+	pub fn splice_pending_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::SplicePending { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a SplicePending, or None for other variants
+	pub fn splice_pending_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::SplicePending { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the new_funding_txo of a SplicePending, or None for other variants
+	pub fn splice_pending_new_funding_txo(&self) -> Option<bitcoin::transaction::OutPoint> {
+		if let lightning::events::Event::SplicePending { new_funding_txo, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(new_funding_txo))
+		} else { None }
+	}
+	/// Returns the new_funding_redeem_script of a SplicePending, or None for other variants
+	pub fn splice_pending_new_funding_redeem_script(&self) -> Option<bitcoin::script::ScriptBuf> {
+		if let lightning::events::Event::SplicePending { new_funding_redeem_script, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(new_funding_redeem_script))
+		} else { None }
+	}
+	/// Returns the channel_id of a SpliceFailed, or None for other variants
+	pub fn splice_failed_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::SpliceFailed { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a SpliceFailed, or None for other variants
+	pub fn splice_failed_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::SpliceFailed { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a SpliceFailed, or None for other variants
+	pub fn splice_failed_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::SpliceFailed { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the abandoned_funding_txo of a SpliceFailed, or None for other variants
+	pub fn splice_failed_abandoned_funding_txo(&self) -> Option<Option<bitcoin::transaction::OutPoint>> {
+		if let lightning::events::Event::SpliceFailed { abandoned_funding_txo, .. } = &*self.inner.read().unwrap() {
+			Some(abandoned_funding_txo.as_ref().map(|inner_val| Clone::clone(inner_val)))
+		} else { None }
+	}
+	/// Returns the contributed_inputs of a SpliceFailed, or None for other variants
+	pub fn splice_failed_contributed_inputs(&self) -> Option<Vec<bitcoin::transaction::OutPoint>> {
+		if let lightning::events::Event::SpliceFailed { contributed_inputs, .. } = &*self.inner.read().unwrap() {
+			Some(contributed_inputs.iter().map(|inner_val| Clone::clone(inner_val)).collect())
+		} else { None }
+	}
+	/// Returns the contributed_outputs of a SpliceFailed, or None for other variants
+	pub fn splice_failed_contributed_outputs(&self) -> Option<Vec<bitcoin::transaction::TxOut>> {
+		if let lightning::events::Event::SpliceFailed { contributed_outputs, .. } = &*self.inner.read().unwrap() {
+			Some(contributed_outputs.iter().map(|inner_val| Clone::clone(inner_val)).collect())
+		} else { None }
+	}
+	/// Returns the channel_id of a DiscardFunding, or None for other variants
+	pub fn discard_funding_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::DiscardFunding { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the funding_info of a DiscardFunding, or None for other variants
+	pub fn discard_funding_funding_info(&self) -> Option<crate::lightning::events::FundingInfo> {
+		if let lightning::events::Event::DiscardFunding { funding_info, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::FundingInfo::from_native(funding_info))
+		} else { None }
+	}
+	/// Returns the temporary_channel_id of a OpenChannelRequest, or None for other variants
+	pub fn open_channel_request_temporary_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::OpenChannelRequest { temporary_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(temporary_channel_id)) }))
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a OpenChannelRequest, or None for other variants
+	pub fn open_channel_request_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::OpenChannelRequest { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the funding_satoshis of a OpenChannelRequest, or None for other variants
+	pub fn open_channel_request_funding_satoshis(&self) -> Option<u64> {
+		if let lightning::events::Event::OpenChannelRequest { funding_satoshis, .. } = &*self.inner.read().unwrap() {
+			Some(*funding_satoshis)
+		} else { None }
+	}
+	/// Returns the channel_negotiation_type of a OpenChannelRequest, or None for other variants
+	pub fn open_channel_request_channel_negotiation_type(&self) -> Option<crate::lightning::events::InboundChannelFunds> {
+		if let lightning::events::Event::OpenChannelRequest { channel_negotiation_type, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::InboundChannelFunds::from_native(channel_negotiation_type))
+		} else { None }
+	}
+	/// Returns the is_announced of a OpenChannelRequest, or None for other variants
+	pub fn open_channel_request_is_announced(&self) -> Option<bool> {
+		if let lightning::events::Event::OpenChannelRequest { is_announced, .. } = &*self.inner.read().unwrap() {
+			Some(*is_announced)
+		} else { None }
+	}
+	/// Returns the params of a OpenChannelRequest, or None for other variants
+	pub fn open_channel_request_params(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelParameters>> {
+		if let lightning::events::Event::OpenChannelRequest { params, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::ChannelParameters { inner: std::sync::RwLock::new(Clone::clone(params)) }))
+		} else { None }
+	}
+	/// Returns the prev_channel_id of a HTLCHandlingFailed, or None for other variants
+	pub fn h_t_l_c_handling_failed_prev_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::HTLCHandlingFailed { prev_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(prev_channel_id)) }))
+		} else { None }
+	}
+	/// Returns the failure_type of a HTLCHandlingFailed, or None for other variants
+	pub fn h_t_l_c_handling_failed_failure_type(&self) -> Option<crate::lightning::events::HTLCHandlingFailureType> {
+		if let lightning::events::Event::HTLCHandlingFailed { failure_type, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::HTLCHandlingFailureType::from_native(failure_type))
+		} else { None }
+	}
+	/// Returns the failure_reason of a HTLCHandlingFailed, or None for other variants
+	pub fn h_t_l_c_handling_failed_failure_reason(&self) -> Option<Option<std::sync::Arc<crate::lightning::events::HTLCHandlingFailureReason>>> {
+		if let lightning::events::Event::HTLCHandlingFailed { failure_reason, .. } = &*self.inner.read().unwrap() {
+			Some(failure_reason.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::events::HTLCHandlingFailureReason { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the a of a BumpTransaction, or None for other variants
+	pub fn bump_transaction_a(&self) -> Option<crate::lightning::events::bump_transaction::BumpTransactionEvent> {
+		if let lightning::events::Event::BumpTransaction(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::lightning::events::bump_transaction::BumpTransactionEvent::from_native(a))
+		} else { None }
+	}
+	/// Returns the peer_node_id of a OnionMessageIntercepted, or None for other variants
+	pub fn onion_message_intercepted_peer_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::OnionMessageIntercepted { peer_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(peer_node_id))
+		} else { None }
+	}
+	/// Returns the message of a OnionMessageIntercepted, or None for other variants
+	pub fn onion_message_intercepted_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>> {
+		if let lightning::events::Event::OnionMessageIntercepted { message, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(Clone::clone(message)) }))
+		} else { None }
+	}
+	/// Returns the peer_node_id of a OnionMessagePeerConnected, or None for other variants
+	pub fn onion_message_peer_connected_peer_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::OnionMessagePeerConnected { peer_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(peer_node_id))
+		} else { None }
+	}
+	/// Returns the invoice of a PersistStaticInvoice, or None for other variants
+	pub fn persist_static_invoice_invoice(&self) -> Option<std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>> {
+		if let lightning::events::Event::PersistStaticInvoice { invoice, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(invoice)) }))
+		} else { None }
+	}
+	/// Returns the invoice_request_path of a PersistStaticInvoice, or None for other variants
+	pub fn persist_static_invoice_invoice_request_path(&self) -> Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
+		if let lightning::events::Event::PersistStaticInvoice { invoice_request_path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(invoice_request_path)) }))
+		} else { None }
+	}
+	/// Returns the invoice_slot of a PersistStaticInvoice, or None for other variants
+	pub fn persist_static_invoice_invoice_slot(&self) -> Option<u16> {
+		if let lightning::events::Event::PersistStaticInvoice { invoice_slot, .. } = &*self.inner.read().unwrap() {
+			Some(*invoice_slot)
+		} else { None }
+	}
+	/// Returns the recipient_id of a PersistStaticInvoice, or None for other variants
+	pub fn persist_static_invoice_recipient_id(&self) -> Option<Vec<u8>> {
+		if let lightning::events::Event::PersistStaticInvoice { recipient_id, .. } = &*self.inner.read().unwrap() {
+			Some(recipient_id.clone())
+		} else { None }
+	}
+	/// Returns the invoice_persisted_path of a PersistStaticInvoice, or None for other variants
+	pub fn persist_static_invoice_invoice_persisted_path(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>> {
+		if let lightning::events::Event::PersistStaticInvoice { invoice_persisted_path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(Clone::clone(invoice_persisted_path)) }))
+		} else { None }
+	}
+	/// Returns the recipient_id of a StaticInvoiceRequested, or None for other variants
+	pub fn static_invoice_requested_recipient_id(&self) -> Option<Vec<u8>> {
+		if let lightning::events::Event::StaticInvoiceRequested { recipient_id, .. } = &*self.inner.read().unwrap() {
+			Some(recipient_id.clone())
+		} else { None }
+	}
+	/// Returns the invoice_slot of a StaticInvoiceRequested, or None for other variants
+	pub fn static_invoice_requested_invoice_slot(&self) -> Option<u16> {
+		if let lightning::events::Event::StaticInvoiceRequested { invoice_slot, .. } = &*self.inner.read().unwrap() {
+			Some(*invoice_slot)
+		} else { None }
+	}
+	/// Returns the reply_path of a StaticInvoiceRequested, or None for other variants
+	pub fn static_invoice_requested_reply_path(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>> {
+		if let lightning::events::Event::StaticInvoiceRequested { reply_path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(Clone::clone(reply_path)) }))
+		} else { None }
+	}
+	/// Returns the invoice_request of a StaticInvoiceRequested, or None for other variants
+	pub fn static_invoice_requested_invoice_request(&self) -> Option<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>> {
+		if let lightning::events::Event::StaticInvoiceRequested { invoice_request, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(invoice_request)) }))
+		} else { None }
+	}
+	/// Returns the channel_id of a FundingTransactionReadyForSigning, or None for other variants
+	pub fn funding_transaction_ready_for_signing_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
+		if let lightning::events::Event::FundingTransactionReadyForSigning { channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
+		} else { None }
+	}
+	/// Returns the counterparty_node_id of a FundingTransactionReadyForSigning, or None for other variants
+	pub fn funding_transaction_ready_for_signing_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::events::Event::FundingTransactionReadyForSigning { counterparty_node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(counterparty_node_id))
+		} else { None }
+	}
+	/// Returns the user_channel_id of a FundingTransactionReadyForSigning, or None for other variants
+	pub fn funding_transaction_ready_for_signing_user_channel_id(&self) -> Option<u128> {
+		if let lightning::events::Event::FundingTransactionReadyForSigning { user_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*user_channel_id)
+		} else { None }
+	}
+	/// Returns the unsigned_transaction of a FundingTransactionReadyForSigning, or None for other variants
+	pub fn funding_transaction_ready_for_signing_unsigned_transaction(&self) -> Option<bitcoin::transaction::Transaction> {
+		if let lightning::events::Event::FundingTransactionReadyForSigning { unsigned_transaction, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(unsigned_transaction))
+		} else { None }
 	}
 }
 

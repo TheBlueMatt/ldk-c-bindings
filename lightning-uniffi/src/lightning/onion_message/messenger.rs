@@ -221,6 +221,69 @@ pub struct MessageSendInstructions {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::messenger::MessageSendInstructions>,
 }
+#[uniffi::export]
+impl MessageSendInstructions {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath { .. } => "WithSpecifiedReplyPath".to_owned(),
+			lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath { .. } => "WithReplyPath".to_owned(),
+			lightning::onion_message::messenger::MessageSendInstructions::WithoutReplyPath { .. } => "WithoutReplyPath".to_owned(),
+			lightning::onion_message::messenger::MessageSendInstructions::ForReply { .. } => "ForReply".to_owned(),
+			lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage { .. } => "ForwardedMessage".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the destination of a WithSpecifiedReplyPath, or None for other variants
+	pub fn with_specified_reply_path_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath { destination, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
+		} else { None }
+	}
+	/// Returns the reply_path of a WithSpecifiedReplyPath, or None for other variants
+	pub fn with_specified_reply_path_reply_path(&self) -> Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::WithSpecifiedReplyPath { reply_path, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(reply_path)) }))
+		} else { None }
+	}
+	/// Returns the destination of a WithReplyPath, or None for other variants
+	pub fn with_reply_path_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath { destination, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
+		} else { None }
+	}
+	/// Returns the context of a WithReplyPath, or None for other variants
+	pub fn with_reply_path_context(&self) -> Option<std::sync::Arc<crate::lightning::blinded_path::message::MessageContext>> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::WithReplyPath { context, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::blinded_path::message::MessageContext { inner: std::sync::RwLock::new(Clone::clone(context)) }))
+		} else { None }
+	}
+	/// Returns the destination of a WithoutReplyPath, or None for other variants
+	pub fn without_reply_path_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::WithoutReplyPath { destination, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
+		} else { None }
+	}
+	/// Returns the instructions of a ForReply, or None for other variants
+	pub fn for_reply_instructions(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::ForReply { instructions, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(Clone::clone(instructions)) }))
+		} else { None }
+	}
+	/// Returns the destination of a ForwardedMessage, or None for other variants
+	pub fn forwarded_message_destination(&self) -> Option<crate::lightning::onion_message::messenger::Destination> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage { destination, .. } = &*self.inner.read().unwrap() {
+			Some(crate::lightning::onion_message::messenger::Destination::from_native(destination))
+		} else { None }
+	}
+	/// Returns the reply_path of a ForwardedMessage, or None for other variants
+	pub fn forwarded_message_reply_path(&self) -> Option<Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>> {
+		if let lightning::onion_message::messenger::MessageSendInstructions::ForwardedMessage { reply_path, .. } = &*self.inner.read().unwrap() {
+			Some(reply_path.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+}
 
 /// A trait defining behavior for routing an [`OnionMessage`].
 #[uniffi::export(with_foreign)]
@@ -539,4 +602,30 @@ impl SendSuccess {
 pub struct SendError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::messenger::SendError>,
+}
+#[uniffi::export]
+impl SendError {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::onion_message::messenger::SendError::Secp256k1(..) => "Secp256k1".to_owned(),
+			lightning::onion_message::messenger::SendError::TooBigPacket => "TooBigPacket".to_owned(),
+			lightning::onion_message::messenger::SendError::TooFewBlindedHops => "TooFewBlindedHops".to_owned(),
+			lightning::onion_message::messenger::SendError::InvalidFirstHop(..) => "InvalidFirstHop".to_owned(),
+			lightning::onion_message::messenger::SendError::PathNotFound => "PathNotFound".to_owned(),
+			lightning::onion_message::messenger::SendError::InvalidMessage => "InvalidMessage".to_owned(),
+			lightning::onion_message::messenger::SendError::BufferFull => "BufferFull".to_owned(),
+			lightning::onion_message::messenger::SendError::GetNodeIdFailed => "GetNodeIdFailed".to_owned(),
+			lightning::onion_message::messenger::SendError::UnresolvedIntroductionNode => "UnresolvedIntroductionNode".to_owned(),
+			lightning::onion_message::messenger::SendError::BlindedPathAdvanceFailed => "BlindedPathAdvanceFailed".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a InvalidFirstHop, or None for other variants
+	pub fn invalid_first_hop_a(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::onion_message::messenger::SendError::InvalidFirstHop(a, ..) = &*self.inner.read().unwrap() {
+			Some(Clone::clone(a))
+		} else { None }
+	}
 }

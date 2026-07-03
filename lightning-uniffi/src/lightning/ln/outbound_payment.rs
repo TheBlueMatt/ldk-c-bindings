@@ -185,6 +185,25 @@ pub struct ProbeSendFailure {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::outbound_payment::ProbeSendFailure>,
 }
+#[uniffi::export]
+impl ProbeSendFailure {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::ln::outbound_payment::ProbeSendFailure::RouteNotFound => "RouteNotFound".to_owned(),
+			lightning::ln::outbound_payment::ProbeSendFailure::ParameterError(..) => "ParameterError".to_owned(),
+			lightning::ln::outbound_payment::ProbeSendFailure::DuplicateProbe => "DuplicateProbe".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a ParameterError, or None for other variants
+	pub fn parameter_error_a(&self) -> Option<crate::lightning::util::errors::APIError> {
+		if let lightning::ln::outbound_payment::ProbeSendFailure::ParameterError(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::lightning::util::errors::APIError::from_native(a))
+		} else { None }
+	}
+}
 
 /// Information which is provided, encrypted, to the payment recipient when sending HTLCs.
 ///

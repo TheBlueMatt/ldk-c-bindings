@@ -976,3 +976,39 @@ pub struct Payee {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::routing::router::Payee>,
 }
+#[uniffi::export]
+impl Payee {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::routing::router::Payee::Blinded { .. } => "Blinded".to_owned(),
+			lightning::routing::router::Payee::Clear { .. } => "Clear".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the route_hints of a Blinded, or None for other variants
+	pub fn blinded_route_hints(&self) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>> {
+		if let lightning::routing::router::Payee::Blinded { route_hints, .. } = &*self.inner.read().unwrap() {
+			Some(route_hints.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect())
+		} else { None }
+	}
+	/// Returns the node_id of a Clear, or None for other variants
+	pub fn clear_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::routing::router::Payee::Clear { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the route_hints of a Clear, or None for other variants
+	pub fn clear_route_hints(&self) -> Option<Vec<std::sync::Arc<crate::lightning_types::routing::RouteHint>>> {
+		if let lightning::routing::router::Payee::Clear { route_hints, .. } = &*self.inner.read().unwrap() {
+			Some(route_hints.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect())
+		} else { None }
+	}
+	/// Returns the final_cltv_expiry_delta of a Clear, or None for other variants
+	pub fn clear_final_cltv_expiry_delta(&self) -> Option<u32> {
+		if let lightning::routing::router::Payee::Clear { final_cltv_expiry_delta, .. } = &*self.inner.read().unwrap() {
+			Some(*final_cltv_expiry_delta)
+		} else { None }
+	}
+}

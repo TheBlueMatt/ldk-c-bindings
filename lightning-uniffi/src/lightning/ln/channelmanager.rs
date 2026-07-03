@@ -36,6 +36,155 @@ impl PendingHTLCRouting {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::ln::channelmanager::PendingHTLCRouting::Forward { .. } => "Forward".to_owned(),
+			lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward { .. } => "TrampolineForward".to_owned(),
+			lightning::ln::channelmanager::PendingHTLCRouting::Receive { .. } => "Receive".to_owned(),
+			lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { .. } => "ReceiveKeysend".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the onion_packet of a Forward, or None for other variants
+	pub fn forward_onion_packet(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::OnionPacket>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Forward { onion_packet, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::OnionPacket { inner: std::sync::RwLock::new(Clone::clone(onion_packet)) }))
+		} else { None }
+	}
+	/// Returns the short_channel_id of a Forward, or None for other variants
+	pub fn forward_short_channel_id(&self) -> Option<u64> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Forward { short_channel_id, .. } = &*self.inner.read().unwrap() {
+			Some(*short_channel_id)
+		} else { None }
+	}
+	/// Returns the blinded of a Forward, or None for other variants
+	pub fn forward_blinded(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::channelmanager::BlindedForward>>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Forward { blinded, .. } = &*self.inner.read().unwrap() {
+			Some(blinded.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channelmanager::BlindedForward { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the incoming_cltv_expiry of a Forward, or None for other variants
+	pub fn forward_incoming_cltv_expiry(&self) -> Option<Option<u32>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Forward { incoming_cltv_expiry, .. } = &*self.inner.read().unwrap() {
+			Some(incoming_cltv_expiry.as_ref().map(|inner_val| *inner_val))
+		} else { None }
+	}
+	/// Returns the incoming_shared_secret of a TrampolineForward, or None for other variants
+	pub fn trampoline_forward_incoming_shared_secret(&self) -> Option<Vec<u8>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward { incoming_shared_secret, .. } = &*self.inner.read().unwrap() {
+			Some(incoming_shared_secret.to_vec())
+		} else { None }
+	}
+	/// Returns the onion_packet of a TrampolineForward, or None for other variants
+	pub fn trampoline_forward_onion_packet(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::TrampolineOnionPacket>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward { onion_packet, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::TrampolineOnionPacket { inner: std::sync::RwLock::new(Clone::clone(onion_packet)) }))
+		} else { None }
+	}
+	/// Returns the node_id of a TrampolineForward, or None for other variants
+	pub fn trampoline_forward_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward { node_id, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(node_id))
+		} else { None }
+	}
+	/// Returns the blinded of a TrampolineForward, or None for other variants
+	pub fn trampoline_forward_blinded(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::channelmanager::BlindedForward>>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward { blinded, .. } = &*self.inner.read().unwrap() {
+			Some(blinded.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channelmanager::BlindedForward { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the incoming_cltv_expiry of a TrampolineForward, or None for other variants
+	pub fn trampoline_forward_incoming_cltv_expiry(&self) -> Option<u32> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward { incoming_cltv_expiry, .. } = &*self.inner.read().unwrap() {
+			Some(*incoming_cltv_expiry)
+		} else { None }
+	}
+	/// Returns the payment_data of a Receive, or None for other variants
+	pub fn receive_payment_data(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::FinalOnionHopData>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Receive { payment_data, .. } = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::FinalOnionHopData { inner: std::sync::RwLock::new(Clone::clone(payment_data)) }))
+		} else { None }
+	}
+	/// Returns the payment_metadata of a Receive, or None for other variants
+	pub fn receive_payment_metadata(&self) -> Option<Option<Vec<u8>>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Receive { payment_metadata, .. } = &*self.inner.read().unwrap() {
+			Some(payment_metadata.as_ref().map(|inner_val| inner_val.clone()))
+		} else { None }
+	}
+	/// Returns the payment_context of a Receive, or None for other variants
+	pub fn receive_payment_context(&self) -> Option<Option<crate::lightning::blinded_path::payment::PaymentContext>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Receive { payment_context, .. } = &*self.inner.read().unwrap() {
+			Some(payment_context.as_ref().map(|inner_val| crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)))
+		} else { None }
+	}
+	/// Returns the incoming_cltv_expiry of a Receive, or None for other variants
+	pub fn receive_incoming_cltv_expiry(&self) -> Option<u32> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Receive { incoming_cltv_expiry, .. } = &*self.inner.read().unwrap() {
+			Some(*incoming_cltv_expiry)
+		} else { None }
+	}
+	/// Returns the phantom_shared_secret of a Receive, or None for other variants
+	pub fn receive_phantom_shared_secret(&self) -> Option<Option<Vec<u8>>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Receive { phantom_shared_secret, .. } = &*self.inner.read().unwrap() {
+			Some(phantom_shared_secret.as_ref().map(|inner_val| inner_val.to_vec()))
+		} else { None }
+	}
+	/// Returns the requires_blinded_error of a Receive, or None for other variants
+	pub fn receive_requires_blinded_error(&self) -> Option<bool> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::Receive { requires_blinded_error, .. } = &*self.inner.read().unwrap() {
+			Some(*requires_blinded_error)
+		} else { None }
+	}
+	/// Returns the payment_data of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_payment_data(&self) -> Option<Option<std::sync::Arc<crate::lightning::ln::msgs::FinalOnionHopData>>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { payment_data, .. } = &*self.inner.read().unwrap() {
+			Some(payment_data.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::FinalOnionHopData { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the payment_preimage of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_payment_preimage(&self) -> Option<lightning_types::payment::PaymentPreimage> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { payment_preimage, .. } = &*self.inner.read().unwrap() {
+			Some(Clone::clone(payment_preimage))
+		} else { None }
+	}
+	/// Returns the payment_metadata of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_payment_metadata(&self) -> Option<Option<Vec<u8>>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { payment_metadata, .. } = &*self.inner.read().unwrap() {
+			Some(payment_metadata.as_ref().map(|inner_val| inner_val.clone()))
+		} else { None }
+	}
+	/// Returns the incoming_cltv_expiry of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_incoming_cltv_expiry(&self) -> Option<u32> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { incoming_cltv_expiry, .. } = &*self.inner.read().unwrap() {
+			Some(*incoming_cltv_expiry)
+		} else { None }
+	}
+	/// Returns the requires_blinded_error of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_requires_blinded_error(&self) -> Option<bool> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { requires_blinded_error, .. } = &*self.inner.read().unwrap() {
+			Some(*requires_blinded_error)
+		} else { None }
+	}
+	/// Returns the has_recipient_created_payment_secret of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_has_recipient_created_payment_secret(&self) -> Option<bool> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { has_recipient_created_payment_secret, .. } = &*self.inner.read().unwrap() {
+			Some(*has_recipient_created_payment_secret)
+		} else { None }
+	}
+	/// Returns the invoice_request of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_invoice_request(&self) -> Option<Option<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { invoice_request, .. } = &*self.inner.read().unwrap() {
+			Some(invoice_request.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })))
+		} else { None }
+	}
+	/// Returns the payment_context of a ReceiveKeysend, or None for other variants
+	pub fn receive_keysend_payment_context(&self) -> Option<Option<crate::lightning::blinded_path::payment::PaymentContext>> {
+		if let lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { payment_context, .. } = &*self.inner.read().unwrap() {
+			Some(payment_context.as_ref().map(|inner_val| crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)))
+		} else { None }
+	}
 }
 
 /// Information used to forward or fail this HTLC that is being forwarded within a blinded path.
@@ -408,6 +557,20 @@ impl OptionalOfferPaymentParams {
 pub struct FailureCode {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channelmanager::FailureCode>,
+}
+#[uniffi::export]
+impl FailureCode {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning::ln::channelmanager::FailureCode::TemporaryNodeFailure => "TemporaryNodeFailure".to_owned(),
+			lightning::ln::channelmanager::FailureCode::RequiredNodeFeatureMissing => "RequiredNodeFeatureMissing".to_owned(),
+			lightning::ln::channelmanager::FailureCode::IncorrectOrUnknownPaymentDetails => "IncorrectOrUnknownPaymentDetails".to_owned(),
+			lightning::ln::channelmanager::FailureCode::InvalidOnionPayload(..) => "InvalidOnionPayload".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
 }
 
 /// A lightning node's channel state machine and payment management logic, which facilitates

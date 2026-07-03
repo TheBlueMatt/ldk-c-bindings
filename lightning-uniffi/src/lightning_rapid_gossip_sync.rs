@@ -63,6 +63,30 @@ pub struct GraphSyncError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_rapid_gossip_sync::GraphSyncError>,
 }
+#[uniffi::export]
+impl GraphSyncError {
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning_rapid_gossip_sync::GraphSyncError::DecodeError(..) => "DecodeError".to_owned(),
+			lightning_rapid_gossip_sync::GraphSyncError::LightningError(..) => "LightningError".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a DecodeError, or None for other variants
+	pub fn decode_error_a(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::DecodeError>> {
+		if let lightning_rapid_gossip_sync::GraphSyncError::DecodeError(a, ..) = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::DecodeError { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+		} else { None }
+	}
+	/// Returns the a of a LightningError, or None for other variants
+	pub fn lightning_error_a(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::LightningError>> {
+		if let lightning_rapid_gossip_sync::GraphSyncError::LightningError(a, ..) = &*self.inner.read().unwrap() {
+			Some(std::sync::Arc::new(crate::lightning::ln::msgs::LightningError { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+		} else { None }
+	}
+}
 
 /// The main Rapid Gossip Sync object.
 ///
