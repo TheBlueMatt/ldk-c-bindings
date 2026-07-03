@@ -118,6 +118,12 @@ pub struct UniffiTypes<'a> {
 	/// shared with routers requiring a LockableScore (the C bindings similarly instantiate
 	/// MultiThreadedLockableScore with their Score trait struct).
 	pub lock_shared: HashSet<String>,
+	/// Native tuple types encountered while mapping, which are mapped as synthesized uniffi
+	/// Records (in the generated tuples module) with fields lettered a, b, c... The key is the
+	/// record's name (derived from the element types) and the value the elements' uniffi types.
+	/// Filled lazily (from map_field_ty) as tuples are encountered, hence the RefCell; a BTreeMap
+	/// keeps the generated module deterministic.
+	pub tuples: std::cell::RefCell<std::collections::BTreeMap<String, Vec<String>>>,
 }
 
 /// Well-known (mostly rust-bitcoin) types which we map into uniffi as "custom types" wrapping a
@@ -642,7 +648,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default() };
 
 	// Now that all types are known, decide which mirror candidates have fully-mappable fields.
 	// Note that candidates referencing other candidates are left mapped as objects - mapping
@@ -863,6 +869,15 @@ enum FieldConv {
 	Opt(Box<FieldConv>),
 	/// A Vec of a convertible type
 	List(Box<FieldConv>),
+	/// A native tuple of convertible types, mapped as a synthesized uniffi Record (see
+	/// UniffiTypes::tuples) with the elements as fields lettered a, b, c... The string is the
+	/// record's name.
+	Tuple(Vec<FieldConv>, String),
+}
+
+/// The letter-name of the idx'th tuple record field (or enum tuple-variant field)
+fn tuple_field_name(idx: usize) -> char {
+	('a' as u8 + idx as u8) as char
 }
 
 impl FieldConv {
@@ -880,6 +895,7 @@ impl FieldConv {
 			FieldConv::SharedObj(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
+			FieldConv::Tuple(_, name) => format!("crate::tuples::{}", name),
 		}
 	}
 	/// An expression converting `expr` (which evaluates to a reference to the native type) into
@@ -904,6 +920,14 @@ impl FieldConv {
 			},
 			FieldConv::Opt(inner) => format!("{}.as_ref().map(|inner_val| {})", expr, inner.conv_expr("inner_val")),
 			FieldConv::List(inner) => format!("{}.iter().map(|inner_val| {}).collect()", expr, inner.conv_expr("inner_val")),
+			FieldConv::Tuple(elems, name) => {
+				let mut fields = String::new();
+				for (idx, elem) in elems.iter().enumerate() {
+					fields.push_str(&format!("{}: {}, ", tuple_field_name(idx),
+						elem.conv_expr(&format!("(&({}).{})", expr, idx))));
+				}
+				format!("crate::tuples::{} {{ {}}}", name, fields)
+			},
 		}
 	}
 	/// The native Rust type being mapped, printed with full paths (valid in any module of the
@@ -922,6 +946,8 @@ impl FieldConv {
 			FieldConv::SharedObj(_, instantiation, _) => instantiation.clone(),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.native_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.native_ty()),
+			FieldConv::Tuple(elems, _) =>
+				format!("({})", elems.iter().map(|e| e.native_ty()).collect::<Vec<_>>().join(", ")),
 		}
 	}
 	/// An expression converting `expr` (which evaluates to an owned instance of the native type)
@@ -947,6 +973,17 @@ impl FieldConv {
 			},
 			FieldConv::Opt(inner) => format!("{}.map(|inner_ret| {})", expr, inner.to_owned_expr("inner_ret")),
 			FieldConv::List(inner) => format!("{}.into_iter().map(|inner_ret| {}).collect()", expr, inner.to_owned_expr("inner_ret")),
+			FieldConv::Tuple(elems, name) => {
+				let mut pat = String::new();
+				let mut fields = String::new();
+				for (idx, elem) in elems.iter().enumerate() {
+					if idx != 0 { pat.push_str(", "); }
+					pat.push_str(&format!("orig_{}", tuple_field_name(idx)));
+					fields.push_str(&format!("{}: {}, ", tuple_field_name(idx),
+						elem.to_owned_expr(&format!("orig_{}", tuple_field_name(idx)))));
+				}
+				format!("{{ let ({}) = {}; crate::tuples::{} {{ {}}} }}", pat, expr, name, fields)
+			},
 		}
 	}
 	/// Returns true if from_conv_expr for this conversion (or a subconversion) requires a
@@ -956,6 +993,7 @@ impl FieldConv {
 			FieldConv::ByteArr(_) => true,
 			FieldConv::MirrorEnum(_, fallible) => *fallible,
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.from_conv_fallible(),
+			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.from_conv_fallible()),
 			_ => false,
 		}
 	}
@@ -984,6 +1022,18 @@ impl FieldConv {
 			FieldConv::List(inner) => {
 				if inner.from_conv_fallible() {
 					format!("{}.into_iter().map(|inner_arg| {}).collect()", expr, inner.from_conv_expr_or_panic("inner_arg"))
+				} else {
+					self.from_conv_expr(expr)
+				}
+			},
+			FieldConv::Tuple(elems, _) => {
+				if self.from_conv_fallible() {
+					let mut tup = String::new();
+					for (idx, elem) in elems.iter().enumerate() {
+						if idx != 0 { tup.push_str(", "); }
+						tup.push_str(&elem.from_conv_expr_or_panic(&format!("tuple_conv_val.{}", tuple_field_name(idx))));
+					}
+					format!("{{ let tuple_conv_val = {}; ({}) }}", expr, tup)
 				} else {
 					self.from_conv_expr(expr)
 				}
@@ -1028,6 +1078,36 @@ impl FieldConv {
 					format!("{}.into_iter().map(|inner_arg| {}).collect()", expr, inner.from_conv_expr("inner_arg"))
 				}
 			},
+			FieldConv::Tuple(elems, _) => {
+				let mut tup = String::new();
+				for (idx, elem) in elems.iter().enumerate() {
+					if idx != 0 { tup.push_str(", "); }
+					tup.push_str(&elem.from_conv_expr(&format!("tuple_conv_val.{}", tuple_field_name(idx))));
+				}
+				format!("{{ let tuple_conv_val = {}; ({}) }}", expr, tup)
+			},
+		}
+	}
+	/// A short type-derived token used to build synthesized tuple Record names
+	fn name_token(&self) -> String {
+		match self {
+			FieldConv::Prim(p) => {
+				let stripped = p.rsplitn(2, "::").next().unwrap();
+				let mut c = stripped.chars();
+				c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+			},
+			FieldConv::UsizeAsU64 => "U64".to_owned(),
+			FieldConv::Str => "String".to_owned(),
+			FieldConv::ByteArr(_)|FieldConv::Bytes => "Bytes".to_owned(),
+			// The uniffi-visible names of custom types differ from their native path (eg
+			// ECDSASignature vs Signature), so look the alias up to keep names unambiguous
+			FieldConv::CloneNative(path) => well_known_custom_type(path)
+				.expect("CloneNative paths are canonical").1.to_owned(),
+			FieldConv::Obj(path)|FieldConv::SharedObj(path, _, _)|FieldConv::UnitEnum(path)|
+			FieldConv::MirrorEnum(path, _) => path.rsplitn(2, "::").next().unwrap().to_owned(),
+			FieldConv::Opt(inner) => format!("Option{}", inner.name_token()),
+			FieldConv::List(inner) => format!("Vec{}", inner.name_token()),
+			FieldConv::Tuple(_, name) => name.clone(),
 		}
 	}
 }
@@ -1120,6 +1200,21 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 				}
 			}
 			None
+		},
+		// (Non-empty) tuples are mapped as synthesized uniffi Records with lettered fields,
+		// named after their element types (the C bindings similarly generate C2Tuple_* structs)
+		syn::Type::Tuple(tup) if !tup.elems.is_empty() => {
+			let mut elems = Vec::with_capacity(tup.elems.len());
+			for elem in tup.elems.iter() {
+				elems.push(map_field_ty(elem, resolver, crate_types, uniffi, require_clonable_objs)?);
+			}
+			let mut name = "Tuple".to_owned();
+			for elem in elems.iter() {
+				name.push_str(&elem.name_token());
+			}
+			uniffi.tuples.borrow_mut().entry(name.clone())
+				.or_insert_with(|| elems.iter().map(|e| e.uniffi_ty()).collect());
+			Some(FieldConv::Tuple(elems, name))
 		},
 		_ => None,
 	}
@@ -3504,6 +3599,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 			writeln!(out, "").unwrap();
 			writeln!(out, "pub mod version;").unwrap();
 			writeln!(out, "pub mod custom_types;").unwrap();
+			writeln!(out, "pub mod tuples;").unwrap();
 
 			write_custom_types_mod(out_dir);
 		}
@@ -3626,4 +3722,37 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 
 		out.flush().unwrap();
 	}
+
+	write_tuples_mod(uniffi, out_dir);
+}
+
+/// Writes the generated tuples module, containing a uniffi Record for each native tuple type
+/// encountered while mapping (see UniffiTypes::tuples). Must run after all other modules have
+/// been written, as the registry fills lazily.
+fn write_tuples_mod(uniffi: &UniffiTypes, out_dir: &str) {
+	let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
+		.open(format!("{}/tuples.rs", out_dir)).expect("Unable to open new src file");
+	writeln!(out, "// This file is Copyright its original authors, visible in version control").unwrap();
+	writeln!(out, "// history and in the source files from which this was generated.").unwrap();
+	writeln!(out, "//").unwrap();
+	writeln!(out, "// This file is licensed under the license available in the LICENSE or LICENSE.md").unwrap();
+	writeln!(out, "// file in the root of this repository or, if no such file exists, the same").unwrap();
+	writeln!(out, "// license as that which applies to the original source files from which this").unwrap();
+	writeln!(out, "// source was automatically generated.").unwrap();
+	writeln!(out, "").unwrap();
+	writeln!(out, "//! Records mapping the native tuple types which appear in mapped signatures,").unwrap();
+	writeln!(out, "//! named after their element types with the elements as fields a, b, c...").unwrap();
+	let ordinal = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"];
+	for (name, elem_tys) in uniffi.tuples.borrow().iter() {
+		writeln!(out, "").unwrap();
+		writeln!(out, "/// A mapping of a native {}-element tuple type (see the field types)", elem_tys.len()).unwrap();
+		writeln!(out, "#[derive(Clone, uniffi::Record)]").unwrap();
+		writeln!(out, "pub struct {} {{", name).unwrap();
+		for (idx, ty) in elem_tys.iter().enumerate() {
+			writeln!(out, "\t/// The tuple's {} element", ordinal.get(idx).unwrap_or(&"next")).unwrap();
+			writeln!(out, "\tpub {}: {},", tuple_field_name(idx), ty).unwrap();
+		}
+		writeln!(out, "}}").unwrap();
+	}
+	out.flush().unwrap();
 }
