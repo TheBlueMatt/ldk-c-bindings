@@ -179,6 +179,8 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::script::ScriptBuf", "ScriptBuf")),
 		"bitcoin::Transaction"|"bitcoin::transaction::Transaction"|"bitcoin::blockdata::transaction::Transaction" =>
 			Some(("bitcoin::transaction::Transaction", "Transaction")),
+		"bitcoin::block::Header"|"bitcoin::blockdata::block::Header" =>
+			Some(("bitcoin::block::Header", "Header")),
 		"bitcoin::TxIn"|"bitcoin::transaction::TxIn"|"bitcoin::blockdata::transaction::TxIn" =>
 			Some(("bitcoin::transaction::TxIn", "TxIn")),
 		"bitcoin::TxOut"|"bitcoin::transaction::TxOut"|"bitcoin::blockdata::transaction::TxOut" =>
@@ -224,7 +226,7 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 /// The names which well_known_custom_type types are exposed under in uniffi's flat namespace.
 /// Mapped types with conflicting names must be skipped.
 fn well_known_custom_type_names() -> &'static [&'static str] {
-	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash",
+	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash", "Header",
 	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
 	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
 	  "Network", "Amount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
@@ -551,8 +553,8 @@ fn all_variants_exported(e: &syn::ItemEnum) -> bool {
 }
 
 /// Returns true if the given type (or a generic argument of it) resolves to one of the given
-/// candidate paths. Used to prevent mirrored enums from referencing each other, which would
-/// require a fixed-point iteration to map consistently.
+/// candidate paths. Used to defer mirrored-enum decisions until the candidates they reference
+/// are themselves decided.
 fn ty_references_candidate(ty: &syn::Type, resolver: &ImportResolver, candidates: &HashSet<String>) -> bool {
 	match ty {
 		syn::Type::Path(p) => {
@@ -688,39 +690,58 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new() };
 
 	// Now that all types are known, decide which mirror candidates have fully-mappable fields.
-	// Note that candidates referencing other candidates are left mapped as objects - mapping
-	// them as mirrored enums would require deciding all candidates as a fixed-point iteration.
-	let candidate_paths: HashSet<String> = mirror_candidates.iter().map(|(_, path, _)| path.clone()).collect();
-	let mut decisions = Vec::new();
-	for (module, path, e) in mirror_candidates.iter() {
-		let items = &ast_storage.modules.get(module).unwrap().items;
-		let orig_crate = module.splitn(2, "::").next().unwrap();
-		let resolver = ImportResolver::new(orig_crate, ast_storage, module, items);
-		let mut mappable = true;
-		let mut fallible = false;
-		'variants: for var in e.variants.iter() {
-			for field in var.fields.iter() {
-				match export_status(&field.attrs) {
-					ExportStatus::Export => {},
-					_ => { mappable = false; break 'variants; },
+	// Candidates may reference other candidates (eg PathFailure's NetworkUpdate), whose
+	// decisions they depend on - a referenced candidate which mirrors appears as the mirrored
+	// enum, while one which stays an object appears as the object (clonability permitting). So
+	// iterate rounds, deferring candidates which reference still-undecided ones, until no
+	// progress is made; any then-remaining candidates (mutual reference cycles) stay objects.
+	let mut remaining_mirrors = mirror_candidates;
+	loop {
+		let pending: HashSet<String> = remaining_mirrors.iter().map(|(_, path, _)| path.clone()).collect();
+		let mut progressed = false;
+		let mut next_mirrors = Vec::new();
+		let mut decisions = Vec::new();
+		for (module, path, e) in remaining_mirrors.drain(..).collect::<Vec<_>>() {
+			let items = &ast_storage.modules.get(&module).unwrap().items;
+			let orig_crate = module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
+			let mut deferred = false;
+			let mut mappable = true;
+			let mut fallible = false;
+			'variants: for var in e.variants.iter() {
+				for field in var.fields.iter() {
+					match export_status(&field.attrs) {
+						ExportStatus::Export => {},
+						_ => { mappable = false; break 'variants; },
+					}
+					// A field referencing a not-yet-decided candidate (including this enum
+					// itself) defers the decision to a later round
+					if ty_references_candidate(&field.ty, &resolver, &pending) {
+						deferred = true;
+						break 'variants;
+					}
+					match map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true) {
+						Some(conv) => fallible |= conv.from_conv_fallible(),
+						None => { mappable = false; break 'variants; },
+					}
 				}
-				if ty_references_candidate(&field.ty, &resolver, &candidate_paths) {
-					mappable = false;
-					break 'variants;
-				}
-				match map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true) {
-					Some(conv) => fallible |= conv.from_conv_fallible(),
-					None => { mappable = false; break 'variants; },
+			}
+			if deferred {
+				next_mirrors.push((module, path, e));
+			} else {
+				// Decided either way - unmappable candidates simply stay objects
+				progressed = true;
+				if mappable {
+					decisions.push((path, fallible));
 				}
 			}
 		}
-		if mappable {
-			decisions.push((path.clone(), fallible));
+		for (path, fallible) in decisions {
+			uniffi.objects.remove(&path);
+			uniffi.mirror_enums.insert(path, fallible);
 		}
-	}
-	for (path, fallible) in decisions {
-		uniffi.objects.remove(&path);
-		uniffi.mirror_enums.insert(path, fallible);
+		remaining_mirrors = next_mirrors;
+		if !progressed || remaining_mirrors.is_empty() { break; }
 	}
 
 	// Finally, decide which trait candidates have fully-mappable methods and which generic
@@ -1600,6 +1621,10 @@ enum TraitArgConv {
 	/// (possibly-foreign) implementation at all. Contains the native type to print in
 	/// signatures.
 	SkipSecp(String),
+	/// The native trait method receives a &TransactionData (a slice of
+	/// (index-in-block, &Transaction) tuples, eg Confirm::transactions_confirmed), passed to
+	/// the implementation as a Vec of the corresponding owned tuple Record.
+	TxData,
 	/// The native trait method is generic over this argument's type, converted per the
 	/// parameter's substitution. Note that methods with such arguments prevent generating an
 	/// adapter for the trait (the native-to-uniffi direction would require wrapping a native
@@ -1619,6 +1644,7 @@ impl TraitArgConv {
 			TraitArgConv::RefScript => "bitcoin::script::ScriptBuf".to_owned(),
 			TraitArgConv::OptRef(conv) => format!("Option<{}>", conv.uniffi_ty()),
 			TraitArgConv::OptRefSlice(conv, _) => format!("Option<Vec<{}>>", conv.uniffi_ty()),
+			TraitArgConv::TxData => "Vec<crate::tuples::TupleU64Transaction>".to_owned(),
 			TraitArgConv::SkipSecp(_) => unreachable!("skipped arguments have no uniffi type"),
 			TraitArgConv::Param(subst) => subst.arg_uniffi_ty(),
 		}
@@ -1640,6 +1666,7 @@ impl TraitArgConv {
 					format!("Option<&[{}]>", conv.native_ty())
 				}
 			},
+			TraitArgConv::TxData => "&lightning::chain::transaction::TransactionData".to_owned(),
 			TraitArgConv::SkipSecp(ty) => ty.clone(),
 			TraitArgConv::Param(_) => unreachable!("adapters are not generated for param-generic methods"),
 		}
@@ -1661,6 +1688,8 @@ impl TraitArgConv {
 				let inner = if *elem_refs { conv.conv_expr("(*inner_val)") } else { conv.conv_expr("inner_val") };
 				format!("{}.map(|slice_val| slice_val.iter().map(|inner_val| {}).collect())", expr, inner)
 			},
+			TraitArgConv::TxData =>
+				format!("{}.iter().map(|(tx_idx, tx)| crate::tuples::TupleU64Transaction {{ a: *tx_idx as u64, b: (*tx).clone() }}).collect()", expr),
 			TraitArgConv::SkipSecp(_) => unreachable!("skipped arguments are not passed through"),
 			TraitArgConv::Param(_) => unreachable!("adapters are not generated for param-generic methods"),
 		}
@@ -1698,6 +1727,18 @@ fn map_trait_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cra
 							}
 						} else { "bitcoin::secp256k1::All".to_owned() };
 						return Some(TraitArgConv::SkipSecp(format!("&bitcoin::secp256k1::Secp256k1<{}>", ctx_ty)));
+					}
+					if resolved == "lightning::chain::transaction::TransactionData" {
+						// TransactionData = [(usize, &Transaction)], mapped as a Vec of the
+						// corresponding owned tuple Record (registered here as the alias hides
+						// the tuple from map_field_ty)
+						let elems = vec![FieldConv::UsizeAsU64,
+							FieldConv::CloneNative("bitcoin::transaction::Transaction".to_owned())];
+						let mut tuple_name = "Tuple".to_owned();
+						for elem in elems.iter() { tuple_name.push_str(&elem.name_token()); }
+						uniffi.tuples.borrow_mut().entry(tuple_name)
+							.or_insert_with(|| elems.iter().map(|e| e.uniffi_ty()).collect());
+						return Some(TraitArgConv::TxData);
 					}
 					match resolved.as_str() {
 						"str" => Some(TraitArgConv::RefStr),
@@ -2861,6 +2902,9 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		},
 		TraitArgConv::RefSlice(conv) =>
 			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr_or_panic("inner_arg")),
+		// The tuple Vec is a call-scoped temporary, so references into it live long enough
+		TraitArgConv::TxData =>
+			format!("&{}.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..]", arg),
 		TraitArgConv::OptRef(conv) => match conv {
 			FieldConv::Obj(_) => format!("{}.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref()", arg),
 			FieldConv::SharedObj(_, _, false) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
@@ -3282,7 +3326,7 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 
 /// Writes out a uniffi enum with fields mirroring the native enum at module::(e.ident), with
 /// conversion functions to and from the native type.
-fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], claimed_fn_names: &mut HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, e.ident);
 	let fallible = *uniffi.mirror_enums.get(&native_path).unwrap();
 
@@ -3405,6 +3449,142 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	writeln!(w, "\t\t}}").unwrap();
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
+
+	// Mirrored enums are plain uniffi Enums, which cannot have methods, so their native
+	// serialization support and inherent methods are exposed as {snake_case_enum}_-prefixed
+	// free functions instead.
+	let name_snake = snake_case(&format!("{}", e.ident));
+	let impl_list = crate_types.trait_impls.get(&native_path);
+	let impls_writeable = impl_list.map(|traits|
+		traits.iter().any(|t| t == "lightning::util::ser::Writeable")).unwrap_or(false);
+	let impls_readable = impl_list.map(|traits|
+		traits.iter().any(|t| t == "lightning::util::ser::Readable" || t == "lightning::util::ser::LengthReadable")).unwrap_or(false);
+	if impls_writeable {
+		let fn_name = format!("{}_write", name_snake);
+		if claimed_fn_names.insert(fn_name.clone()) {
+			writeln!(w, "").unwrap();
+			writeln!(w, "/// Serialize the {} into a byte array which can be read by {}_read", e.ident, name_snake).unwrap();
+			writeln!(w, "#[uniffi::export]").unwrap();
+			if fallible {
+				writeln!(w, "pub fn {}(obj: crate::{}) -> Result<Vec<u8>, crate::LdkError> {{", fn_name, native_path).unwrap();
+				writeln!(w, "\tOk(lightning::util::ser::Writeable::encode(&obj.into_native()?))").unwrap();
+			} else {
+				writeln!(w, "pub fn {}(obj: crate::{}) -> Vec<u8> {{", fn_name, native_path).unwrap();
+				writeln!(w, "\tlightning::util::ser::Writeable::encode(&obj.into_native())").unwrap();
+			}
+			writeln!(w, "}}").unwrap();
+		}
+	}
+	if impls_readable {
+		let fn_name = format!("{}_read", name_snake);
+		if claimed_fn_names.insert(fn_name.clone()) {
+			writeln!(w, "").unwrap();
+			writeln!(w, "/// Read a {} from a byte array, created by {}_write", e.ident, name_snake).unwrap();
+			writeln!(w, "#[uniffi::export]").unwrap();
+			writeln!(w, "pub fn {}(ser: Vec<u8>) -> Result<crate::{}, crate::LdkError> {{", fn_name, native_path).unwrap();
+			writeln!(w, "\tmatch <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {{", native_path).unwrap();
+			writeln!(w, "\t\tOk(res) => Ok(crate::{}::from_native(&res)),", native_path).unwrap();
+			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(w, "\t}}").unwrap();
+			writeln!(w, "}}").unwrap();
+		}
+	}
+	for (m, _substs) in impl_methods.iter() {
+		if let syn::Visibility::Public(_) = m.vis {} else { continue; }
+		if export_status(&m.attrs) != ExportStatus::Export { continue; }
+		if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
+				m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() {
+			continue;
+		}
+		let generics_str = match secp_only_generics(&m.sig.generics, resolver) {
+			Some(generics_str) => generics_str,
+			None => continue,
+		};
+		// Only &self and consuming-self methods map (an owned native value is recovered from
+		// the mirrored enum, so &mut self mutations would be discarded)
+		let mut recv_ref = None;
+		let mut args = Vec::new();
+		let mut mappable = true;
+		for inp in m.sig.inputs.iter() {
+			match inp {
+				syn::FnArg::Receiver(recv) => {
+					if recv.mutability.is_some() && recv.reference.is_some() { mappable = false; break; }
+					recv_ref = Some(recv.reference.is_some());
+				},
+				syn::FnArg::Typed(arg) => {
+					let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
+						format!("{}", id.ident)
+					} else { mappable = false; break; };
+					match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &HashMap::new()) {
+						Some(conv) => args.push((arg_name, conv)),
+						None => { mappable = false; break; },
+					}
+				},
+			}
+		}
+		let recv_ref = match recv_ref {
+			Some(recv_ref) if mappable => recv_ref,
+			_ => continue,
+		};
+		let ret = match map_ret_ty(&m.sig.output, resolver, crate_types, uniffi) {
+			Some(ret) => ret,
+			None => continue,
+		};
+		let fn_name = format!("{}_{}", name_snake, m.sig.ident);
+		if !claimed_fn_names.insert(fn_name.clone()) {
+			eprintln!("Skipping uniffi mapping of {}::{} as another function with the same name exists", native_path, m.sig.ident);
+			continue;
+		}
+		let method_fallible = fallible || args.iter().any(|(_, conv)| conv.fallible()) || ret.is_result();
+
+		writeln!(w, "").unwrap();
+		writeln_docs_capped(w, &m.attrs, "", 1500);
+		writeln!(w, "#[uniffi::export]").unwrap();
+		write!(w, "pub fn {}(this: crate::{}", fn_name, native_path).unwrap();
+		for (arg_name, conv) in args.iter() {
+			if let ArgConv::SkipSecp = conv { continue; }
+			write!(w, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+		}
+		write!(w, ")").unwrap();
+		if method_fallible {
+			write!(w, " -> Result<{}, crate::LdkError>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned())).unwrap();
+		} else if let Some(ty) = ret.uniffi_ok_ty() {
+			write!(w, " -> {}", ty).unwrap();
+		}
+		writeln!(w, " {{").unwrap();
+		writeln!(w, "\tlet this_native = this.into_native(){};", if fallible { "?" } else { "" }).unwrap();
+		write!(w, "\tlet mut ret = {}::{}{}({}this_native", native_path, m.sig.ident, generics_str,
+			if recv_ref { "&" } else { "" }).unwrap();
+		for (arg_name, conv) in args.iter() {
+			write!(w, ", {}", conv.conv_expr(arg_name)).unwrap();
+		}
+		writeln!(w, ");").unwrap();
+		match &ret {
+			RetKind::ResultOk(inner) => {
+				writeln!(w, "\tmatch ret {{").unwrap();
+				let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
+				writeln!(w, "\t\tOk(res) => Ok({}),", ok_expr).unwrap();
+				writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+				writeln!(w, "\t}}").unwrap();
+			},
+			RetKind::Unit => {
+				if method_fallible {
+					writeln!(w, "\tlet _ = ret;").unwrap();
+					writeln!(w, "\tOk(())").unwrap();
+				} else {
+					writeln!(w, "\tret").unwrap();
+				}
+			},
+			_ => {
+				if method_fallible {
+					writeln!(w, "\tOk({})", ret.ok_conv_expr("ret")).unwrap();
+				} else {
+					writeln!(w, "\t{}", ret.ok_conv_expr("ret")).unwrap();
+				}
+			},
+		}
+		writeln!(w, "}}").unwrap();
+	}
 }
 
 /// Writes out the (static) custom_types module, which registers uniffi "custom type" mappings
@@ -3518,6 +3698,14 @@ pub use bitcoin::transaction::Transaction;
 uniffi::custom_type!(Transaction, Vec<u8>, {{
 	remote,
 	lower: |tx| bitcoin::consensus::encode::serialize(&tx),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+}});
+
+/// A bitcoin block header, passed across the FFI in its 80-byte consensus encoding.
+pub use bitcoin::block::Header;
+uniffi::custom_type!(Header, Vec<u8>, {{
+	remote,
+	lower: |header| bitcoin::consensus::encode::serialize(&header),
 	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
 }});
 
@@ -3841,7 +4029,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 				if let syn::Item::Impl(i) = item {
 					if let syn::Type::Path(p) = &*i.self_ty {
 						let resolved = match resolver.maybe_resolve_path(&p.path, None) {
-							Some(resolved) if uniffi.objects.contains_key(&resolved) => resolved,
+							Some(resolved) if uniffi.objects.contains_key(&resolved) ||
+							uniffi.mirror_enums.contains_key(&resolved) => resolved,
 							_ => continue,
 						};
 						if let Some((_, trait_path, _)) = &i.trait_ {
@@ -3916,7 +4105,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						if uniffi.unit_enums.contains_key(&path) {
 							writeln_uniffi_unit_enum(&mut out, &e, module);
 						} else if uniffi.mirror_enums.contains_key(&path) {
-							writeln_uniffi_mirror_enum(&mut out, &e, module, &resolver, crate_types, uniffi);
+							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
+							writeln_uniffi_mirror_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
