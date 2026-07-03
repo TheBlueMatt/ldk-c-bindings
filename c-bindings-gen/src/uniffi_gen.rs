@@ -2030,6 +2030,82 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 	writeln!(methods, "\t}}").unwrap();
 }
 
+/// Converts a CamelCase ident into snake_case for accessor naming
+fn snake_case(ident: &str) -> String {
+	let mut res = String::new();
+	for (idx, c) in ident.chars().enumerate() {
+		if c.is_uppercase() {
+			if idx != 0 { res.push('_'); }
+			res.push(c.to_ascii_lowercase());
+		} else {
+			res.push(c);
+		}
+	}
+	res
+}
+
+/// Writes out accessors (into the given method block buffer) for enums mapped as objects: a
+/// variant_name method returning the current variant's name, plus per-variant field accessors
+/// (returning None for other variants) for each mappable field, allowing foreign code to
+/// pattern-match objects like Event which cannot be mirrored as plain uniffi enums.
+fn write_enum_accessors(methods: &mut Vec<u8>, native_path: &str, variants: &syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	if !used_names.contains("variant_name") {
+		writeln!(methods, "\t/// Returns the name of this value's current enum variant").unwrap();
+		writeln!(methods, "\tpub fn variant_name(&self) -> String {{").unwrap();
+		writeln!(methods, "\t\tmatch &*self.inner.read().unwrap() {{").unwrap();
+		for var in variants.iter() {
+			match &var.fields {
+				syn::Fields::Unit =>
+					writeln!(methods, "\t\t\t{}::{} => \"{}\".to_owned(),", native_path, var.ident, var.ident).unwrap(),
+				syn::Fields::Named(_) =>
+					writeln!(methods, "\t\t\t{}::{} {{ .. }} => \"{}\".to_owned(),", native_path, var.ident, var.ident).unwrap(),
+				syn::Fields::Unnamed(_) =>
+					writeln!(methods, "\t\t\t{}::{}(..) => \"{}\".to_owned(),", native_path, var.ident, var.ident).unwrap(),
+			}
+		}
+		writeln!(methods, "\t\t\t#[allow(unreachable_patterns)]").unwrap();
+		writeln!(methods, "\t\t\t_ => \"Unknown\".to_owned(),").unwrap();
+		writeln!(methods, "\t\t}}").unwrap();
+		writeln!(methods, "\t}}").unwrap();
+	}
+	for var in variants.iter() {
+		let var_snake = snake_case(&format!("{}", var.ident));
+		let mut write_accessor = |name: &str, pattern: &str, binding: &str, field: &syn::Field| {
+			if export_status(&field.attrs) != ExportStatus::Export { return; }
+			if used_names.contains(name) { return; }
+			if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
+				writeln!(methods, "\t/// Returns the {} of a {}, or None for other variants", binding, var.ident).unwrap();
+				writeln!(methods, "\tpub fn {}(&self) -> Option<{}> {{", name, conv.uniffi_ty()).unwrap();
+				writeln!(methods, "\t\tif let {}::{}{} = &*self.inner.read().unwrap() {{", native_path, var.ident, pattern).unwrap();
+				writeln!(methods, "\t\t\tSome({})", conv.conv_expr(binding)).unwrap();
+				writeln!(methods, "\t\t}} else {{ None }}").unwrap();
+				writeln!(methods, "\t}}").unwrap();
+			}
+		};
+		match &var.fields {
+			syn::Fields::Named(fields) => {
+				for field in fields.named.iter() {
+					let fname = format!("{}", field.ident.as_ref().unwrap());
+					let name = format!("{}_{}", var_snake, fname);
+					write_accessor(&name, &format!(" {{ {}, .. }}", fname), &fname, field);
+				}
+			},
+			syn::Fields::Unnamed(fields) => {
+				for (idx, field) in fields.unnamed.iter().enumerate() {
+					let fname = format!("{}", ('a' as u8 + idx as u8) as char);
+					let name = format!("{}_{}", var_snake, fname);
+					let mut pattern = "(".to_owned();
+					for _ in 0..idx { pattern.push_str("_, "); }
+					pattern.push_str(&fname);
+					pattern.push_str(", ..)");
+					write_accessor(&name, &pattern, &fname, field);
+				}
+			},
+			syn::Fields::Unit => {},
+		}
+	}
+}
+
 /// Writes out getter methods (into the given method block buffer) for any fields of the given
 /// struct which we know how to map.
 fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
@@ -2422,7 +2498,7 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 ///
 /// For generic native types, shared_instantiation is the concrete instantiation of the native
 /// type, which the object holds via an Arc (so it can be shared with other machinery).
-fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, shared_instantiation: Option<&str>, module: &str, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, shared_instantiation: Option<&str>, module: &str, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, ident);
 	let self_native_ty = shared_instantiation.unwrap_or(&native_path).to_owned();
 	writeln!(w, "").unwrap();
@@ -2517,6 +2593,9 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	}
 	if let Some(fields) = fields {
 		write_getters(&mut methods, fields, shared_instantiation.is_some(), &used_names, resolver, crate_types, uniffi);
+	}
+	if let Some(variants) = enum_variants {
+		write_enum_accessors(&mut methods, &native_path, variants, &used_names, resolver, crate_types, uniffi);
 	}
 
 	methods.extend_from_slice(&native_methods);
@@ -3516,7 +3595,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 								writeln_uniffi_consumable(&mut out, &s, shared_instantiation.as_deref().unwrap(), module, &resolver, crate_types, uniffi);
 							} else {
 								let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
-								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
 							}
 						}
 					},
@@ -3528,7 +3607,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							writeln_uniffi_mirror_enum(&mut out, &e, module, &resolver, crate_types, uniffi);
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
-							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
 						}
 					},
 					syn::Item::Trait(t) => {
