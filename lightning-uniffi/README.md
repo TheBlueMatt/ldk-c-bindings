@@ -21,6 +21,10 @@ iteratively. Currently mapped:
    mappable (pattern-matchable in foreign languages, eg `Balance`, `PaymentPurpose`, `Retry`).
    Enums whose fields cannot (yet) be mapped remain opaque `Object`s. Note that mirrored enums
    lose any inherent methods and serialization support the native enum has.
+ * Enums mapped as opaque `Object`s (most importantly `Event`) still expose their contents: a
+   `variant_name()` method returns the current variant's name, and each mappable variant field
+   gets a `{variant}_{field}()` accessor (tuple fields lettered `a`/`b`/...) returning `None`
+   when the value holds a different variant - enough to pattern-match events from foreign code.
  * Well-known rust-bitcoin and rust-lightning types (secp keys/signatures, `Txid`, `ScriptBuf`, `Transaction`, `Network`,
    `PaymentHash`, etc.) as uniffi "custom types", passed over the FFI as their canonical byte
    encodings (see `src/custom_types.rs`).
@@ -116,6 +120,12 @@ iteratively. Currently mapped:
    the background thread driving event processing, persistence, and pruning runs with a
    foreign `KVStoreSync` and `EventHandler`, and is stopped (with a final persistence pass)
    when the object is destroyed, via the native `Drop`.
+
+Together the above is enough for a complete payment flow driven entirely from a foreign
+language: two nodes connecting over foreign-provided sockets, opening a 0-conf channel
+(reacting to `OpenChannelRequest`/`FundingGenerationReady` events via the enum-object
+accessors), routing a payment over it with the native `DefaultRouter`, and claiming it
+(`PaymentClaimable` -> `claim_funds` -> `PaymentSent`).
 
 Not yet mapped (roughly in planned order):
 
