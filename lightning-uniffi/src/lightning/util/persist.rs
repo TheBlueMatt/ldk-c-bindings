@@ -223,6 +223,44 @@ impl MonitorUpdatingPersister {
 		let mut ret = <lightning::util::persist::MonitorUpdatingPersister<std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>>>::new(std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), maximum_pending_updates, std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::new(crate::lightning::sign::SignerProviderAdapter { inner: signer_provider }), std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
+	/// Reads all stored channel monitors, along with any stored updates for them.
+	///
+	/// It is extremely important that your [`KVStoreSync::read`] implementation uses the
+	/// [`io::ErrorKind::NotFound`] variant correctly. For more information, please see the
+	/// documentation for [`MonitorUpdatingPersister`].
+	pub fn read_all_channel_monitors_with_updates(&self) -> Result<Vec<crate::tuples::TupleBlockHashChannelMonitor>, crate::LdkError> {
+		let mut ret = self.inner.read_all_channel_monitors_with_updates();
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleBlockHashChannelMonitor { a: orig_a, b: std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(orig_b) }), } }).collect()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Read a single channel monitor, along with any stored updates for it.
+	///
+	/// It is extremely important that your [`KVStoreSync::read`] implementation uses the
+	/// [`io::ErrorKind::NotFound`] variant correctly. For more information, please see the
+	/// documentation for [`MonitorUpdatingPersister`].
+	///
+	/// For `monitor_key`, channel storage keys can be the channel's funding [`OutPoint`], with an
+	/// underscore `_` between txid and index for v1 channels. For example, given:
+	///
+	///   - Transaction ID: `deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef`
+	///   - Index: `1`
+	///
+	/// The correct `monitor_key` would be:
+	/// `deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef_1`
+	///
+	/// For v2 channels, the hex-encoded [`ChannelId`] is used directly for `monitor_key` instead.
+	///
+	/// Loading a large number of monitors will be faster if done in parallel. You can use this
+	/// function to accomplish this. Take care to limit the number of parallel readers.
+	pub fn read_channel_monitor_with_updates(&self, monitor_key: String) -> Result<crate::tuples::TupleBlockHashChannelMonitor, crate::LdkError> {
+		let mut ret = self.inner.read_channel_monitor_with_updates(&monitor_key);
+		match ret {
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBlockHashChannelMonitor { a: orig_a, b: std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(orig_b) }), } }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Cleans up stale updates for all monitors.
 	///
 	/// This function works by first listing all monitors, and then for each of them, listing all

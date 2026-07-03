@@ -273,6 +273,13 @@ impl ProbabilisticScorer {
 		let mut ret = this_lock.debug_log_liquidity_stats();
 		ret
 	}
+	/// Query the estimated minimum and maximum liquidity available for sending a payment over the
+	/// channel with `scid` towards the given `target` node.
+	pub fn estimated_channel_liquidity_range(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleU64U64> {
+		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut ret = this_lock.estimated_channel_liquidity_range(scid, &*target.inner.read().unwrap());
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU64U64 { a: orig_a, b: orig_b, } })
+	}
 	/// Query the probability of payment success sending the given `amount_msat` over the channel
 	/// with `scid` towards the given `target` node, based on the historical estimated liquidity
 	/// bounds.

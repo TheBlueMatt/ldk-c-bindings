@@ -942,6 +942,12 @@ impl Event {
 			Some(crate::lightning::events::PaymentPurpose::from_native(purpose))
 		} else { None }
 	}
+	/// Returns the receiving_channel_ids of a PaymentClaimable, or None for other variants
+	pub fn payment_claimable_receiving_channel_ids(&self) -> Option<Vec<crate::tuples::TupleChannelIdOptionU128>> {
+		if let lightning::events::Event::PaymentClaimable { receiving_channel_ids, .. } = &*self.inner.read().unwrap() {
+			Some(receiving_channel_ids.iter().map(|inner_val| crate::tuples::TupleChannelIdOptionU128 { a: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone((&(inner_val).0))) }), b: (&(inner_val).1).as_ref().map(|inner_val| *inner_val), }).collect())
+		} else { None }
+	}
 	/// Returns the claim_deadline of a PaymentClaimable, or None for other variants
 	pub fn payment_claimable_claim_deadline(&self) -> Option<Option<u32>> {
 		if let lightning::events::Event::PaymentClaimable { claim_deadline, .. } = &*self.inner.read().unwrap() {

@@ -311,4 +311,36 @@ impl RecipientOnionFields {
 		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::spontaneous_empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Creates a new [`RecipientOnionFields`] from an existing one, adding custom TLVs. Each
+	/// TLV is provided as a `(u64, Vec<u8>)` for the type number and serialized value
+	/// respectively. TLV type numbers must be unique and within the range
+	/// reserved for custom types, i.e. >= 2^16, otherwise this method will return `Err(())`.
+	///
+	/// This method will also error for types in the experimental range which have been
+	/// standardized within the protocol, which only includes 5482373484 (keysend) for now.
+	///
+	/// See [`Self::custom_tlvs`] for more info.
+	pub fn with_custom_tlvs(&self, custom_tlvs: Vec<crate::tuples::TupleU64Bytes>) -> Result<std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, crate::LdkError> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.with_custom_tlvs(custom_tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Gets the custom TLVs that will be sent or have been received.
+	///
+	/// Custom TLVs allow sending extra application-specific data with a payment. They provide
+	/// additional flexibility on top of payment metadata, as while other implementations may
+	/// require `payment_metadata` to reflect metadata provided in an invoice, custom TLVs
+	/// do not have this restriction.
+	///
+	/// Note that if this field is non-empty, it will contain strictly increasing TLVs, each
+	/// represented by a `(u64, Vec<u8>)` for its type number and serialized value respectively.
+	/// This is validated when setting this field using [`Self::with_custom_tlvs`].
+	pub fn custom_tlvs(&self) -> Vec<crate::tuples::TupleU64Bytes> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.custom_tlvs();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU64Bytes { a: orig_a, b: orig_b, } }).collect()
+	}
 }

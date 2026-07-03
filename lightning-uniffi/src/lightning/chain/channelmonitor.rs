@@ -95,6 +95,13 @@ impl ChannelMonitorUpdate {
 	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
 		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
+	/// Returns a `Vec` of new (funding outpoint, funding script) to monitor the chain for as a
+	/// result of a renegotiated funding transaction.
+	pub fn renegotiated_funding_data(&self) -> Vec<crate::tuples::TupleOutPointScriptBuf> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.renegotiated_funding_data();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOutPointScriptBuf { a: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect()
+	}
 }
 
 /// An event to be processed by the ChannelManager.
@@ -571,6 +578,12 @@ impl ChannelMonitor {
 		let mut ret = self.inner.channel_id();
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(ret) })
 	}
+	/// Gets a list of txids, with their output scripts (in the order they appear in the
+	/// transaction), which we must learn about spends of via block_connected().
+	pub fn get_outputs_to_watch(&self) -> Vec<crate::tuples::TupleTxidVecTupleU32ScriptBuf> {
+		let mut ret = self.inner.get_outputs_to_watch();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32ScriptBuf { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32ScriptBuf { a: orig_a, b: orig_b, } }).collect(), } }).collect()
+	}
 	/// Loads the funding txo and outputs to watch into the given `chain::Filter` by repeatedly
 	/// calling `chain::Filter::register_output` and `chain::Filter::register_tx` until all outputs
 	/// have been registered.
@@ -718,6 +731,11 @@ impl ChannelMonitor {
 		let mut ret = self.inner.transaction_unconfirmed(&txid, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
 		ret
 	}
+	/// Returns the set of txids that should be monitored for re-organization out of the chain.
+	pub fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
+		let mut ret = self.inner.get_relevant_txids();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
+	}
 	/// Gets the latest best block which was connected either via the [`chain::Listen`] or
 	/// [`chain::Confirm`] interfaces.
 	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BestBlock> {
@@ -765,6 +783,24 @@ impl ChannelMonitor {
 	pub fn get_spendable_outputs(&self, tx: bitcoin::transaction::Transaction, confirmation_height: u32) -> Vec<crate::lightning::sign::SpendableOutputDescriptor> {
 		let mut ret = self.inner.get_spendable_outputs(&tx, confirmation_height);
 		ret.into_iter().map(|inner_ret| crate::lightning::sign::SpendableOutputDescriptor::from_native(&inner_ret)).collect()
+	}
+	/// Checks if the monitor is fully resolved. Resolved monitor is one that has claimed all of
+	/// its outputs and balances (i.e. [`Self::get_claimable_balances`] returns an empty set) and
+	/// which does not have any payment preimages for HTLCs which are still pending on other
+	/// channels.
+	///
+	/// Additionally may update state to track when the balances set became empty.
+	///
+	/// This function returns a tuple of two booleans, the first indicating whether the monitor is
+	/// fully resolved, and the second whether the monitor needs persistence to ensure it is
+	/// reliably marked as resolved within [`ARCHIVAL_DELAY_BLOCKS`] blocks.
+	///
+	/// The first boolean is true only if [`Self::get_claimable_balances`] has been empty for at
+	/// least [`ARCHIVAL_DELAY_BLOCKS`] blocks as an additional protection against any bugs
+	/// resulting in spuriously empty balance sets.
+	pub fn check_and_update_full_resolution_status(&self, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> crate::tuples::TupleBoolBool {
+		let mut ret = self.inner.check_and_update_full_resolution_status(&(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		{ let (orig_a, orig_b) = ret; crate::tuples::TupleBoolBool { a: orig_a, b: orig_b, } }
 	}
 	/// Gets the balances in this channel which are either claimable by us if we were to
 	/// force-close the channel now or which are claimable on-chain (possibly awaiting

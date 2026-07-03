@@ -148,6 +148,88 @@ impl ChannelMonitorUpdateStatus {
 	}
 }
 
+/// The `Watch` trait defines behavior for watching on-chain activity pertaining to channels as
+/// blocks are connected and disconnected.
+///
+/// Each channel is associated with a [`ChannelMonitor`]. Implementations of this trait are
+/// responsible for maintaining a set of monitors such that they can be updated as channel state
+/// changes. On each update, *all copies* of a [`ChannelMonitor`] must be updated and the update
+/// persisted to disk to ensure that the latest [`ChannelMonitor`] state can be reloaded if the
+/// application crashes.
+///
+/// See method documentation and [`ChannelMonitorUpdateStatus`] for specific requirements.
+#[uniffi::export(with_foreign)]
+pub trait Watch: Send + Sync {
+	/// Watches a channel identified by `channel_id` using `monitor`.
+	///
+	/// Implementations are responsible for watching the chain for the funding transaction along
+	/// with any spends of outputs returned by [`get_outputs_to_watch`]. In practice, this means
+	/// calling [`block_connected`] and [`blocks_disconnected`] on the monitor.
+	///
+	/// A return of `Err(())` indicates that the channel should immediately be force-closed without
+	/// broadcasting the funding transaction.
+	///
+	/// If the given `channel_id` has previously been registered via `watch_channel`, `Err(())`
+	/// must be returned.
+	///
+	/// [`get_outputs_to_watch`]: channelmonitor::ChannelMonitor::get_outputs_to_watch
+	/// [`block_connected`]: channelmonitor::ChannelMonitor::block_connected
+	/// [`blocks_disconnected`]: channelmonitor::ChannelMonitor::blocks_disconnected
+	fn watch_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError>;
+	/// Updates a channel identified by `channel_id` by applying `update` to its monitor.
+	///
+	/// Implementations must call [`ChannelMonitor::update_monitor`] with the given update. This
+	/// may fail (returning an `Err(())`), in which case this should return
+	/// [`ChannelMonitorUpdateStatus::InProgress`] (and the update should never complete). This
+	/// generally implies the channel has been closed (either by the funding outpoint being spent
+	/// on-chain or the [`ChannelMonitor`] having decided to do so and broadcasted a transaction),
+	/// and the [`ChannelManager`] state will be updated once it sees the funding spend on-chain.
+	///
+	/// In general, persistence failures should be retried after returning
+	/// [`ChannelMonitorUpdateStatus::InProgress`] and eventually complete. If a failure truly
+	/// cannot be retried, the node should shut down immediately after returning
+	/// [`ChannelMonitorUpdateStatus::UnrecoverableError`], see its documentation for more info.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus;
+	/// Returns any monitor events since the last call. Subsequent calls must only return new
+	/// events.
+	///
+	/// Note that after any block- or transaction-connection calls to a [`ChannelMonitor`], no
+	/// further events may be returned here until the [`ChannelMonitor`] has been fully persisted
+	/// to disk.
+	///
+	/// For details on asynchronous [`ChannelMonitor`] updating and returning
+	/// [`MonitorEvent::Completed`] here, see [`ChannelMonitorUpdateStatus::InProgress`].
+	fn release_pending_monitor_events(&self) -> Vec<crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of Watch,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct WatchAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Watch>,
+}
+impl lightning::chain::Watch<lightning::sign::InMemorySigner> for WatchAdapter {
+	fn watch_channel(&self, channel_id: lightning::ln::types::ChannelId, monitor: lightning::chain::channelmonitor::ChannelMonitor<lightning::sign::InMemorySigner>) -> Result<lightning::chain::ChannelMonitorUpdateStatus, ()> {
+		let mut ret = self.inner.watch_channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(monitor) }));
+		match ret {
+			Ok(res) => Ok(res.into_native()),
+			Err(_) => Err(()),
+		}
+	}
+	fn update_channel(&self, channel_id: lightning::ln::types::ChannelId, update: &lightning::chain::channelmonitor::ChannelMonitorUpdate) -> lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = self.inner.update_channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: std::sync::RwLock::new(Clone::clone(update)) }));
+		ret.into_native()
+	}
+	fn release_pending_monitor_events(&self) -> Vec<(lightning::chain::transaction::OutPoint, lightning::ln::types::ChannelId, Vec<lightning::chain::channelmonitor::MonitorEvent>, bitcoin::secp256k1::PublicKey)> {
+		let mut ret = self.inner.release_pending_monitor_events();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.c.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), tuple_conv_val.d) }).collect()
+	}
+}
+
 /// The `Filter` trait defines behavior for indicating chain activity of interest pertaining to
 /// channels.
 ///

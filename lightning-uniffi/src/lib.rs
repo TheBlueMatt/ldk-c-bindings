@@ -48,6 +48,7 @@ impl std::error::Error for LdkError {}
 
 pub mod version;
 pub mod custom_types;
+pub mod tuples;
 pub mod lightning;
 pub mod lightning_types;
 pub mod lightning_persister;

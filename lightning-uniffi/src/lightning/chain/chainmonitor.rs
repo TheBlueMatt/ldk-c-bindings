@@ -202,6 +202,14 @@ impl ChainMonitor {
 		let mut ret = self.inner.list_monitors();
 		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
+	/// Lists the pending updates for each [`ChannelMonitor`] (by `ChannelId` being monitored).
+	/// Each `Vec<u64>` contains `update_id`s from [`ChannelMonitor::get_latest_update_id`] for updates
+	/// that have not yet been fully persisted. Note that if a full monitor is persisted all the pending
+	/// monitor updates must be individually marked completed by calling [`ChainMonitor::channel_monitor_updated`].
+	pub fn list_pending_monitor_updates(&self) -> Vec<crate::tuples::TupleChannelIdVecU64> {
+		let mut ret = self.inner.list_pending_monitor_updates();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleChannelIdVecU64 { a: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_a) }), b: orig_b.into_iter().map(|inner_ret| inner_ret).collect(), } }).collect()
+	}
 	/// Indicates the persistence of a [`ChannelMonitor`] has completed after
 	/// [`ChannelMonitorUpdateStatus::InProgress`] was returned from an update operation.
 	///
@@ -295,6 +303,28 @@ impl ChainMonitor {
 			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
+	}
+}
+
+use crate::lightning::chain::Watch;
+/// ChainMonitor can be used directly anywhere an implementation of Watch is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Watch for ChainMonitor {
+	fn watch_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError> {
+		let mut ret = lightning::chain::Watch::<lightning::sign::InMemorySigner>::watch_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
+		match ret {
+			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = lightning::chain::Watch::<lightning::sign::InMemorySigner>::update_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*update.inner.read().unwrap());
+		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	}
+	fn release_pending_monitor_events(&self) -> Vec<crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey> {
+		let mut ret = lightning::chain::Watch::<lightning::sign::InMemorySigner>::release_pending_monitor_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c, orig_d) = inner_ret; crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey { a: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect(), d: orig_d, } }).collect()
 	}
 }
 

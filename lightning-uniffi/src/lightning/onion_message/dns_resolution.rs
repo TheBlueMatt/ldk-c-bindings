@@ -19,6 +19,45 @@
 //! [bLIP 32]: https://github.com/lightning/blips/blob/master/blip-0032.md
 //! [`OnionMessenger`]: super::messenger::OnionMessenger
 
+/// A handler for an [`OnionMessage`] containing a DNS(SEC) query or a DNSSEC proof
+///
+/// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+#[uniffi::export(with_foreign)]
+pub trait DNSResolverMessageHandler: Send + Sync {
+	/// Handle a [`DNSSECQuery`] message.
+	///
+	/// If we provide DNS resolution services to third parties, we should respond with a
+	/// [`DNSSECProof`] message.
+	fn handle_dnssec_query(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECQuery>, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleDNSResolverMessageResponseInstruction>;
+	/// Handle a [`DNSSECProof`] message (in response to a [`DNSSECQuery`] we presumably sent).
+	///
+	/// The provided [`DNSResolverContext`] was authenticated by the [`OnionMessenger`] as coming from
+	/// a blinded path that we created.
+	///
+	/// With this, we should be able to validate the DNS record we requested.
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	fn handle_dnssec_proof(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>);
+}
+
+/// A holder for a (possibly foreign-language) implementation of DNSResolverMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct DNSResolverMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn DNSResolverMessageHandler>,
+}
+impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DNSResolverMessageHandlerAdapter {
+	fn handle_dnssec_query(&self, message: lightning::onion_message::dns_resolution::DNSSECQuery, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::ResponseInstruction)> {
+		let mut ret = self.inner.handle_dnssec_query(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(message) }), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
+	}
+	fn handle_dnssec_proof(&self, message: lightning::onion_message::dns_resolution::DNSSECProof, context: lightning::blinded_path::message::DNSResolverContext) {
+		let mut ret = self.inner.handle_dnssec_proof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(message) }), std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(context) }));
+		ret
+	}
+}
+
 /// An enum containing the possible onion messages which are used uses to request and receive
 /// DNSSEC proofs.
 #[derive(Clone, uniffi::Enum)]
@@ -188,5 +227,49 @@ impl OMNameResolver {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.expire_pending_resolution(&*name.inner.read().unwrap(), payment_id);
 		ret
+	}
+	/// Begins the process of resolving a BIP 353 Human Readable Name.
+	///
+	/// Returns a [`DNSSECQuery`] onion message and a [`DNSResolverContext`] which should be sent
+	/// to a resolver (with the context used to generate the blinded response path) on success.
+	pub fn resolve_name(&self, payment_id: lightning::ln::channelmanager::PaymentId, name: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<crate::tuples::TupleDNSSECQueryDNSResolverContext, crate::LdkError> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.resolve_name(payment_id, { let inner_lock = name.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }));
+		match ret {
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleDNSSECQueryDNSResolverContext { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(orig_b) }), } }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Handles a [`DNSSECProof`] message, attempting to verify it and match it against a pending
+	/// query.
+	///
+	/// If verification succeeds, the resulting bitcoin: URI is parsed to find a contained
+	/// [`Offer`].
+	///
+	/// Note that a single proof for a wildcard DNS entry may complete several requests for
+	/// different [`HumanReadableName`]s.
+	///
+	/// If an [`Offer`] is found, it, as well as the [`PaymentId`] and original `name` passed to
+	/// [`Self::resolve_name`] are returned.
+	pub fn handle_dnssec_proof_for_offer(&self, msg: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>) -> Option<crate::tuples::TupleVecTupleHumanReadableNamePaymentIdOffer> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.handle_dnssec_proof_for_offer({ let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleVecTupleHumanReadableNamePaymentIdOffer { a: orig_a.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleHumanReadableNamePaymentId { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect(), b: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Handles a [`DNSSECProof`] message, attempting to verify it and match it against any pending
+	/// queries.
+	///
+	/// If verification succeeds, all matching [`PaymentId`] and [`HumanReadableName`]s passed to
+	/// [`Self::resolve_name`], as well as the resolved bitcoin: URI are returned.
+	///
+	/// Note that a single proof for a wildcard DNS entry may complete several requests for
+	/// different [`HumanReadableName`]s.
+	///
+	/// This method is useful for those who handle bitcoin: URIs already, handling more than just
+	/// BOLT12 [`Offer`]s.
+	pub fn handle_dnssec_proof_for_uri(&self, msg: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>) -> Option<crate::tuples::TupleVecTupleHumanReadableNamePaymentIdString> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.handle_dnssec_proof_for_uri({ let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleVecTupleHumanReadableNamePaymentIdString { a: orig_a.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleHumanReadableNamePaymentId { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect(), b: orig_b, } })
 	}
 }

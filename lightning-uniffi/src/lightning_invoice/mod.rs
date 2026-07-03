@@ -304,6 +304,15 @@ pub struct SignedRawBolt11Invoice {
 }
 #[uniffi::export]
 impl SignedRawBolt11Invoice {
+	/// Disassembles the `SignedRawBolt11Invoice` into its three parts:
+	///  1. raw invoice
+	///  2. hash of the raw invoice
+	///  3. signature
+	pub fn into_parts(&self) -> crate::tuples::TupleRawBolt11InvoiceBytesBolt11InvoiceSignature {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_parts();
+		{ let (orig_a, orig_b, orig_c) = ret; crate::tuples::TupleRawBolt11InvoiceBytesBolt11InvoiceSignature { a: std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(orig_a) }), b: orig_b.to_vec(), c: std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceSignature { inner: std::sync::RwLock::new(orig_c) }), } }
+	}
 	/// The [`RawBolt11Invoice`] which was signed.
 	pub fn raw_invoice(&self) -> std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice> {
 		let mut this_lock = self.inner.read().unwrap();

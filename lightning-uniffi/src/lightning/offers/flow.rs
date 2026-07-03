@@ -93,6 +93,18 @@ impl OffersMessageFlow {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Creates a response for the provided [`VerifiedInvoiceRequest`].
+	///
+	/// A response can be either an [`OffersMessage::Invoice`] with additional [`MessageContext`],
+	/// or an [`OffersMessage::InvoiceError`], depending on the [`InvoiceRequest`].
+	///
+	/// An [`OffersMessage::InvoiceError`] will be generated if:
+	/// - We fail to generate valid payment paths to include in the [`Bolt12Invoice`].
+	/// - We fail to generate a valid signed [`Bolt12Invoice`] for the [`InvoiceRequest`].
+	pub fn create_response_for_invoice_request(&self, signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::VerifiedInvoiceRequest>, amount_msats: u64, payment_hash: lightning_types::payment::PaymentHash, payment_secret: lightning_types::payment::PaymentSecret, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>) -> crate::tuples::TupleOffersMessageOptionMessageContext {
+		let mut ret = self.inner.create_response_for_invoice_request(&(std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: signer })), &(std::sync::Arc::new(crate::lightning::routing::router::RouterAdapter { inner: router })), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, amount_msats, payment_hash, payment_secret, usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		{ let (orig_a, orig_b) = ret; crate::tuples::TupleOffersMessageOptionMessageContext { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: orig_b.map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::MessageContext { inner: std::sync::RwLock::new(inner_ret) })), } }
+	}
 	/// Enqueues the created [`InvoiceRequest`] to be sent to the counterparty.
 	///
 	/// # Payment
@@ -203,6 +215,34 @@ impl OffersMessageFlow {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Gets the enqueued [`OffersMessage`] with their corresponding [`MessageSendInstructions`].
+	pub fn release_pending_offers_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions> {
+		let mut ret = self.inner.release_pending_offers_messages();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOffersMessageMessageSendInstructions { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageSendInstructions { inner: std::sync::RwLock::new(orig_b) }), } }).collect()
+	}
+	/// Gets the enqueued [`AsyncPaymentsMessage`] with their corresponding [`MessageSendInstructions`].
+	pub fn release_pending_async_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions> {
+		let mut ret = self.inner.release_pending_async_messages();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions { a: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(&orig_a), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageSendInstructions { inner: std::sync::RwLock::new(orig_b) }), } }).collect()
+	}
+	/// Gets the enqueued [`DNSResolverMessage`] with their corresponding [`MessageSendInstructions`].
+	pub fn release_pending_dns_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions> {
+		let mut ret = self.inner.release_pending_dns_messages();
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleDNSResolverMessageMessageSendInstructions { a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&orig_a), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageSendInstructions { inner: std::sync::RwLock::new(orig_b) }), } }).collect()
+	}
+	/// Retrieve an [`Offer`] for receiving async payments as an often-offline recipient. Will only
+	/// return an offer if [`Self::set_paths_to_static_invoice_server`] was called and we succeeded in
+	/// interactively building a [`StaticInvoice`] with the static invoice server.
+	///
+	/// Returns the requested offer as well as a bool indicating whether the cache needs to be
+	/// persisted using [`Self::writeable_async_receive_offer_cache`].
+	pub fn get_async_receive_offer(&self) -> Result<crate::tuples::TupleOfferBool, crate::LdkError> {
+		let mut ret = self.inner.get_async_receive_offer();
+		match ret {
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleOfferBool { a: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Sends out [`OfferPathsRequest`] and [`ServeStaticInvoice`] onion messages if we are an
 	/// often-offline recipient and are configured to interactively build offers and static invoices
 	/// with a static invoice server.
@@ -218,6 +258,41 @@ impl OffersMessageFlow {
 		let mut ret = self.inner.check_refresh_async_receive_offer_cache(peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy }), std::sync::Arc::new(crate::lightning::routing::router::RouterAdapter { inner: router }), timer_tick_occurred);
 		match ret {
 			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Handles an incoming [`OfferPathsRequest`] onion message from an often-offline recipient who
+	/// wants us (the static invoice server) to serve [`StaticInvoice`]s to payers on their behalf.
+	/// Sends out [`OfferPaths`] onion messages in response.
+	pub fn handle_offer_paths_request(&self, request: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPathsRequest>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Option<crate::tuples::TupleOfferPathsMessageContext> {
+		let mut ret = self.inner.handle_offer_paths_request(&*request.inner.read().unwrap(), context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOfferPathsMessageContext { a: std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::blinded_path::message::MessageContext { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Handles an incoming [`OfferPaths`] message from the static invoice server, sending out
+	/// [`ServeStaticInvoice`] onion messages in response if we've built a new async receive offer and
+	/// need the corresponding [`StaticInvoice`] to be persisted by the static invoice server.
+	///
+	/// Returns `None` if we have enough offers cached already, verification of `message` fails, or we
+	/// fail to create blinded paths.
+	pub fn handle_offer_paths(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, entropy: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>) -> Option<crate::tuples::TupleServeStaticInvoiceMessageContext> {
+		let mut ret = self.inner.handle_offer_paths({ let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) }, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy }), std::sync::Arc::new(crate::lightning::routing::router::RouterAdapter { inner: router }));
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleServeStaticInvoiceMessageContext { a: std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::blinded_path::message::MessageContext { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Verifies an incoming [`ServeStaticInvoice`] onion message from an often-offline recipient who
+	/// wants us as a static invoice server to serve the [`ServeStaticInvoice::invoice`] to payers on
+	/// their behalf.
+	///
+	/// On success, returns `(recipient_id, invoice_slot)` for use in persisting and later retrieving
+	/// the static invoice from the database.
+	///
+	/// Errors if the [`ServeStaticInvoice::invoice`] is expired or larger than
+	/// [`MAX_STATIC_INVOICE_SIZE_BYTES`].
+	///
+	/// [`ServeStaticInvoice::invoice`]: crate::onion_message::async_payments::ServeStaticInvoice::invoice
+	pub fn verify_serve_static_invoice_message(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Result<crate::tuples::TupleBytesU16, crate::LdkError> {
+		let mut ret = self.inner.verify_serve_static_invoice_message(&*message.inner.read().unwrap(), context.into_native());
+		match ret {
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBytesU16 { a: orig_a, b: orig_b, } }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}

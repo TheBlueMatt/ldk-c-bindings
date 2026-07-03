@@ -3039,6 +3039,16 @@ pub struct RevokeAndACK {
 }
 #[uniffi::export]
 impl RevokeAndACK {
+	/// Constructs a new RevokeAndACK given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, per_commitment_secret_arg: Vec<u8>, next_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, release_htlc_message_paths_arg: Vec<crate::tuples::TupleU64BlindedMessagePath>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: std::sync::RwLock::new(lightning::ln::msgs::RevokeAndACK {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			per_commitment_secret: per_commitment_secret_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+			next_per_commitment_point: next_per_commitment_point_arg,
+			release_htlc_message_paths: release_htlc_message_paths_arg.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) }).collect(),
+		}) })
+	}
 	/// Serialize the RevokeAndACK object into a byte array which can be read by RevokeAndACK::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -3081,6 +3091,26 @@ impl RevokeAndACK {
 	/// The next sender-broadcast commitment transaction's per-commitment point
 	pub fn set_next_per_commitment_point(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().next_per_commitment_point = val;
+	}
+	/// A list of `(htlc_id, blinded_path)`. The receiver of this message will use the blinded paths
+	/// as reply paths to [`HeldHtlcAvailable`] onion messages that they send to the often-offline
+	/// receiver of this HTLC. The `htlc_id` is used by the receiver of this message to identify which
+	/// held HTLC a given blinded path corresponds to.
+	///
+	/// [`HeldHtlcAvailable`]: crate::onion_message::async_payments::HeldHtlcAvailable
+	pub fn get_release_htlc_message_paths(&self) -> Vec<crate::tuples::TupleU64BlindedMessagePath> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.release_htlc_message_paths;
+		inner_val.iter().map(|inner_val| crate::tuples::TupleU64BlindedMessagePath { a: *(&(inner_val).0), b: std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone((&(inner_val).1))) }), }).collect()
+	}
+	/// A list of `(htlc_id, blinded_path)`. The receiver of this message will use the blinded paths
+	/// as reply paths to [`HeldHtlcAvailable`] onion messages that they send to the often-offline
+	/// receiver of this HTLC. The `htlc_id` is used by the receiver of this message to identify which
+	/// held HTLC a given blinded path corresponds to.
+	///
+	/// [`HeldHtlcAvailable`]: crate::onion_message::async_payments::HeldHtlcAvailable
+	pub fn set_release_htlc_message_paths(&self, val: Vec<crate::tuples::TupleU64BlindedMessagePath>) {
+		self.inner.write().unwrap().release_htlc_message_paths = val.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) }).collect();
 	}
 }
 

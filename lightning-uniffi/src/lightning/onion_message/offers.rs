@@ -8,6 +8,42 @@
 
 //! Message handling for BOLT 12 Offers.
 
+/// A handler for an [`OnionMessage`] containing a BOLT 12 Offers message as its payload.
+///
+/// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+#[uniffi::export(with_foreign)]
+pub trait OffersMessageHandler: Send + Sync {
+	/// Handles the given message by either responding with an [`Bolt12Invoice`], sending a payment,
+	/// or replying with an error.
+	///
+	/// If the provided [`OffersContext`] is `Some`, then the message was sent to a blinded path that we
+	/// created and was authenticated as such by the [`OnionMessenger`]. There is one exception to
+	/// this: [`OffersContext::InvoiceRequest`].
+	///
+	/// In order to support offers created prior to LDK 0.2, [`OffersContext::InvoiceRequest`]s are
+	/// not authenticated by the [`OnionMessenger`]. It is the responsibility of message handling code
+	/// to authenticate the provided [`OffersContext`] in this case.
+	///
+	/// The returned [`OffersMessage`], if any, is enqueued to be sent by [`OnionMessenger`].
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	fn handle_message(&self, message: crate::lightning::onion_message::offers::OffersMessage, context: Option<crate::lightning::blinded_path::message::OffersContext>, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleOffersMessageResponseInstruction>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of OffersMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct OffersMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn OffersMessageHandler>,
+}
+impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHandlerAdapter {
+	fn handle_message(&self, message: lightning::onion_message::offers::OffersMessage, context: Option<lightning::blinded_path::message::OffersContext>, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::ResponseInstruction)> {
+		let mut ret = self.inner.handle_message(crate::lightning::onion_message::offers::OffersMessage::from_native(&message), context.map(|inner_ret| crate::lightning::blinded_path::message::OffersContext::from_native(&inner_ret)), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
+	}
+}
+
 /// Possible BOLT 12 Offers messages sent and received via an [`OnionMessage`].
 ///
 /// [`OnionMessage`]: crate::ln::msgs::OnionMessage

@@ -8,6 +8,78 @@
 
 //! Message handling for async payments.
 
+/// A handler for an [`OnionMessage`] containing an async payments message as its payload.
+///
+/// The [`AsyncPaymentsContext`]s provided to each method was authenticated by the
+/// [`OnionMessenger`] as coming from a blinded path that we created.
+///
+/// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+#[uniffi::export(with_foreign)]
+pub trait AsyncPaymentsMessageHandler: Send + Sync {
+	/// Handle an [`OfferPathsRequest`] message. If we are a static invoice server and the message was
+	/// sent over paths that we previously provided to an async recipient, an [`OfferPaths`] message
+	/// should be returned.
+	fn handle_offer_paths_request(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPathsRequest>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleOfferPathsResponseInstruction>;
+	/// Handle an [`OfferPaths`] message. If this is in response to an [`OfferPathsRequest`] that
+	/// we previously sent as an async recipient, we should build an [`Offer`] containing the
+	/// included [`OfferPaths::paths`] and a corresponding [`StaticInvoice`], and reply with
+	/// [`ServeStaticInvoice`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	fn handle_offer_paths(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleServeStaticInvoiceResponseInstruction>;
+	/// Handle a [`ServeStaticInvoice`] message. If this is in response to an [`OfferPaths`] message
+	/// we previously sent as a static invoice server, a [`StaticInvoicePersisted`] message should be
+	/// sent once the message is handled.
+	fn handle_serve_static_invoice(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>);
+	/// Handle a [`StaticInvoicePersisted`] message. If this is in response to a
+	/// [`ServeStaticInvoice`] message we previously sent as an async recipient, then the offer we
+	/// generated on receipt of a previous [`OfferPaths`] message is now ready to be used for async
+	/// payments.
+	fn handle_static_invoice_persisted(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::StaticInvoicePersisted>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext);
+	/// Handle a [`HeldHtlcAvailable`] message. A [`ReleaseHeldHtlc`] should be returned to release
+	/// the held funds.
+	fn handle_held_htlc_available(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::HeldHtlcAvailable>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleReleaseHeldHtlcResponseInstruction>;
+	/// Handle a [`ReleaseHeldHtlc`] message. If authentication of the message succeeds, an HTLC
+	/// should be released to the corresponding payee.
+	fn handle_release_held_htlc(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ReleaseHeldHtlc>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext);
+}
+
+/// A holder for a (possibly foreign-language) implementation of AsyncPaymentsMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct AsyncPaymentsMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn AsyncPaymentsMessageHandler>,
+}
+impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for AsyncPaymentsMessageHandlerAdapter {
+	fn handle_offer_paths_request(&self, message: lightning::onion_message::async_payments::OfferPathsRequest, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::OfferPaths, lightning::onion_message::messenger::ResponseInstruction)> {
+		let mut ret = self.inner.handle_offer_paths_request(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
+	}
+	fn handle_offer_paths(&self, message: lightning::onion_message::async_payments::OfferPaths, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ServeStaticInvoice, lightning::onion_message::messenger::ResponseInstruction)> {
+		let mut ret = self.inner.handle_offer_paths(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
+	}
+	fn handle_serve_static_invoice(&self, message: lightning::onion_message::async_payments::ServeStaticInvoice, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) {
+		let mut ret = self.inner.handle_serve_static_invoice(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		ret
+	}
+	fn handle_static_invoice_persisted(&self, message: lightning::onion_message::async_payments::StaticInvoicePersisted, context: lightning::blinded_path::message::AsyncPaymentsContext) {
+		let mut ret = self.inner.handle_static_invoice_persisted(std::sync::Arc::new(crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
+		ret
+	}
+	fn handle_held_htlc_available(&self, message: lightning::onion_message::async_payments::HeldHtlcAvailable, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ReleaseHeldHtlc, lightning::onion_message::messenger::ResponseInstruction)> {
+		let mut ret = self.inner.handle_held_htlc_available(std::sync::Arc::new(crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
+	}
+	fn handle_release_held_htlc(&self, message: lightning::onion_message::async_payments::ReleaseHeldHtlc, context: lightning::blinded_path::message::AsyncPaymentsContext) {
+		let mut ret = self.inner.handle_release_held_htlc(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
+		ret
+	}
+}
+
 /// Possible async payment messages sent and received via an [`OnionMessage`].
 ///
 /// [`OnionMessage`]: crate::ln::msgs::OnionMessage
