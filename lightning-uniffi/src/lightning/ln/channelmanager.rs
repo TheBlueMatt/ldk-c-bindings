@@ -1743,17 +1743,6 @@ impl ChannelManager {
 	}
 }
 
-use crate::lightning::events::EventsProvider;
-/// ChannelManager can be used directly anywhere an implementation of EventsProvider is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl EventsProvider for ChannelManager {
-	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>) {
-		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler }));
-		ret
-	}
-}
-
 use crate::lightning::onion_message::offers::OffersMessageHandler;
 /// ChannelManager can be used directly anywhere an implementation of OffersMessageHandler is expected,
 /// using its native implementation of the trait.
@@ -1819,6 +1808,17 @@ impl NodeIdLookUp for ChannelManager {
 	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
 		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner, short_channel_id);
 		ret.map(|inner_ret| inner_ret)
+	}
+}
+
+use crate::lightning::events::EventsProvider;
+/// ChannelManager can be used directly anywhere an implementation of EventsProvider is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl EventsProvider for ChannelManager {
+	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>) {
+		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler }));
+		ret
 	}
 }
 

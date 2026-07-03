@@ -92,6 +92,15 @@ pub struct TupleDNSSECQueryDNSResolverContext {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
+pub struct TupleECDSASignatureVecECDSASignature {
+	/// The tuple's first element
+	pub a: bitcoin::secp256k1::ecdsa::Signature,
+	/// The tuple's second element
+	pub b: Vec<bitcoin::secp256k1::ecdsa::Signature>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
 pub struct TupleHumanReadableNamePaymentId {
 	/// The tuple's first element
 	pub a: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>,
@@ -238,6 +247,17 @@ pub struct TupleServeStaticInvoiceResponseInstruction {
 	pub a: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>,
 	/// The tuple's second element
 	pub b: std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>,
+}
+
+/// A mapping of a native 3-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleStringStringString {
+	/// The tuple's first element
+	pub a: String,
+	/// The tuple's second element
+	pub b: String,
+	/// The tuple's third element
+	pub c: String,
 }
 
 /// A mapping of a native 3-element tuple type (see the field types)

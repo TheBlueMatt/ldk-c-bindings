@@ -212,8 +212,8 @@ pub struct WatchAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Watch>,
 }
-impl lightning::chain::Watch<lightning::sign::InMemorySigner> for WatchAdapter {
-	fn watch_channel(&self, channel_id: lightning::ln::types::ChannelId, monitor: lightning::chain::channelmonitor::ChannelMonitor<lightning::sign::InMemorySigner>) -> Result<lightning::chain::ChannelMonitorUpdateStatus, ()> {
+impl lightning::chain::Watch<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for WatchAdapter {
+	fn watch_channel(&self, channel_id: lightning::ln::types::ChannelId, monitor: lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> Result<lightning::chain::ChannelMonitorUpdateStatus, ()> {
 		let mut ret = self.inner.watch_channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(monitor) }));
 		match ret {
 			Ok(res) => Ok(res.into_native()),

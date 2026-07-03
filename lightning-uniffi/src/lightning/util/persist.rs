@@ -120,6 +120,101 @@ pub struct KVStoreSyncWrapper {
 	pub(crate) inner: std::sync::Arc<lightning::util::persist::KVStoreSyncWrapper<std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>>>,
 }
 
+/// Provides additional interface methods that are required for [`KVStore`]-to-[`KVStore`]
+/// data migration.
+#[uniffi::export(with_foreign)]
+pub trait MigratableKVStore: Send + Sync {
+	/// Returns the data stored for the given `primary_namespace`, `secondary_namespace`, and
+	/// `key`.
+	///
+	/// Returns an [`ErrorKind::NotFound`] if the given `key` could not be found in the given
+	/// `primary_namespace` and `secondary_namespace`.
+	///
+	/// [`ErrorKind::NotFound`]: io::ErrorKind::NotFound
+	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::LdkError>;
+	/// Persists the given data under the given `key`.
+	///
+	/// Will create the given `primary_namespace` and `secondary_namespace` if not already present in the store.
+	fn write(&self, primary_namespace: String, secondary_namespace: String, key: String, buf: Vec<u8>) -> Result<(), crate::LdkError>;
+	/// Removes any data that had previously been persisted under the given `key`.
+	///
+	/// If the `lazy` flag is set to `true`, the backend implementation might choose to lazily
+	/// remove the given `key` at some point in time after the method returns, e.g., as part of an
+	/// eventual batch deletion of multiple keys. As a consequence, subsequent calls to
+	/// [`KVStoreSync::list`] might include the removed key until the changes are actually persisted.
+	///
+	/// Note that while setting the `lazy` flag reduces the I/O burden of multiple subsequent
+	/// `remove` calls, it also influences the atomicity guarantees as lazy `remove`s could
+	/// potentially get lost on crash after the method returns. Therefore, this flag should only be
+	/// set for `remove` operations that can be safely replayed at a later time.
+	///
+	/// All removal operations must complete in a consistent total order with [`Self::write`]s
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::LdkError>;
+	/// Returns a list of keys that are stored under the given `secondary_namespace` in
+	/// `primary_namespace`.
+	///
+	/// Returns the keys in arbitrary order, so users requiring a particular order need to sort the
+	/// returned keys. Returns an empty list if `primary_namespace` or `secondary_namespace` is unknown.
+	fn list(&self, primary_namespace: String, secondary_namespace: String) -> Result<Vec<String>, crate::LdkError>;
+	/// Returns *all* known keys as a list of `primary_namespace`, `secondary_namespace`, `key` tuples.
+	///
+	/// This is useful for migrating data from [`KVStoreSync`] implementation to [`KVStoreSync`]
+	/// implementation.
+	///
+	/// Must exhaustively return all entries known to the store to ensure no data is missed, but
+	/// may return the items in arbitrary order.
+	fn list_all_keys(&self) -> Result<Vec<crate::tuples::TupleStringStringString>, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of MigratableKVStore,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct MigratableKVStoreAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn MigratableKVStore>,
+}
+impl lightning::util::persist::KVStoreSync for MigratableKVStoreAdapter {
+	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
+		let mut ret = self.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn write(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, buf: Vec<u8>) -> Result<(), lightning::io::Error> {
+		let mut ret = self.inner.write(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn remove(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, lazy: bool) -> Result<(), lightning::io::Error> {
+		let mut ret = self.inner.remove(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn list(&self, primary_namespace: &str, secondary_namespace: &str) -> Result<Vec<String>, lightning::io::Error> {
+		let mut ret = self.inner.list(primary_namespace.to_owned(), secondary_namespace.to_owned());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| inner_arg).collect()),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
+impl lightning::util::persist::MigratableKVStore for MigratableKVStoreAdapter {
+	fn list_all_keys(&self) -> Result<Vec<(String, String, String)>, lightning::io::Error> {
+		let mut ret = self.inner.list_all_keys();
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b, tuple_conv_val.c) }).collect()),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
+
 /// Implements [`Persist`] in a way that writes and reads both [`ChannelMonitor`]s and
 /// [`ChannelMonitorUpdate`]s.
 ///
@@ -282,15 +377,15 @@ use crate::lightning::chain::chainmonitor::Persist;
 #[uniffi::export]
 impl Persist for MonitorUpdatingPersister {
 	fn persist_new_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::persist_new_channel(&*self.inner, monitor_name.into_native(), &*monitor.inner);
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::persist_new_channel(&*self.inner, monitor_name.into_native(), &*monitor.inner);
 		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
 	}
 	fn update_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor_update: Option<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::update_persisted_channel(&*self.inner, monitor_name.into_native(), monitor_update.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref(), &*monitor.inner);
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::update_persisted_channel(&*self.inner, monitor_name.into_native(), monitor_update.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref(), &*monitor.inner);
 		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
 	}
 	fn archive_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName) {
-		let mut ret = lightning::chain::chainmonitor::Persist::<lightning::sign::InMemorySigner>::archive_persisted_channel(&*self.inner, monitor_name.into_native());
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::archive_persisted_channel(&*self.inner, monitor_name.into_native());
 		ret
 	}
 }

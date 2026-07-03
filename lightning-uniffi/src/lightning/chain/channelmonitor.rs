@@ -523,7 +523,7 @@ impl Balance {
 #[derive(uniffi::Object)]
 pub struct ChannelMonitor {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::chain::channelmonitor::ChannelMonitor<lightning::sign::InMemorySigner>>,
+	pub(crate) inner: std::sync::Arc<lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>,
 }
 #[uniffi::export]
 impl ChannelMonitor {
