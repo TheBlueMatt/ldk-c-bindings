@@ -114,6 +114,15 @@ uniffi::custom_type!(Header, Vec<u8>, {
 	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
 });
 
+/// A partially-signed bitcoin transaction, passed across the FFI in its PSBT (BIP 174) binary
+/// encoding.
+pub use bitcoin::psbt::Psbt;
+uniffi::custom_type!(Psbt, Vec<u8>, {
+	remote,
+	lower: |psbt| psbt.serialize(),
+	try_lift: |v| Ok(bitcoin::psbt::Psbt::deserialize(&v[..])?),
+});
+
 /// An input of a bitcoin transaction, passed across the FFI in its consensus encoding.
 pub use bitcoin::transaction::TxIn;
 uniffi::custom_type!(TxIn, Vec<u8>, {

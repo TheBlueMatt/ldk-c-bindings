@@ -165,9 +165,37 @@ impl NetworkGraph {
 	/// [`RoutingMessageHandler`] implementation to call it indirectly. This may be useful to accept
 	/// routing messages from a source using a protocol other than the lightning P2P protocol.
 	///
+	/// If a [`UtxoLookup`] object is provided via `utxo_lookup`, it will be called to verify
+	/// the corresponding UTXO exists on chain and is correctly-formatted.
+	pub fn update_channel_from_announcement(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>, utxo_lookup: Option<std::sync::Arc<dyn crate::lightning::routing::utxo::UtxoLookup>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_channel_from_announcement(&*msg.inner.read().unwrap(), &utxo_lookup.map(|inner_arg| std::sync::Arc::new(crate::lightning::routing::utxo::UtxoLookupAdapter { inner: inner_arg })));
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Store or update channel info from a channel announcement.
+	///
+	/// You probably don't want to call this directly, instead relying on a [`P2PGossipSync`]'s
+	/// [`RoutingMessageHandler`] implementation to call it indirectly. This may be useful to accept
+	/// routing messages from a source using a protocol other than the lightning P2P protocol.
+	///
 	/// This will skip verification of if the channel is actually on-chain.
 	pub fn update_channel_from_announcement_no_lookup(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<(), crate::LdkError> {
 		let mut ret = self.inner.update_channel_from_announcement_no_lookup(&*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Store or update channel info from a channel announcement without verifying the associated
+	/// signatures. Because we aren't given the associated signatures here we cannot relay the
+	/// channel announcement to any of our peers.
+	///
+	/// If a [`UtxoLookup`] object is provided via `utxo_lookup`, it will be called to verify
+	/// the corresponding UTXO exists on chain and is correctly-formatted.
+	pub fn update_channel_from_unsigned_announcement(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelAnnouncement>, utxo_lookup: Option<std::sync::Arc<dyn crate::lightning::routing::utxo::UtxoLookup>>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.update_channel_from_unsigned_announcement(&*msg.inner.read().unwrap(), &utxo_lookup.map(|inner_arg| std::sync::Arc::new(crate::lightning::routing::utxo::UtxoLookupAdapter { inner: inner_arg })));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -372,11 +400,11 @@ impl P2PGossipSync {
 	}
 }
 
-use crate::lightning::ln::msgs::BaseMessageHandler;
-/// P2PGossipSync can be used directly anywhere an implementation of BaseMessageHandler is expected,
+use crate::lightning::ln::msgs::RoutingMessageHandler;
+/// P2PGossipSync can be used directly anywhere an implementation of RoutingMessageHandler is expected,
 /// using its native implementation of the trait.
 #[uniffi::export]
-impl BaseMessageHandler for P2PGossipSync {
+impl RoutingMessageHandler for P2PGossipSync {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
 		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
@@ -399,6 +427,67 @@ impl BaseMessageHandler for P2PGossipSync {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
+	}
+	fn handle_node_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<bool, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_node_announcement(&*self.inner, their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_channel_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<bool, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_announcement(&*self.inner, their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<bool, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_update(&*self.inner, their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn get_next_channel_announcement(&self, starting_point: u64) -> Option<crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_channel_announcement(&*self.inner, starting_point);
+		ret.map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate { a: std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(orig_a) }), b: orig_b.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), c: orig_c.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), } })
+	}
+	fn get_next_node_announcement(&self, starting_point: Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>>) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_node_announcement(&*self.inner, starting_point.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref());
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(inner_ret) }))
+	}
+	fn handle_reply_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyChannelRange>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_channel_range(&*self.inner, their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_reply_short_channel_ids_end(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyShortChannelIdsEnd>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_short_channel_ids_end(&*self.inner, their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_query_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryChannelRange>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_channel_range(&*self.inner, their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_query_short_channel_ids(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryShortChannelIds>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_short_channel_ids(&*self.inner, their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn processing_queue_high(&self) -> bool {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::processing_queue_high(&*self.inner);
+		ret
 	}
 }
 

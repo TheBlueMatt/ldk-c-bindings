@@ -45,6 +45,17 @@ pub struct TupleBytesU16 {
 	pub b: u16,
 }
 
+/// A mapping of a native 3-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>,
+	/// The tuple's second element
+	pub b: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>>,
+	/// The tuple's third element
+	pub c: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>>,
+}
+
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
 pub struct TupleChannelIdOptionU128 {
