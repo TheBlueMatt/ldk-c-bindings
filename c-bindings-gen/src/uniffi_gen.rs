@@ -124,6 +124,11 @@ pub struct UniffiTypes<'a> {
 	/// trait's impl, so these win method-name conflicts among an object's exported trait impls
 	/// (see write_object_trait_impls).
 	pub slot_traits: HashSet<String>,
+	/// The field names of non-generic structs whose fields are all public and named. Value
+	/// objects wrapping such structs can be passed to native functions taking them by value
+	/// even when the struct is not Clone, by rebuilding it field-by-field (eg
+	/// OptionalOfferPaymentParams, see ArgConv::OwnedRebuild).
+	pub value_fields: HashMap<String, Vec<String>>,
 }
 
 /// A trait mapped as a uniffi callback interface (see UniffiTypes::traits)
@@ -189,8 +194,10 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::transaction::OutPoint", "BitcoinOutPoint")),
 		"bitcoin::Network"|"bitcoin::network::Network"|"bitcoin::network::constants::Network" =>
 			Some(("bitcoin::network::Network", "Network")),
+		// Named (and printed at use sites as) SatAmount so the flat-namespace name "Amount"
+		// stays free for the BOLT12 offers Amount enum
 		"bitcoin::Amount"|"bitcoin::amount::Amount" =>
-			Some(("bitcoin::amount::Amount", "Amount")),
+			Some(("crate::custom_types::SatAmount", "SatAmount")),
 		"bitcoin::Weight"|"bitcoin::weight::Weight" =>
 			Some(("bitcoin::Weight", "Weight")),
 		"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" =>
@@ -229,7 +236,7 @@ fn well_known_custom_type_names() -> &'static [&'static str] {
 	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash", "Header",
 	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
 	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
-	  "Network", "Amount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
+	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
 	  "RecoverableSignature"]
 }
 
@@ -585,6 +592,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	let mut objects = HashMap::new();
 	let mut unit_enums = HashMap::new();
 	let mut unit_structs = HashMap::new();
+	let mut value_fields = HashMap::new();
 	// Enums which we may be able to mirror as uniffi enums with fields, if all their fields turn
 	// out to be mappable (decided in the second pass below, once all types are known).
 	let mut mirror_candidates = Vec::new();
@@ -625,6 +633,13 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 							syn::Fields::Unnamed(f) if f.unnamed.is_empty() => { unit_structs.insert(path.clone(), "()"); },
 							syn::Fields::Named(f) if f.named.is_empty() => { unit_structs.insert(path.clone(), " {}"); },
 							_ => {},
+						}
+						if let syn::Fields::Named(f) = &s.fields {
+							if !f.named.is_empty() && f.named.iter().all(|field|
+									matches!(field.vis, syn::Visibility::Public(_))) {
+								value_fields.insert(path.clone(),
+									f.named.iter().map(|field| format!("{}", field.ident.as_ref().unwrap())).collect());
+							}
 						}
 						objects.insert(path, (None, &s.ident));
 					} else {
@@ -687,7 +702,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields };
 
 	// Now that all types are known, decide which mirror candidates have fully-mappable fields.
 	// Candidates may reference other candidates (eg PathFailure's NetworkUpdate), whose
@@ -813,13 +828,22 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					let chain_items = &ast_storage.modules.get(chain_module).unwrap().items;
 					let chain_crate = chain_module.splitn(2, "::").next().unwrap();
 					let chain_resolver = ImportResolver::new(chain_crate, ast_storage, chain_module, chain_items);
+					let chain_path = format!("{}::{}", chain_module, chain_t.ident);
 					for item in chain_t.items.iter() {
 						match item {
 							syn::TraitItem::Method(m) => {
-								// Methods with default implementations are not exposed to foreign
+								// Methods with default implementations are (mostly, see
+								// defaulted_method_inclusion) not exposed to foreign
 								// implementations - the native default is used instead.
-								if m.default.is_some() { continue; }
-								if export_status(&m.attrs) != ExportStatus::Export { mappable = false; break 'chain; }
+								if m.default.is_some() {
+									match defaulted_method_inclusion(m, &chain_path, &assoc_substs, &chain_resolver, ast_storage, crate_types, &uniffi, &pending_structs) {
+										Ok(Some(_)) => {},
+										Ok(None) => continue,
+										Err(()) => { mappable = false; break 'chain; },
+									}
+								} else if export_status(&m.attrs) != ExportStatus::Export {
+									mappable = false; break 'chain;
+								}
 								match map_trait_method(&m.sig, &assoc_substs, &chain_resolver, crate_types, &uniffi) {
 									Some((_, _, _, uses_param, _)) => {
 										if uses_param { has_adapter = false; }
@@ -1386,6 +1410,10 @@ enum ArgConv {
 	/// bindings hand-map it) as an optional P2PGossipSync. Contains the turbofished native
 	/// enum type.
 	GossipSync(String),
+	/// The native function takes a non-Clone value object by value, which is rebuilt
+	/// field-by-field from the wrapper (eg OptionalOfferPaymentParams). Contains the type's
+	/// path and its field names (which are all public, see UniffiTypes::value_fields).
+	OwnedRebuild(String, Vec<String>),
 }
 
 impl ParamSubst {
@@ -1426,6 +1454,7 @@ impl ArgConv {
 			ArgConv::Consume(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::GossipSync(_) =>
 				"Option<std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>>".to_owned(),
+			ArgConv::OwnedRebuild(path, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::SkipSecp => unreachable!("skipped arguments have no uniffi type"),
 		}
 	}
@@ -1439,6 +1468,7 @@ impl ArgConv {
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
 			ArgConv::RefParam(_, _)|ArgConv::SkipSecp|ArgConv::GossipSync(_) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
+			ArgConv::OwnedRebuild(path, _) => Some(path.clone()),
 		}
 	}
 	/// Returns true if conv_expr uses the `?` operator
@@ -1447,7 +1477,7 @@ impl ArgConv {
 			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.from_conv_fallible(),
 			ArgConv::RefSlice(_) => false,
 			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::SkipSecp => false,
-			ArgConv::Consume(_, _, _)|ArgConv::GossipSync(_) => false,
+			ArgConv::Consume(_, _, _)|ArgConv::GossipSync(_)|ArgConv::OwnedRebuild(_, _) => false,
 		}
 	}
 	/// An expression converting the owned uniffi argument `arg` into what the native fn expects
@@ -1480,6 +1510,13 @@ impl ArgConv {
 				format!("{}.inner.lock().unwrap().take().expect(\"{} was already moved into a consumer\")", arg, ident),
 			ArgConv::GossipSync(enum_ty) =>
 				format!("match {} {{ Some(gs) => {}::P2P(std::sync::Arc::clone(&gs.inner)), None => {}::None }}", arg, enum_ty, enum_ty),
+			ArgConv::OwnedRebuild(path, fields) => {
+				let mut init = String::new();
+				for field in fields.iter() {
+					init.push_str(&format!("{}: Clone::clone(&obj_lock.{}), ", field, field));
+				}
+				format!("{{ let obj_lock = {}.inner.read().unwrap(); {} {{ {}}} }}", arg, path, init)
+			},
 			// The global context stands in for skipped secp context arguments
 			ArgConv::SkipSecp => "&bitcoin::secp256k1::global::SECP256K1".to_owned(),
 		}
@@ -1589,7 +1626,20 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 					}
 				}
 			}
-			Some(ArgConv::Owned(map_field_ty(ty, resolver, crate_types, uniffi, true)?))
+			if let Some(conv) = map_field_ty(ty, resolver, crate_types, uniffi, true) {
+				return Some(ArgConv::Owned(conv));
+			}
+			// By-value arguments of non-Clone value objects (eg pay_for_offer's
+			// OptionalOfferPaymentParams) are rebuilt field-by-field from the wrapper, which
+			// works whenever all the struct's fields are public
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				if let Some((None, _)) = uniffi.objects.get(&resolved) {
+					if let Some(fields) = uniffi.value_fields.get(&resolved) {
+						return Some(ArgConv::OwnedRebuild(resolved, fields.clone()));
+					}
+				}
+			}
+			None
 		},
 		_ => Some(ArgConv::Owned(map_field_ty(ty, resolver, crate_types, uniffi, true)?)),
 	}
@@ -1837,6 +1887,89 @@ impl TraitRet {
 			TraitRet::TraitObj(trait_path, _) =>
 				Some(format!("crate::{}", adapter_path(trait_path))),
 		}
+	}
+}
+
+/// Decides whether a default-implemented trait method is exposed in the mapped uniffi trait
+/// anyway, returning its uniffi-side method name if so (or Err(()) if the decision must wait
+/// for a pending generic-struct candidate).
+///
+/// Default bodies which use self (eg MessageRouter's create_compact_blinded_paths, which
+/// delegates to another trait method) compose correctly through the trait's adapter and stay
+/// hidden - foreign implementations get the native default's behavior. But default bodies
+/// which ignore self entirely (eg OffersMessageHandler's release_pending_messages, returning
+/// an empty Vec) are stateless constants which implementations override statefully: hiding
+/// those loses the override whenever a native implementation is passed through the adapter
+/// (eg a ChannelManager serving as an OnionMessenger's offers handler would never release its
+/// queued invoice requests). So such methods are exposed - but only when some mapped object
+/// actually implements the trait natively (ie an override exists to preserve; foreign-only
+/// traits like Persist keep their defaults hidden so foreign implementations need not
+/// implement them). The uniffi-side name is prefixed with the trait's name
+/// (eg offers_message_handler_release_pending_messages), as objects implementing several such
+/// traits (ChannelManager again) would otherwise export colliding method names.
+fn defaulted_method_inclusion(m: &syn::TraitItemMethod, trait_path: &str, assoc_substs: &[(String, String)], resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_structs: &HashSet<String>) -> Result<Option<String>, ()> {
+	use quote::ToTokens;
+	let block = match &m.default {
+		Some(block) => block,
+		None => return Ok(None),
+	};
+	if block.to_token_stream().to_string().contains("self") { return Ok(None); }
+	if export_status(&m.attrs) != ExportStatus::Export { return Ok(None); }
+	let implementors = match crate_types.traits_impld.get(trait_path) {
+		Some(implementors) => implementors,
+		None => return Ok(None),
+	};
+	// Returns true if the given implementor's own trait impl block overrides this method
+	// (blanket impls, whose self type is a type parameter, never match)
+	let overrides = |imp: &String| -> bool {
+		let mut imp_it = imp.rsplitn(2, "::");
+		let imp_ident = imp_it.next().unwrap();
+		let imp_module = match imp_it.next() { Some(imp_module) => imp_module, None => return false };
+		let imp_items = match libast.modules.get(imp_module) { Some(astmod) => &astmod.items, None => return false };
+		let imp_crate = imp_module.splitn(2, "::").next().unwrap();
+		let imp_resolver = ImportResolver::new(imp_crate, libast, imp_module, imp_items);
+		for item in imp_items.iter() {
+			if let syn::Item::Impl(i) = item {
+				let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
+				if imp_resolver.maybe_resolve_path(trait_p, None).as_deref() != Some(trait_path) { continue; }
+				match &*i.self_ty {
+					syn::Type::Path(self_p)
+						if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == imp_ident).unwrap_or(false) => {},
+					_ => continue,
+				}
+				if i.items.iter().any(|impl_item| match impl_item {
+					syn::ImplItem::Method(im) => im.sig.ident == m.sig.ident,
+					_ => false,
+				}) { return true; }
+			}
+		}
+		false
+	};
+	let mut any_pending = false;
+	let mut any_mapped_override = false;
+	for imp in implementors.iter() {
+		if uniffi.objects.contains_key(imp) {
+			if overrides(imp) { any_mapped_override = true; break; }
+		} else if pending_structs.contains(imp) && overrides(imp) {
+			any_pending = true;
+		}
+	}
+	if !any_mapped_override {
+		if any_pending {
+			// An overriding implementor may still be mapped in a later round - wait for it,
+			// so decisions and emission-time re-derivations never disagree
+			return Err(());
+		}
+		return Ok(None);
+	}
+	match map_trait_method(&m.sig, assoc_substs, resolver, crate_types, uniffi) {
+		// Param-generic methods would prevent generating the adapter, and unmappable ones
+		// simply fall back to the native default
+		Some((_, _, _, false, _)) => {
+			let trait_name = trait_path.rsplitn(2, "::").next().unwrap();
+			Ok(Some(format!("{}_{}", snake_case(trait_name), m.sig.ident)))
+		},
+		_ => Ok(None),
 	}
 }
 
@@ -2434,6 +2567,194 @@ fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used
 /// associated functions returning Self are mapped as named constructors; other associated
 /// functions and methods taking `self`/`&mut self` are not (yet) mappable. Returns the name of
 /// the emitted method if one was written.
+/// Attempts to map a method returning a lifetime-bound builder (eg
+/// ChannelManager::create_offer_builder) as a one-shot method which constructs the builder,
+/// applies any of its setters (each exposed as an Option-al argument), and builds the final
+/// object - all within a single call, so the builder's borrows (of the object and the secp
+/// context) never escape. Under cfg=c_bindings the builder setters take &mut self and return
+/// (), which is the shape detected here. The synthesized method drops the native method's
+/// `_builder` suffix (eg create_offer). Returns the synthesized name if the method was
+/// written.
+fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
+	if export_status(&m.attrs) != ExportStatus::Export { return None; }
+	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
+			m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() ||
+			!m.sig.generics.params.is_empty() || locked {
+		return None;
+	}
+	let name = format!("{}", m.sig.ident).strip_suffix("_builder")?.to_owned();
+	if used_names.contains(&name) { return None; }
+
+	// The builder-returning method itself must take &self plus mappable arguments
+	let mut have_receiver = false;
+	let mut args = Vec::new();
+	for inp in m.sig.inputs.iter() {
+		match inp {
+			syn::FnArg::Receiver(recv) => {
+				if recv.reference.is_none() || recv.mutability.is_some() { return None; }
+				have_receiver = true;
+			},
+			syn::FnArg::Typed(arg) => {
+				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
+					format!("{}", id.ident)
+				} else { return None; };
+				args.push((arg_name, map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &HashMap::new())?));
+			},
+		}
+	}
+	if !have_receiver { return None; }
+
+	// The return type must be a builder struct (or Result of one): an exported struct which
+	// is not itself mapped (it has lifetime parameters)
+	let ret_ty = match &m.sig.output {
+		syn::ReturnType::Type(_, ty) => &**ty,
+		syn::ReturnType::Default => return None,
+	};
+	let mut ctor_fallible = false;
+	let mut builder_ty = ret_ty;
+	if let syn::Type::Path(p) = ret_ty {
+		if p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Result") {
+			builder_ty = first_type_arg(&p.path)?;
+			ctor_fallible = true;
+		}
+	}
+	let builder_path = if let syn::Type::Path(p) = builder_ty {
+		if p.qself.is_some() { return None; }
+		resolver.maybe_resolve_path(&p.path, None)?
+	} else { return None; };
+	if uniffi.objects.contains_key(&builder_path) { return None; }
+	let mut path_it = builder_path.rsplitn(2, "::");
+	let builder_ident = path_it.next().unwrap();
+	let builder_module = path_it.next().unwrap();
+	let builder_items = &libast.modules.get(builder_module)?.items;
+	let builder_crate = builder_module.splitn(2, "::").next().unwrap();
+	let builder_resolver = ImportResolver::new(builder_crate, libast, builder_module, builder_items);
+	// Require the builder be an exported struct whose only generics are lifetimes
+	let mut found_struct = false;
+	for item in builder_items.iter() {
+		if let syn::Item::Struct(s) = item {
+			if format!("{}", s.ident) != builder_ident { continue; }
+			if export_status(&s.attrs) != ExportStatus::Export { return None; }
+			if s.generics.params.iter().any(|param|
+					if let syn::GenericParam::Lifetime(_) = param { false } else { true }) {
+				return None;
+			}
+			found_struct = true;
+		}
+	}
+	if !found_struct { return None; }
+
+	// Collect the builder's setters ((&mut self, mappable arg) -> (), skipping unmappable
+	// ones and any whose name collides with the method's own arguments) and its build method
+	let mut setters = Vec::new();
+	let mut build_ret = None;
+	for item in builder_items.iter() {
+		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+		if i.trait_.is_some() { continue; }
+		match &*i.self_ty {
+			syn::Type::Path(self_p)
+				if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == builder_ident).unwrap_or(false) => {},
+			_ => continue,
+		}
+		for impl_item in i.items.iter() {
+			let bm = if let syn::ImplItem::Method(bm) = impl_item { bm } else { continue; };
+			if let syn::Visibility::Public(_) = bm.vis {} else { continue; }
+			if export_status(&bm.attrs) != ExportStatus::Export { continue; }
+			if !bm.sig.generics.params.is_empty() || bm.sig.generics.where_clause.is_some() { continue; }
+			let mut recv = None;
+			let mut setter_args = Vec::new();
+			for inp in bm.sig.inputs.iter() {
+				match inp {
+					syn::FnArg::Receiver(r) => recv = Some((r.reference.is_some(), r.mutability.is_some())),
+					syn::FnArg::Typed(arg) => {
+						// Macro-generated builder methods spell the receiver in explicit typed
+						// form (`self: &mut Self`), which syn does not parse as a Receiver
+						if let syn::Pat::Ident(id) = &*arg.pat {
+							if format!("{}", id.ident) == "self" {
+								match &*arg.ty {
+									syn::Type::Reference(r) => recv = Some((true, r.mutability.is_some())),
+									_ => recv = Some((false, false)),
+								}
+								continue;
+							}
+						}
+						setter_args.push(map_arg_ty(&arg.ty, &builder_resolver, crate_types, uniffi, &HashMap::new()));
+					},
+				}
+			}
+			if format!("{}", bm.sig.ident) == "build" {
+				if !setter_args.is_empty() { continue; }
+				build_ret = map_ret_ty(&bm.sig.output, &builder_resolver, crate_types, uniffi);
+			} else {
+				// Setters take (&mut self, one mappable argument) and return nothing
+				match &bm.sig.output {
+					syn::ReturnType::Default => {},
+					syn::ReturnType::Type(_, ty) =>
+						if !matches!(&**ty, syn::Type::Tuple(tup) if tup.elems.is_empty()) { continue; },
+				}
+				if recv != Some((true, true)) || setter_args.len() != 1 { continue; }
+				let setter_name = format!("{}", bm.sig.ident);
+				if args.iter().any(|(arg_name, _)| *arg_name == setter_name) { continue; }
+				if let Some(Some(conv)) = setter_args.pop() {
+					setters.push((setter_name, &bm.attrs, conv));
+				}
+			}
+		}
+	}
+	let build_ret = build_ret?;
+
+	writeln_docs_capped(methods, &m.attrs, "\t", 1200);
+	writeln!(methods, "\t///").unwrap();
+	writeln!(methods, "\t/// The builder this returns in native Rust is applied immediately: each Option-al").unwrap();
+	writeln!(methods, "\t/// argument, when set, invokes the corresponding builder method before building.").unwrap();
+	write!(methods, "\tpub fn {}(&self", name).unwrap();
+	for (arg_name, conv) in args.iter() {
+		if let ArgConv::SkipSecp = conv { continue; }
+		write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+	}
+	for (setter_name, _, conv) in setters.iter() {
+		write!(methods, ", {}: Option<{}>", setter_name, conv.uniffi_ty()).unwrap();
+	}
+	let ok_ty = build_ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned());
+	writeln!(methods, ") -> Result<{}, crate::LdkError> {{", ok_ty).unwrap();
+	let receiver_expr = if shared {
+		"&*self.inner".to_owned()
+	} else {
+		writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
+		"&*this_guard".to_owned()
+	};
+	write!(methods, "\t\tlet mut builder = <{}>::{}({}", self_native_ty, m.sig.ident, receiver_expr).unwrap();
+	for (arg_name, conv) in args.iter() {
+		write!(methods, ", {}", conv.conv_expr(arg_name)).unwrap();
+	}
+	writeln!(methods, ");").unwrap();
+	if ctor_fallible {
+		writeln!(methods, "\t\tlet mut builder = match builder {{").unwrap();
+		writeln!(methods, "\t\t\tOk(builder) => builder,").unwrap();
+		writeln!(methods, "\t\t\tErr(e) => return Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+		writeln!(methods, "\t\t}};").unwrap();
+	}
+	for (setter_name, _, conv) in setters.iter() {
+		writeln!(methods, "\t\tif let Some(setter_val) = {} {{ builder.{}({}); }}",
+			setter_name, setter_name, conv.conv_expr("setter_val")).unwrap();
+	}
+	writeln!(methods, "\t\tlet mut ret = builder.build();").unwrap();
+	match &build_ret {
+		RetKind::ResultOk(inner) => {
+			writeln!(methods, "\t\tmatch ret {{").unwrap();
+			let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
+			writeln!(methods, "\t\t\tOk(res) => Ok({}),", ok_expr).unwrap();
+			writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(methods, "\t\t}}").unwrap();
+		},
+		RetKind::Unit => writeln!(methods, "\t\tOk(ret)").unwrap(),
+		_ => writeln!(methods, "\t\tOk({})", build_ret.ok_conv_expr("ret")).unwrap(),
+	}
+	writeln!(methods, "\t}}").unwrap();
+	Some(name)
+}
+
 fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
@@ -2801,6 +3122,13 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 			used_names.insert(name);
 		}
 	}
+	// Methods returning (unmappable, lifetime-bound) builders are mapped as one-shot
+	// build-immediately methods instead
+	for (m, _) in impl_methods.iter() {
+		if let Some(name) = try_write_builder_method(&mut native_methods, m, &self_native_ty, shared_instantiation.is_some(), locked, resolver, libast, crate_types, uniffi, &used_names) {
+			used_names.insert(name);
+		}
+	}
 
 	let mut methods = Vec::new();
 
@@ -2969,14 +3297,22 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		let mut methods = Vec::new();
 		let mut mappable = true;
 		// The chain members' method signatures must be mapped with their own modules' imports
-		'chain: for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+		'chain: for (chain_idx, (chain_path, chain_module, chain_t)) in mt.chain.iter().enumerate() {
 			let chain_items = &libast.modules.get(chain_module).unwrap().items;
 			let chain_crate = chain_module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
+			let _ = chain_t;
 			for item in chain_t.items.iter() {
 				if let syn::TraitItem::Type(_) = item { continue; }
 				if let syn::TraitItem::Method(m) = item {
-					if m.default.is_some() { continue; }
+					let uniffi_name = if m.default.is_some() {
+						match defaulted_method_inclusion(m, &chain_path, &mt.assoc_substs, &resolver, libast, crate_types, uniffi, &HashSet::new()) {
+							Ok(Some(uniffi_name)) => uniffi_name,
+							_ => continue,
+						}
+					} else {
+						format!("{}", m.sig.ident)
+					};
 					match map_trait_method(&m.sig, &mt.assoc_substs, &resolver, crate_types, uniffi) {
 						Some((args, ret, _, _, mut_self)) => {
 							// Mutating methods require a write lock, which plain-shared (generic
@@ -3003,7 +3339,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 									None => { mappable = false; break 'chain; },
 								}
 							} else { None };
-							methods.push((chain_idx, &m.sig.ident, args, ret, mut_self, ret_obj_conv));
+							methods.push((chain_idx, &m.sig.ident, uniffi_name, args, ret, mut_self, ret_obj_conv));
 						},
 						None => { mappable = false; break 'chain; },
 					}
@@ -3011,12 +3347,12 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			}
 		}
 		if !mappable { continue; }
-		if methods.iter().any(|(_, m_ident, _, _, _, _)| taken_names.contains(&format!("{}", m_ident))) {
+		if methods.iter().any(|(_, _, uniffi_name, _, _, _, _)| taken_names.contains(uniffi_name)) {
 			eprintln!("Skipping uniffi export of {} on {}::{} as its methods conflict with already-exported ones", trait_path, module, ident);
 			continue;
 		}
-		for (_, m_ident, _, _, _, _) in methods.iter() {
-			taken_names.insert(format!("{}", m_ident));
+		for (_, _, uniffi_name, _, _, _, _) in methods.iter() {
+			taken_names.insert(uniffi_name.clone());
 		}
 
 		writeln!(w, "").unwrap();
@@ -3032,8 +3368,8 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		writeln!(w, "/// using its native implementation of the trait.").unwrap();
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} for {} {{", trait_name, ident).unwrap();
-		for (chain_idx, method_ident, args, ret, mut_self, ret_obj_conv) in methods.iter() {
-			write!(w, "\tfn {}(&self", method_ident).unwrap();
+		for (chain_idx, method_ident, uniffi_name, args, ret, mut_self, ret_obj_conv) in methods.iter() {
+			write!(w, "\tfn {}(&self", uniffi_name).unwrap();
 			for (arg_name, conv) in args.iter() {
 				if let TraitArgConv::SkipSecp(_) = conv { continue; }
 				write!(w, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
@@ -3138,18 +3474,27 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 	// Collect the methods of the whole flatten chain (see MappedTrait::chain), resolving each
 	// chain member's signatures with its own defining module's imports
 	let mut methods = Vec::new();
-	for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+	for (chain_idx, (chain_path, chain_module, chain_t)) in mt.chain.iter().enumerate() {
 		let chain_items = &libast.modules.get(chain_module).unwrap().items;
 		let chain_crate = chain_module.splitn(2, "::").next().unwrap();
 		let chain_resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
 		for item in chain_t.items.iter() {
 			match item {
 				syn::TraitItem::Method(m) => {
-					// Default-implemented methods are not exposed - the native default is used
-					if m.default.is_some() { continue; }
+					// Default-implemented methods are (mostly) not exposed - the native
+					// default is used. See defaulted_method_inclusion for the exceptions,
+					// which get a trait-prefixed uniffi-side name.
+					let uniffi_name = if m.default.is_some() {
+						match defaulted_method_inclusion(m, chain_path, &mt.assoc_substs, &chain_resolver, libast, crate_types, uniffi, &HashSet::new()) {
+							Ok(Some(uniffi_name)) => uniffi_name,
+							_ => continue,
+						}
+					} else {
+						format!("{}", m.sig.ident)
+					};
 					let (args, ret, generics_str, _, mut_self) = map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, uniffi)
 						.expect("mapped traits have mappable methods");
-					methods.push((chain_idx, &m.sig.ident, &m.attrs, args, ret, generics_str, mut_self));
+					methods.push((chain_idx, &m.sig.ident, uniffi_name, &m.attrs, args, ret, generics_str, mut_self));
 				},
 				syn::TraitItem::Type(_) => {},
 				_ => unreachable!("mapped traits only contain methods and associated types"),
@@ -3165,9 +3510,9 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		writeln!(w, "#[uniffi::export]").unwrap();
 	}
 	writeln!(w, "pub trait {}: Send + Sync {{", trait_name).unwrap();
-	for (_, ident, attrs, args, ret, _, _) in methods.iter() {
+	for (_, _, uniffi_name, attrs, args, ret, _, _) in methods.iter() {
 		writeln_docs_capped(w, attrs, "\t", 1000);
-		write!(w, "\tfn {}(&self", ident).unwrap();
+		write!(w, "\tfn {}(&self", uniffi_name).unwrap();
 		for (arg_name, conv) in args.iter() {
 			if let TraitArgConv::SkipSecp(_) = conv { continue; }
 			write!(w, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
@@ -3233,7 +3578,7 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 				writeln!(w, "\ttype {} = {};", assoc_name, concrete).unwrap();
 			}
 		}
-		for (m_chain_idx, ident, _, args, ret, generics_str, mut_self) in methods.iter() {
+		for (m_chain_idx, ident, uniffi_name, _, args, ret, generics_str, mut_self) in methods.iter() {
 			if *m_chain_idx != chain_idx { continue; }
 			write!(w, "\tfn {}{}(&{}self", ident, generics_str, if *mut_self { "mut " } else { "" }).unwrap();
 			for (arg_name, conv) in args.iter() {
@@ -3244,7 +3589,7 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 				write!(w, " -> {}", ty).unwrap();
 			}
 			writeln!(w, " {{").unwrap();
-			write!(w, "\t\tlet mut ret = self.inner.{}(", ident).unwrap();
+			write!(w, "\t\tlet mut ret = self.inner.{}(", uniffi_name).unwrap();
 			let mut first_arg = true;
 			for (arg_name, conv) in args.iter() {
 				if let TraitArgConv::SkipSecp(_) = conv { continue; }
@@ -3750,9 +4095,10 @@ uniffi::custom_type!(Network, String, {{
 	}},
 }});
 
-/// A bitcoin amount, passed across the FFI as a count of satoshis.
-pub use bitcoin::amount::Amount;
-uniffi::custom_type!(Amount, u64, {{
+/// A bitcoin amount, passed across the FFI as a count of satoshis. (Named SatAmount as
+/// Amount refers to the BOLT12 offer amount.)
+pub use bitcoin::amount::Amount as SatAmount;
+uniffi::custom_type!(SatAmount, u64, {{
 	remote,
 	lower: |amount| amount.to_sat(),
 	try_lift: |v| Ok(bitcoin::amount::Amount::from_sat(v)),
