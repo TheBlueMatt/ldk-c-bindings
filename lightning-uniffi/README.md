@@ -25,10 +25,21 @@ iteratively. Currently mapped:
    native serialization and inherent methods are exposed as `{snake_case_enum}_`-prefixed free
    functions (eg `payment_purpose_preimage(purpose)`,
    `spendable_output_descriptor_write(desc)`).
- * Enums mapped as opaque `Object`s (most importantly `Event`) still expose their contents: a
-   `variant_name()` method returns the current variant's name, and each mappable variant field
-   gets a `{variant}_{field}()` accessor (tuple fields lettered `a`/`b`/...) returning `None`
-   when the value holds a different variant - enough to pattern-match events from foreign code.
+ * Enums mapped as opaque `Object`s still expose their contents: a `variant_name()` method
+   returns the current variant's name, and each mappable variant field gets a
+   `{variant}_{field}()` accessor (tuple fields lettered `a`/`b`/...) returning `None` when
+   the value holds a different variant. Note that **`Event` itself now fully mirrors** (its
+   docstrings scaled down to fit uniffi's fixed-size metadata buffers), so event handling is
+   plain pattern matching with direct field access.
+ * Types with `FromStr`/`Display` implementations get `from_str` constructors and `to_str`
+   methods (eg `Offer.from_str(s)`/`offer.to_str()`, the bech32 `lno1...` encoding; not yet
+   for types whose impls live in private modules, eg `Bolt11Invoice`'s in
+   `lightning_invoice::de`). Methods returning `&str`, slices, and `Option`-al references are
+   mapped by cloning (eg `Bolt11Invoice::payee_pub_key`, `Offer::paths`).
+ * Exported type aliases binding the parameters of a generic struct (`InitFeatures` and the
+   other `Features<Context>` aliases) map as value objects, with methods and serialization
+   from any impl blocks written directly against the alias - so features can be passed,
+   inspected, and serialized.
  * Well-known rust-bitcoin and rust-lightning types (secp keys/signatures, `Txid`, `ScriptBuf`, `Transaction`, `Network`,
    `PaymentHash`, etc.) as uniffi "custom types", passed over the FFI as their canonical byte
    encodings (see `src/custom_types.rs`).
