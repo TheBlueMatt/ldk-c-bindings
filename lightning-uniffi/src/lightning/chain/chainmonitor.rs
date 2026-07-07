@@ -328,6 +328,36 @@ impl Watch for ChainMonitor {
 	}
 }
 
+use crate::lightning::ln::msgs::BaseMessageHandler;
+/// ChainMonitor can be used directly anywhere an implementation of BaseMessageHandler is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl BaseMessageHandler for ChainMonitor {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner, their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner);
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
 use crate::lightning::chain::Listen;
 /// ChainMonitor can be used directly anywhere an implementation of Listen is expected,
 /// using its native implementation of the trait.

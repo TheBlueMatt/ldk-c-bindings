@@ -160,6 +160,10 @@ impl HumanReadableName {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a HumanReadableName
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Constructs a new [`HumanReadableName`] from the `user` and `domain` parts. See the
 	/// struct-level documentation for more on the requirements on each.
 	#[uniffi::constructor]
@@ -181,6 +185,18 @@ impl HumanReadableName {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Gets the `user` part of this Human Readable Name
+	pub fn user(&self) -> String {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.user();
+		ret.to_owned()
+	}
+	/// Gets the `domain` part of this Human Readable Name
+	pub fn domain(&self) -> String {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.domain();
+		ret.to_owned()
 	}
 }
 

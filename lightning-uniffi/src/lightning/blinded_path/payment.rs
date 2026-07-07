@@ -16,6 +16,18 @@ pub struct BlindedPayInfo {
 }
 #[uniffi::export]
 impl BlindedPayInfo {
+	/// Constructs a new BlindedPayInfo given each field
+	#[uniffi::constructor]
+	pub fn new(fee_base_msat_arg: u32, fee_proportional_millionths_arg: u32, cltv_expiry_delta_arg: u16, htlc_minimum_msat_arg: u64, htlc_maximum_msat_arg: u64, features_arg: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::BlindedPayInfo {
+			fee_base_msat: fee_base_msat_arg,
+			fee_proportional_millionths: fee_proportional_millionths_arg,
+			cltv_expiry_delta: cltv_expiry_delta_arg,
+			htlc_minimum_msat: htlc_minimum_msat_arg,
+			htlc_maximum_msat: htlc_maximum_msat_arg,
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+		}) }
+	}
 	/// Serialize the BlindedPayInfo object into a byte array which can be read by BlindedPayInfo::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -90,6 +102,18 @@ impl BlindedPayInfo {
 	pub fn set_htlc_maximum_msat(&self, val: u64) {
 		self.inner.write().unwrap().htlc_maximum_msat = val;
 	}
+	/// Features set in `encrypted_data_tlv` for the `encrypted_recipient_data` TLV record in an
+	/// onion payload.
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::BlindedHopFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Features set in `encrypted_data_tlv` for the `encrypted_recipient_data` TLV record in an
+	/// onion payload.
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 }
 
 /// A blinded path to be used for sending or receiving a payment, hiding the identity of the
@@ -124,6 +148,12 @@ impl BlindedPaymentPath {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.blinding_point();
 		ret
+	}
+	/// The [`BlindedHop`]s within the blinded path.
+	pub fn blinded_hops(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.blinded_hops();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::BlindedHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Builds a new [`BlindedPaymentPath`] from its constituent parts.
 	///
@@ -200,6 +230,17 @@ pub struct ForwardTlvs {
 }
 #[uniffi::export]
 impl ForwardTlvs {
+	/// Constructs a new ForwardTlvs given each field
+	#[uniffi::constructor]
+	pub fn new(short_channel_id_arg: u64, payment_relay_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay>, payment_constraints_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>, features_arg: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>, next_blinding_override_arg: Option<bitcoin::secp256k1::PublicKey>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::ForwardTlvs {
+			short_channel_id: short_channel_id_arg,
+			payment_relay: { let inner_lock = payment_relay_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			payment_constraints: { let inner_lock = payment_constraints_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			next_blinding_override: next_blinding_override_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
 	/// Serialize the ForwardTlvs object into a byte array which can be read by ForwardTlvs::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -234,6 +275,22 @@ impl ForwardTlvs {
 	pub fn set_payment_constraints(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) {
 		self.inner.write().unwrap().payment_constraints = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
+	/// Supported and required features when relaying a payment onion containing this object's
+	/// corresponding [`BlindedHop::encrypted_payload`].
+	///
+	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::BlindedHopFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Supported and required features when relaying a payment onion containing this object's
+	/// corresponding [`BlindedHop::encrypted_payload`].
+	///
+	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 	/// Set if this [`BlindedPaymentPath`] is concatenated to another, to indicate the
 	/// [`BlindedPaymentPath::blinding_point`] of the appended blinded path.
 	pub fn get_next_blinding_override(&self) -> Option<bitcoin::secp256k1::PublicKey> {
@@ -256,6 +313,17 @@ pub struct TrampolineForwardTlvs {
 }
 #[uniffi::export]
 impl TrampolineForwardTlvs {
+	/// Constructs a new TrampolineForwardTlvs given each field
+	#[uniffi::constructor]
+	pub fn new(next_trampoline_arg: bitcoin::secp256k1::PublicKey, payment_relay_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay>, payment_constraints_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>, features_arg: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>, next_blinding_override_arg: Option<bitcoin::secp256k1::PublicKey>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::TrampolineForwardTlvs {
+			next_trampoline: next_trampoline_arg,
+			payment_relay: { let inner_lock = payment_relay_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			payment_constraints: { let inner_lock = payment_constraints_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			next_blinding_override: next_blinding_override_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
 	/// Serialize the TrampolineForwardTlvs object into a byte array which can be read by TrampolineForwardTlvs::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -289,6 +357,22 @@ impl TrampolineForwardTlvs {
 	/// Payment constraints for relaying over [`Self::next_trampoline`].
 	pub fn set_payment_constraints(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) {
 		self.inner.write().unwrap().payment_constraints = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Supported and required features when relaying a payment onion containing this object's
+	/// corresponding [`BlindedHop::encrypted_payload`].
+	///
+	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::BlindedHopFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Supported and required features when relaying a payment onion containing this object's
+	/// corresponding [`BlindedHop::encrypted_payload`].
+	///
+	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Set if this [`BlindedPaymentPath`] is concatenated to another, to indicate the
 	/// [`BlindedPaymentPath::blinding_point`] of the appended blinded path.

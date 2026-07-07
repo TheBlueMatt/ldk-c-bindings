@@ -41,4 +41,10 @@ impl Nonce {
 		let mut ret = <lightning::offers::nonce::Nonce>::from_entropy_source(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }));
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Returns a slice of the underlying bytes of size [`Nonce::LENGTH`].
+	pub fn as_slice(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_slice();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
 }

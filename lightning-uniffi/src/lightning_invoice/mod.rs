@@ -176,11 +176,29 @@ impl Bolt11Invoice {
 		let mut ret = this_lock.payment_hash();
 		Clone::clone(ret)
 	}
+	/// Get the payee's public key if one was included in the invoice
+	pub fn payee_pub_key(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payee_pub_key();
+		ret.map(|inner_val| Clone::clone(inner_val))
+	}
 	/// Get the payment secret if one was included in the invoice
 	pub fn payment_secret(&self) -> lightning_types::payment::PaymentSecret {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payment_secret();
 		Clone::clone(ret)
+	}
+	/// Get the payment metadata blob if one was included in the invoice
+	pub fn payment_metadata(&self) -> Option<Vec<u8>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_metadata();
+		ret.map(|inner_val| inner_val.clone())
+	}
+	/// Get the invoice features if they were included in the invoice
+	pub fn features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.features();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Get the invoice's payee public key.
 	///
@@ -376,6 +394,51 @@ impl RawBolt11Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.signable_hash();
 		ret.to_vec()
+	}
+	pub fn payment_hash(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Sha256>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_hash();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	pub fn description(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Description>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Description { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	pub fn payee_pub_key(&self) -> Option<std::sync::Arc<crate::lightning_invoice::PayeePubKey>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payee_pub_key();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	pub fn description_hash(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Sha256>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description_hash();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	pub fn expiry_time(&self) -> Option<std::sync::Arc<crate::lightning_invoice::ExpiryTime>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.expiry_time();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::ExpiryTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	pub fn min_final_cltv_expiry_delta(&self) -> Option<std::sync::Arc<crate::lightning_invoice::MinFinalCltvExpiryDelta>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.min_final_cltv_expiry_delta();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::MinFinalCltvExpiryDelta { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	pub fn payment_secret(&self) -> Option<lightning_types::payment::PaymentSecret> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_secret();
+		ret.map(|inner_val| Clone::clone(inner_val))
+	}
+	pub fn payment_metadata(&self) -> Option<Vec<u8>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_metadata();
+		ret.map(|inner_val| inner_val.clone())
+	}
+	pub fn features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.features();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Returns `None` if no amount is set or on overflow.
 	pub fn amount_pico_btc(&self) -> Option<u64> {
@@ -588,6 +651,10 @@ impl Description {
 	#[uniffi::constructor]
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
+	/// Get the string representation of a Description
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// Creates a new `Description` if `description` is at most 1023 * 5 bits (i.e., 639 bytes)
 	/// long, and returns [`CreationError::DescriptionTooLong`] otherwise.

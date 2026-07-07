@@ -100,6 +100,36 @@ impl DNSResolverMessageHandler for IgnoringMessageHandler {
 	}
 }
 
+use crate::lightning::ln::msgs::BaseMessageHandler;
+/// IgnoringMessageHandler can be used directly anywhere an implementation of BaseMessageHandler is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl BaseMessageHandler for IgnoringMessageHandler {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
 /// A dummy struct which implements `ChannelMessageHandler` without having any channels.
 /// You can provide one of these as the route_handler in a MessageHandler.
 #[derive(uniffi::Object)]
@@ -114,6 +144,35 @@ impl ErroringMessageHandler {
 	pub fn new() -> Self {
 		let mut ret = <lightning::ln::peer_handler::ErroringMessageHandler>::new();
 		Self { inner: std::sync::RwLock::new(ret) }
+	}
+}
+
+/// ErroringMessageHandler can be used directly anywhere an implementation of BaseMessageHandler is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl BaseMessageHandler for ErroringMessageHandler {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 
@@ -217,6 +276,16 @@ pub struct PeerDetails {
 }
 #[uniffi::export]
 impl PeerDetails {
+	/// Constructs a new PeerDetails given each field
+	#[uniffi::constructor]
+	pub fn new(counterparty_node_id_arg: bitcoin::secp256k1::PublicKey, socket_address_arg: Option<crate::lightning::ln::msgs::SocketAddress>, init_features_arg: std::sync::Arc<crate::lightning_types::features::InitFeatures>, is_inbound_connection_arg: bool) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: std::sync::RwLock::new(lightning::ln::peer_handler::PeerDetails {
+			counterparty_node_id: counterparty_node_id_arg,
+			socket_address: socket_address_arg.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).transpose()?,
+			init_features: { let inner_lock = init_features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			is_inbound_connection: is_inbound_connection_arg,
+		}) })
+	}
 	/// The node id of the peer.
 	///
 	/// For outbound connections, this [`PublicKey`] will be the same as the `their_node_id` parameter
@@ -250,6 +319,16 @@ impl PeerDetails {
 		self.inner.write().unwrap().socket_address = val.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).transpose()?;
 		Ok(())
 	}
+	/// The features the peer provided in the initial handshake.
+	pub fn get_init_features(&self) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.init_features;
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The features the peer provided in the initial handshake.
+	pub fn set_init_features(&self, val: std::sync::Arc<crate::lightning_types::features::InitFeatures>) {
+		self.inner.write().unwrap().init_features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 	/// Indicates the direction of the peer connection.
 	///
 	/// Will be `true` for inbound connections, and `false` for outbound connections.
@@ -281,6 +360,10 @@ impl PeerHandleError {
 	pub fn new() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::ln::peer_handler::PeerHandleError {
 		}) }
+	}
+	/// Get the string representation of a PeerHandleError
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
 	}
 }
 

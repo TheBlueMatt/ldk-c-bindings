@@ -108,6 +108,18 @@ impl Refund {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Parse a Refund from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::refund::Refund as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the string representation of a Refund
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be sent.
 	///
 	/// If `None`, the refund does not expire.
@@ -128,6 +140,22 @@ impl Refund {
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
+	/// Paths to the sender originating from publicly reachable nodes. Blinded paths provide sender
+	/// privacy by obfuscating its node id.
+	pub fn paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.paths();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// An unpredictable series of bytes, typically containing information about the derivation of
+	/// [`payer_signing_pubkey`].
+	///
+	/// [`payer_signing_pubkey`]: Self::payer_signing_pubkey
+	pub fn payer_metadata(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_metadata();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
 	/// A chain that the refund is valid for.
 	pub fn chain(&self) -> bitcoin::constants::ChainHash {
 		let mut this_lock = self.inner.read().unwrap();
@@ -141,6 +169,12 @@ impl Refund {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.amount_msats();
 		ret
+	}
+	/// Features pertaining to requesting an invoice.
+	pub fn features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.features();
+		std::sync::Arc::new(crate::lightning_types::features::InvoiceRequestFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// The quantity of an item that refund is for.
 	pub fn quantity(&self) -> Option<u64> {

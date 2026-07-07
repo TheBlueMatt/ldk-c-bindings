@@ -90,3 +90,210 @@
 //!   for more information).
 //!
 //! [BOLT #9]: https://github.com/lightning/bolts/blob/master/09-features.md
+
+/// Features used within an `init` message.
+#[derive(uniffi::Object)]
+pub struct InitFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::InitFeatures>,
+}
+#[uniffi::export]
+impl InitFeatures {
+	/// Serialize the InitFeatures object into a byte array which can be read by InitFeatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a InitFeatures from a byte array, created by InitFeatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::features::InitFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(InitFeatures { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Features used within a `node_announcement` message.
+#[derive(uniffi::Object)]
+pub struct NodeFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::NodeFeatures>,
+}
+#[uniffi::export]
+impl NodeFeatures {
+	/// Serialize the NodeFeatures object into a byte array which can be read by NodeFeatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a NodeFeatures from a byte array, created by NodeFeatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::features::NodeFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(NodeFeatures { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Features used within a `channel_announcement` message.
+#[derive(uniffi::Object)]
+pub struct ChannelFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::ChannelFeatures>,
+}
+#[uniffi::export]
+impl ChannelFeatures {
+	/// Serialize the ChannelFeatures object into a byte array which can be read by ChannelFeatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a ChannelFeatures from a byte array, created by ChannelFeatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::features::ChannelFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelFeatures { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Features used within an invoice.
+#[derive(uniffi::Object)]
+pub struct Bolt11InvoiceFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::Bolt11InvoiceFeatures>,
+}
+#[uniffi::export]
+impl Bolt11InvoiceFeatures {
+	/// Serialize the Bolt11InvoiceFeatures object into a byte array which can be read by Bolt11InvoiceFeatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a Bolt11InvoiceFeatures from a byte array, created by Bolt11InvoiceFeatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::features::Bolt11InvoiceFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Getting a route for a keysend payment to a private node requires providing the payee's
+	/// features (since they were not announced in a node announcement). However, keysend payments
+	/// don't have an invoice to pull the payee's features from, so this method is provided for use
+	/// when a [`Bolt11InvoiceFeatures`] is required in a route.
+	///
+	/// MPP keysend is not widely supported yet, so we parameterize support to allow the user to
+	/// choose whether their router should find multi-part routes.
+	#[uniffi::constructor]
+	pub fn for_keysend(allow_mpp: bool) -> Self {
+		let mut ret = <lightning_types::features::Bolt11InvoiceFeatures>::for_keysend(allow_mpp);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+}
+
+/// Features used within an `offer`.
+#[derive(uniffi::Object)]
+pub struct OfferFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::OfferFeatures>,
+}
+
+/// Features used within an `invoice_request`.
+#[derive(uniffi::Object)]
+pub struct InvoiceRequestFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::InvoiceRequestFeatures>,
+}
+
+/// Features used within an `invoice`.
+#[derive(uniffi::Object)]
+pub struct Bolt12InvoiceFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::Bolt12InvoiceFeatures>,
+}
+#[uniffi::export]
+impl Bolt12InvoiceFeatures {
+	/// Serialize the Bolt12InvoiceFeatures object into a byte array which can be read by Bolt12InvoiceFeatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a Bolt12InvoiceFeatures from a byte array, created by Bolt12InvoiceFeatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::features::Bolt12InvoiceFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Bolt12InvoiceFeatures { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Features used within BOLT 4 encrypted_data_tlv and BOLT 12 blinded_payinfo
+#[derive(uniffi::Object)]
+pub struct BlindedHopFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::BlindedHopFeatures>,
+}
+#[uniffi::export]
+impl BlindedHopFeatures {
+	/// Serialize the BlindedHopFeatures object into a byte array which can be read by BlindedHopFeatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a BlindedHopFeatures from a byte array, created by BlindedHopFeatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::features::BlindedHopFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(BlindedHopFeatures { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// Features used within the channel_type field in an OpenChannel message.
+///
+/// A channel is always of some known \"type\", describing the transaction formats used and the exact
+/// semantics of our interaction with our peer.
+///
+/// Note that because a channel is a specific type which is proposed by the opener and accepted by
+/// the counterparty, only required features are allowed here.
+///
+/// This is serialized differently from other feature types - it is not prefixed by a length, and
+/// thus must only appear inside a TLV where its length is known in advance.
+#[derive(uniffi::Object)]
+pub struct ChannelTypeFeatures {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_types::features::ChannelTypeFeatures>,
+}
+#[uniffi::export]
+impl ChannelTypeFeatures {
+	/// Serialize the ChannelTypeFeatures object into a byte array which can be read by ChannelTypeFeatures::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a ChannelTypeFeatures from a byte array, created by ChannelTypeFeatures::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_types::features::ChannelTypeFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ChannelTypeFeatures { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Constructs a ChannelTypeFeatures with only static_remotekey set
+	#[uniffi::constructor]
+	pub fn only_static_remote_key() -> Self {
+		let mut ret = <lightning_types::features::ChannelTypeFeatures>::only_static_remote_key();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Constructs a ChannelTypeFeatures with anchors support
+	#[uniffi::constructor]
+	pub fn anchors_zero_htlc_fee_and_dependencies() -> Self {
+		let mut ret = <lightning_types::features::ChannelTypeFeatures>::anchors_zero_htlc_fee_and_dependencies();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Constructs a ChannelTypeFeatures with zero fee commitment anchors support.
+	#[uniffi::constructor]
+	pub fn anchors_zero_fee_commitments() -> Self {
+		let mut ret = <lightning_types::features::ChannelTypeFeatures>::anchors_zero_fee_commitments();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+}

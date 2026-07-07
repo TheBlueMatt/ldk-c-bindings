@@ -302,44 +302,26 @@ pub enum Balance {
 	/// appeared in a block).
 	ClaimableOnChannelClose {
 		/// A list of balance candidates based on the latest set of valid holder commitment
-		/// transactions that can hit the chain. Typically, a channel only has one valid holder
-		/// commitment transaction that spends the current funding output. As soon as a channel is
-		/// spliced, an alternative holder commitment transaction exists spending the new funding
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
 		balance_candidates: Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::HolderCommitmentTransactionBalance>>,
 		/// The index within [`Balance::ClaimableOnChannelClose::balance_candidates`] for the
-		/// balance according to the current onchain state of the channel. This can be helpful when
-		/// wanting to determine the claimable amount when the holder commitment transaction for the
-		/// current funding transaction is broadcast and/or confirms.
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		confirmed_balance_candidate_index: u64,
 		/// The amount of millisatoshis which has been burned to fees from HTLCs which are outbound
-		/// from us and are related to a payment which was sent by us. This is the sum of the
-		/// millisatoshis part of all HTLCs which are otherwise represented by
-		/// [`Balance::MaybeTimeoutClaimableHTLC`] with their
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
 		outbound_payment_htlc_rounded_msat: u64,
 		/// The amount of millisatoshis which has been burned to fees from HTLCs which are outbound
-		/// from us and are related to a forwarded HTLC. This is the sum of the millisatoshis part
-		/// of all HTLCs which are otherwise represented by [`Balance::MaybeTimeoutClaimableHTLC`]
-		/// with their [`Balance::MaybeTimeoutClaimableHTLC::outbound_payment`] flag *not* set, as
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
 		outbound_forwarded_htlc_rounded_msat: u64,
 		/// The amount of millisatoshis which has been burned to fees from HTLCs which are inbound
-		/// to us and for which we know the preimage. This is the sum of the millisatoshis part of
-		/// all HTLCs which would be represented by [`Balance::ContentiousClaimable`] on channel
-		/// close, but whose current value is included in
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
 		inbound_claiming_htlc_rounded_msat: u64,
 		/// The amount of millisatoshis which has been burned to fees from HTLCs which are inbound
-		/// to us and for which we do not know the preimage. This is the sum of the millisatoshis
-		/// part of all HTLCs which would be represented by [`Balance::MaybePreimageClaimableHTLC`]
-		/// on channel close, as well as any dust HTLCs which would otherwise be represented the
-		/// same.
-		///
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
 		inbound_htlc_rounded_msat: u64,
@@ -361,8 +343,8 @@ pub enum Balance {
 	/// possible our counterparty can take the funds by broadcasting an HTLC timeout on-chain.
 	///
 	/// Once the spending transaction confirms, before it has reached enough confirmations to be
-	/// considered safe from chain reorganizations, the balance will instead be provided via
-	/// [`Balance::ClaimableAwaitingConfirmations`].
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	ContentiousClaimable {
 		/// The amount available to claim, in satoshis, excluding the on-chain fees which will be
 		/// required to do so.
@@ -388,8 +370,8 @@ pub enum Balance {
 		/// The payment hash whose preimage our counterparty needs to claim this HTLC.
 		payment_hash: lightning_types::payment::PaymentHash,
 		/// Whether this HTLC represents a payment which was sent outbound from us. Otherwise it
-		/// represents an HTLC which was forwarded (and should, thus, have a corresponding inbound
-		/// edge on another channel).
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		outbound_payment: bool,
 	},
 	/// HTLCs which we received from our counterparty which are claimable with a preimage which we
@@ -413,8 +395,8 @@ pub enum Balance {
 	CounterpartyRevokedOutputClaimable {
 		/// The amount, in satoshis, of the output which we can claim.
 		///
-		/// Note that for outputs from HTLC balances this may be excluding some on-chain fees that
-		/// were already spent.
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		amount_satoshis: u64,
 	},
 }
@@ -603,6 +585,11 @@ impl ChannelMonitor {
 	pub fn channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let mut ret = self.inner.channel_id();
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Gets the channel type of the corresponding channel.
+	pub fn channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
+		let mut ret = self.inner.channel_type_features();
+		std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Gets a list of txids, with their output scripts (in the order they appear in the
 	/// transaction), which we must learn about spends of via block_connected().

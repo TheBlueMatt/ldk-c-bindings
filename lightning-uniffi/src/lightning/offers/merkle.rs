@@ -20,6 +20,12 @@ pub struct TaggedHash {
 }
 #[uniffi::export]
 impl TaggedHash {
+	/// Returns the tag used in the tagged hash.
+	pub fn tag(&self) -> String {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.tag();
+		ret.to_owned()
+	}
 	/// Returns the merkle root used in the tagged hash.
 	pub fn merkle_root(&self) -> bitcoin::hashes::sha256::Hash {
 		let mut this_lock = self.inner.read().unwrap();

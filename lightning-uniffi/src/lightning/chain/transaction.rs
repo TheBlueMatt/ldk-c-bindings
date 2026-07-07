@@ -39,6 +39,10 @@ impl OutPoint {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a OutPoint
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// The referenced transaction's txid.
 	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
 		let inner_lock = self.inner.read().unwrap();

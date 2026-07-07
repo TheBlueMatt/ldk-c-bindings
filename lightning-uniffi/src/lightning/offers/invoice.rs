@@ -118,6 +118,17 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.tagged_hash();
 		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
+	/// Paths to the recipient originating from publicly reachable nodes, including information
+	/// needed for routing payments across them.
+	///
+	/// Blinded paths provide recipient privacy by obfuscating its node id. Note, however, that this
+	/// privacy is lost if a public node id is used for
+	///[`UnsignedBolt12Invoice::signing_pubkey`].
+	pub fn payment_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_paths();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
 	/// Duration since the Unix epoch when the invoice was created.
 	pub fn created_at(&self) -> std::time::Duration {
 		let mut this_lock = self.inner.read().unwrap();
@@ -143,6 +154,12 @@ impl UnsignedBolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
+	}
+	/// Features pertaining to paying an invoice.
+	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.invoice_features();
+		std::sync::Arc::new(crate::lightning_types::features::Bolt12InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// A typically transient public key corresponding to the key used to sign the invoice.
 	///
@@ -184,6 +201,18 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.chain();
 		ret
 	}
+	/// Opaque bytes set by the originating [`Offer`].
+	///
+	/// From [`Offer::metadata`]; `None` if the invoice was created in response to a [`Refund`] or
+	/// if the [`Offer`] did not set it.
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`Offer::metadata`]: crate::offers::offer::Offer::metadata
+	pub fn metadata(&self) -> Option<Vec<u8>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.metadata();
+		ret.map(|inner_val| inner_val.clone())
+	}
 	/// The minimum amount required for a successful payment of a single item.
 	///
 	/// From [`Offer::amount`]; `None` if the invoice was created in response to a [`Refund`] or if
@@ -196,6 +225,18 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.amount();
 		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
+	/// Features pertaining to the originating [`Offer`].
+	///
+	/// From [`Offer::offer_features`]; `None` if the invoice was created in response to a
+	/// [`Refund`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`Offer::offer_features`]: crate::offers::offer::Offer::offer_features
+	pub fn offer_features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::OfferFeatures>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_features();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// From [`Offer::absolute_expiry`] or [`Refund::absolute_expiry`].
@@ -205,6 +246,16 @@ impl UnsignedBolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// Paths to the recipient originating from publicly reachable nodes.
+	///
+	/// From [`Offer::paths`] or [`Refund::paths`].
+	///
+	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
+	pub fn message_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.message_paths();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported.
 	///
@@ -227,6 +278,22 @@ impl UnsignedBolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.issuer_signing_pubkey();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// An unpredictable series of bytes from the payer.
+	///
+	/// From [`InvoiceRequest::payer_metadata`] or [`Refund::payer_metadata`].
+	pub fn payer_metadata(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_metadata();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Features pertaining to requesting an invoice.
+	///
+	/// From [`InvoiceRequest::invoice_request_features`] or [`Refund::features`].
+	pub fn invoice_request_features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.invoice_request_features();
+		std::sync::Arc::new(crate::lightning_types::features::InvoiceRequestFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// The quantity of items requested or refunded for.
 	///
@@ -310,6 +377,17 @@ impl Bolt12Invoice {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Paths to the recipient originating from publicly reachable nodes, including information
+	/// needed for routing payments across them.
+	///
+	/// Blinded paths provide recipient privacy by obfuscating its node id. Note, however, that this
+	/// privacy is lost if a public node id is used for
+	///[`Bolt12Invoice::signing_pubkey`].
+	pub fn payment_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_paths();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
 	/// Duration since the Unix epoch when the invoice was created.
 	pub fn created_at(&self) -> std::time::Duration {
 		let mut this_lock = self.inner.read().unwrap();
@@ -335,6 +413,12 @@ impl Bolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
+	}
+	/// Features pertaining to paying an invoice.
+	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.invoice_features();
+		std::sync::Arc::new(crate::lightning_types::features::Bolt12InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// A typically transient public key corresponding to the key used to sign the invoice.
 	///
@@ -376,6 +460,18 @@ impl Bolt12Invoice {
 		let mut ret = this_lock.chain();
 		ret
 	}
+	/// Opaque bytes set by the originating [`Offer`].
+	///
+	/// From [`Offer::metadata`]; `None` if the invoice was created in response to a [`Refund`] or
+	/// if the [`Offer`] did not set it.
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`Offer::metadata`]: crate::offers::offer::Offer::metadata
+	pub fn metadata(&self) -> Option<Vec<u8>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.metadata();
+		ret.map(|inner_val| inner_val.clone())
+	}
 	/// The minimum amount required for a successful payment of a single item.
 	///
 	/// From [`Offer::amount`]; `None` if the invoice was created in response to a [`Refund`] or if
@@ -388,6 +484,18 @@ impl Bolt12Invoice {
 		let mut ret = this_lock.amount();
 		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
+	/// Features pertaining to the originating [`Offer`].
+	///
+	/// From [`Offer::offer_features`]; `None` if the invoice was created in response to a
+	/// [`Refund`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`Offer::offer_features`]: crate::offers::offer::Offer::offer_features
+	pub fn offer_features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::OfferFeatures>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_features();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// From [`Offer::absolute_expiry`] or [`Refund::absolute_expiry`].
@@ -397,6 +505,16 @@ impl Bolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// Paths to the recipient originating from publicly reachable nodes.
+	///
+	/// From [`Offer::paths`] or [`Refund::paths`].
+	///
+	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
+	pub fn message_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.message_paths();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported.
 	///
@@ -419,6 +537,22 @@ impl Bolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.issuer_signing_pubkey();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// An unpredictable series of bytes from the payer.
+	///
+	/// From [`InvoiceRequest::payer_metadata`] or [`Refund::payer_metadata`].
+	pub fn payer_metadata(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_metadata();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Features pertaining to requesting an invoice.
+	///
+	/// From [`InvoiceRequest::invoice_request_features`] or [`Refund::features`].
+	pub fn invoice_request_features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.invoice_request_features();
+		std::sync::Arc::new(crate::lightning_types::features::InvoiceRequestFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// The quantity of items requested or refunded for.
 	///

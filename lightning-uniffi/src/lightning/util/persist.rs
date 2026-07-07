@@ -517,4 +517,22 @@ impl UpdateName {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Convert this update name to a string slice.
+	///
+	/// This method is particularly useful when you need to use the update name
+	/// as part of a key in a key-value store or when logging.
+	///
+	/// # Examples
+	///
+	/// ```
+	/// use lightning::util::persist::UpdateName;
+	///
+	/// let update_name = UpdateName::from(42);
+	/// assert_eq!(update_name.as_str(), \"42\");
+	/// ```
+	pub fn as_str(&self) -> String {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_str();
+		ret.to_owned()
+	}
 }

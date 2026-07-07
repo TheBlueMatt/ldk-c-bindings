@@ -43,6 +43,12 @@ impl BlindedMessagePath {
 		let mut ret = this_lock.blinding_point();
 		ret
 	}
+	/// The [`BlindedHop`]s within the blinded path.
+	pub fn blinded_hops(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.blinded_hops();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::BlindedHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
 	/// Creates a new [`BlindedMessagePath`] from its constituent parts.
 	///
 	/// Useful when you need to reconstruct a blinded path from previously serialized components.

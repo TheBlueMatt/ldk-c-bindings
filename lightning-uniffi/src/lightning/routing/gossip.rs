@@ -33,6 +33,18 @@ impl NodeId {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Parse a NodeId from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+		match <lightning::routing::gossip::NodeId as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the string representation of a NodeId
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Create a new NodeId from a public key
 	#[uniffi::constructor]
 	pub fn from_pubkey(pubkey: bitcoin::secp256k1::PublicKey) -> Self {
@@ -47,6 +59,12 @@ impl NodeId {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Get the public key slice from this NodeId
+	pub fn as_slice(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_slice();
+		ret.iter().map(|inner_val| *inner_val).collect()
 	}
 	/// Get the public key as an array from this NodeId
 	pub fn as_array(&self) -> Vec<u8> {
@@ -150,6 +168,19 @@ impl NetworkGraph {
 	/// This will skip verification of if the channel is actually on-chain.
 	pub fn update_channel_from_announcement_no_lookup(&self, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<(), crate::LdkError> {
 		let mut ret = self.inner.update_channel_from_announcement_no_lookup(&*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Update channel from partial announcement data received via rapid gossip sync
+	///
+	/// `timestamp: u64`: Timestamp emulating the backdated original announcement receipt (by the
+	/// rapid gossip sync server)
+	///
+	/// All other parameters as used in [`msgs::UnsignedChannelAnnouncement`] fields.
+	pub fn add_channel_from_partial_announcement(&self, short_channel_id: u64, capacity_sats: Option<u64>, timestamp: u64, features: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>, node_id_1: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, node_id_2: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Result<(), crate::LdkError> {
+		let mut ret = self.inner.add_channel_from_partial_announcement(short_channel_id, capacity_sats.map(|inner_arg| inner_arg), timestamp, { let inner_lock = features.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = node_id_1.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = node_id_2.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -341,6 +372,36 @@ impl P2PGossipSync {
 	}
 }
 
+use crate::lightning::ln::msgs::BaseMessageHandler;
+/// P2PGossipSync can be used directly anywhere an implementation of BaseMessageHandler is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl BaseMessageHandler for P2PGossipSync {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner, their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner);
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
 /// Verifies the signature of a [`NodeAnnouncement`].
 ///
 /// Returns an error if it is invalid.
@@ -397,6 +458,10 @@ impl ChannelUpdateInfo {
 			Ok(res) => Ok(ChannelUpdateInfo { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Get the string representation of a ChannelUpdateInfo
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// The minimum value, which must be relayed to the next hop via the channel
 	pub fn get_htlc_minimum_msat(&self) -> u64 {
@@ -499,6 +564,20 @@ impl ChannelInfo {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a ChannelInfo
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
+	/// Protocol features of a channel communicated during its announcement
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::ChannelFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Protocol features of a channel communicated during its announcement
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 	/// Source node of the first direction of a channel
 	pub fn get_node_one(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
 		let inner_lock = self.inner.read().unwrap();
@@ -564,6 +643,12 @@ impl ChannelInfo {
 	/// Not stored if contains excess data to prevent DoS.
 	pub fn set_announcement_message(&self, val: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>>) {
 		self.inner.write().unwrap().announcement_message = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Returns a [`ChannelUpdateInfo`] based on the direction implied by the channel_flag.
+	pub fn get_directional_info(&self, channel_flags: u8) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.get_directional_info(channel_flags);
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 }
 
@@ -665,6 +750,27 @@ pub struct NodeAnnouncementDetails {
 }
 #[uniffi::export]
 impl NodeAnnouncementDetails {
+	/// Constructs a new NodeAnnouncementDetails given each field
+	#[uniffi::constructor]
+	pub fn new(features_arg: std::sync::Arc<crate::lightning_types::features::NodeFeatures>, last_update_arg: u32, rgb_arg: Vec<u8>, alias_arg: std::sync::Arc<crate::lightning::routing::gossip::NodeAlias>, addresses_arg: Vec<crate::lightning::ln::msgs::SocketAddress>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: std::sync::RwLock::new(lightning::routing::gossip::NodeAnnouncementDetails {
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			last_update: last_update_arg,
+			rgb: rgb_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+			alias: { let inner_lock = alias_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			addresses: addresses_arg.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?,
+		}) })
+	}
+	/// Protocol features the node announced support for
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Protocol features the node announced support for
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::NodeFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 	/// When the last known update to the node state was issued.
 	/// Value is opaque, as set in the announcement.
 	pub fn get_last_update(&self) -> u32 {
@@ -759,6 +865,14 @@ pub fn node_announcement_info_read(ser: Vec<u8>) -> Result<crate::lightning::rou
 	}
 }
 
+/// Protocol features the node announced support for
+#[uniffi::export]
+pub fn node_announcement_info_features(this: crate::lightning::routing::gossip::NodeAnnouncementInfo) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+	let this_native = this.into_native();
+	let mut ret = lightning::routing::gossip::NodeAnnouncementInfo::features(&this_native);
+	std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+}
+
 /// When the last known update to the node state was issued.
 ///
 /// Value may or may not be a timestamp, depending on the policy of the origin node.
@@ -835,6 +949,10 @@ impl NodeAlias {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a NodeAlias
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	pub fn get_a(&self) -> Vec<u8> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.0;
@@ -865,6 +983,10 @@ impl NodeInfo {
 			Ok(res) => Ok(NodeInfo { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Get the string representation of a NodeInfo
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// All valid channels a node has announced
 	pub fn get_channels(&self) -> Vec<u64> {

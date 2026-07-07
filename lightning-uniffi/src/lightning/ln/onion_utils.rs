@@ -92,7 +92,8 @@ pub enum LocalHTLCFailureReason {
 	/// - We read a deprecated failure code from disk that LDK no longer uses.
 	///
 	/// See <https://github.com/lightning/bolts/blob/master/04-onion-routing.md#returning-errors>
-	/// for latest defined error codes.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	UnknownFailureCode {
 		/// The bolt 04 failure code.
 		code: u16,

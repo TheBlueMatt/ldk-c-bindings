@@ -126,6 +126,10 @@ impl Hostname {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a Hostname
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Returns the length of the hostname.
 	pub fn len(&self) -> u8 {
 		let mut this_lock = self.inner.read().unwrap();

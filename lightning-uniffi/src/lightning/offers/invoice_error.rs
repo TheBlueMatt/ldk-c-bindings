@@ -39,6 +39,10 @@ impl InvoiceError {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a InvoiceError
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// The field in the [`InvoiceRequest`] or the [`Bolt12Invoice`] that contained an error.
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest

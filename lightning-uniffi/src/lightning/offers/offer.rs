@@ -103,6 +103,10 @@ impl OfferId {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a OfferId
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	pub fn get_a(&self) -> Vec<u8> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.0;
@@ -196,6 +200,18 @@ impl Offer {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Parse a Offer from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::offer::Offer as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the string representation of a Offer
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
 	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
 	/// for the selected chain.
@@ -204,11 +220,24 @@ impl Offer {
 		let mut ret = this_lock.chains();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
+	/// Opaque bytes set by the originator. Useful for authentication and validating fields since it
+	/// is reflected in `invoice_request` messages along with all the other fields from the `offer`.
+	pub fn metadata(&self) -> Option<Vec<u8>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.metadata();
+		ret.map(|inner_val| inner_val.clone())
+	}
 	/// The minimum amount required for a successful payment of a single item.
 	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.amount();
 		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
+	}
+	/// Features pertaining to the offer.
+	pub fn offer_features(&self) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_features();
+		std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
@@ -217,6 +246,13 @@ impl Offer {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
+	/// recipient privacy by obfuscating its node id.
+	pub fn paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.paths();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported.
 	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
@@ -336,6 +372,18 @@ pub struct CurrencyCode {
 }
 #[uniffi::export]
 impl CurrencyCode {
+	/// Parse a CurrencyCode from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::offer::CurrencyCode as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the string representation of a CurrencyCode
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Creates a new `CurrencyCode` from a 3-byte array.
 	///
 	/// Returns an error if the bytes are not valid UTF-8 or not all ASCII uppercase.
@@ -352,6 +400,12 @@ impl CurrencyCode {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.as_bytes();
 		ret.to_vec()
+	}
+	/// Returns the currency code as a string slice.
+	pub fn as_str(&self) -> String {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_str();
+		ret.to_owned()
 	}
 }
 
@@ -384,4 +438,11 @@ impl Quantity {
 pub struct CurrencyCodeError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::CurrencyCodeError>,
+}
+#[uniffi::export]
+impl CurrencyCodeError {
+	/// Get the string representation of a CurrencyCodeError
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 }

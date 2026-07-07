@@ -488,6 +488,18 @@ pub struct ChannelCounterparty {
 }
 #[uniffi::export]
 impl ChannelCounterparty {
+	/// Constructs a new ChannelCounterparty given each field
+	#[uniffi::constructor]
+	pub fn new(node_id_arg: bitcoin::secp256k1::PublicKey, features_arg: std::sync::Arc<crate::lightning_types::features::InitFeatures>, unspendable_punishment_reserve_arg: u64, forwarding_info_arg: Option<std::sync::Arc<crate::lightning::ln::channel_state::CounterpartyForwardingInfo>>, outbound_htlc_minimum_msat_arg: Option<u64>, outbound_htlc_maximum_msat_arg: Option<u64>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_state::ChannelCounterparty {
+			node_id: node_id_arg,
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			unspendable_punishment_reserve: unspendable_punishment_reserve_arg,
+			forwarding_info: forwarding_info_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			outbound_htlc_minimum_msat: outbound_htlc_minimum_msat_arg.map(|inner_arg| inner_arg),
+			outbound_htlc_maximum_msat: outbound_htlc_maximum_msat_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
 	/// Serialize the ChannelCounterparty object into a byte array which can be read by ChannelCounterparty::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -509,6 +521,20 @@ impl ChannelCounterparty {
 	/// The node_id of our counterparty
 	pub fn set_node_id(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().node_id = val;
+	}
+	/// The Features the channel counterparty provided upon last connection.
+	/// Useful for routing as it is the most up-to-date copy of the counterparty's features and
+	/// many routing-relevant features are present in the init context.
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The Features the channel counterparty provided upon last connection.
+	/// Useful for routing as it is the most up-to-date copy of the counterparty's features and
+	/// many routing-relevant features are present in the init context.
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::InitFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The value, in satoshis, that must always be held in the channel for our counterparty. This
 	/// value ensures that if our counterparty broadcasts a revoked state, we can punish them by
@@ -591,6 +617,41 @@ pub struct ChannelDetails {
 }
 #[uniffi::export]
 impl ChannelDetails {
+	/// Constructs a new ChannelDetails given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_arg: std::sync::Arc<crate::lightning::ln::channel_state::ChannelCounterparty>, funding_txo_arg: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>, channel_type_arg: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>, short_channel_id_arg: Option<u64>, outbound_scid_alias_arg: Option<u64>, inbound_scid_alias_arg: Option<u64>, channel_value_satoshis_arg: u64, unspendable_punishment_reserve_arg: Option<u64>, user_channel_id_arg: u128, feerate_sat_per_1000_weight_arg: Option<u32>, outbound_capacity_msat_arg: u64, next_outbound_htlc_limit_msat_arg: u64, next_outbound_htlc_minimum_msat_arg: u64, inbound_capacity_msat_arg: u64, confirmations_required_arg: Option<u32>, confirmations_arg: Option<u32>, force_close_spend_delay_arg: Option<u16>, is_outbound_arg: bool, is_channel_ready_arg: bool, channel_shutdown_state_arg: Option<crate::lightning::ln::channel_state::ChannelShutdownState>, is_usable_arg: bool, is_announced_arg: bool, inbound_htlc_minimum_msat_arg: Option<u64>, inbound_htlc_maximum_msat_arg: Option<u64>, config_arg: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfig>>, pending_inbound_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::channel_state::InboundHTLCDetails>>, pending_outbound_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::channel_state::OutboundHTLCDetails>>, funding_redeem_script_arg: Option<bitcoin::script::ScriptBuf>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_state::ChannelDetails {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			counterparty: { let inner_lock = counterparty_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			funding_txo: funding_txo_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			channel_type: channel_type_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			short_channel_id: short_channel_id_arg.map(|inner_arg| inner_arg),
+			outbound_scid_alias: outbound_scid_alias_arg.map(|inner_arg| inner_arg),
+			inbound_scid_alias: inbound_scid_alias_arg.map(|inner_arg| inner_arg),
+			channel_value_satoshis: channel_value_satoshis_arg,
+			unspendable_punishment_reserve: unspendable_punishment_reserve_arg.map(|inner_arg| inner_arg),
+			user_channel_id: user_channel_id_arg,
+			feerate_sat_per_1000_weight: feerate_sat_per_1000_weight_arg.map(|inner_arg| inner_arg),
+			outbound_capacity_msat: outbound_capacity_msat_arg,
+			next_outbound_htlc_limit_msat: next_outbound_htlc_limit_msat_arg,
+			next_outbound_htlc_minimum_msat: next_outbound_htlc_minimum_msat_arg,
+			inbound_capacity_msat: inbound_capacity_msat_arg,
+			confirmations_required: confirmations_required_arg.map(|inner_arg| inner_arg),
+			confirmations: confirmations_arg.map(|inner_arg| inner_arg),
+			force_close_spend_delay: force_close_spend_delay_arg.map(|inner_arg| inner_arg),
+			is_outbound: is_outbound_arg,
+			is_channel_ready: is_channel_ready_arg,
+			channel_shutdown_state: channel_shutdown_state_arg.map(|inner_arg| inner_arg.into_native()),
+			is_usable: is_usable_arg,
+			is_announced: is_announced_arg,
+			inbound_htlc_minimum_msat: inbound_htlc_minimum_msat_arg.map(|inner_arg| inner_arg),
+			inbound_htlc_maximum_msat: inbound_htlc_maximum_msat_arg.map(|inner_arg| inner_arg),
+			config: config_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			pending_inbound_htlcs: pending_inbound_htlcs_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+			pending_outbound_htlcs: pending_outbound_htlcs_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+			funding_redeem_script: funding_redeem_script_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
 	/// Serialize the ChannelDetails object into a byte array which can be read by ChannelDetails::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -650,6 +711,28 @@ impl ChannelDetails {
 	/// exchange `splice_locked` messages with our peer).
 	pub fn set_funding_txo(&self, val: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>) {
 		self.inner.write().unwrap().funding_txo = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// The features which this channel operates with. See individual features for more info.
+	///
+	/// `None` until negotiation completes and the channel type is finalized.
+	///
+	/// When a channel is spliced, this continues to refer to the original pre-splice channel
+	/// state until the splice transaction reaches sufficient confirmations to be locked (and we
+	/// exchange `splice_locked` messages with our peer).
+	pub fn get_channel_type(&self) -> Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_type;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The features which this channel operates with. See individual features for more info.
+	///
+	/// `None` until negotiation completes and the channel type is finalized.
+	///
+	/// When a channel is spliced, this continues to refer to the original pre-splice channel
+	/// state until the splice transaction reaches sufficient confirmations to be locked (and we
+	/// exchange `splice_locked` messages with our peer).
+	pub fn set_channel_type(&self, val: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>) {
+		self.inner.write().unwrap().channel_type = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// The position of the funding transaction in the chain. None if the funding transaction has
 	/// not yet been confirmed and the channel fully opened.

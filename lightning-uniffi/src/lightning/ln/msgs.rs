@@ -31,6 +31,10 @@ pub struct DecodeError {
 }
 #[uniffi::export]
 impl DecodeError {
+	/// Get the string representation of a DecodeError
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -58,6 +62,15 @@ pub struct Init {
 }
 #[uniffi::export]
 impl Init {
+	/// Constructs a new Init given each field
+	#[uniffi::constructor]
+	pub fn new(features_arg: std::sync::Arc<crate::lightning_types::features::InitFeatures>, networks_arg: Option<Vec<bitcoin::constants::ChainHash>>, remote_network_address_arg: Option<crate::lightning::ln::msgs::SocketAddress>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: std::sync::RwLock::new(lightning::ln::msgs::Init {
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			networks: networks_arg.map(|inner_arg| inner_arg.into_iter().map(|inner_arg| inner_arg).collect()),
+			remote_network_address: remote_network_address_arg.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).transpose()?,
+		}) })
+	}
 	/// Serialize the Init object into a byte array which can be read by Init::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -69,6 +82,16 @@ impl Init {
 			Ok(res) => Ok(Init { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// The relevant features which the sender supports.
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The relevant features which the sender supports.
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::InitFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Indicates chains the sender is interested in.
 	///
@@ -349,6 +372,30 @@ pub struct CommonOpenChannelFields {
 }
 #[uniffi::export]
 impl CommonOpenChannelFields {
+	/// Constructs a new CommonOpenChannelFields given each field
+	#[uniffi::constructor]
+	pub fn new(chain_hash_arg: bitcoin::constants::ChainHash, temporary_channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, funding_satoshis_arg: u64, dust_limit_satoshis_arg: u64, max_htlc_value_in_flight_msat_arg: u64, htlc_minimum_msat_arg: u64, commitment_feerate_sat_per_1000_weight_arg: u32, to_self_delay_arg: u16, max_accepted_htlcs_arg: u16, funding_pubkey_arg: bitcoin::secp256k1::PublicKey, revocation_basepoint_arg: bitcoin::secp256k1::PublicKey, payment_basepoint_arg: bitcoin::secp256k1::PublicKey, delayed_payment_basepoint_arg: bitcoin::secp256k1::PublicKey, htlc_basepoint_arg: bitcoin::secp256k1::PublicKey, first_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, channel_flags_arg: u8, shutdown_scriptpubkey_arg: Option<bitcoin::script::ScriptBuf>, channel_type_arg: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::CommonOpenChannelFields {
+			chain_hash: chain_hash_arg,
+			temporary_channel_id: { let inner_lock = temporary_channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			funding_satoshis: funding_satoshis_arg,
+			dust_limit_satoshis: dust_limit_satoshis_arg,
+			max_htlc_value_in_flight_msat: max_htlc_value_in_flight_msat_arg,
+			htlc_minimum_msat: htlc_minimum_msat_arg,
+			commitment_feerate_sat_per_1000_weight: commitment_feerate_sat_per_1000_weight_arg,
+			to_self_delay: to_self_delay_arg,
+			max_accepted_htlcs: max_accepted_htlcs_arg,
+			funding_pubkey: funding_pubkey_arg,
+			revocation_basepoint: revocation_basepoint_arg,
+			payment_basepoint: payment_basepoint_arg,
+			delayed_payment_basepoint: delayed_payment_basepoint_arg,
+			htlc_basepoint: htlc_basepoint_arg,
+			first_per_commitment_point: first_per_commitment_point_arg,
+			channel_flags: channel_flags_arg,
+			shutdown_scriptpubkey: shutdown_scriptpubkey_arg.map(|inner_arg| inner_arg),
+			channel_type: channel_type_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}) }
+	}
 	/// The genesis hash of the blockchain where the channel is to be opened
 	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
 		let inner_lock = self.inner.read().unwrap();
@@ -534,6 +581,18 @@ impl CommonOpenChannelFields {
 	/// collaboratively close
 	pub fn set_shutdown_scriptpubkey(&self, val: Option<bitcoin::script::ScriptBuf>) {
 		self.inner.write().unwrap().shutdown_scriptpubkey = val.map(|inner_arg| inner_arg);
+	}
+	/// The channel type that this channel will represent. As defined in the latest
+	/// specification, this field is required. However, it is an `Option` for legacy reasons.
+	pub fn get_channel_type(&self) -> Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_type;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The channel type that this channel will represent. As defined in the latest
+	/// specification, this field is required. However, it is an `Option` for legacy reasons.
+	pub fn set_channel_type(&self, val: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>) {
+		self.inner.write().unwrap().channel_type = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// The [`ChannelParameters`] for this channel.
 	pub fn channel_parameters(&self) -> std::sync::Arc<crate::lightning::ln::msgs::ChannelParameters> {
@@ -774,6 +833,27 @@ pub struct CommonAcceptChannelFields {
 }
 #[uniffi::export]
 impl CommonAcceptChannelFields {
+	/// Constructs a new CommonAcceptChannelFields given each field
+	#[uniffi::constructor]
+	pub fn new(temporary_channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, dust_limit_satoshis_arg: u64, max_htlc_value_in_flight_msat_arg: u64, htlc_minimum_msat_arg: u64, minimum_depth_arg: u32, to_self_delay_arg: u16, max_accepted_htlcs_arg: u16, funding_pubkey_arg: bitcoin::secp256k1::PublicKey, revocation_basepoint_arg: bitcoin::secp256k1::PublicKey, payment_basepoint_arg: bitcoin::secp256k1::PublicKey, delayed_payment_basepoint_arg: bitcoin::secp256k1::PublicKey, htlc_basepoint_arg: bitcoin::secp256k1::PublicKey, first_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, shutdown_scriptpubkey_arg: Option<bitcoin::script::ScriptBuf>, channel_type_arg: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::CommonAcceptChannelFields {
+			temporary_channel_id: { let inner_lock = temporary_channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			dust_limit_satoshis: dust_limit_satoshis_arg,
+			max_htlc_value_in_flight_msat: max_htlc_value_in_flight_msat_arg,
+			htlc_minimum_msat: htlc_minimum_msat_arg,
+			minimum_depth: minimum_depth_arg,
+			to_self_delay: to_self_delay_arg,
+			max_accepted_htlcs: max_accepted_htlcs_arg,
+			funding_pubkey: funding_pubkey_arg,
+			revocation_basepoint: revocation_basepoint_arg,
+			payment_basepoint: payment_basepoint_arg,
+			delayed_payment_basepoint: delayed_payment_basepoint_arg,
+			htlc_basepoint: htlc_basepoint_arg,
+			first_per_commitment_point: first_per_commitment_point_arg,
+			shutdown_scriptpubkey: shutdown_scriptpubkey_arg.map(|inner_arg| inner_arg),
+			channel_type: channel_type_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}) }
+	}
 	/// The same `temporary_channel_id` received from the initiator's `open_channel2` or `open_channel` message.
 	pub fn get_temporary_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
@@ -921,6 +1001,24 @@ impl CommonAcceptChannelFields {
 	/// collaboratively close
 	pub fn set_shutdown_scriptpubkey(&self, val: Option<bitcoin::script::ScriptBuf>) {
 		self.inner.write().unwrap().shutdown_scriptpubkey = val.map(|inner_arg| inner_arg);
+	}
+	/// The channel type that this channel will represent. As defined in the latest
+	/// specification, this field is required. However, it is an `Option` for legacy reasons.
+	///
+	/// This is required to match the equivalent field in [`OpenChannel`] or [`OpenChannelV2`]'s
+	/// [`CommonOpenChannelFields::channel_type`].
+	pub fn get_channel_type(&self) -> Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_type;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The channel type that this channel will represent. As defined in the latest
+	/// specification, this field is required. However, it is an `Option` for legacy reasons.
+	///
+	/// This is required to match the equivalent field in [`OpenChannel`] or [`OpenChannelV2`]'s
+	/// [`CommonOpenChannelFields::channel_type`].
+	pub fn set_channel_type(&self, val: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>) {
+		self.inner.write().unwrap().channel_type = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 }
 
@@ -3771,6 +3869,20 @@ pub struct UnsignedNodeAnnouncement {
 }
 #[uniffi::export]
 impl UnsignedNodeAnnouncement {
+	/// Constructs a new UnsignedNodeAnnouncement given each field
+	#[uniffi::constructor]
+	pub fn new(features_arg: std::sync::Arc<crate::lightning_types::features::NodeFeatures>, timestamp_arg: u32, node_id_arg: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, rgb_arg: Vec<u8>, alias_arg: std::sync::Arc<crate::lightning::routing::gossip::NodeAlias>, addresses_arg: Vec<crate::lightning::ln::msgs::SocketAddress>, excess_address_data_arg: Vec<u8>, excess_data_arg: Vec<u8>) -> Result<Self, crate::LdkError> {
+		Ok(Self { inner: std::sync::RwLock::new(lightning::ln::msgs::UnsignedNodeAnnouncement {
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			timestamp: timestamp_arg,
+			node_id: { let inner_lock = node_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			rgb: rgb_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+			alias: { let inner_lock = alias_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			addresses: addresses_arg.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?,
+			excess_address_data: excess_address_data_arg,
+			excess_data: excess_data_arg,
+		}) })
+	}
 	/// Serialize the UnsignedNodeAnnouncement object into a byte array which can be read by UnsignedNodeAnnouncement::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -3782,6 +3894,16 @@ impl UnsignedNodeAnnouncement {
 			Ok(res) => Ok(UnsignedNodeAnnouncement { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// The advertised features
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The advertised features
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::NodeFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// A strictly monotonic announcement counter, with gaps allowed
 	pub fn get_timestamp(&self) -> u32 {
@@ -3937,6 +4059,20 @@ pub struct UnsignedChannelAnnouncement {
 }
 #[uniffi::export]
 impl UnsignedChannelAnnouncement {
+	/// Constructs a new UnsignedChannelAnnouncement given each field
+	#[uniffi::constructor]
+	pub fn new(features_arg: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>, chain_hash_arg: bitcoin::constants::ChainHash, short_channel_id_arg: u64, node_id_1_arg: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, node_id_2_arg: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, bitcoin_key_1_arg: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, bitcoin_key_2_arg: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, excess_data_arg: Vec<u8>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::UnsignedChannelAnnouncement {
+			features: { let inner_lock = features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			chain_hash: chain_hash_arg,
+			short_channel_id: short_channel_id_arg,
+			node_id_1: { let inner_lock = node_id_1_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			node_id_2: { let inner_lock = node_id_2_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			bitcoin_key_1: { let inner_lock = bitcoin_key_1_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			bitcoin_key_2: { let inner_lock = bitcoin_key_2_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			excess_data: excess_data_arg,
+		}) }
+	}
 	/// Serialize the UnsignedChannelAnnouncement object into a byte array which can be read by UnsignedChannelAnnouncement::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -3948,6 +4084,16 @@ impl UnsignedChannelAnnouncement {
 			Ok(res) => Ok(UnsignedChannelAnnouncement { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// The advertised channel features
+	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.features;
+		std::sync::Arc::new(crate::lightning_types::features::ChannelFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The advertised channel features
+	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>) {
+		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The genesis hash of the blockchain where the channel is to be opened
 	pub fn get_chain_hash(&self) -> bitcoin::constants::ChainHash {
@@ -4907,305 +5053,219 @@ pub enum MessageSendEvent {
 	/// Used to indicate that we've accepted a channel open and should send the accept_channel
 	/// message provided to the given peer.
 	SendAcceptChannel {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::AcceptChannel>,
 	},
 	/// Used to indicate that we've accepted a V2 channel open and should send the accept_channel2
 	/// message provided to the given peer.
 	SendAcceptChannelV2 {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::AcceptChannelV2>,
 	},
 	/// Used to indicate that we've initiated a channel open and should send the open_channel
 	/// message provided to the given peer.
 	SendOpenChannel {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>,
 	},
 	/// Used to indicate that we've initiated a V2 channel open and should send the open_channel2
 	/// message provided to the given peer.
 	SendOpenChannelV2 {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannelV2>,
 	},
 	/// Used to indicate that a funding_created message should be sent to the peer with the given node_id.
 	SendFundingCreated {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::FundingCreated>,
 	},
 	/// Used to indicate that a funding_signed message should be sent to the peer with the given node_id.
 	SendFundingSigned {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::FundingSigned>,
 	},
 	/// Used to indicate that a stfu message should be sent to the peer with the given node id.
 	SendStfu {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::Stfu>,
 	},
 	/// Used to indicate that a splice_init message should be sent to the peer with the given node id.
 	SendSpliceInit {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceInit>,
 	},
 	/// Used to indicate that a splice_ack message should be sent to the peer with the given node id.
 	SendSpliceAck {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceAck>,
 	},
 	/// Used to indicate that a splice_locked message should be sent to the peer with the given node id.
 	SendSpliceLocked {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceLocked>,
 	},
 	/// Used to indicate that a tx_add_input message should be sent to the peer with the given node_id.
 	SendTxAddInput {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxAddInput>,
 	},
 	/// Used to indicate that a tx_add_output message should be sent to the peer with the given node_id.
 	SendTxAddOutput {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxAddOutput>,
 	},
 	/// Used to indicate that a tx_remove_input message should be sent to the peer with the given node_id.
 	SendTxRemoveInput {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxRemoveInput>,
 	},
 	/// Used to indicate that a tx_remove_output message should be sent to the peer with the given node_id.
 	SendTxRemoveOutput {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxRemoveOutput>,
 	},
 	/// Used to indicate that a tx_complete message should be sent to the peer with the given node_id.
 	SendTxComplete {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxComplete>,
 	},
 	/// Used to indicate that a tx_signatures message should be sent to the peer with the given node_id.
 	SendTxSignatures {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxSignatures>,
 	},
 	/// Used to indicate that a tx_init_rbf message should be sent to the peer with the given node_id.
 	SendTxInitRbf {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxInitRbf>,
 	},
 	/// Used to indicate that a tx_ack_rbf message should be sent to the peer with the given node_id.
 	SendTxAckRbf {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxAckRbf>,
 	},
 	/// Used to indicate that a tx_abort message should be sent to the peer with the given node_id.
 	SendTxAbort {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::TxAbort>,
 	},
 	/// Used to indicate that a channel_ready message should be sent to the peer with the given node_id.
 	SendChannelReady {
-		/// The node_id of the node which should receive these message(s)
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The channel_ready message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelReady>,
 	},
 	/// Used to indicate that an announcement_signatures message should be sent to the peer with the given node_id.
 	SendAnnouncementSignatures {
-		/// The node_id of the node which should receive these message(s)
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The announcement_signatures message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::AnnouncementSignatures>,
 	},
 	/// Used to indicate that a series of HTLC update messages, as well as a commitment_signed
-	/// message should be sent to the peer with the given node_id.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	UpdateHTLCs {
-		/// The node_id of the node which should receive these message(s)
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The channel_id associated with all the update messages.
 		channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
-		/// The update messages which should be sent. ALL messages in the struct should be sent!
 		updates: std::sync::Arc<crate::lightning::ln::msgs::CommitmentUpdate>,
 	},
 	/// Used to indicate that a revoke_and_ack message should be sent to the peer with the given node_id.
 	SendRevokeAndACK {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::RevokeAndACK>,
 	},
 	/// Used to indicate that a closing_signed message should be sent to the peer with the given node_id.
 	SendClosingSigned {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingSigned>,
 	},
 	/// Used to indicate that a `closing_complete` message should be sent to the peer with the given `node_id`.
 	SendClosingComplete {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingComplete>,
 	},
 	/// Used to indicate that a `closing_sig` message should be sent to the peer with the given `node_id`.
 	SendClosingSig {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingSig>,
 	},
 	/// Used to indicate that a shutdown message should be sent to the peer with the given node_id.
 	SendShutdown {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::Shutdown>,
 	},
 	/// Used to indicate that a channel_reestablish message should be sent to the peer with the given node_id.
 	SendChannelReestablish {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The message which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelReestablish>,
 	},
 	/// Used to send a channel_announcement and channel_update to a specific peer, likely on
-	/// initial connection to ensure our peers know about our channels.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	SendChannelAnnouncement {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The channel_announcement which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>,
-		/// The followup channel_update which should be sent.
 		update_msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>,
 	},
 	/// Used to indicate that a channel_announcement and channel_update should be broadcast to all
-	/// peers (except the peer with node_id either msg.contents.node_id_1 or msg.contents.node_id_2).
-	///
-	/// Note that after doing so, you very likely (unless you did so very recently) want to
-	/// broadcast a node_announcement (e.g. via [`PeerManager::broadcast_node_announcement`]). This
-	/// ensures that any nodes which see our channel_announcement also have a relevant
-	/// node_announcement, including relevant feature flags which may be important for routing
-	/// through or to us.
-	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	BroadcastChannelAnnouncement {
-		/// The channel_announcement which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>,
-		/// The followup channel_update which should be sent.
 		update_msg: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>>,
 	},
 	/// Used to indicate that a channel_update should be broadcast to all peers.
 	BroadcastChannelUpdate {
-		/// The channel_update which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>,
 	},
 	/// Used to indicate that a node_announcement should be broadcast to all peers.
 	BroadcastNodeAnnouncement {
-		/// The node_announcement which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>,
 	},
 	/// Used to indicate that a channel_update should be sent to a single peer.
-	/// In contrast to [`Self::BroadcastChannelUpdate`], this is used when the channel is a
-	/// private channel and we shouldn't be informing all of our peers of channel parameters.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	SendChannelUpdate {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The channel_update which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>,
 	},
 	/// Broadcast an error downstream to be handled
 	HandleError {
-		/// The node_id of the node which should receive this message
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The action which should be taken.
 		action: crate::lightning::ln::msgs::ErrorAction,
 	},
 	/// Query a peer for channels with funding transaction UTXOs in a block range.
 	SendChannelRangeQuery {
-		/// The node_id of this message recipient
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The query_channel_range which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::QueryChannelRange>,
 	},
 	/// Request routing gossip messages from a peer for a list of channels identified by
 	/// their short_channel_ids.
 	SendShortIdsQuery {
-		/// The node_id of this message recipient
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The query_short_channel_ids which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::QueryShortChannelIds>,
 	},
 	/// Sends a reply to a channel range query. This may be one of several SendReplyChannelRange events
 	/// emitted during processing of the query.
 	SendReplyChannelRange {
-		/// The node_id of this message recipient
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The reply_channel_range which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyChannelRange>,
 	},
 	/// Sends a timestamp filter for inbound gossip. This should be sent on each new connection to
 	/// enable receiving gossip messages from the peer.
 	SendGossipTimestampFilter {
-		/// The node_id of this message recipient
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The gossip_timestamp_filter which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::GossipTimestampFilter>,
 	},
 	/// Sends a channel partner Peer Storage of our backup which they should store.
-	/// This should be sent on each new connection to the channel partner or whenever we want
-	/// them to update the backup that they store.
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	SendPeerStorage {
-		/// The node_id of this message recipient
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The peer_storage which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::PeerStorage>,
 	},
 	/// Sends a channel partner their own peer storage which we store and update when they send
 	/// a [`PeerStorage`].
 	SendPeerStorageRetrieval {
-		/// The node_id of this message recipient
 		node_id: bitcoin::secp256k1::PublicKey,
-		/// The peer_storage_retrieval which should be sent.
 		msg: std::sync::Arc<crate::lightning::ln::msgs::PeerStorageRetrieval>,
 	},
 }
@@ -5542,6 +5602,533 @@ impl MessageSendEvent {
 			},
 		}
 	}
+}
+
+/// A trait to describe an object which handles when peers connect + disconnect and generates
+/// outbound messages.
+///
+/// It acts as a supertrait for all the P2P message handlers and can contribute to the
+/// [`InitFeatures`] which we send to peers or decide to refuse connection to peers.
+#[uniffi::export(with_foreign)]
+pub trait BaseMessageHandler: Send + Sync {
+	/// Gets the list of pending events which were generated by previous actions, clearing the list
+	/// in the process.
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent>;
+	/// Indicates a connection to the peer failed/an existing connection was lost.
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey);
+	/// Gets the node feature flags which this handler itself supports. All available handlers are
+	/// queried similarly and their feature flags are OR'd together to form the [`NodeFeatures`]
+	/// which are broadcasted in our [`NodeAnnouncement`] message.
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures>;
+	/// Gets the init feature flags which should be sent to the given peer. All available handlers
+	/// are queried similarly and their feature flags are OR'd together to form the [`InitFeatures`]
+	/// which are sent in our [`Init`] message.
+	///
+	/// Note that this method is called before [`Self::peer_connected`].
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures>;
+	/// Handle a peer (re)connecting.
+	///
+	/// May return an `Err(())` to indicate that we should immediately disconnect from the peer
+	/// (e.g. because the features they support are not sufficient to communicate with us).
+	///
+	/// Note, of course, that other message handlers may wish to communicate with the peer, which
+	/// disconnecting them will prevent.
+	///
+	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of BaseMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct BaseMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn BaseMessageHandler>,
+}
+impl lightning::ln::msgs::BaseMessageHandler for BaseMessageHandlerAdapter {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = self.inner.peer_disconnected(their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
+		let mut ret = self.inner.provided_node_features();
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
+		let mut ret = self.inner.provided_init_features(their_node_id);
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
+		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+
+/// A trait to describe an object which can receive channel messages.
+///
+/// Messages MAY be called in parallel when they originate from different `their_node_ids`, however
+/// they MUST NOT be called in parallel when the two calls have the same `their_node_id`.
+#[uniffi::export(with_foreign)]
+pub trait ChannelMessageHandler: Send + Sync {
+	/// Gets the list of pending events which were generated by previous actions, clearing the list
+	/// in the process.
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent>;
+	/// Indicates a connection to the peer failed/an existing connection was lost.
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey);
+	/// Gets the node feature flags which this handler itself supports. All available handlers are
+	/// queried similarly and their feature flags are OR'd together to form the [`NodeFeatures`]
+	/// which are broadcasted in our [`NodeAnnouncement`] message.
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures>;
+	/// Gets the init feature flags which should be sent to the given peer. All available handlers
+	/// are queried similarly and their feature flags are OR'd together to form the [`InitFeatures`]
+	/// which are sent in our [`Init`] message.
+	///
+	/// Note that this method is called before [`Self::peer_connected`].
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures>;
+	/// Handle a peer (re)connecting.
+	///
+	/// May return an `Err(())` to indicate that we should immediately disconnect from the peer
+	/// (e.g. because the features they support are not sufficient to communicate with us).
+	///
+	/// Note, of course, that other message handlers may wish to communicate with the peer, which
+	/// disconnecting them will prevent.
+	///
+	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+	/// Handle an incoming `open_channel` message from the given peer.
+	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>);
+	/// Handle an incoming `open_channel2` message from the given peer.
+	fn handle_open_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannelV2>);
+	/// Handle an incoming `accept_channel` message from the given peer.
+	fn handle_accept_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::AcceptChannel>);
+	/// Handle an incoming `accept_channel2` message from the given peer.
+	fn handle_accept_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::AcceptChannelV2>);
+	/// Handle an incoming `funding_created` message from the given peer.
+	fn handle_funding_created(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::FundingCreated>);
+	/// Handle an incoming `funding_signed` message from the given peer.
+	fn handle_funding_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::FundingSigned>);
+	/// Handle an incoming `channel_ready` message from the given peer.
+	fn handle_channel_ready(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelReady>);
+	/// Handle an incoming `peer_storage` message from the given peer.
+	fn handle_peer_storage(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::PeerStorage>);
+	/// Handle an incoming `peer_storage_retrieval` message from the given peer.
+	fn handle_peer_storage_retrieval(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::PeerStorageRetrieval>);
+	/// Handle an incoming `shutdown` message from the given peer.
+	fn handle_shutdown(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Shutdown>);
+	/// Handle an incoming `closing_signed` message from the given peer.
+	fn handle_closing_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingSigned>);
+	/// Handle an incoming `stfu` message from the given peer.
+	fn handle_stfu(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Stfu>);
+	/// Handle an incoming `splice_init` message from the given peer.
+	fn handle_splice_init(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceInit>);
+	/// Handle an incoming `splice_ack` message from the given peer.
+	fn handle_splice_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceAck>);
+	/// Handle an incoming `splice_locked` message from the given peer.
+	fn handle_splice_locked(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceLocked>);
+	/// Handle an incoming `tx_add_input message` from the given peer.
+	fn handle_tx_add_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAddInput>);
+	/// Handle an incoming `tx_add_output` message from the given peer.
+	fn handle_tx_add_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAddOutput>);
+	/// Handle an incoming `tx_remove_input` message from the given peer.
+	fn handle_tx_remove_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxRemoveInput>);
+	/// Handle an incoming `tx_remove_output` message from the given peer.
+	fn handle_tx_remove_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxRemoveOutput>);
+	/// Handle an incoming `tx_complete message` from the given peer.
+	fn handle_tx_complete(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxComplete>);
+	/// Handle an incoming `tx_signatures` message from the given peer.
+	fn handle_tx_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxSignatures>);
+	/// Handle an incoming `tx_init_rbf` message from the given peer.
+	fn handle_tx_init_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxInitRbf>);
+	/// Handle an incoming `tx_ack_rbf` message from the given peer.
+	fn handle_tx_ack_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAckRbf>);
+	/// Handle an incoming `tx_abort message` from the given peer.
+	fn handle_tx_abort(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAbort>);
+	/// Handle an incoming `update_add_htlc` message from the given peer.
+	fn handle_update_add_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>);
+	/// Handle an incoming `update_fulfill_htlc` message from the given peer.
+	fn handle_update_fulfill_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFulfillHTLC>);
+	/// Handle an incoming `update_fail_htlc` message from the given peer.
+	fn handle_update_fail_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFailHTLC>);
+	/// Handle an incoming `update_fail_malformed_htlc` message from the given peer.
+	fn handle_update_fail_malformed_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFailMalformedHTLC>);
+	/// Handle an incoming `commitment_signed` message from the given peer.
+	fn handle_commitment_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::CommitmentSigned>);
+	/// Handle a batch of incoming `commitment_signed` message from the given peer.
+	fn handle_commitment_signed_batch(&self, their_node_id: bitcoin::secp256k1::PublicKey, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, batch: Vec<std::sync::Arc<crate::lightning::ln::msgs::CommitmentSigned>>);
+	/// Handle an incoming `revoke_and_ack` message from the given peer.
+	fn handle_revoke_and_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::RevokeAndACK>);
+	/// Handle an incoming `update_fee` message from the given peer.
+	fn handle_update_fee(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFee>);
+	/// Handle an incoming `announcement_signatures` message from the given peer.
+	fn handle_announcement_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::AnnouncementSignatures>);
+	/// Handle an incoming `channel_reestablish` message from the given peer.
+	fn handle_channel_reestablish(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelReestablish>);
+	/// Handle an incoming `channel_update` message from the given peer.
+	fn handle_channel_update(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>);
+	/// Handle an incoming `error` message from the given peer.
+	fn handle_error(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ErrorMessage>);
+	/// Gets the chain hashes for this `ChannelMessageHandler` indicating which chains it supports.
+	///
+	/// If it's `None`, then no particular network chain hash compatibility will be enforced when
+	/// connecting to peers.
+	fn get_chain_hashes(&self) -> Option<Vec<bitcoin::constants::ChainHash>>;
+	/// Indicates that a message was received from any peer for any handler.
+	/// Called before the message is passed to the appropriate handler.
+	/// Useful for indicating that a network connection is active.
+	///
+	/// Note: Since this function is called frequently, it should be as
+	/// efficient as possible for its intended purpose.
+	fn message_received(&self);
+}
+
+/// A holder for a (possibly foreign-language) implementation of ChannelMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct ChannelMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn ChannelMessageHandler>,
+}
+impl lightning::ln::msgs::BaseMessageHandler for ChannelMessageHandlerAdapter {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = self.inner.peer_disconnected(their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
+		let mut ret = self.inner.provided_node_features();
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
+		let mut ret = self.inner.provided_init_features(their_node_id);
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
+		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+impl lightning::ln::msgs::ChannelMessageHandler for ChannelMessageHandlerAdapter {
+	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::OpenChannel) {
+		let mut ret = self.inner.handle_open_channel(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_open_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::OpenChannelV2) {
+		let mut ret = self.inner.handle_open_channel_v2(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_accept_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::AcceptChannel) {
+		let mut ret = self.inner.handle_accept_channel(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_accept_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::AcceptChannelV2) {
+		let mut ret = self.inner.handle_accept_channel_v2(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_funding_created(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::FundingCreated) {
+		let mut ret = self.inner.handle_funding_created(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::FundingCreated { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_funding_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::FundingSigned) {
+		let mut ret = self.inner.handle_funding_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::FundingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_channel_ready(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ChannelReady) {
+		let mut ret = self.inner.handle_channel_ready(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReady { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_peer_storage(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::PeerStorage) {
+		let mut ret = self.inner.handle_peer_storage(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorage { inner: std::sync::RwLock::new(msg) }));
+		ret
+	}
+	fn handle_peer_storage_retrieval(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::PeerStorageRetrieval) {
+		let mut ret = self.inner.handle_peer_storage_retrieval(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorageRetrieval { inner: std::sync::RwLock::new(msg) }));
+		ret
+	}
+	fn handle_shutdown(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Shutdown) {
+		let mut ret = self.inner.handle_shutdown(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Shutdown { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_closing_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ClosingSigned) {
+		let mut ret = self.inner.handle_closing_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_stfu(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Stfu) {
+		let mut ret = self.inner.handle_stfu(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Stfu { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_splice_init(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::SpliceInit) {
+		let mut ret = self.inner.handle_splice_init(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceInit { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_splice_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::SpliceAck) {
+		let mut ret = self.inner.handle_splice_ack(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceAck { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_splice_locked(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::SpliceLocked) {
+		let mut ret = self.inner.handle_splice_locked(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceLocked { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_add_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAddInput) {
+		let mut ret = self.inner.handle_tx_add_input(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAddInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_add_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAddOutput) {
+		let mut ret = self.inner.handle_tx_add_output(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAddOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_remove_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxRemoveInput) {
+		let mut ret = self.inner.handle_tx_remove_input(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_remove_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxRemoveOutput) {
+		let mut ret = self.inner.handle_tx_remove_output(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_complete(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxComplete) {
+		let mut ret = self.inner.handle_tx_complete(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxComplete { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxSignatures) {
+		let mut ret = self.inner.handle_tx_signatures(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_init_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxInitRbf) {
+		let mut ret = self.inner.handle_tx_init_rbf(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxInitRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_ack_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAckRbf) {
+		let mut ret = self.inner.handle_tx_ack_rbf(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAckRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_tx_abort(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAbort) {
+		let mut ret = self.inner.handle_tx_abort(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAbort { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_update_add_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateAddHTLC) {
+		let mut ret = self.inner.handle_update_add_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateAddHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_update_fulfill_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::UpdateFulfillHTLC) {
+		let mut ret = self.inner.handle_update_fulfill_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFulfillHTLC { inner: std::sync::RwLock::new(msg) }));
+		ret
+	}
+	fn handle_update_fail_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateFailHTLC) {
+		let mut ret = self.inner.handle_update_fail_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_update_fail_malformed_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateFailMalformedHTLC) {
+		let mut ret = self.inner.handle_update_fail_malformed_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailMalformedHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_commitment_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::CommitmentSigned) {
+		let mut ret = self.inner.handle_commitment_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_commitment_signed_batch(&self, their_node_id: bitcoin::secp256k1::PublicKey, channel_id: lightning::ln::types::ChannelId, batch: Vec<lightning::ln::msgs::CommitmentSigned>) {
+		let mut ret = self.inner.handle_commitment_signed_batch(their_node_id, std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), batch.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentSigned { inner: std::sync::RwLock::new(inner_ret) })).collect());
+		ret
+	}
+	fn handle_revoke_and_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::RevokeAndACK) {
+		let mut ret = self.inner.handle_revoke_and_ack(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::RevokeAndACK { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_update_fee(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateFee) {
+		let mut ret = self.inner.handle_update_fee(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFee { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_announcement_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::AnnouncementSignatures) {
+		let mut ret = self.inner.handle_announcement_signatures(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AnnouncementSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_channel_reestablish(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ChannelReestablish) {
+		let mut ret = self.inner.handle_channel_reestablish(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReestablish { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_channel_update(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ChannelUpdate) {
+		let mut ret = self.inner.handle_channel_update(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn handle_error(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ErrorMessage) {
+		let mut ret = self.inner.handle_error(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ErrorMessage { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn get_chain_hashes(&self) -> Option<Vec<bitcoin::constants::ChainHash>> {
+		let mut ret = self.inner.get_chain_hashes();
+		ret.map(|inner_arg| inner_arg.into_iter().map(|inner_arg| inner_arg).collect())
+	}
+	fn message_received(&self) {
+		let mut ret = self.inner.message_received();
+		ret
+	}
+}
+
+/// A handler for received [`OnionMessage`]s and for providing generated ones to send.
+#[uniffi::export(with_foreign)]
+pub trait OnionMessageHandler: Send + Sync {
+	/// Gets the list of pending events which were generated by previous actions, clearing the list
+	/// in the process.
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent>;
+	/// Indicates a connection to the peer failed/an existing connection was lost.
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey);
+	/// Gets the node feature flags which this handler itself supports. All available handlers are
+	/// queried similarly and their feature flags are OR'd together to form the [`NodeFeatures`]
+	/// which are broadcasted in our [`NodeAnnouncement`] message.
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures>;
+	/// Gets the init feature flags which should be sent to the given peer. All available handlers
+	/// are queried similarly and their feature flags are OR'd together to form the [`InitFeatures`]
+	/// which are sent in our [`Init`] message.
+	///
+	/// Note that this method is called before [`Self::peer_connected`].
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures>;
+	/// Handle a peer (re)connecting.
+	///
+	/// May return an `Err(())` to indicate that we should immediately disconnect from the peer
+	/// (e.g. because the features they support are not sufficient to communicate with us).
+	///
+	/// Note, of course, that other message handlers may wish to communicate with the peer, which
+	/// disconnecting them will prevent.
+	///
+	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+	/// Handle an incoming `onion_message` message from the given peer.
+	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>);
+	/// Returns the next pending onion message for the peer with the given node id.
+	///
+	/// Note that onion messages can only be provided upstream via this method and *not* via
+	/// [`BaseMessageHandler::get_and_clear_pending_msg_events`].
+	fn next_onion_message_for_peer(&self, peer_node_id: bitcoin::secp256k1::PublicKey) -> Option<std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>>;
+	/// Performs actions that should happen roughly every ten seconds after startup. Allows handlers
+	/// to drop any buffered onion messages intended for prospective peerst.
+	fn timer_tick_occurred(&self);
+}
+
+/// A holder for a (possibly foreign-language) implementation of OnionMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct OnionMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn OnionMessageHandler>,
+}
+impl lightning::ln::msgs::BaseMessageHandler for OnionMessageHandlerAdapter {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = self.inner.peer_disconnected(their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
+		let mut ret = self.inner.provided_node_features();
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
+		let mut ret = self.inner.provided_init_features(their_node_id);
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
+		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+impl lightning::ln::msgs::OnionMessageHandler for OnionMessageHandlerAdapter {
+	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::OnionMessage) {
+		let mut ret = self.inner.handle_onion_message(peer_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		ret
+	}
+	fn next_onion_message_for_peer(&self, peer_node_id: bitcoin::secp256k1::PublicKey) -> Option<lightning::ln::msgs::OnionMessage> {
+		let mut ret = self.inner.next_onion_message_for_peer(peer_node_id);
+		ret.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })
+	}
+	fn timer_tick_occurred(&self) {
+		let mut ret = self.inner.timer_tick_occurred();
+		ret
+	}
+}
+
+/// A handler which can only be used to send messages.
+///
+/// This is implemented by [`ChainMonitor`].
+///
+/// [`ChainMonitor`]: crate::chain::chainmonitor::ChainMonitor
+#[uniffi::export(with_foreign)]
+pub trait SendOnlyMessageHandler: Send + Sync {
+	/// Gets the list of pending events which were generated by previous actions, clearing the list
+	/// in the process.
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent>;
+	/// Indicates a connection to the peer failed/an existing connection was lost.
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey);
+	/// Gets the node feature flags which this handler itself supports. All available handlers are
+	/// queried similarly and their feature flags are OR'd together to form the [`NodeFeatures`]
+	/// which are broadcasted in our [`NodeAnnouncement`] message.
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures>;
+	/// Gets the init feature flags which should be sent to the given peer. All available handlers
+	/// are queried similarly and their feature flags are OR'd together to form the [`InitFeatures`]
+	/// which are sent in our [`Init`] message.
+	///
+	/// Note that this method is called before [`Self::peer_connected`].
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures>;
+	/// Handle a peer (re)connecting.
+	///
+	/// May return an `Err(())` to indicate that we should immediately disconnect from the peer
+	/// (e.g. because the features they support are not sufficient to communicate with us).
+	///
+	/// Note, of course, that other message handlers may wish to communicate with the peer, which
+	/// disconnecting them will prevent.
+	///
+	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of SendOnlyMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct SendOnlyMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn SendOnlyMessageHandler>,
+}
+impl lightning::ln::msgs::BaseMessageHandler for SendOnlyMessageHandlerAdapter {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = self.inner.peer_disconnected(their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
+		let mut ret = self.inner.provided_node_features();
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
+		let mut ret = self.inner.provided_init_features(their_node_id);
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
+		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+impl lightning::ln::msgs::SendOnlyMessageHandler for SendOnlyMessageHandlerAdapter {
 }
 
 /// Information communicated in the onion to the recipient for multi-part tracking and proof that

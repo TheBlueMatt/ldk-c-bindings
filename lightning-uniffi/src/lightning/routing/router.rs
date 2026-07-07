@@ -147,6 +147,19 @@ pub struct RouteHop {
 }
 #[uniffi::export]
 impl RouteHop {
+	/// Constructs a new RouteHop given each field
+	#[uniffi::constructor]
+	pub fn new(pubkey_arg: bitcoin::secp256k1::PublicKey, node_features_arg: std::sync::Arc<crate::lightning_types::features::NodeFeatures>, short_channel_id_arg: u64, channel_features_arg: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>, fee_msat_arg: u64, cltv_expiry_delta_arg: u32, maybe_announced_channel_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::RouteHop {
+			pubkey: pubkey_arg,
+			node_features: { let inner_lock = node_features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			short_channel_id: short_channel_id_arg,
+			channel_features: { let inner_lock = channel_features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			fee_msat: fee_msat_arg,
+			cltv_expiry_delta: cltv_expiry_delta_arg,
+			maybe_announced_channel: maybe_announced_channel_arg,
+		}) }
+	}
 	/// Serialize the RouteHop object into a byte array which can be read by RouteHop::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -169,6 +182,18 @@ impl RouteHop {
 	pub fn set_pubkey(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().pubkey = val;
 	}
+	/// The node_announcement features of the node at this hop. For the last hop, these may be
+	/// amended to match the features present in the invoice this node generated.
+	pub fn get_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.node_features;
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The node_announcement features of the node at this hop. For the last hop, these may be
+	/// amended to match the features present in the invoice this node generated.
+	pub fn set_node_features(&self, val: std::sync::Arc<crate::lightning_types::features::NodeFeatures>) {
+		self.inner.write().unwrap().node_features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 	/// The channel that should be used from the previous hop to reach this node.
 	pub fn get_short_channel_id(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
@@ -178,6 +203,18 @@ impl RouteHop {
 	/// The channel that should be used from the previous hop to reach this node.
 	pub fn set_short_channel_id(&self, val: u64) {
 		self.inner.write().unwrap().short_channel_id = val;
+	}
+	/// The channel_announcement features of the channel that should be used from the previous hop
+	/// to reach this node.
+	pub fn get_channel_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_features;
+		std::sync::Arc::new(crate::lightning_types::features::ChannelFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The channel_announcement features of the channel that should be used from the previous hop
+	/// to reach this node.
+	pub fn set_channel_features(&self, val: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>) {
+		self.inner.write().unwrap().channel_features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The fee taken on this hop (for paying for the use of the *next* channel in the path).
 	/// If this is the last hop in [`Path::hops`]:
@@ -249,6 +286,16 @@ pub struct TrampolineHop {
 }
 #[uniffi::export]
 impl TrampolineHop {
+	/// Constructs a new TrampolineHop given each field
+	#[uniffi::constructor]
+	pub fn new(pubkey_arg: bitcoin::secp256k1::PublicKey, node_features_arg: std::sync::Arc<crate::lightning_types::features::NodeFeatures>, fee_msat_arg: u64, cltv_expiry_delta_arg: u32) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::routing::router::TrampolineHop {
+			pubkey: pubkey_arg,
+			node_features: { let inner_lock = node_features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			fee_msat: fee_msat_arg,
+			cltv_expiry_delta: cltv_expiry_delta_arg,
+		}) }
+	}
 	/// Serialize the TrampolineHop object into a byte array which can be read by TrampolineHop::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -270,6 +317,16 @@ impl TrampolineHop {
 	/// The node_id of the node at this hop.
 	pub fn set_pubkey(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().pubkey = val;
+	}
+	/// The node_announcement features of the node at this hop.
+	pub fn get_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.node_features;
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The node_announcement features of the node at this hop.
+	pub fn set_node_features(&self, val: std::sync::Arc<crate::lightning_types::features::NodeFeatures>) {
+		self.inner.write().unwrap().node_features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The fee this hop should use to pay for routing towards the next Trampoline hop, or to the
 	/// recipient if this is the last Trampoline hop.
@@ -491,6 +548,10 @@ impl Route {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a Route
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// The list of [`Path`]s taken for a single (potentially-)multi-part payment. If no
 	/// [`BlindedTail`]s are present, then the pubkey of the last [`RouteHop`] in each path must be
 	/// the same.
@@ -649,9 +710,9 @@ pub struct PaymentParameters {
 impl PaymentParameters {
 	/// Constructs a new PaymentParameters given each field
 	#[uniffi::constructor]
-	pub fn new(payee_arg: std::sync::Arc<crate::lightning::routing::router::Payee>, expiry_time_arg: Option<u64>, max_total_cltv_expiry_delta_arg: u32, max_path_count_arg: u8, max_path_length_arg: u8, max_channel_saturation_power_of_half_arg: u8, previously_failed_channels_arg: Vec<u64>, previously_failed_blinded_path_idxs_arg: Vec<u64>) -> Self {
+	pub fn new(payee_arg: crate::lightning::routing::router::Payee, expiry_time_arg: Option<u64>, max_total_cltv_expiry_delta_arg: u32, max_path_count_arg: u8, max_path_length_arg: u8, max_channel_saturation_power_of_half_arg: u8, previously_failed_channels_arg: Vec<u64>, previously_failed_blinded_path_idxs_arg: Vec<u64>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::routing::router::PaymentParameters {
-			payee: { let inner_lock = payee_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			payee: payee_arg.into_native(),
 			expiry_time: expiry_time_arg.map(|inner_arg| inner_arg),
 			max_total_cltv_expiry_delta: max_total_cltv_expiry_delta_arg,
 			max_path_count: max_path_count_arg,
@@ -676,14 +737,14 @@ impl PaymentParameters {
 		}
 	}
 	/// Information about the payee, such as their features and route hints for their channels.
-	pub fn get_payee(&self) -> std::sync::Arc<crate::lightning::routing::router::Payee> {
+	pub fn get_payee(&self) -> crate::lightning::routing::router::Payee {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.payee;
-		std::sync::Arc::new(crate::lightning::routing::router::Payee { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+		crate::lightning::routing::router::Payee::from_native(inner_val)
 	}
 	/// Information about the payee, such as their features and route hints for their channels.
-	pub fn set_payee(&self, val: std::sync::Arc<crate::lightning::routing::router::Payee>) {
-		self.inner.write().unwrap().payee = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	pub fn set_payee(&self, val: crate::lightning::routing::router::Payee) {
+		self.inner.write().unwrap().payee = val.into_native();
 	}
 	/// Expiration of a payment to the payee, in seconds relative to the UNIX epoch.
 	pub fn get_expiry_time(&self) -> Option<u64> {
@@ -971,44 +1032,68 @@ impl RouteParametersConfig {
 
 /// The recipient of a payment, differing based on whether they've hidden their identity with route
 /// blinding.
-#[derive(uniffi::Object)]
-pub struct Payee {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::routing::router::Payee>,
+#[derive(Clone, uniffi::Enum)]
+pub enum Payee {
+	/// The recipient provided blinded paths and payinfo to reach them. The blinded paths themselves
+	/// will be included in the final [`Route`].
+	Blinded {
+		/// Aggregated routing info and blinded paths, for routing to the payee without knowing their
+		/// node id.
+		route_hints: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>,
+		/// Features supported by the payee.
+		///
+		/// May be set from the payee's invoice. May be `None` if the invoice does not contain any
+		/// features.
+		features: Option<std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures>>,
+	},
+	/// The recipient included these route hints in their BOLT11 invoice.
+	Clear {
+		/// The node id of the payee.
+		node_id: bitcoin::secp256k1::PublicKey,
+		/// Hints for routing to the payee, containing channels connecting the payee to public nodes.
+		route_hints: Vec<std::sync::Arc<crate::lightning_types::routing::RouteHint>>,
+		/// Features supported by the payee.
+		///
+		/// May be set from the payee's invoice or via [`for_keysend`]. May be `None` if the invoice
+		/// does not contain any features.
+		///
+		/// [`for_keysend`]: PaymentParameters::for_keysend
+		features: Option<std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>>,
+		/// The minimum CLTV delta at the end of the route. This value must not be zero.
+		final_cltv_expiry_delta: u32,
+	},
 }
-#[uniffi::export]
 impl Payee {
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::routing::router::Payee::Blinded { .. } => "Blinded".to_owned(),
-			lightning::routing::router::Payee::Clear { .. } => "Clear".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::routing::router::Payee) -> Self {
+		match native {
+			lightning::routing::router::Payee::Blinded { route_hints, features, .. } => Payee::Blinded {
+				route_hints: route_hints.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
+				features: features.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt12InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
+			},
+			lightning::routing::router::Payee::Clear { node_id, route_hints, features, final_cltv_expiry_delta, .. } => Payee::Clear {
+				node_id: Clone::clone(node_id),
+				route_hints: route_hints.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
+				features: features.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
+				final_cltv_expiry_delta: *final_cltv_expiry_delta,
+			},
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of Payee are mapped"),
 		}
 	}
-	/// Returns the route_hints of a Blinded, or None for other variants
-	pub fn blinded_route_hints(&self) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>> {
-		if let lightning::routing::router::Payee::Blinded { route_hints, .. } = &*self.inner.read().unwrap() {
-			Some(route_hints.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect())
-		} else { None }
-	}
-	/// Returns the node_id of a Clear, or None for other variants
-	pub fn clear_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
-		if let lightning::routing::router::Payee::Clear { node_id, .. } = &*self.inner.read().unwrap() {
-			Some(Clone::clone(node_id))
-		} else { None }
-	}
-	/// Returns the route_hints of a Clear, or None for other variants
-	pub fn clear_route_hints(&self) -> Option<Vec<std::sync::Arc<crate::lightning_types::routing::RouteHint>>> {
-		if let lightning::routing::router::Payee::Clear { route_hints, .. } = &*self.inner.read().unwrap() {
-			Some(route_hints.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect())
-		} else { None }
-	}
-	/// Returns the final_cltv_expiry_delta of a Clear, or None for other variants
-	pub fn clear_final_cltv_expiry_delta(&self) -> Option<u32> {
-		if let lightning::routing::router::Payee::Clear { final_cltv_expiry_delta, .. } = &*self.inner.read().unwrap() {
-			Some(*final_cltv_expiry_delta)
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::routing::router::Payee {
+		match self {
+			Payee::Blinded { route_hints, features, } => lightning::routing::router::Payee::Blinded {
+				route_hints: route_hints.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+				features: features.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			},
+			Payee::Clear { node_id, route_hints, features, final_cltv_expiry_delta, } => lightning::routing::router::Payee::Clear {
+				node_id: node_id,
+				route_hints: route_hints.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+				features: features.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+				final_cltv_expiry_delta: final_cltv_expiry_delta,
+			},
+		}
 	}
 }

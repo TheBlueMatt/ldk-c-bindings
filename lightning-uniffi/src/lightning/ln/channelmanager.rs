@@ -1860,6 +1860,30 @@ impl ChannelManager {
 		let mut ret = self.inner.current_best_block();
 		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(ret) })
 	}
+	/// Fetches the set of [`NodeFeatures`] flags that are provided by or required by
+	/// [`ChannelManager`].
+	pub fn node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = self.inner.node_features();
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Fetches the set of [`ChannelFeatures`] flags that are provided by or required by
+	/// [`ChannelManager`].
+	pub fn channel_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelFeatures> {
+		let mut ret = self.inner.channel_features();
+		std::sync::Arc::new(crate::lightning_types::features::ChannelFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Fetches the set of [`ChannelTypeFeatures`] flags that are provided by or required by
+	/// [`ChannelManager`].
+	pub fn channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
+		let mut ret = self.inner.channel_type_features();
+		std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Fetches the set of [`InitFeatures`] flags that are provided by or required by
+	/// [`ChannelManager`].
+	pub fn init_features(&self) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = self.inner.init_features();
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
 	/// Creates an [`OfferBuilder`] such that the [`Offer`] it builds is recognized by the
 	/// [`ChannelManager`] when handling [`InvoiceRequest`] messages for the offer. The offer's
 	/// expiration will be `absolute_expiry` if `Some`, otherwise it will not expire.
@@ -2030,6 +2054,36 @@ impl NodeIdLookUp for ChannelManager {
 	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
 		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner, short_channel_id);
 		ret.map(|inner_ret| inner_ret)
+	}
+}
+
+use crate::lightning::ln::msgs::BaseMessageHandler;
+/// ChannelManager can be used directly anywhere an implementation of BaseMessageHandler is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl BaseMessageHandler for ChannelManager {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner, their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner);
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 
@@ -2397,4 +2451,12 @@ impl Bolt11InvoiceParameters {
 	pub fn set_payment_hash(&self, val: Option<lightning_types::payment::PaymentHash>) {
 		self.inner.write().unwrap().payment_hash = val.map(|inner_arg| inner_arg);
 	}
+}
+
+/// Fetches the set of [`InitFeatures`] flags that are provided by or required by
+/// [`ChannelManager`].
+#[uniffi::export]
+pub fn provided_init_features(config: std::sync::Arc<crate::lightning::util::config::UserConfig>) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+	let mut ret = lightning::ln::channelmanager::provided_init_features(&*config.inner.read().unwrap());
+	std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 }

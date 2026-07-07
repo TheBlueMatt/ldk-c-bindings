@@ -42,6 +42,10 @@ impl ChannelId {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a ChannelId
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	pub fn get_a(&self) -> Vec<u8> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.0;

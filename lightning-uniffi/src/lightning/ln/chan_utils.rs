@@ -9,6 +9,45 @@
 //! Various utilities for building scripts related to channels. These are
 //! largely of interest for those implementing the traits on [`crate::sign`] by hand.
 
+/// Maximum number of in-flight HTLCs in each direction allowed by the lightning protocol.
+///
+/// 483 for non-zero-fee-commitment channels and 114 for zero-fee-commitment channels.
+///
+/// Actual maximums can be set equal to or below this value by each channel participant.
+#[uniffi::export]
+pub fn max_htlcs(channel_type: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> u16 {
+	let mut ret = lightning::ln::chan_utils::max_htlcs(&*channel_type.inner.read().unwrap());
+	ret
+}
+
+/// Gets the weight for an HTLC-Success transaction.
+#[uniffi::export]
+pub fn htlc_success_tx_weight(channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> u64 {
+	let mut ret = lightning::ln::chan_utils::htlc_success_tx_weight(&*channel_type_features.inner.read().unwrap());
+	ret
+}
+
+/// Gets the weight of a single input-output pair in externally funded HTLC-success transactions
+#[uniffi::export]
+pub fn aggregated_htlc_success_input_output_pair_weight(channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> u64 {
+	let mut ret = lightning::ln::chan_utils::aggregated_htlc_success_input_output_pair_weight(&*channel_type_features.inner.read().unwrap());
+	ret
+}
+
+/// Gets the weight for an HTLC-Timeout transaction.
+#[uniffi::export]
+pub fn htlc_timeout_tx_weight(channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> u64 {
+	let mut ret = lightning::ln::chan_utils::htlc_timeout_tx_weight(&*channel_type_features.inner.read().unwrap());
+	ret
+}
+
+/// Gets the weight of a single input-output pair in externally funded HTLC-timeout transactions
+#[uniffi::export]
+pub fn aggregated_htlc_timeout_input_output_pair_weight(channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> u64 {
+	let mut ret = lightning::ln::chan_utils::aggregated_htlc_timeout_input_output_pair_weight(&*channel_type_features.inner.read().unwrap());
+	ret
+}
+
 /// Describes the type of HTLC claim as determined by analyzing the witness.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum HTLCClaim {
@@ -359,6 +398,14 @@ pub fn get_revokeable_redeemscript(revocation_key: std::sync::Arc<crate::lightni
 	ret
 }
 
+/// Returns the script for the countersigner's (i.e. non-broadcaster's) output on a commitment
+/// transaction based on the channel type.
+#[uniffi::export]
+pub fn get_countersigner_payment_script(channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>, payment_key: bitcoin::secp256k1::PublicKey) -> bitcoin::script::ScriptBuf {
+	let mut ret = lightning::ln::chan_utils::get_countersigner_payment_script(&*channel_type_features.inner.read().unwrap(), &payment_key);
+	ret
+}
+
 /// Information about an HTLC as it appears in a commitment transaction
 #[derive(uniffi::Object)]
 pub struct HTLCOutputInCommitment {
@@ -462,11 +509,32 @@ impl HTLCOutputInCommitment {
 	}
 }
 
+/// Gets the witness redeemscript for an HTLC output in a commitment transaction. Note that htlc
+/// does not need to have its previous_output_index filled.
+#[uniffi::export]
+pub fn get_htlc_redeemscript(htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>, channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>, keys: std::sync::Arc<crate::lightning::ln::chan_utils::TxCreationKeys>) -> bitcoin::script::ScriptBuf {
+	let mut ret = lightning::ln::chan_utils::get_htlc_redeemscript(&*htlc.inner.read().unwrap(), &*channel_type_features.inner.read().unwrap(), &*keys.inner.read().unwrap());
+	ret
+}
+
 /// Gets the redeemscript for a funding output from the two funding public keys.
 /// Note that the order of funding public keys does not matter.
 #[uniffi::export]
 pub fn make_funding_redeemscript(broadcaster: bitcoin::secp256k1::PublicKey, countersignatory: bitcoin::secp256k1::PublicKey) -> bitcoin::script::ScriptBuf {
 	let mut ret = lightning::ln::chan_utils::make_funding_redeemscript(&broadcaster, &countersignatory);
+	ret
+}
+
+/// Builds an unsigned HTLC-Success or HTLC-Timeout transaction from the given channel and HTLC
+/// parameters. This is used by [`TrustedCommitmentTransaction::get_htlc_sigs`] to fetch the
+/// transaction which needs signing, and can be used to construct an HTLC transaction which is
+/// broadcastable given a counterparty HTLC signature.
+///
+/// Panics if htlc.transaction_output_index.is_none() (as such HTLCs do not appear in the
+/// commitment transaction).
+#[uniffi::export]
+pub fn build_htlc_transaction(commitment_txid: bitcoin::hash_types::Txid, feerate_per_kw: u32, contest_delay: u16, htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>, channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>, broadcaster_delayed_payment_key: std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentKey>, revocation_key: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationKey>) -> bitcoin::transaction::Transaction {
+	let mut ret = lightning::ln::chan_utils::build_htlc_transaction(&commitment_txid, feerate_per_kw, contest_delay, &*htlc.inner.read().unwrap(), &*channel_type_features.inner.read().unwrap(), &*broadcaster_delayed_payment_key.inner.read().unwrap(), &*revocation_key.inner.read().unwrap());
 	ret
 }
 
@@ -510,6 +578,20 @@ pub struct ChannelTransactionParameters {
 }
 #[uniffi::export]
 impl ChannelTransactionParameters {
+	/// Constructs a new ChannelTransactionParameters given each field
+	#[uniffi::constructor]
+	pub fn new(holder_pubkeys_arg: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys>, holder_selected_contest_delay_arg: u16, is_outbound_from_holder_arg: bool, counterparty_parameters_arg: Option<std::sync::Arc<crate::lightning::ln::chan_utils::CounterpartyChannelTransactionParameters>>, funding_outpoint_arg: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>, splice_parent_funding_txid_arg: Option<bitcoin::hash_types::Txid>, channel_type_features_arg: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>, channel_value_satoshis_arg: u64) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::chan_utils::ChannelTransactionParameters {
+			holder_pubkeys: { let inner_lock = holder_pubkeys_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			holder_selected_contest_delay: holder_selected_contest_delay_arg,
+			is_outbound_from_holder: is_outbound_from_holder_arg,
+			counterparty_parameters: counterparty_parameters_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			funding_outpoint: funding_outpoint_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			splice_parent_funding_txid: splice_parent_funding_txid_arg.map(|inner_arg| inner_arg),
+			channel_type_features: { let inner_lock = channel_type_features_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			channel_value_satoshis: channel_value_satoshis_arg,
+		}) }
+	}
 	/// Serialize the ChannelTransactionParameters object into a byte array which can be read by ChannelTransactionParameters::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -606,6 +688,18 @@ impl ChannelTransactionParameters {
 	pub fn set_splice_parent_funding_txid(&self, val: Option<bitcoin::hash_types::Txid>) {
 		self.inner.write().unwrap().splice_parent_funding_txid = val.map(|inner_arg| inner_arg);
 	}
+	/// This channel's type, as negotiated during channel open. For old objects where this field
+	/// wasn't serialized, it will default to static_remote_key at deserialization.
+	pub fn get_channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_type_features;
+		std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// This channel's type, as negotiated during channel open. For old objects where this field
+	/// wasn't serialized, it will default to static_remote_key at deserialization.
+	pub fn set_channel_type_features(&self, val: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) {
+		self.inner.write().unwrap().channel_type_features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 	/// The value locked in the channel, denominated in satoshis.
 	pub fn get_channel_value_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
@@ -621,6 +715,12 @@ impl ChannelTransactionParameters {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.is_populated();
 		ret
+	}
+	/// Returns the counterparty's pubkeys.
+	pub fn counterparty_pubkeys(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.counterparty_pubkeys();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 }
 

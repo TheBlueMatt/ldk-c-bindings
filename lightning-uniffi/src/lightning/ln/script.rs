@@ -30,10 +30,29 @@ impl ShutdownScript {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Get the string representation of a ShutdownScript
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Converts the shutdown script into the underlying [`ScriptBuf`].
 	pub fn into_inner(&self) -> bitcoin::script::ScriptBuf {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.into_inner();
+		ret
+	}
+	/// Returns the [`PublicKey`] used for a P2WPKH shutdown script if constructed directly from it.
+	pub fn as_legacy_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_legacy_pubkey();
+		ret.map(|inner_val| Clone::clone(inner_val))
+	}
+	/// Returns whether the shutdown script is compatible with the features as defined by BOLT #2.
+	///
+	/// Specifically, checks for compliance with feature `option_shutdown_anysegwit` and/or
+	/// `option_simple_close`.
+	pub fn is_compatible(&self, features: std::sync::Arc<crate::lightning_types::features::InitFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_compatible(&*features.inner.read().unwrap());
 		ret
 	}
 }
