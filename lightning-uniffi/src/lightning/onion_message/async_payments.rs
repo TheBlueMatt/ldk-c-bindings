@@ -44,6 +44,11 @@ pub trait AsyncPaymentsMessageHandler: Send + Sync {
 	/// Handle a [`ReleaseHeldHtlc`] message. If authentication of the message succeeds, an HTLC
 	/// should be released to the corresponding payee.
 	fn handle_release_held_htlc(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ReleaseHeldHtlc>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext);
+	/// Release any [`AsyncPaymentsMessage`]s that need to be sent.
+	///
+	/// Typically, this is used for messages initiating an async payment flow rather than in response
+	/// to another message.
+	fn async_payments_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of AsyncPaymentsMessageHandler,
@@ -77,6 +82,10 @@ impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for A
 	fn handle_release_held_htlc(&self, message: lightning::onion_message::async_payments::ReleaseHeldHtlc, context: lightning::blinded_path::message::AsyncPaymentsContext) {
 		let mut ret = self.inner.handle_release_held_htlc(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
 		ret
+	}
+	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::async_payments::AsyncPaymentsMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+		let mut ret = self.inner.async_payments_message_handler_release_pending_messages();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }
 

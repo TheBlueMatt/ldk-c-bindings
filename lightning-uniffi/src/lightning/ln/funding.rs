@@ -14,7 +14,7 @@ pub enum SpliceContribution {
 	/// When funds are added to a channel.
 	SpliceIn {
 		/// The amount to contribute to the splice.
-		value: bitcoin::amount::Amount,
+		value: crate::custom_types::SatAmount,
 		/// The inputs included in the splice's funding transaction to meet the contributed amount
 		/// plus fees. Any excess amount will be sent to a change output.
 		inputs: Vec<std::sync::Arc<crate::lightning::ln::funding::FundingTxInput>>,

@@ -155,9 +155,10 @@ uniffi::custom_type!(Network, String, {
 	},
 });
 
-/// A bitcoin amount, passed across the FFI as a count of satoshis.
-pub use bitcoin::amount::Amount;
-uniffi::custom_type!(Amount, u64, {
+/// A bitcoin amount, passed across the FFI as a count of satoshis. (Named SatAmount as
+/// Amount refers to the BOLT12 offer amount.)
+pub use bitcoin::amount::Amount as SatAmount;
+uniffi::custom_type!(SatAmount, u64, {
 	remote,
 	lower: |amount| amount.to_sat(),
 	try_lift: |v| Ok(bitcoin::amount::Amount::from_sat(v)),

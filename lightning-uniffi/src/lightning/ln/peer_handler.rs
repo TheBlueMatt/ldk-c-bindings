@@ -40,6 +40,10 @@ impl OffersMessageHandler for IgnoringMessageHandler {
 		let mut ret = lightning::onion_message::offers::OffersMessageHandler::handle_message(&*self.inner.read().unwrap(), message.into_native(), context.map(|inner_arg| inner_arg.into_native()), responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOffersMessageResponseInstruction { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(orig_b) }), } })
 	}
+	fn offers_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions> {
+		let mut ret = lightning::onion_message::offers::OffersMessageHandler::release_pending_messages(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOffersMessageMessageSendInstructions { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
+	}
 }
 
 use crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandler;
@@ -71,6 +75,10 @@ impl AsyncPaymentsMessageHandler for IgnoringMessageHandler {
 		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_release_held_htlc(&*self.inner.read().unwrap(), { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native());
 		ret
 	}
+	fn async_payments_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions> {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::release_pending_messages(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions { a: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
+	}
 }
 
 use crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler;
@@ -85,6 +93,10 @@ impl DNSResolverMessageHandler for IgnoringMessageHandler {
 	fn handle_dnssec_proof(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>) {
 		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_proof(&*self.inner.read().unwrap(), { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
+	}
+	fn d_n_s_resolver_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions> {
+		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::release_pending_messages(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleDNSResolverMessageMessageSendInstructions { a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 	}
 }
 

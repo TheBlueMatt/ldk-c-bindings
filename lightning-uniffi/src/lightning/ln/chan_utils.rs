@@ -57,7 +57,7 @@ pub fn build_commitment_secret(commitment_seed: Vec<u8>, idx: u64) -> Result<Vec
 
 /// Build a closing transaction
 #[uniffi::export]
-pub fn build_closing_transaction(to_holder_value_sat: bitcoin::amount::Amount, to_counterparty_value_sat: bitcoin::amount::Amount, to_holder_script: bitcoin::script::ScriptBuf, to_counterparty_script: bitcoin::script::ScriptBuf, funding_outpoint: bitcoin::transaction::OutPoint) -> bitcoin::transaction::Transaction {
+pub fn build_closing_transaction(to_holder_value_sat: crate::custom_types::SatAmount, to_counterparty_value_sat: crate::custom_types::SatAmount, to_holder_script: bitcoin::script::ScriptBuf, to_counterparty_script: bitcoin::script::ScriptBuf, funding_outpoint: bitcoin::transaction::OutPoint) -> bitcoin::transaction::Transaction {
 	let mut ret = lightning::ln::chan_utils::build_closing_transaction(to_holder_value_sat, to_counterparty_value_sat, to_holder_script, to_counterparty_script, funding_outpoint);
 	ret
 }
@@ -455,7 +455,7 @@ impl HTLCOutputInCommitment {
 	/// Converts HTLC's value with millisatoshi precision into [bitcoin::Amount] with satoshi precision.
 	/// Typically this conversion is needed when transitioning from LN into base-layer Bitcoin,
 	/// e. g. in commitment transactions.
-	pub fn to_bitcoin_amount(&self) -> bitcoin::amount::Amount {
+	pub fn to_bitcoin_amount(&self) -> crate::custom_types::SatAmount {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.to_bitcoin_amount();
 		ret

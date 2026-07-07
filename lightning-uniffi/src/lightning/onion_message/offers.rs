@@ -28,6 +28,11 @@ pub trait OffersMessageHandler: Send + Sync {
 	///
 	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
 	fn handle_message(&self, message: crate::lightning::onion_message::offers::OffersMessage, context: Option<crate::lightning::blinded_path::message::OffersContext>, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleOffersMessageResponseInstruction>;
+	/// Releases any [`OffersMessage`]s that need to be sent.
+	///
+	/// Typically, this is used for messages initiating a payment flow rather than in response to
+	/// another message. The latter should use the return value of [`Self::handle_message`].
+	fn offers_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of OffersMessageHandler,
@@ -41,6 +46,10 @@ impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHan
 	fn handle_message(&self, message: lightning::onion_message::offers::OffersMessage, context: Option<lightning::blinded_path::message::OffersContext>, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::ResponseInstruction)> {
 		let mut ret = self.inner.handle_message(crate::lightning::onion_message::offers::OffersMessage::from_native(&message), context.map(|inner_ret| crate::lightning::blinded_path::message::OffersContext::from_native(&inner_ret)), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
+	}
+	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+		let mut ret = self.inner.offers_message_handler_release_pending_messages();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }
 

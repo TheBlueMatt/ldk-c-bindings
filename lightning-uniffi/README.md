@@ -91,8 +91,9 @@ iteratively. Currently mapped:
    chain members exports only one impl: traits whose adapters fill substitution slots win (eg
    `InMemorySigner` exports the flattened `EcdsaChannelSigner`, usable anywhere a signer is
    expected), and other conflicting traits are skipped.
-   Trait methods with default implementations are not exposed to foreign implementations - the
-   native default is used.
+   Trait methods with default implementations are generally not exposed to foreign
+   implementations - the native default is used (but see the stateless-default exception
+   below).
  * Traits with associated types bounded by a mapped trait project the associated type to that
    trait's adapter, and methods returning such an associated type return the `dyn` uniffi
    trait itself. This (along with `Scalar`/`SharedSecret`/`RecoverableSignature`/`u128` custom
@@ -156,6 +157,24 @@ two nodes connecting over foreign-provided sockets, opening a channel (0-conf, o
 by feeding blocks in via `Confirm`), routing a payment over it with the native
 `DefaultRouter`, and claiming it (`PaymentClaimable` -> `claim_funds` -> `PaymentSent`) -
 optionally with the channel signers themselves implemented in the foreign language.
+
+ * **BOLT12 offers**: methods returning lifetime-bound builders (eg `create_offer_builder`)
+   are collapsed into one-shot methods which construct the builder, apply each of its setters
+   (exposed as `Option`-al arguments), and build - all in one call, so the builder's borrows
+   never escape (`channel_manager.create_offer(amount_msats=..., description=..., ...)` and
+   `create_refund(...)`). By-value arguments of non-`Clone` value objects (eg
+   `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
+   wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`. `bitcoin::Amount` is
+   named `SatAmount` (a plain sat count over the FFI) so the offers `Amount` enum can mirror.
+ * Default-implemented trait methods are normally hidden (foreign implementations get the
+   native default, which composes correctly through the adapter when the default delegates to
+   other trait methods). But stateless defaults which implementations override (eg
+   `OffersMessageHandler::release_pending_messages`, whose default returns an empty `Vec`
+   while `ChannelManager` releases its queued invoice requests) are exposed - under a
+   trait-prefixed name (`offers_message_handler_release_pending_messages`) since objects
+   implementing several such traits would otherwise collide - whenever a mapped object
+   implements the trait natively. Without this, a `ChannelManager` passed as an
+   `OnionMessenger`'s offers handler would never send its BOLT12 messages.
 
 Not yet mapped (roughly in planned order):
 

@@ -21,7 +21,7 @@ pub struct AnchorDescriptor {
 impl AnchorDescriptor {
 	/// Constructs a new AnchorDescriptor given each field
 	#[uniffi::constructor]
-	pub fn new(channel_derivation_parameters_arg: std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters>, outpoint_arg: bitcoin::transaction::OutPoint, value_arg: bitcoin::amount::Amount) -> Self {
+	pub fn new(channel_derivation_parameters_arg: std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters>, outpoint_arg: bitcoin::transaction::OutPoint, value_arg: crate::custom_types::SatAmount) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::events::bump_transaction::AnchorDescriptor {
 			channel_derivation_parameters: { let inner_lock = channel_derivation_parameters_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			outpoint: outpoint_arg,
@@ -51,13 +51,13 @@ impl AnchorDescriptor {
 		self.inner.write().unwrap().outpoint = val;
 	}
 	/// Zero-fee-commitment anchors have variable value, which is tracked here.
-	pub fn get_value(&self) -> bitcoin::amount::Amount {
+	pub fn get_value(&self) -> crate::custom_types::SatAmount {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.value;
 		Clone::clone(inner_val)
 	}
 	/// Zero-fee-commitment anchors have variable value, which is tracked here.
-	pub fn set_value(&self, val: bitcoin::amount::Amount) {
+	pub fn set_value(&self, val: crate::custom_types::SatAmount) {
 		self.inner.write().unwrap().value = val;
 	}
 	/// Returns the UTXO to be spent by the anchor input, which can be obtained via

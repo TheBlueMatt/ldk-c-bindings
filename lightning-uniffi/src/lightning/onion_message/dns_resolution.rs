@@ -38,6 +38,8 @@ pub trait DNSResolverMessageHandler: Send + Sync {
 	///
 	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
 	fn handle_dnssec_proof(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>);
+	/// Release any [`DNSResolverMessage`]s that need to be sent.
+	fn d_n_s_resolver_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of DNSResolverMessageHandler,
@@ -55,6 +57,10 @@ impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DNS
 	fn handle_dnssec_proof(&self, message: lightning::onion_message::dns_resolution::DNSSECProof, context: lightning::blinded_path::message::DNSResolverContext) {
 		let mut ret = self.inner.handle_dnssec_proof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(message) }), std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(context) }));
 		ret
+	}
+	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+		let mut ret = self.inner.d_n_s_resolver_message_handler_release_pending_messages();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }
 

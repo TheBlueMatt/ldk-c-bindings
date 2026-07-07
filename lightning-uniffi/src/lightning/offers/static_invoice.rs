@@ -83,6 +83,16 @@ impl StaticInvoice {
 		let mut ret = this_lock.chain();
 		ret
 	}
+	/// The minimum amount required for a successful payment of a single item.
+	///
+	/// From [`Offer::amount`].
+	///
+	/// [`Offer::amount`]: crate::offers::offer::Offer::amount
+	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.amount();
+		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested, from
 	/// [`Offer::absolute_expiry`].
 	///
@@ -191,6 +201,16 @@ impl UnsignedStaticInvoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.chain();
 		ret
+	}
+	/// The minimum amount required for a successful payment of a single item.
+	///
+	/// From [`Offer::amount`].
+	///
+	/// [`Offer::amount`]: crate::offers::offer::Offer::amount
+	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.amount();
+		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested, from
 	/// [`Offer::absolute_expiry`].

@@ -127,7 +127,7 @@ impl AnchorChannelReserveContext {
 ///
 /// [ConfirmationTarget::UrgentOnChainSweep]: crate::chain::chaininterface::ConfirmationTarget::UrgentOnChainSweep
 #[uniffi::export]
-pub fn get_reserve_per_channel(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>) -> bitcoin::amount::Amount {
+pub fn get_reserve_per_channel(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>) -> crate::custom_types::SatAmount {
 	let mut ret = lightning::util::anchor_channel_reserves::get_reserve_per_channel(&*context.inner.read().unwrap());
 	ret
 }
