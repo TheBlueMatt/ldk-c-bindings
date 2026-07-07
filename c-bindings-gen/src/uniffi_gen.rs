@@ -190,6 +190,8 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::transaction::Transaction", "Transaction")),
 		"bitcoin::block::Header"|"bitcoin::blockdata::block::Header" =>
 			Some(("bitcoin::block::Header", "Header")),
+		"bitcoin::Psbt"|"bitcoin::psbt::Psbt" =>
+			Some(("bitcoin::psbt::Psbt", "Psbt")),
 		"bitcoin::TxIn"|"bitcoin::transaction::TxIn"|"bitcoin::blockdata::transaction::TxIn" =>
 			Some(("bitcoin::transaction::TxIn", "TxIn")),
 		"bitcoin::TxOut"|"bitcoin::transaction::TxOut"|"bitcoin::blockdata::transaction::TxOut" =>
@@ -237,7 +239,7 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 /// The names which well_known_custom_type types are exposed under in uniffi's flat namespace.
 /// Mapped types with conflicting names must be skipped.
 fn well_known_custom_type_names() -> &'static [&'static str] {
-	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash", "Header",
+	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash", "Header", "Psbt",
 	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
 	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
 	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
@@ -1471,6 +1473,10 @@ enum ArgConv {
 	/// field-by-field from the wrapper (eg OptionalOfferPaymentParams). Contains the type's
 	/// path and its field names (which are all public, see UniffiTypes::value_fields).
 	OwnedRebuild(String, Vec<String>),
+	/// The native function takes a reference to an Option of a generic parameter (eg
+	/// NetworkGraph::update_channel_from_announcement's utxo lookup), converted per the
+	/// parameter's substitution and passed via a call-scoped temporary.
+	RefOptParam(ParamSubst),
 }
 
 impl ParamSubst {
@@ -1512,6 +1518,7 @@ impl ArgConv {
 			ArgConv::GossipSync(_) =>
 				"Option<std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>>".to_owned(),
 			ArgConv::OwnedRebuild(path, _) => format!("std::sync::Arc<crate::{}>", path),
+			ArgConv::RefOptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::SkipSecp => unreachable!("skipped arguments have no uniffi type"),
 		}
 	}
@@ -1523,7 +1530,7 @@ impl ArgConv {
 			ArgConv::Ref(_)|ArgConv::RefSlice(_) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
-			ArgConv::RefParam(_, _)|ArgConv::SkipSecp|ArgConv::GossipSync(_) => None,
+			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp|ArgConv::GossipSync(_) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
 			ArgConv::OwnedRebuild(path, _) => Some(path.clone()),
 		}
@@ -1533,7 +1540,7 @@ impl ArgConv {
 		match self {
 			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.from_conv_fallible(),
 			ArgConv::RefSlice(_) => false,
-			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::SkipSecp => false,
+			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp => false,
 			ArgConv::Consume(_, _, _)|ArgConv::GossipSync(_)|ArgConv::OwnedRebuild(_, _) => false,
 		}
 	}
@@ -1563,6 +1570,8 @@ impl ArgConv {
 				format!("{}.map(|inner_arg| {})", arg, subst.arg_conv_expr("inner_arg")),
 			ArgConv::RefParam(subst, mutable) =>
 				format!("&{}({})", if *mutable { "mut " } else { "" }, subst.arg_conv_expr(arg)),
+			ArgConv::RefOptParam(subst) =>
+				format!("&{}.map(|inner_arg| {})", arg, subst.arg_conv_expr("inner_arg")),
 			ArgConv::Consume(_, ident, _) =>
 				format!("{}.inner.lock().unwrap().take().expect(\"{} was already moved into a consumer\")", arg, ident),
 			ArgConv::GossipSync(enum_ty) =>
@@ -1590,6 +1599,17 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 				if let Some(ident) = p.path.get_ident() {
 					if let Some(subst) = param_substs.get(&format!("{}", ident)) {
 						return Some(ArgConv::RefParam(subst.clone(), r.mutability.is_some()));
+					}
+				}
+				// &Option<P> where P is an in-scope generic parameter
+				if p.qself.is_none() && r.mutability.is_none() &&
+						resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Option") {
+					if let Some(syn::Type::Path(inner_p)) = first_type_arg(&p.path) {
+						if let Some(inner_ident) = inner_p.path.get_ident() {
+							if let Some(subst) = param_substs.get(&format!("{}", inner_ident)) {
+								return Some(ArgConv::RefOptParam(subst.clone()));
+							}
+						}
 					}
 				}
 			}
@@ -1913,6 +1933,9 @@ enum TraitErrConv {
 	/// The native error is an io::Error, constructed with ErrorKind::Other and the LdkError as
 	/// its source.
 	IoError,
+	/// The native error is a LightningError, built from the error message with the offending
+	/// peer ignored (the least-drastic ErrorAction).
+	LightningError,
 }
 
 impl TraitRet {
@@ -1938,6 +1961,7 @@ impl TraitRet {
 					TraitErrConv::UnitTuple => "()".to_owned(),
 					TraitErrConv::StaticStr => "&'static str".to_owned(),
 					TraitErrConv::IoError => "lightning::io::Error".to_owned(),
+					TraitErrConv::LightningError => "lightning::ln::msgs::LightningError".to_owned(),
 				};
 				Some(format!("Result<{}, {}>", ok.as_ref().map(|c| c.native_ty()).unwrap_or_else(|| "()".to_owned()), err_ty))
 			},
@@ -2153,6 +2177,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 						} else { return None; };
 						let err = match &err_resolved as &str {
 							"lightning::io::Error"|"bitcoin::io::Error"|"std::io::Error" => TraitErrConv::IoError,
+							"lightning::ln::msgs::LightningError" => TraitErrConv::LightningError,
 							_ => {
 								if let Some(suffix) = uniffi.unit_structs.get(&err_resolved) {
 									TraitErrConv::UnitStruct(err_resolved.clone(), suffix.to_string())
@@ -3729,6 +3754,9 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 						TraitErrConv::IoError => {
 							writeln!(w, "\t\t\tErr(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),").unwrap();
 						},
+						TraitErrConv::LightningError => {
+							writeln!(w, "\t\t\tErr(e) => Err(lightning::ln::msgs::LightningError {{ err: format!(\"{{:?}}\", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }}),").unwrap();
+						},
 					}
 					writeln!(w, "\t\t}}").unwrap();
 				},
@@ -4172,6 +4200,15 @@ uniffi::custom_type!(Header, Vec<u8>, {{
 	remote,
 	lower: |header| bitcoin::consensus::encode::serialize(&header),
 	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+}});
+
+/// A partially-signed bitcoin transaction, passed across the FFI in its PSBT (BIP 174) binary
+/// encoding.
+pub use bitcoin::psbt::Psbt;
+uniffi::custom_type!(Psbt, Vec<u8>, {{
+	remote,
+	lower: |psbt| psbt.serialize(),
+	try_lift: |v| Ok(bitcoin::psbt::Psbt::deserialize(&v[..])?),
 }});
 
 /// An input of a bitcoin transaction, passed across the FFI in its consensus encoding.

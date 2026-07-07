@@ -187,6 +187,16 @@ optionally with the channel signers themselves implemented in the foreign langua
    implements the trait natively. Without this, a `ChannelManager` passed as an
    `OnionMessenger`'s offers handler would never send its BOLT12 messages.
 
+ * Foreign trait methods returning `Result<_, LightningError>` build the native error from
+   the message (ignoring the offending peer), making the **message-handler traits**
+   (`BaseMessageHandler`, `ChannelMessageHandler`, `RoutingMessageHandler`,
+   `OnionMessageHandler`, `SendOnlyMessageHandler`) foreign-implementable - custom gossip
+   backends and message handling in any supported language. Note that the built-in stack
+   (`PeerManager` et al) still instantiates the concrete native handlers.
+ * A `Psbt` custom type (BIP 174 binary encoding) maps `WalletSourceSync` and
+   `CoinSelectionSourceSync`, and with them **`BumpTransactionEventHandlerSync`** - anchor
+   channels' fee-bumping (`Event::BumpTransaction`) runs against a foreign wallet.
+
 Not yet mapped (roughly in planned order):
 
  * Traits with associated types not bounded by a mapped trait, supertraits which are
