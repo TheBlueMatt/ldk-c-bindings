@@ -3369,7 +3369,10 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		}
 	}
 	pub fn write_c_type<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>, ptr_for_ref: bool) {
-		assert!(self.write_c_type_intern(w, t, generics, false, false, ptr_for_ref, false, true));
+		if !self.write_c_type_intern(w, t, generics, false, false, ptr_for_ref, false, true) {
+			use quote::ToTokens;
+			panic!("Failed to map type: {}", t.to_token_stream());
+		}
 	}
 	pub fn write_c_type_in_generic_param<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>, ptr_for_ref: bool) {
 		assert!(self.write_c_type_intern(w, t, generics, false, false, ptr_for_ref, true, false));
