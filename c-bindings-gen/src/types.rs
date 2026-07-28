@@ -1126,6 +1126,8 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some("crate::c_types::ThirtyTwoBytes"),
 
 			"bitcoin::Amount"|"bitcoin::amount::Amount" => Some("u64"),
+			"bitcoin::SignedAmount"|"bitcoin::amount::SignedAmount" => Some("i64"),
+			"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" => Some("u64"),
 			"bitcoin::Weight" => Some("u64"),
 			"bitcoin::Sequence" => Some("u32"),
 
@@ -1248,6 +1250,8 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some("::bitcoin::secp256k1::ecdh::SharedSecret::from_bytes("),
 
 			"bitcoin::Amount"|"bitcoin::amount::Amount" => Some("::bitcoin::amount::Amount::from_sat("),
+			"bitcoin::SignedAmount"|"bitcoin::amount::SignedAmount" => Some("::bitcoin::amount::SignedAmount::from_sat("),
+			"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" => Some("::bitcoin::FeeRate::from_sat_per_kwu("),
 			"bitcoin::Weight" => Some("::bitcoin::Weight::from_wu("),
 			"bitcoin::Sequence" => Some("::bitcoin::Sequence("),
 
@@ -1369,6 +1373,8 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some(".data)"),
 
 			"bitcoin::Amount"|"bitcoin::amount::Amount" => Some(")"),
+			"bitcoin::SignedAmount"|"bitcoin::amount::SignedAmount" => Some(")"),
+			"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" => Some(")"),
 			"bitcoin::Weight" => Some(")"),
 			"bitcoin::Sequence" => Some(")"),
 
@@ -1503,6 +1509,8 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some("crate::c_types::ThirtyTwoBytes { data: "),
 
 			"bitcoin::Amount"|"bitcoin::amount::Amount" => Some(""),
+			"bitcoin::SignedAmount"|"bitcoin::amount::SignedAmount" => Some(""),
+			"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" => Some(""),
 			"bitcoin::Weight" => Some(""),
 			"bitcoin::Sequence" => Some(""),
 
@@ -1618,6 +1626,8 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some(".secret_bytes() }"),
 
 			"bitcoin::Amount"|"bitcoin::amount::Amount" => Some(".to_sat()"),
+			"bitcoin::SignedAmount"|"bitcoin::amount::SignedAmount" => Some(".to_sat()"),
+			"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" => Some(".to_sat_per_kwu()"),
 			"bitcoin::Weight" => Some(".to_wu()"),
 			"bitcoin::Sequence" => Some(".0"),
 
