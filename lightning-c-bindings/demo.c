@@ -21,9 +21,9 @@ uint32_t get_fee(const void *this_arg, LDKConfirmationTarget target) {
 	}
 }
 
-void broadcast_txn(const void *this_arg, LDKCVec_TransactionZ txn) {
+void broadcast_txn(const void *this_arg, LDKCVec_C2Tuple_TransactionTransactionTypeZZ txn) {
 	//TODO
-	CVec_TransactionZ_free(txn);
+	CVec_C2Tuple_TransactionTransactionTypeZZ_free(txn);
 }
 
 LDKCResult_ChannelMonitorUpdateStatusNoneZ add_channel_monitor(const void *this_arg, LDKChannelId chan_id, LDKChannelMonitor monitor) {
@@ -108,9 +108,7 @@ int main() {
 	LDKSignerProvider signer_provider = KeysManager_as_SignerProvider(&keys);
 
 	LDKUserConfig config = UserConfig_default();
-	LDKThirtyTwoBytes chain_tip;
-	memset(&chain_tip, 0, 32);
-	LDKChainParameters chain = ChainParameters_new(net, BestBlock_new(chain_tip, 0));
+	LDKChainParameters chain = ChainParameters_new(net, BlockLocator_from_network(net));
 	LDKChannelManager cm = ChannelManager_new(fee_est, mon, broadcast, router, msg_router, logger, entropy_source, node_signer, signer_provider, config, chain, 42);
 
 	LDKCVec_ChannelDetailsZ channels = ChannelManager_list_channels(&cm);

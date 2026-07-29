@@ -63,20 +63,19 @@ const uint8_t channel_open_block[] = {
 	0x00, 0x00, 0x00, 0x00, 0xa2, 0x47, 0xd2, 0xf8, 0xd4, 0xe0, 0x6a, 0x3f, 0xf9, 0x7a, 0x9a, 0x34,
 	0xbb, 0xa9, 0x96, 0xde, 0x63, 0x84, 0x5a, 0xce, 0xcf, 0x98, 0xb8, 0xbb, 0x75, 0x4c, 0x4f, 0x7d,
 	0xee, 0x4c, 0xa9, 0x5f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-	0x01, // transaction count
-	0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-	0x01, 0x40, 0x9c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x20, 0x6e, 0x78, 0xd3, 0x6c,
-	0x07, 0x22, 0x76, 0x2d, 0x7c, 0x24, 0xa0, 0x43, 0xbb, 0xbb, 0x96, 0xfe, 0x5b, 0x15, 0x1b, 0x30,
-	0x9c, 0x3f, 0xfe, 0xc9, 0x09, 0x61, 0xee, 0xa0, 0x52, 0x4f, 0x9d, 0xc3, 0x01, 0x00, 0x00, 0x00,
-	0x00, 0x00
+	0x00, 0x01, 0x40, 0x9c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x20, 0x29, 0x1c, 0x03,
+	0xf9, 0x77, 0xef, 0x78, 0x08, 0x3a, 0x79, 0x0a, 0x64, 0x59, 0xab, 0xd6, 0xfa, 0xe6, 0x24, 0x59,
+	0x71, 0x4b, 0x38, 0x20, 0x07, 0xcd, 0xbd, 0xf3, 0xf8, 0x19, 0x07, 0x17, 0x37, 0x01, 0x00, 0x00,
+	0x00, 0x00, 0x00,
 };
 
 // The first transaction in the block is header (80 bytes) + transaction count (1 byte) into the block data.
 const uint8_t channel_open_txid[] = {
-	0x1d, 0x5d, 0x36, 0x00, 0x47, 0xa7, 0x11, 0x5d, 0x40, 0xf9, 0x57, 0x7a, 0xd0, 0x8d, 0x9d, 0x9c,
-	0x06, 0xb7, 0x36, 0xdf, 0x87, 0x37, 0xc6, 0x57, 0x9d, 0xfa, 0xc1, 0xad, 0xbe, 0x38, 0x29, 0x35,
+	0x59, 0x58, 0x1e, 0xe9, 0x6c, 0xb7, 0x0f, 0x6e, 0x90, 0xf5, 0x2a, 0x48, 0x20, 0x73, 0xc3, 0x53,
+	0x98, 0x2f, 0xf3, 0x6f, 0x7a, 0x93, 0x48, 0x7c, 0x76, 0x5d, 0x11, 0xcc, 0x5d, 0x37, 0x72, 0xb5,
 };
 
 // Two blocks built on top of channel_open_block:
@@ -133,9 +132,9 @@ struct LDKScoreLookUp fetch_zero_scorer(const void *this_arg) {
 }
 
 static std::atomic_int num_txs_broadcasted(0);
-void broadcast_txn(const void *this_arg, LDKCVec_TransactionZ txn) {
+void broadcast_txn(const void *this_arg, LDKCVec_C2Tuple_TransactionTransactionTypeZZ txn) {
 	num_txs_broadcasted += 1;
-	CVec_TransactionZ_free(txn);
+	CVec_C2Tuple_TransactionTransactionTypeZZ_free(txn);
 }
 
 struct NodeMonitors {
@@ -557,8 +556,6 @@ int main() {
 	memset(&null_pk, 0, sizeof(null_pk));
 
 	LDKThirtyTwoBytes random_bytes;
-	LDKThirtyTwoBytes chain_tip;
-	memset(&chain_tip, 0, sizeof(chain_tip)); // channel_open_header's prev_blockhash is all-0s
 
 	LDKNetwork network = LDKNetwork_Testnet3;
 
@@ -642,14 +639,20 @@ int main() {
 		};
 		LDK::DefaultRouter default_router_1 = DefaultRouter_new(&net_graph1, logger1, KeysManager_as_EntropySource(&keys1), zero_scorer, ProbabilisticScoringFeeParameters_default());
 
-		LDK::ChannelManager cm1 = ChannelManager_new(fee_est, mon1, broadcast, DefaultRouter_as_Router(&default_router_1), panic_msg_router, logger1, KeysManager_as_EntropySource(&keys1), KeysManager_as_NodeSigner(&keys1), KeysManager_as_SignerProvider(&keys1), UserConfig_default(), ChainParameters_new(network, BestBlock_new(chain_tip, 0)), 1689638400);
+		// Blocks must now be connected in-order, so tell the ChannelManager we're starting from the
+		// block our canned channel-open block builds on.
+		LDKThirtyTwoBytes chain_start_hash;
+		memcpy(chain_start_hash.data, channel_open_block + 4, 32);
+		LDKBlockLocator best_block_1 = BlockLocator_from_network(network);
+		BlockLocator_set_block_hash(&best_block_1, chain_start_hash);
+		LDK::ChannelManager cm1 = ChannelManager_new(fee_est, mon1, broadcast, DefaultRouter_as_Router(&default_router_1), panic_msg_router, logger1, KeysManager_as_EntropySource(&keys1), KeysManager_as_NodeSigner(&keys1), KeysManager_as_SignerProvider(&keys1), UserConfig_default(), ChainParameters_new(network, best_block_1), 1689638400);
 
 		LDK::IgnoringMessageHandler ignoring_handler1 = IgnoringMessageHandler_new();
 		LDK::CustomMessageHandler custom_msg_handler1 = IgnoringMessageHandler_as_CustomMessageHandler(&ignoring_handler1);
 		LDK::CustomOnionMessageHandler custom_onion_msg_handler1 = IgnoringMessageHandler_as_CustomOnionMessageHandler(&ignoring_handler1);
 		LDK::AsyncPaymentsMessageHandler async_msg_handler1 = IgnoringMessageHandler_as_AsyncPaymentsMessageHandler(&ignoring_handler1);
 		LDK::DefaultMessageRouter mr1 = DefaultMessageRouter_new(&net_graph1, KeysManager_as_EntropySource(&keys1));
-		LDK::OnionMessenger om1 = OnionMessenger_new(KeysManager_as_EntropySource(&keys1), KeysManager_as_NodeSigner(&keys1), logger1, ChannelManager_as_NodeIdLookUp(&cm1), DefaultMessageRouter_as_MessageRouter(&mr1), IgnoringMessageHandler_as_OffersMessageHandler(&ignoring_handler1), std::move(async_msg_handler1), ChannelManager_as_DNSResolverMessageHandler(&cm1), std::move(custom_onion_msg_handler1));
+		LDK::OnionMessenger om1 = OnionMessenger_new(KeysManager_as_EntropySource(&keys1), KeysManager_as_NodeSigner(&keys1), logger1, ChannelManager_as_NodeIdLookUp(&cm1), DefaultMessageRouter_as_MessageRouter(&mr1), IgnoringMessageHandler_as_OffersMessageHandler(&ignoring_handler1), std::move(async_msg_handler1), IgnoringMessageHandler_as_DNSResolverMessageHandler(&ignoring_handler1), std::move(custom_onion_msg_handler1));
 
 		LDK::CVec_ChannelDetailsZ channels = ChannelManager_list_channels(&cm1);
 		assert(channels->datalen == 0);
@@ -679,13 +682,15 @@ int main() {
 		LDK::UserConfig config2 = UserConfig_default();
 		UserConfig_set_channel_handshake_config(&config2, std::move(handshake_config2));
 
-		LDK::ChannelManager cm2 = ChannelManager_new(fee_est, mon2, broadcast, panic_router, panic_msg_router, logger2, KeysManager_as_EntropySource(&keys2), KeysManager_as_NodeSigner(&keys2), KeysManager_as_SignerProvider(&keys2), std::move(config2), ChainParameters_new(network, BestBlock_new(chain_tip, 0)), 1689638400);
+		LDKBlockLocator best_block_2 = BlockLocator_from_network(network);
+		BlockLocator_set_block_hash(&best_block_2, chain_start_hash);
+		LDK::ChannelManager cm2 = ChannelManager_new(fee_est, mon2, broadcast, panic_router, panic_msg_router, logger2, KeysManager_as_EntropySource(&keys2), KeysManager_as_NodeSigner(&keys2), KeysManager_as_SignerProvider(&keys2), std::move(config2), ChainParameters_new(network, best_block_2), 1689638400);
 
 		LDK::IgnoringMessageHandler ignoring_handler2 = IgnoringMessageHandler_new();
 		LDK::CustomMessageHandler custom_msg_handler2 = IgnoringMessageHandler_as_CustomMessageHandler(&ignoring_handler2);
 		LDK::CustomOnionMessageHandler custom_onion_msg_handler2 = IgnoringMessageHandler_as_CustomOnionMessageHandler(&ignoring_handler2);
 		LDK::DefaultMessageRouter mr2 = DefaultMessageRouter_new(&net_graph2, KeysManager_as_EntropySource(&keys2));
-		LDK::OnionMessenger om2 = OnionMessenger_new(KeysManager_as_EntropySource(&keys2), KeysManager_as_NodeSigner(&keys2), logger2, ChannelManager_as_NodeIdLookUp(&cm2), DefaultMessageRouter_as_MessageRouter(&mr2), IgnoringMessageHandler_as_OffersMessageHandler(&ignoring_handler2), IgnoringMessageHandler_as_AsyncPaymentsMessageHandler(&ignoring_handler2), ChannelManager_as_DNSResolverMessageHandler(&cm2), std::move(custom_onion_msg_handler2));
+		LDK::OnionMessenger om2 = OnionMessenger_new(KeysManager_as_EntropySource(&keys2), KeysManager_as_NodeSigner(&keys2), logger2, ChannelManager_as_NodeIdLookUp(&cm2), DefaultMessageRouter_as_MessageRouter(&mr2), IgnoringMessageHandler_as_OffersMessageHandler(&ignoring_handler2), IgnoringMessageHandler_as_AsyncPaymentsMessageHandler(&ignoring_handler2), IgnoringMessageHandler_as_DNSResolverMessageHandler(&ignoring_handler2), std::move(custom_onion_msg_handler2));
 
 		LDK::CVec_ChannelDetailsZ channels2 = ChannelManager_list_channels(&cm2);
 		assert(channels2->datalen == 0);
@@ -708,6 +713,28 @@ int main() {
 		LDK::CResult_ChannelIdAPIErrorZ res = ChannelManager_create_channel(&cm1, ChannelManager_get_our_node_id(&cm2), 40000, 1000, U128_new(user_id_1), LDKChannelId { .inner = NULL, .is_owned = false }, UserConfig_default());
 		assert(res->result_ok);
 		PeerManager_process_events(&net1);
+
+		// As of LDK 0.3, all inbound channel-open requests must be accepted explicitly.
+		std::cout << __FILE__ << ":" << __LINE__ << " - " << "Awaiting OpenChannelRequest event..." << std::endl;
+		LDK::EventsProvider ev2_inbound = ChannelManager_as_EventsProvider(&cm2);
+		while (true) {
+			EventQueue queue;
+			LDKEventHandler handler = { .this_arg = &queue, .handle_event = handle_event, .free = NULL };
+			ev2_inbound.process_pending_events(handler);
+			if (queue.events.size() == 1) {
+				assert(queue.events[0]->tag == LDKEvent_OpenChannelRequest);
+				LDKSixteenBytes inbound_user_id { .data = {46, 0, 0, 0, 0, 0, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0} };
+				LDK::CResult_NoneAPIErrorZ accept_res = ChannelManager_accept_inbound_channel(&cm2,
+					&queue.events[0]->open_channel_request.temporary_channel_id,
+					queue.events[0]->open_channel_request.counterparty_node_id,
+					U128_new(inbound_user_id), LDKChannelConfigOverrides { .inner = NULL, .is_owned = false });
+				assert(accept_res->result_ok);
+				break;
+			}
+			std::this_thread::yield();
+		}
+		std::cout << __FILE__ << ":" << __LINE__ << " - " << "Accepted inbound channel!" << std::endl;
+		PeerManager_process_events(&net2);
 
 		LDK::CVec_ChannelDetailsZ new_channels = ChannelManager_list_channels(&cm1);
 		assert(new_channels->datalen == 1);
@@ -866,9 +893,10 @@ int main() {
 					ChannelCounterparty_get_node_id(&counterparty).compressed_form,
 					ChannelManager_get_our_node_id(&cm2).compressed_form, 33));
 				assert(ChannelDetails_get_channel_value_satoshis(channel) == 40000);
-				// We opened the channel with 1000 push_msat:
+				// We opened the channel with 1000 push_msat, and the two 330-sat anchor outputs
+				// are no longer counted towards our spendable balance:
 				assert(ChannelDetails_get_outbound_capacity_msat(channel) ==
-					40000*1000 - 1000 - 1000 * ChannelCounterparty_get_unspendable_punishment_reserve(&counterparty));
+					40000*1000 - 1000 - 1000 * ChannelCounterparty_get_unspendable_punishment_reserve(&counterparty) - 2 * 330 * 1000);
 				int64_t inbound_capacity = ((int64_t)1000) - ChannelCounterparty_get_unspendable_punishment_reserve(&counterparty);
 				if (inbound_capacity < 0) inbound_capacity = 0;
 				assert(ChannelDetails_get_inbound_capacity_msat(channel) == (uint64_t)inbound_capacity);
@@ -891,7 +919,7 @@ int main() {
 		LDK::CResult_Bolt11InvoiceSignOrCreationErrorZ invoice = ChannelManager_create_bolt11_invoice(&cm2, std::move(invoice_params));
 		assert(invoice->result_ok);
 		LDKThirtyTwoBytes payment_hash;
-		memcpy(payment_hash.data, Bolt11Invoice_payment_hash(invoice->contents.result), 32);
+		payment_hash = Bolt11Invoice_payment_hash(invoice->contents.result);
 
 		{
 			LDK::CVec_ChannelDetailsZ outbound_channels = ChannelManager_list_usable_channels(&cm1);
@@ -910,7 +938,7 @@ int main() {
 			LDKThirtyTwoBytes payment_secret;
 			memcpy(payment_secret.data, Bolt11Invoice_payment_secret(invoice->contents.result), 32);
 			LDK::CResult_NoneRetryableSendFailureZ send_res = ChannelManager_send_payment(&cm1,
-				payment_hash, RecipientOnionFields_secret_only(payment_secret), payment_hash,
+				payment_hash, RecipientOnionFields_secret_only(payment_secret, 5000), payment_hash,
 				std::move(route_params), Retry_attempts(0));
 			assert(send_res->result_ok);
 		}
@@ -1013,8 +1041,8 @@ int main() {
 	LDK::DefaultMessageRouter mr1 = DefaultMessageRouter_new(&net_graph1, KeysManager_as_EntropySource(&keys1));
 
 	LDK::ChannelManagerReadArgs cm1_args = ChannelManagerReadArgs_new(KeysManager_as_EntropySource(&keys1), KeysManager_as_NodeSigner(&keys1), KeysManager_as_SignerProvider(&keys1), fee_est, mon1, broadcast, router1, DefaultMessageRouter_as_MessageRouter(&mr1), logger1, UserConfig_default(), std::move(mons_list1));
-	LDK::CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ cm1_read =
-		C2Tuple_ThirtyTwoBytesChannelManagerZ_read(LDKu8slice { .data = cm1_ser->data, .datalen = cm1_ser -> datalen}, std::move(cm1_args));
+	LDK::CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ cm1_read =
+		C2Tuple_BlockLocatorChannelManagerZ_read(LDKu8slice { .data = cm1_ser->data, .datalen = cm1_ser -> datalen}, std::move(cm1_args));
 	assert(cm1_read->result_ok);
 	LDK::ChannelManager cm1(std::move(cm1_read->contents.result->b));
 
@@ -1026,7 +1054,7 @@ int main() {
 		.free = NULL,
 	};
 	LDK::IgnoringMessageHandler ignorer_1 = IgnoringMessageHandler_new();
-	LDK::OnionMessenger om1 = OnionMessenger_new(KeysManager_as_EntropySource(&keys1), KeysManager_as_NodeSigner(&keys1), logger1, ChannelManager_as_NodeIdLookUp(&cm1), DefaultMessageRouter_as_MessageRouter(&mr1), IgnoringMessageHandler_as_OffersMessageHandler(&ignorer_1), IgnoringMessageHandler_as_AsyncPaymentsMessageHandler(&ignorer_1), ChannelManager_as_DNSResolverMessageHandler(&cm1), std::move(custom_onion_msg_handler1));
+	LDK::OnionMessenger om1 = OnionMessenger_new(KeysManager_as_EntropySource(&keys1), KeysManager_as_NodeSigner(&keys1), logger1, ChannelManager_as_NodeIdLookUp(&cm1), DefaultMessageRouter_as_MessageRouter(&mr1), IgnoringMessageHandler_as_OffersMessageHandler(&ignorer_1), IgnoringMessageHandler_as_AsyncPaymentsMessageHandler(&ignorer_1), IgnoringMessageHandler_as_DNSResolverMessageHandler(&ignorer_1), std::move(custom_onion_msg_handler1));
 
 	LDK::CVec_ChannelMonitorZ mons_list2 = LDKCVec_ChannelMonitorZ { .data = (LDKChannelMonitor*)malloc(sizeof(LDKChannelMonitor)), .datalen = 1 };
 	assert(mons2.mons.size() == 1);
@@ -1040,8 +1068,8 @@ int main() {
 	LDK::DefaultMessageRouter mr2 = DefaultMessageRouter_new(&net_graph2, KeysManager_as_EntropySource(&keys2));
 
 	LDK::ChannelManagerReadArgs cm2_args = ChannelManagerReadArgs_new(KeysManager_as_EntropySource(&keys2), KeysManager_as_NodeSigner(&keys2), KeysManager_as_SignerProvider(&keys2), fee_est, mon2, broadcast, panic_router, DefaultMessageRouter_as_MessageRouter(&mr2), logger2, UserConfig_default(), std::move(mons_list2));
-	LDK::CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ cm2_read =
-		C2Tuple_ThirtyTwoBytesChannelManagerZ_read(LDKu8slice { .data = cm2_ser->data, .datalen = cm2_ser -> datalen}, std::move(cm2_args));
+	LDK::CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ cm2_read =
+		C2Tuple_BlockLocatorChannelManagerZ_read(LDKu8slice { .data = cm2_ser->data, .datalen = cm2_ser -> datalen}, std::move(cm2_args));
 	assert(cm2_read->result_ok);
 	LDK::ChannelManager cm2(std::move(cm2_read->contents.result->b));
 
@@ -1064,7 +1092,7 @@ int main() {
 		.free = NULL,
 	};
 	LDK::IgnoringMessageHandler ignorer_2 = IgnoringMessageHandler_new();
-	LDK::OnionMessenger om2 = OnionMessenger_new(KeysManager_as_EntropySource(&keys2), KeysManager_as_NodeSigner(&keys2), logger2, ChannelManager_as_NodeIdLookUp(&cm2), DefaultMessageRouter_as_MessageRouter(&mr2), IgnoringMessageHandler_as_OffersMessageHandler(&ignorer_2), IgnoringMessageHandler_as_AsyncPaymentsMessageHandler(&ignorer_2), ChannelManager_as_DNSResolverMessageHandler(&cm2), custom_onion_msg_handler2);
+	LDK::OnionMessenger om2 = OnionMessenger_new(KeysManager_as_EntropySource(&keys2), KeysManager_as_NodeSigner(&keys2), logger2, ChannelManager_as_NodeIdLookUp(&cm2), DefaultMessageRouter_as_MessageRouter(&mr2), IgnoringMessageHandler_as_OffersMessageHandler(&ignorer_2), IgnoringMessageHandler_as_AsyncPaymentsMessageHandler(&ignorer_2), IgnoringMessageHandler_as_DNSResolverMessageHandler(&ignorer_2), custom_onion_msg_handler2);
 
 	// Attempt to close the channel...
 	LDKThirtyTwoBytes chan_id_bytes;
@@ -1138,7 +1166,7 @@ int main() {
 	LDKThirtyTwoBytes payment_id;
 	memset(&payment_id, 0, 32);
 	LDK::CResult_NoneBolt11PaymentErrorZ invoice_pay_res =
-		ChannelManager_pay_for_bolt11_invoice(&cm1, invoice2, payment_id, COption_u64Z_none(), RouteParametersConfig_default(), Retry_attempts(0));
+		ChannelManager_pay_for_bolt11_invoice(&cm1, invoice2, payment_id, COption_u64Z_none(), OptionalBolt11PaymentParams_default());
 	assert(invoice_pay_res->result_ok);
 	PeerManager_process_events(&net1);
 
@@ -1154,7 +1182,7 @@ int main() {
 		if (queue2.events.size() == 1) {
 			assert(queue2.events[0]->tag == LDKEvent_PaymentClaimable);
 			const struct LDKEvent_LDKPaymentClaimable_Body *event_data = &queue2.events[0]->payment_claimable;
-			assert(!memcmp(event_data->payment_hash.data, Bolt11Invoice_payment_hash(invoice2), 32));
+			assert(!memcmp(event_data->payment_hash.data, Bolt11Invoice_payment_hash(invoice2).data, 32));
 			assert(event_data->purpose.tag == LDKPaymentPurpose_Bolt11InvoicePayment);
 			assert(!memcmp(event_data->purpose.bolt11_invoice_payment.payment_secret.data,
 					Bolt11Invoice_payment_secret(invoice2), 32));
@@ -1166,7 +1194,7 @@ int main() {
 			ev2.process_pending_events(handler2);
 			assert(queue2.events.size() == 1);
 			assert(queue2.events[0]->tag == LDKEvent_PaymentClaimed);
-			assert(!memcmp(queue2.events[0]->payment_claimed.payment_hash.data, Bolt11Invoice_payment_hash(invoice2), 32));
+			assert(!memcmp(queue2.events[0]->payment_claimed.payment_hash.data, Bolt11Invoice_payment_hash(invoice2).data, 32));
 			assert(queue2.events[0]->payment_claimed.purpose.tag == LDKPaymentPurpose_Bolt11InvoicePayment);
 
 			break;
