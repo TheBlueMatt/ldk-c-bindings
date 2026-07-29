@@ -561,6 +561,18 @@ impl IOError {
 	pub(crate) fn to_rust(&self) -> io::Error {
 		io::Error::new(self.to_rust_kind(), "")
 	}
+	#[cfg(feature = "std")]
+	pub(crate) fn from_std_kind(err: std::io::ErrorKind) -> Self {
+		Self::from_rust(std::io::Error::from(err))
+	}
+	#[cfg(feature = "std")]
+	pub(crate) fn to_std_kind(&self) -> std::io::ErrorKind {
+		self.to_rust_std().kind()
+	}
+	#[cfg(feature = "std")]
+	pub(crate) fn to_rust_std(&self) -> std::io::Error {
+		self.to_rust().into()
+	}
 }
 
 #[repr(C)]

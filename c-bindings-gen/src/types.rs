@@ -1096,6 +1096,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"std::time::Duration"|"core::time::Duration" => Some("u64"),
 			"std::time::SystemTime" => Some("u64"),
 			"std::io::Error"|"lightning::io::Error"|"lightning::io::ErrorKind" => Some("crate::c_types::IOError"),
+			"std::io::ErrorKind" => Some("crate::c_types::IOError"),
 			"core::fmt::Arguments" if is_ref => Some("crate::c_types::Str"),
 
 			"core::convert::Infallible" => Some("crate::c_types::NotConstructable"),
@@ -1214,6 +1215,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"str" => Some(""),
 			"alloc::string::String"|"String"|"std::path::PathBuf" => Some(""),
 			"std::io::Error"|"lightning::io::Error"|"lightning::io::ErrorKind" => Some(""),
+			"std::io::ErrorKind" => Some(""),
 			// Note that we'll panic for String if is_ref, as we only have non-owned memory, we
 			// cannot create a &String.
 
@@ -1341,7 +1343,9 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"str" if !is_ref => Some(".into_string()"),
 			"alloc::string::String"|"String" => Some(".into_string()"),
 			"std::path::PathBuf" => Some(".into_pathbuf()"),
-			"std::io::Error"|"lightning::io::Error" => Some(".to_rust()"),
+			"std::io::Error" => Some(".to_rust_std()"),
+			"std::io::ErrorKind" => Some(".to_std_kind()"),
+			"lightning::io::Error" => Some(".to_rust()"),
 			"lightning::io::ErrorKind" => Some(".to_rust_kind()"),
 
 			"core::convert::Infallible" => Some("\")"),
@@ -1479,6 +1483,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"std::time::Duration"|"core::time::Duration" => Some(""),
 			"std::time::SystemTime" => Some(""),
 			"std::io::Error" => Some("crate::c_types::IOError::from_rust("),
+			"std::io::ErrorKind" => Some("crate::c_types::IOError::from_std_kind("),
 			"lightning::io::Error" => Some("crate::c_types::IOError::from_bitcoin("),
 			"lightning::io::ErrorKind" => Some("crate::c_types::IOError::from_rust_kind("),
 			"core::fmt::Arguments" => Some("alloc::format!(\"{}\", "),
@@ -1599,6 +1604,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"std::time::Duration"|"core::time::Duration" => Some(".as_secs()"),
 			"std::time::SystemTime" => Some(".duration_since(::std::time::SystemTime::UNIX_EPOCH).expect(\"Times must be post-1970\").as_secs()"),
 			"std::io::Error"|"lightning::io::Error"|"lightning::io::ErrorKind" => Some(")"),
+			"std::io::ErrorKind" => Some(")"),
 			"core::fmt::Arguments" => Some(").into()"),
 
 			"core::convert::Infallible" => Some("\")"),
@@ -1811,6 +1817,10 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"Slice" => {
 				if let Some(syn::Type::Reference(_)) = single_contained {
 					Some(("Vec::new(); for item in ", vec![(format!(".iter() {{ local_{}.push(", var_name), "(*item)".to_string())], "); }", ContainerPrefixLocation::PerConv))
+				} else if let Some(syn::Type::Tuple(_)) = single_contained {
+					// Tuple conversions consume the tuple, but we only have a reference to each
+					// entry in the slice, so we have to clone it before converting.
+					Some(("Vec::new(); for item in ", vec![(format!(".iter() {{ local_{}.push(", var_name), "Clone::clone(item)".to_string())], "); }", ContainerPrefixLocation::PerConv))
 				} else {
 					Some(("Vec::new(); for item in ", vec![(format!(".iter() {{ local_{}.push(", var_name), "item".to_string())], "); }", ContainerPrefixLocation::PerConv))
 				}
