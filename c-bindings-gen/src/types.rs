@@ -1121,7 +1121,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdsa::RecoverableSignature" => Some("crate::c_types::RecoverableSignature"),
 			"bitcoin::secp256k1::SecretKey" if is_ref  => Some("*const [u8; 32]"),
 			"bitcoin::secp256k1::SecretKey" if !is_ref => Some("crate::c_types::SecretKey"),
-			"bitcoin::secp256k1::KeyPair" if !is_ref => Some("crate::c_types::SecretKey"),
+			"bitcoin::secp256k1::KeyPair"|"bitcoin::secp256k1::Keypair" if !is_ref => Some("crate::c_types::SecretKey"),
 			"bitcoin::secp256k1::Scalar" if is_ref  => Some("*const crate::c_types::BigEndianScalar"),
 			"bitcoin::secp256k1::Scalar" if !is_ref => Some("crate::c_types::BigEndianScalar"),
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some("crate::c_types::ThirtyTwoBytes"),
@@ -1210,6 +1210,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"[u16; 32]" if !is_ref => Some(""),
 
 			"[u8]" if is_ref => Some(""),
+			"mut [u8]" if is_ref => Some(""),
 			"[usize]" if is_ref => Some(""),
 
 			"str" => Some(""),
@@ -1247,6 +1248,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::SecretKey" if is_ref => Some("&::bitcoin::secp256k1::SecretKey::from_slice(&unsafe { *"),
 			"bitcoin::secp256k1::SecretKey" if !is_ref => Some(""),
 			"bitcoin::secp256k1::KeyPair" if !is_ref => Some("::bitcoin::secp256k1::KeyPair::from_secret_key(&secp256k1::global::SECP256K1, &"),
+			"bitcoin::secp256k1::Keypair" if !is_ref => Some("::bitcoin::secp256k1::Keypair::from_secret_key(&secp256k1::global::SECP256K1, &"),
 			"bitcoin::secp256k1::Scalar" if is_ref => Some("&"),
 			"bitcoin::secp256k1::Scalar" if !is_ref => Some(""),
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some("::bitcoin::secp256k1::ecdh::SharedSecret::from_bytes("),
@@ -1337,6 +1339,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"[u16; 32]" if !is_ref => Some(".data"),
 
 			"[u8]" if is_ref => Some(".to_slice()"),
+			"mut [u8]" if is_ref => Some(".to_slice_mut()"),
 			"[usize]" if is_ref => Some(".to_slice()"),
 
 			"str" if is_ref => Some(".into_str()"),
@@ -1372,7 +1375,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdsa::RecoverableSignature" => Some(".into_rust()"),
 			"bitcoin::secp256k1::SecretKey" if !is_ref => Some(".into_rust()"),
 			"bitcoin::secp256k1::SecretKey" if is_ref => Some("}[..]).unwrap()"),
-			"bitcoin::secp256k1::KeyPair" if !is_ref => Some(".into_rust())"),
+			"bitcoin::secp256k1::KeyPair"|"bitcoin::secp256k1::Keypair" if !is_ref => Some(".into_rust())"),
 			"bitcoin::secp256k1::Scalar" => Some(".into_rust()"),
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some(".data)"),
 
@@ -1442,6 +1445,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		}
 		match full_path {
 			"[u8]" if is_ref => Some(("crate::c_types::u8slice::from_slice(", ")")),
+			"mut [u8]" if is_ref => Some(("crate::c_types::u8slice_mut::from_slice(", ")")),
 			"[usize]" if is_ref => Some(("crate::c_types::usizeslice::from_slice(", ")")),
 
 			"bitcoin::block::Header" if is_ref => Some(("{ let mut s = [0u8; 80]; s[..].copy_from_slice(&::bitcoin::consensus::encode::serialize(", ")); s }")),
@@ -1472,6 +1476,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"[u16; 32]" if !is_ref => Some("crate::c_types::ThirtyTwoU16s { data: "),
 
 			"[u8]" if is_ref => Some("local_"),
+			"mut [u8]" if is_ref => Some("local_"),
 			"[usize]" if is_ref => Some("local_"),
 
 			"str" => Some(""),
@@ -1509,7 +1514,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdsa::RecoverableSignature" => Some("crate::c_types::RecoverableSignature::from_rust(&"),
 			"bitcoin::secp256k1::SecretKey" if is_ref => Some(""),
 			"bitcoin::secp256k1::SecretKey" if !is_ref => Some("crate::c_types::SecretKey::from_rust("),
-			"bitcoin::secp256k1::KeyPair" if !is_ref => Some("crate::c_types::SecretKey::from_rust("),
+			"bitcoin::secp256k1::KeyPair"|"bitcoin::secp256k1::Keypair" if !is_ref => Some("crate::c_types::SecretKey::from_rust("),
 			"bitcoin::secp256k1::Scalar" if !is_ref => Some("crate::c_types::BigEndianScalar::from_rust(&"),
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some("crate::c_types::ThirtyTwoBytes { data: "),
 
@@ -1593,6 +1598,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"[u16; 32]" if !is_ref => Some(" }"),
 
 			"[u8]" if is_ref => Some(""),
+			"mut [u8]" if is_ref => Some(""),
 			"[usize]" if is_ref => Some(""),
 
 			"str" => Some(".into()"),
@@ -1627,7 +1633,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::secp256k1::ecdsa::RecoverableSignature" => Some(")"),
 			"bitcoin::secp256k1::SecretKey" if !is_ref => Some(")"),
 			"bitcoin::secp256k1::SecretKey" if is_ref => Some(".as_ref()"),
-			"bitcoin::secp256k1::KeyPair" if !is_ref => Some(".secret_key())"),
+			"bitcoin::secp256k1::KeyPair"|"bitcoin::secp256k1::Keypair" if !is_ref => Some(".secret_key())"),
 			"bitcoin::secp256k1::Scalar" if !is_ref => Some(")"),
 			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some(".secret_bytes() }"),
 
@@ -2271,7 +2277,15 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					} else { unimplemented!(); }
 				} else { unimplemented!(); }
 			},
-			syn::Type::Slice(_) => {
+			syn::Type::Slice(sl) => {
+				// Primitive slices map to (mutable) slice structs directly, which use a NULL data
+				// pointer for None.
+				if let syn::Type::Path(p) = &*sl.elem {
+					if self.is_primitive(&self.resolve_path(&p.path, generics)) {
+						write!(w, ".data.is_null()").unwrap();
+						return EmptyValExpectedTy::NonPointer;
+					}
+				}
 				// Option<[]> always implies that we want to treat len() == 0 differently from
 				// None, so we always map an Option<[]> into a pointer.
 				write!(w, " == core::ptr::null_mut()").unwrap();
@@ -2406,7 +2420,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				if let syn::Type::Path(p) = &*s.elem {
 					let resolved = self.resolve_path(&p.path, generics);
 					if self.is_primitive(&resolved) {
-						write!(w, "{}", path_lookup("[u8]", is_ref, ptr_for_ref).unwrap()).unwrap();
+						write!(w, "{}", path_lookup(if is_mut { "mut [u8]" } else { "[u8]" }, is_ref, ptr_for_ref).unwrap()).unwrap();
 					} else {
 						write!(w, "{}", sliceconv(true, None)).unwrap();
 					}
@@ -2646,6 +2660,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				let mut only_contained_type_nonref = None;
 				let mut only_contained_has_inner = false;
 				let mut contains_slice = false;
+				let mut contains_prim_slice = false;
 				if $args_len == 1 {
 					only_contained_has_inner = ty_has_inner;
 					let arg = $args_iter().next().unwrap();
@@ -2654,13 +2669,20 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 						only_contained_type_nonref = Some(&*t.elem);
 						if let syn::Type::Path(_) = &*t.elem {
 							is_ref = true;
-						} else if let syn::Type::Slice(_) = &*t.elem {
+						} else if let syn::Type::Slice(sl) = &*t.elem {
 							contains_slice = true;
+							// Primitive slices map to (mutable) slice structs directly, converted
+							// inline as the full reference, so they don't need the ref-map step.
+							if let syn::Type::Path(pel) = &*sl.elem {
+								if self.is_primitive(&self.resolve_path(&pel.path, generics)) {
+									contains_prim_slice = true;
+								}
+							}
 						} else { return false; }
 						// If the inner element contains an inner pointer, we will just use that,
 						// avoiding the need to map elements to references. Otherwise we'll need to
 						// do an extra mapping step.
-						needs_ref_map = !only_contained_has_inner && !ty_is_trait && $container_type == "Option";
+						needs_ref_map = !only_contained_has_inner && !ty_is_trait && !contains_prim_slice && $container_type == "Option";
 					} else {
 						only_contained_type = Some(arg);
 						only_contained_type_nonref = Some(arg);
@@ -2696,7 +2718,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 							write!(w, "ObjOps::heap_alloc(").unwrap();
 						}
 
-						write!(w, "{}{}", if contains_slice && !to_c { "local_" } else { "" }, if new_var { new_var_name } else { var_access }).unwrap();
+						write!(w, "{}{}", if contains_slice && needs_ref_map && !to_c { "local_" } else { "" }, if new_var { new_var_name } else { var_access }).unwrap();
 						if prefix_location == ContainerPrefixLocation::PerConv {
 							var_suffix(w, conv_ty, generics, is_ref && ty_has_inner, ptr_for_ref, false);
 						} else if !is_ref && !needs_ref_map && to_c && only_contained_has_inner {
@@ -3135,14 +3157,26 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				syn::Type::Reference(refty) => {
 					if let syn::Type::Path(p_arg) = &*refty.elem {
 						write_path!(p_arg, None);
-					} else if let syn::Type::Slice(_) = &*refty.elem {
-						// write_c_type will actually do exactly what we want here, we just need to
-						// make it a pointer so that its an option. Note that we cannot always convert
-						// the Vec-as-slice (ie non-ref types) containers, so sometimes need to be able
-						// to edit it, hence we use *mut here instead of *const.
+					} else if let syn::Type::Slice(sl) = &*refty.elem {
 						if args.len() != 1 { return false; }
-						write!(w, "*mut ").unwrap();
-						self.write_c_type(w, arg, None, true);
+						let mut prim_slice = false;
+						if let syn::Type::Path(p) = &*sl.elem {
+							if self.is_primitive(&self.resolve_path(&p.path, generics)) {
+								prim_slice = true;
+							}
+						}
+						if prim_slice {
+							// Primitive slices map to (mutable) slice structs directly, which use
+							// a NULL data pointer for None.
+							self.write_c_type(w, arg, generics, true);
+						} else {
+							// write_c_type will actually do exactly what we want here, we just need to
+							// make it a pointer so that its an option. Note that we cannot always convert
+							// the Vec-as-slice (ie non-ref types) containers, so sometimes need to be able
+							// to edit it, hence we use *mut here instead of *const.
+							write!(w, "*mut ").unwrap();
+							self.write_c_type(w, arg, None, true);
+						}
 					} else { return false; }
 				},
 				syn::Type::Array(a) => {
@@ -3298,13 +3332,13 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				} else { false }
 			}
 			syn::Type::Slice(s) => {
-				if !is_ref || is_mut { return false; }
+				if !is_ref { return false; }
 				if let syn::Type::Path(p) = &*s.elem {
 					let resolved = self.resolve_path(&p.path, generics);
 					if self.is_primitive(&resolved) {
-						write!(w, "{}::{}slice", Self::container_templ_path(), resolved).unwrap();
+						write!(w, "{}::{}slice{}", Self::container_templ_path(), resolved, if is_mut { "_mut" } else { "" }).unwrap();
 						true
-					} else {
+					} else if is_mut { return false; } else {
 						let mut inner_c_ty = Vec::new();
 						assert!(self.write_c_path_intern(&mut inner_c_ty, &p.path, generics, false, false, ptr_for_ref, with_ref_lifetime, c_ty));
 						let inner_ty_str = String::from_utf8(inner_c_ty).unwrap();

@@ -839,6 +839,27 @@ impl u8slice {
 		Self::from_slice(v.as_slice())
 	}
 }
+#[repr(C)]
+/// A "slice" referencing some mutable byte array. This is simply a length-tagged pointer which
+/// does not own the memory pointed to by data, but the memory may be modified through it.
+pub struct u8slice_mut {
+	/// A pointer to the byte buffer
+	pub data: *mut u8,
+	/// The number of bytes pointed to by `data`.
+	pub datalen: usize
+}
+impl u8slice_mut {
+	pub(crate) fn from_slice(s: &mut [u8]) -> Self {
+		Self {
+			data: s.as_mut_ptr(),
+			datalen: s.len(),
+		}
+	}
+	pub(crate) fn to_slice_mut(&mut self) -> &mut [u8] {
+		unsafe { from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+
 pub(crate) fn reader_to_vec<R: Read>(r: &mut R) -> derived::CVec_u8Z {
 	let mut res = Vec::new();
 	r.read_to_limit(&mut res, u64::MAX).unwrap();
