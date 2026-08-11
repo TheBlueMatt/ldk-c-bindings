@@ -1266,11 +1266,13 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			"bitcoin::Sequence" => Some("::bitcoin::Sequence("),
 
 			"bitcoin::script::Script"|"bitcoin::Script" => Some("::bitcoin::script::Script::from_bytes("),
+			"bitcoin::script::ScriptBuf"|"bitcoin::ScriptBuf" if is_ref => Some("&::bitcoin::script::ScriptBuf::from("),
 			"bitcoin::script::ScriptBuf"|"bitcoin::ScriptBuf" => Some("::bitcoin::script::ScriptBuf::from("),
 			"bitcoin::transaction::Transaction"|"bitcoin::Transaction" if is_ref => Some("&"),
 			"bitcoin::transaction::Transaction"|"bitcoin::Transaction" => Some(""),
 			"bitcoin::Witness" if is_ref => Some("&"),
 			"bitcoin::Witness" => Some(""),
+			"bitcoin::OutPoint"|"bitcoin::transaction::OutPoint" if is_ref => Some("&crate::c_types::C_to_bitcoin_outpoint("),
 			"bitcoin::OutPoint"|"bitcoin::transaction::OutPoint" => Some("crate::c_types::C_to_bitcoin_outpoint("),
 			"bitcoin::TxIn"|"bitcoin::transaction::TxIn" if !is_ref => Some(""),
 			"bitcoin::TxOut"|"bitcoin::transaction::TxOut" if !is_ref => Some(""),

@@ -520,7 +520,7 @@ fn writeln_docs_impl<'a, W: std::io::Write, I>(w: &mut W, attrs: &[syn::Attribut
 ///
 /// this_param is used when returning Self or accepting a self parameter, and should be the
 /// concrete, mapped type.
-pub fn write_method_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, this_param: &str, types: &mut TypeResolver, generics: Option<&GenericTypes>, self_ptr: bool, fn_decl: bool) {
+pub fn write_method_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, this_param: &str, types: &mut TypeResolver, generics: Option<&GenericTypes>, self_ptr: bool, fn_decl: bool, owned_self_by_ref: bool) {
 	if sig.asyncness.is_some() || sig.unsafety.is_some() ||
 			sig.abi.is_some() || sig.variadic.is_some() {
 		unimplemented!();
@@ -541,6 +541,9 @@ pub fn write_method_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, t
 	let mut num_unused = 0;
 	for inp in sig.inputs.iter() {
 		let mut handle_self = |is_ref: bool, is_mut: bool| {
+			// For methods taking `self` by value on clonable objects, we take a reference and
+			// clone the underlying object before calling instead.
+			let (is_ref, is_mut) = if owned_self_by_ref && !is_ref { (true, false) } else { (is_ref, is_mut) };
 			write!(w, "{}this_arg: {}{}", if !is_ref { "mut " } else { "" },
 				if is_ref {
 					match (self_ptr, is_mut) {

@@ -387,7 +387,7 @@ fn writeln_trait<'a, 'b, W: std::io::Write>(w: &mut W, t: &'a syn::ItemTrait, ty
 
 				write!(w, "\tpub {}: extern \"C\" fn (", m.sig.ident).unwrap();
 				generated_fields.push((format!("{}", m.sig.ident), None, Some(docs_string)));
-				write_method_params(w, &m.sig, "c_void", types, Some(&meth_gen_types), true, false);
+				write_method_params(w, &m.sig, "c_void", types, Some(&meth_gen_types), true, false, false);
 				writeln!(w, ",").unwrap();
 			},
 			&syn::TraitItem::Type(_) => {},
@@ -1275,7 +1275,7 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 										_ => {}
 									}
 								}
-								write_method_params(w, &$trait_meth.sig, "c_void", &mut trait_resolver, Some(&meth_gen_types), true, true);
+								write_method_params(w, &$trait_meth.sig, "c_void", &mut trait_resolver, Some(&meth_gen_types), true, true, false);
 								write!(w, " {{\n\t").unwrap();
 								if uncallable_function {
 									write!(w, "unreachable!();").unwrap();
@@ -1582,9 +1582,6 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 									}
 									write!(w, "#[no_mangle]\npub extern \"C\" fn {}_{}(", ident, m.sig.ident).unwrap();
 									let ret_type = format!("crate::{}", resolved_path);
-									write_method_params(w, &m.sig, &ret_type, types, Some(&meth_gen_types), false, true);
-									write!(w, " {{\n\t").unwrap();
-									write_method_var_decl_body(w, &m.sig, "", types, Some(&meth_gen_types), false);
 									let mut takes_self = false;
 									let mut takes_mut_self = false;
 									let mut takes_owned_self = false;
@@ -1612,13 +1609,22 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 											}
 										}
 									}
+									// For clonable objects, methods taking `self` by value take a
+									// reference instead, cloning the underlying object before calling.
+									let clone_owned_self = takes_owned_self && !is_mirrored_enum &&
+										types.crate_types.is_clonable(&format!("crate::{}", resolved_path));
+									write_method_params(w, &m.sig, &ret_type, types, Some(&meth_gen_types), false, true, clone_owned_self);
+									write!(w, " {{\n\t").unwrap();
+									write_method_var_decl_body(w, &m.sig, "", types, Some(&meth_gen_types), false);
 									if !takes_mut_self && !takes_self {
 										write!(w, "{}::{}(", resolved_path, m.sig.ident).unwrap();
 									} else {
 										if is_mirrored_enum {
 											write!(w, "this_arg.to_native().{}(", m.sig.ident).unwrap();
 										} else if is_opaque {
-											if takes_owned_self {
+											if takes_owned_self && clone_owned_self {
+												write!(w, "unsafe {{ &*ObjOps::untweak_ptr(this_arg.inner) }}.clone().{}(", m.sig.ident).unwrap();
+											} else if takes_owned_self {
 												write!(w, "(*unsafe {{ Box::from_raw(this_arg.take_inner()) }}).{}(", m.sig.ident).unwrap();
 											} else if takes_mut_self {
 												write!(w, "unsafe {{ &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::{}::native{})) }}.{}(", rsplit_once(&resolved_path, "::").unwrap().0, ident, m.sig.ident).unwrap();
@@ -2143,7 +2149,7 @@ fn writeln_fn<'a, 'b, W: std::io::Write>(w: &mut W, f: &'a syn::ItemFn, types: &
 	write!(w, "#[no_mangle]\npub extern \"C\" fn {}(", f.sig.ident).unwrap();
 
 
-	write_method_params(w, &f.sig, "", types, Some(&gen_types), false, true);
+	write_method_params(w, &f.sig, "", types, Some(&gen_types), false, true, false);
 	write!(w, " {{\n\t").unwrap();
 	write_method_var_decl_body(w, &f.sig, "", types, Some(&gen_types), false);
 	write!(w, "{}::{}", types.module_path, f.sig.ident).unwrap();
