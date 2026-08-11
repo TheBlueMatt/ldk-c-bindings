@@ -561,7 +561,11 @@ pub fn write_method_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, t
 			syn::FnArg::Typed(arg) => {
 				if let syn::Pat::Ident(id) = &*arg.pat {
 					if format!("{}", id.ident) == "self" {
-						handle_self(id.by_ref.is_some(), id.mutability.is_some());
+						if let syn::Type::Reference(r) = &*arg.ty {
+							handle_self(true, r.mutability.is_some());
+						} else {
+							handle_self(false, id.mutability.is_some());
+						}
 						continue;
 					}
 				}

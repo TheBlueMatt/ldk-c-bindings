@@ -1600,8 +1600,12 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 												if let syn::Pat::Ident(id) = &*ty.pat {
 													if format!("{}", id.ident) == "self" {
 														takes_self = true;
-														if id.mutability.is_some() { takes_mut_self = true; }
-														if id.by_ref.is_none() { takes_owned_self = true; }
+														if let syn::Type::Reference(r) = &*ty.ty {
+															if r.mutability.is_some() { takes_mut_self = true; }
+														} else {
+															takes_owned_self = true;
+															if id.mutability.is_some() { takes_mut_self = true; }
+														}
 														break;
 													}
 												}
