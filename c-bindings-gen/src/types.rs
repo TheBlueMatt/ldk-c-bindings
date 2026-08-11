@@ -703,9 +703,14 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 			} else { None }
 		};
 		// We're only set up to handle `Vec` imported via the prelude, but its often imported
-		// via the alloc stdlib crate, so map it here.
+		// via the alloc stdlib crate, so map it here. Similarly, canonicalize the various paths
+		// by which `BTreeMap` may be imported.
 		if result.as_ref().map(|s| s.as_str()) == Some("alloc::vec::Vec") {
 			Some("Vec".to_string())
+		} else if result.as_ref().map(|s| s.as_str()) == Some("alloc::collections::BTreeMap") ||
+				result.as_ref().map(|s| s.as_str()) == Some("std::collections::BTreeMap") ||
+				result.as_ref().map(|s| s.as_str()) == Some("alloc::collections::btree_map::BTreeMap") {
+			Some("BTreeMap".to_string())
 		} else {
 			result
 		}
@@ -1195,6 +1200,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		}
 		match full_path {
 			"Vec" if !is_ref => Some("local_"),
+			"BTreeMap" if !is_ref => Some("local_"),
 			"Result" if !is_ref => Some("local_"),
 			"Option" if is_ref => Some("&local_"),
 			"Option" => Some("local_"),
@@ -1325,6 +1331,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		}
 		match full_path {
 			"Vec" if !is_ref => Some(""),
+			"BTreeMap" if !is_ref => Some(""),
 			"Option" => Some(""),
 			"Result" if !is_ref => Some(""),
 
@@ -1461,6 +1468,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		match full_path {
 			"Result" if !is_ref => Some("local_"),
 			"Vec" if !is_ref => Some("local_"),
+			"BTreeMap" if !is_ref => Some("local_"),
 			"Option" => Some("local_"),
 
 			"[u8; 33]" if is_ref => Some(""),
@@ -1583,6 +1591,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		match full_path {
 			"Result" if !is_ref => Some(""),
 			"Vec" if !is_ref => Some(".into()"),
+			"BTreeMap" if !is_ref => Some(".into()"),
 			"Option" => Some(""),
 
 			"[u8; 33]" if is_ref => Some(""),
@@ -1798,6 +1807,25 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		};
 		self.is_transparent_container(&self.resolve_path(full_path, generics), is_ref, inner_iter, generics)
 	}
+	/// Maps a `BTreeMap<K, V>` to the `Vec<(K, V)>` which we map it as in C, returning `None` if
+	/// the given path isn't a `BTreeMap`.
+	fn map_btreemap_as_vec_type(&self, full_path: &str, path: &syn::Path, generics: Option<&GenericTypes>) -> Option<syn::Type> {
+		if full_path != "BTreeMap" { return None; }
+		if let syn::PathArguments::AngleBracketed(args) = &path.segments.last().unwrap().arguments {
+			if args.args.len() != 2 { return None; }
+			let mut elems = syn::punctuated::Punctuated::new();
+			for arg in args.args.iter() {
+				if let syn::GenericArgument::Type(ty) = arg {
+					elems.push(generics.resolve_type(ty).clone());
+				} else { return None; }
+			}
+			let tuple = syn::Type::Tuple(syn::TypeTuple {
+				paren_token: syn::token::Paren { span: proc_macro2::Span::call_site() }, elems
+			});
+			Some(parse_quote!(Vec<#tuple>))
+		} else { None }
+	}
+
 	/// Returns true if this is a known, supported, non-transparent container.
 	fn is_known_container(&self, full_path: &str, is_ref: bool) -> bool {
 		(full_path == "Result" && !is_ref) || (full_path == "Vec" && !is_ref) || full_path.ends_with("Tuple") || full_path == "Option"
@@ -1819,6 +1847,9 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					assert!(self.c_type_has_inner(single_contained.unwrap()));
 				}
 				Some(("Vec::new(); for mut item in ", vec![(format!(".drain(..) {{ local_{}.push(", var_name), "item".to_string())], "); }", ContainerPrefixLocation::PerConv))
+			},
+			"BTreeMap" if !is_ref => {
+				Some(("Vec::new(); for mut item in ", vec![(format!(".into_iter() {{ local_{}.push(", var_name), "item".to_string())], "); }", ContainerPrefixLocation::PerConv))
 			},
 			"Slice" => {
 				if let Some(syn::Type::Reference(_)) = single_contained {
@@ -1933,6 +1964,9 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			},
 			"Vec"|"Slice" => {
 				Some(("Vec::new(); for mut item in ", vec![(format!(".into_rust().drain(..) {{ local_{}.push(", var_name), "item".to_string())], "); }", ContainerPrefixLocation::PerConv))
+			},
+			"BTreeMap" if !is_ref => {
+				Some(("", vec![(".into_rust().drain(..).map(|mut item| ".to_string(), "item".to_string())], ").collect::<alloc::collections::BTreeMap<_, _>>()", ContainerPrefixLocation::PerConv))
 			},
 			"Option" => {
 				if let Some(resolved) = only_contained_resolved {
@@ -2761,6 +2795,15 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				if let Some(aliased_type) = self.crate_types.type_aliases.get(&resolved_path) {
 					return self.write_conversion_new_var_intern(w, ident, var, aliased_type, None, is_ref, ptr_for_ref, to_c, from_ownable_ref, path_lookup, container_lookup, var_prefix, var_suffix);
 				}
+				if let Some(vec_ty) = self.map_btreemap_as_vec_type(&resolved_path, &p.path, generics) {
+					let tuple_ty = if let syn::Type::Path(vec_path) = &vec_ty {
+						if let syn::PathArguments::AngleBracketed(a) = &vec_path.path.segments.last().unwrap().arguments {
+							if let Some(syn::GenericArgument::Type(t)) = a.args.first() { [t.clone()] } else { unreachable!() }
+						} else { unreachable!() }
+					} else { unreachable!() };
+					convert_container!("BTreeMap", 1, || tuple_ty.iter());
+					unimplemented!("convert_container should return true as container_lookup should succeed for BTreeMaps");
+				}
 				if self.is_known_container(&resolved_path, is_ref) || self.is_path_transparent_container(&p.path, generics, is_ref) {
 					if let syn::PathArguments::AngleBracketed(args) = &p.path.segments.iter().next().unwrap().arguments {
 						convert_container!(resolved_path, args.args.len(), || args.args.iter().map(|arg| {
@@ -3071,7 +3114,20 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			macro_rules! write_path {
 				($p_arg: expr, $extra_write: expr) => {
 					if let Some(subtype) = self.maybe_resolve_path(&$p_arg.path, generics) {
-						if self.is_transparent_container(ident, is_ref, args.iter().map(|a| *a), generics) {
+						if let Some(vec_ty) = self.map_btreemap_as_vec_type(&subtype, &$p_arg.path, generics) {
+							if let syn::Type::Path(vec_path) = &vec_ty {
+								if !self.write_c_mangled_container_path_intern(w, Self::path_to_generic_args(&vec_path.path),
+										generics, "Vec", is_ref, is_mut, ptr_for_ref, true) {
+									return false;
+								}
+								self.write_c_mangled_container_path_intern(&mut mangled_type, Self::path_to_generic_args(&vec_path.path),
+									generics, "Vec", is_ref, is_mut, ptr_for_ref, true);
+								if let Some(w2) = $extra_write as Option<&mut Vec<u8>> {
+									self.write_c_mangled_container_path_intern(w2, Self::path_to_generic_args(&vec_path.path),
+										generics, "Vec", is_ref, is_mut, ptr_for_ref, true);
+								}
+							} else { unreachable!(); }
+						} else if self.is_transparent_container(ident, is_ref, args.iter().map(|a| *a), generics) {
 							if !in_type {
 								if self.c_type_has_inner_from_path(&subtype) {
 									if !self.write_c_path_intern(w, &$p_arg.path, generics, is_ref, is_mut, ptr_for_ref, false, true) { return false; }
@@ -3294,6 +3350,9 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					return false;
 				}
 				if let Some(full_path) = self.maybe_resolve_path(&p.path, generics) {
+					if let Some(vec_ty) = self.map_btreemap_as_vec_type(&full_path, &p.path, generics) {
+						return self.write_c_type_intern(w, &vec_ty, generics, is_ref, is_mut, ptr_for_ref, with_ref_lifetime, c_ty);
+					}
 					if self.is_known_container(&full_path, is_ref) || self.is_path_transparent_container(&p.path, generics, is_ref) {
 						return self.write_c_mangled_container_path(w, Self::path_to_generic_args(&p.path), generics, &full_path, is_ref, is_mut, ptr_for_ref);
 					}
