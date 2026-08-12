@@ -964,6 +964,9 @@ pub struct CrateTypes<'a> {
 	template_file: RefCell<&'a mut File>,
 	/// Set of containers which are clonable
 	clonable_types: RefCell<HashSet<String>>,
+	/// Set of traits for which the crate provides a blanket implementation for any type which
+	/// derefs to an implementation of the trait.
+	deref_impld_traits: RefCell<HashSet<String>>,
 	/// Key impls Value
 	pub trait_impls: HashMap<String, Vec<String>>,
 	/// Value impls Key
@@ -979,12 +982,19 @@ impl<'a> CrateTypes<'a> {
 			type_aliases: HashMap::new(), reverse_alias_map: HashMap::new(),
 			templates_defined: RefCell::new(HashMap::default()), priv_structs: HashMap::new(),
 			clonable_types: RefCell::new(initial_clonable_types()),
+			deref_impld_traits: RefCell::new(HashSet::new()),
 			trait_impls: HashMap::new(), traits_impld: HashMap::new(),
 			template_file: RefCell::new(template_file), lib_ast: &libast,
 		}
 	}
 	pub fn set_clonable(&self, object: String) {
 		self.clonable_types.borrow_mut().insert(object);
+	}
+	pub fn set_deref_impld(&self, trait_path: String) {
+		self.deref_impld_traits.borrow_mut().insert(trait_path);
+	}
+	pub fn is_deref_impld(&self, trait_path: &str) -> bool {
+		self.deref_impld_traits.borrow().contains(trait_path)
 	}
 	pub fn is_clonable(&self, object: &str) -> bool {
 		self.clonable_types.borrow().contains(object)

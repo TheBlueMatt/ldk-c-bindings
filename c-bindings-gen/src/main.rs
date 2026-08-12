@@ -680,13 +680,17 @@ fn writeln_trait<'a, 'b, W: std::io::Write>(w: &mut W, t: &'a syn::ItemTrait, ty
 						// Blindly assume that the same imports where `supertrait` is defined are also
 						// imported here. This will almost certainly break at some point, but it should be
 						// a compilation failure when it does so.
-						write!(w, "impl").unwrap();
-						maybe_write_lifetime_generics(w, &$supertrait.generics, types);
-						write!(w, " {}", $s).unwrap();
-						maybe_write_generics(w, &$supertrait.generics, $generic_args, types, false);
-						writeln!(w, " for {} {{", trait_name).unwrap();
-						impl_trait_for_c!($supertrait, format!(".{}", $i), &resolver, $generic_args);
-						writeln!(w, "}}").unwrap();
+						// As with the trait itself, skip the impl on the struct when a deref
+						// blanket impl provides it for us.
+						if !types.crate_types.is_deref_impld($s) {
+							write!(w, "impl").unwrap();
+							maybe_write_lifetime_generics(w, &$supertrait.generics, types);
+							write!(w, " {}", $s).unwrap();
+							maybe_write_generics(w, &$supertrait.generics, $generic_args, types, false);
+							writeln!(w, " for {} {{", trait_name).unwrap();
+							impl_trait_for_c!($supertrait, format!(".{}", $i), &resolver, $generic_args);
+							writeln!(w, "}}").unwrap();
+						}
 
 						write!(w, "impl").unwrap();
 						maybe_write_lifetime_generics(w, &$supertrait.generics, types);
@@ -713,14 +717,20 @@ fn writeln_trait<'a, 'b, W: std::io::Write>(w: &mut W, t: &'a syn::ItemTrait, ty
 
 	// Finally, implement the original Rust trait for the newly created mapped trait.
 	writeln!(w, "\nuse {}::{} as rust{};", types.module_path, t.ident, trait_name).unwrap();
+	let deref_impld = types.crate_types.is_deref_impld(&format!("{}::{}", types.module_path, t.ident));
 	if implementable {
-		write!(w, "impl").unwrap();
-		maybe_write_lifetime_generics(w, &t.generics, types);
-		write!(w, " rust{}", t.ident).unwrap();
-		maybe_write_generics(w, &t.generics, &syn::PathArguments::None, types, false);
-		writeln!(w, " for {} {{", trait_name).unwrap();
-		impl_trait_for_c!(t, "", types, &syn::PathArguments::None);
-		writeln!(w, "}}\n").unwrap();
+		// If the crate provides a blanket implementation of the trait for any type which derefs
+		// to an implementation, our struct gets its implementation via its `Deref` to the `*Ref`
+		// type, and defining our own would conflict.
+		if !deref_impld {
+			write!(w, "impl").unwrap();
+			maybe_write_lifetime_generics(w, &t.generics, types);
+			write!(w, " rust{}", t.ident).unwrap();
+			maybe_write_generics(w, &t.generics, &syn::PathArguments::None, types, false);
+			writeln!(w, " for {} {{", trait_name).unwrap();
+			impl_trait_for_c!(t, "", types, &syn::PathArguments::None);
+			writeln!(w, "}}\n").unwrap();
+		}
 
 		writeln!(w, "pub struct {}Ref({});", trait_name, trait_name).unwrap();
 		write!(w, "impl").unwrap();
@@ -2378,6 +2388,70 @@ fn convert_file<'a, 'b>(libast: &'a FullLibraryAST, crate_types: &CrateTypes<'a>
 
 
 /// Walk the FullLibraryAST, determining if impl aliases need to be marked cloneable.
+/// Checks whether the given impl block (whose self type is the generic parameter `self_ident`)
+/// requires `self_ident` to deref to an implementation of the trait named by `trait_path` -
+/// either via a `Deref<Target = T>` bound with `T` bounded by the trait, or via a
+/// `self_ident::Target: Trait` where-clause predicate.
+fn blanket_derefs_to_impl(i: &syn::ItemImpl, self_ident: &syn::Ident, trait_path: &syn::Path) -> bool {
+	let trait_ident = &trait_path.segments.last().unwrap().ident;
+	// Look for a `Deref<Target = T>` bound on `self_ident` with `T: Trait`.
+	for param in i.generics.params.iter() {
+		if let syn::GenericParam::Type(t) = param {
+			if t.ident != *self_ident { continue; }
+			for bound in t.bounds.iter() {
+				if let syn::TypeParamBound::Trait(tr) = bound {
+					let seg = tr.path.segments.last().unwrap();
+					if seg.ident != "Deref" { continue; }
+					if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+						for arg in args.args.iter() {
+							if let syn::GenericArgument::Binding(b) = arg {
+								if b.ident != "Target" { continue; }
+								if let syn::Type::Path(target) = &b.ty {
+									if let Some(target_ident) = target.path.get_ident() {
+										// Is the deref target a param bounded by the trait?
+										for target_param in i.generics.params.iter() {
+											if let syn::GenericParam::Type(tp) = target_param {
+												if tp.ident != *target_ident { continue; }
+												for tb in tp.bounds.iter() {
+													if let syn::TypeParamBound::Trait(ttr) = tb {
+														if ttr.path.segments.last().unwrap().ident == *trait_ident {
+															return true;
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	// Look for a `self_ident::Target: Trait` where-clause predicate.
+	if let Some(wh) = &i.generics.where_clause {
+		for pred in wh.predicates.iter() {
+			if let syn::WherePredicate::Type(t) = pred {
+				if let syn::Type::Path(p) = &t.bounded_ty {
+					if p.path.segments.len() == 2 && p.path.segments[0].ident == *self_ident &&
+							p.path.segments[1].ident == "Target" {
+						for bound in t.bounds.iter() {
+							if let syn::TypeParamBound::Trait(tr) = bound {
+								if tr.path.segments.last().unwrap().ident == *trait_ident {
+									return true;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	false
+}
+
 fn walk_ast_second_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>) {
 	for (module, astmod) in ast_storage.modules.iter() {
 		let orig_crate = module.splitn(2, "::").next().unwrap();
@@ -2408,6 +2482,24 @@ fn walk_ast_second_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 											}
 										}
 									});
+								}
+							}
+						}
+					}
+					// Detect blanket implementations of a trait for any type which derefs to an
+					// implementation of the trait. When one exists, the concrete trait structs we
+					// generate get their implementation of the trait via the blanket impl (through
+					// their `Deref` to the `*Ref` type), so we must not generate our own
+					// (conflicting) implementation.
+					if let Some(trait_path) = i.trait_.as_ref() {
+						if let &syn::Type::Path(ref p) = &*i.self_ty {
+							if let Some(self_ident) = p.path.get_ident() {
+								let self_is_generic_param = i.generics.params.iter().any(|param|
+									if let syn::GenericParam::Type(t) = param { t.ident == *self_ident } else { false });
+								if self_is_generic_param && blanket_derefs_to_impl(i, self_ident, &trait_path.1) {
+									if let Some(resolved_trait) = types.maybe_resolve_path(&trait_path.1, None) {
+										crate_types.set_deref_impld(resolved_trait);
+									}
 								}
 							}
 						}
