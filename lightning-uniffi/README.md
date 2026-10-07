@@ -150,8 +150,8 @@ iteratively. Currently mapped:
    constructors (eg `UserConfig.default()`).
 
  * Inherent methods (like trait methods before them) may be generic over substitutable `Deref`
-   parameters, which (with the generic `GossipSync` enum special-cased as an optional
-   `P2PGossipSync`, as the C bindings hand-map it) maps **`BackgroundProcessor.start(...)`**:
+   parameters, which (with the generic `GossipSync` enum mirrored at its substituted
+   instantiation, see below) maps **`BackgroundProcessor.start(...)`**:
    the background thread driving event processing, persistence, and pruning runs with a
    foreign `KVStoreSync` and `EventHandler`, and is stopped (with a final persistence pass)
    when the object is destroyed, via the native `Drop`.
@@ -197,13 +197,100 @@ optionally with the channel signers themselves implemented in the foreign langua
    `CoinSelectionSourceSync`, and with them **`BumpTransactionEventHandlerSync`** - anchor
    channels' fee-bumping (`Event::BumpTransaction`) runs against a foreign wallet.
 
+ * **Persistence restore**: `ReadableArgs` impls on tuples map as free functions returning the
+   tuple's Record - `channel_monitor_read(ser, entropy_source, signer_provider)`,
+   `output_sweeper_sync_read(...)`, and `channel_manager_read(ser, ...)`, whose
+   `ChannelManagerReadArgs` struct is collapsed into the arguments of its `new` constructor
+   (the `channel_monitors` taken as a list of `ChannelMonitor` objects). `read_channel_monitors`
+   maps as a free function generic over its `Deref` parameters. A node can thus be fully
+   restarted from a `KVStoreSync`.
+ * Lifetime-bound **guard types**: argument-less `&self` methods returning one (eg
+   `NetworkGraph::read_only`'s `ReadOnlyNetworkGraph`, `CommitmentTransaction::trust`) have the
+   guard's own `&self` methods hoisted onto the parent object (`network_graph.list_channels()`;
+   names are prefixed with the producing method when several methods return the same guard type,
+   eg `holder_broadcastable_contest_delay`), pure guards which `Deref` to a mapped object
+   (`ChainMonitor::get_monitor`'s `LockedChannelMonitor`) return a clone of that object, and
+   arguments of a (uniquely-produced) guard type are taken as the producing object with the
+   guard acquired for the call (`blinded_path.public_introduction_node_id(network_graph)`).
+ * Enums mapped as objects get per-variant constructors (`DecodeError.short_read()`,
+   `MonitorEvent.completed(...)`); mirrored and unit enums get `{snake}_from_str`/`_to_str`
+   free functions where native `FromStr`/`Display` impls exist (`socket_address_from_str`), plus
+   associated functions (`level_max()`) and `MaybeReadable` reads (`event_read` returns an
+   `Option`). `From` impls become `from_{source}` constructors (`NodeId.from_public_key`).
+ * `FromStr`/`Display` impls in private modules (`Bolt11Invoice`'s, in `lightning_invoice::de`)
+   are found too, so BOLT11 invoices parse from and print to strings.
+ * The **`Features` methods** (`supports_*`/`requires_*`/`set_*_optional`/`set_*_required`,
+   `empty()`, etc.), which rust-lightning defines in generic impl blocks bounded by its sealed
+   per-feature traits (expanded inside the private `sealed` module), are mapped onto each
+   `Features` alias whose context implements the bound - like the C bindings do.
+ * Native `Result<T, E>` fields/arguments map as synthesized uniffi enums
+   (`ResultTxOutUtxoLookupError { Ok { value }, Err { error } }` in the `tuples` module), which
+   lets `UtxoResult` mirror and maps `UtxoFuture::resolve` - foreign `UtxoLookup`
+   implementations can thus actually answer lookups. `Option<()>` fields map as bools,
+   `&'static str` fields are readable, `PrintableString` returns (offer descriptions) map as
+   Strings, `&Script`/`Vec<&T>` returns are cloned out, `&[&T]` and `&[(&A, &B)]` arguments
+   (`ChainMonitor::get_claimable_balances`, `batch_funding_transaction_generated`) and
+   `&TransactionData` arguments (`ChannelMonitor::transactions_confirmed`) are rebuilt from
+   `Vec`s via call-scoped temporaries, and small primitive arrays map as `Vec`s.
+ * Further bitcoin custom types: `Address` (as its string), `Witness` (consensus bytes),
+   `Sequence`, the secp `Message` digest, `PubkeyHash`/`WPubkeyHash`/`ScriptHash`/`WScriptHash`,
+   `WitnessVersion`/`WitnessProgram` (version byte + program) - mapping invoice fallback
+   addresses, `ShutdownScript::new_*`, `tx_input_witness`, `TaggedHash::as_digest` (for custom
+   BOLT12 signers), and the `OutputSpender` trait (exported on `KeysManager`).
+ * Generic enums whose type parameters resolve like a generic struct's (`GossipSync`,
+   `PeeledOnion`, `ParsedOnionMessageContents`) mirror as plain uniffi enums at that
+   instantiation, their parameter-typed fields holding the substituted objects or trait
+   objects (`GossipSync.P2P(p2p_gossip_sync)`, `.RAPID(rapid_gossip_sync)`, `.NONE()`), which
+   also maps `peel_onion_message`.
+ * The builder collapse also covers builders returned in a `Result` and parameterized builders
+   with `build_and_sign` terminal methods, mapping the manual BOLT12 flows
+   (`invoice_request.respond_with(...)`, `verified_request.respond_using_derived_keys(...)`,
+   `offer.request_invoice(...)`), and free functions and constructors may mix secp-context
+   generics with substitutable `Deref` parameters (`BlindedMessagePath.new(...)`,
+   `BuiltCommitmentTransaction::sign_holder_commitment`).
+
+ * **Custom messages**: `Writeable` supertraits are satisfied by injecting a `write` method
+   (the adapter's native `Writeable` impl calls it), trait methods generic over a reader take
+   the reader's remaining contents as a byte `Vec`, foreign `DecodeError`s map to
+   `InvalidValue`, and associated types projected to a trait's adapter are mapped wherever
+   they appear (`Option<Self::CustomMessage>`, `Vec<(PublicKey, Self::CustomMessage)>`) as
+   the trait object. This maps the **`Type`**/`CustomMessageReader`/**`CustomMessageHandler`**
+   and **`OnionMessageContents`**/**`CustomOnionMessageHandler`** traits as foreign-implementable
+   interfaces, plus `OnionMessenger::send_onion_message`. `MessageHandler`'s and
+   `OnionMessenger`'s custom-handler slots take an `Option`-al handler, defaulting to the
+   native `IgnoringMessageHandler` (whose own exported trait impls would collide with each
+   other, so the default uses private newtypes implementing the uniffi traits). Verified from
+   Python: two nodes exchange an application-defined p2p message type.
+
 Not yet mapped (roughly in planned order):
 
- * Traits with associated types not bounded by a mapped trait, supertraits which are
-   generic/unexported/associated-type-bearing, `Result`-returning methods whose native error
-   type cannot be built from an error message, or methods returning references.
- * Constructors/associated functions on mirrored enums, and `&mut self` methods on them (the
-   mirrored value is passed by value, so mutations would be discarded).
+ * `create_payment_onion` and `find_route` (the latter needs the custom scorer traits below).
+ * Custom scorers (`ScoreLookUp`/`ScoreUpdate`/`Score`, whose `CandidateRouteHop` argument holds
+   references into the graph) and `find_route`.
+ * Consuming (`self`) methods on non-`Clone` types (`BackgroundProcessor::stop`/`join` - `Drop`
+   stops the processor - and the peer-storage encrypt/decrypt methods), methods taking a
+   `DirectedChannelTransactionParameters` (produced by two methods, so ambiguous as a guard
+   argument), traits taking references to non-`Clone` objects (`SignStaticInvoiceFn`), and
+   `Result` fields whose error type is foreign (`OnionPacket::public_key`).
+ * `&mut self` methods on mirrored enums (the mirrored value is passed by value, so mutations
+   would be discarded) and object-level exports of traits whose method names collide with an
+   already-exported trait on the same object (eg `ChannelManager` as `ChannelMessageHandler`;
+   harmless for the built-in stack, whose slots take the concrete handlers).
+
+## What the generator knows about the mapped code
+
+The generator is driven by the AST of the mapped crates: structs, enums, traits, impl blocks,
+generics and type aliases are mapped by their shape, not by name. The knowledge it does hold of
+specific types is confined to one tabulated section at the top of `uniffi_gen.rs`: the
+"custom type" table (the FFI encodings of well-known rust-bitcoin/secp256k1 types and the
+not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`str`/`String`,
+`Script`/`ScriptBuf`), the reader traits (`io::Read`) whose generic readers are drained into
+byte vectors, the native error types foreign trait implementations' failures convert into
+(`io::Error`, `LightningError`, `DecodeError`), the serialization trait paths, and the secp256k1
+context types (skipped entirely, as the C bindings do). The one remaining mapping *rule* tied
+to specific types is the scorer handling: `Score` implementors are held behind a
+`MultiThreadedLockableScore` and `LockableScore`-bound parameters substitute the
+`ProbabilisticScorer`, which will go away once the scoring traits themselves are mapped.
 
 ## Building
 

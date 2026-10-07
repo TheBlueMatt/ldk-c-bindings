@@ -133,6 +133,33 @@ pub struct UniffiTypes<'a> {
 	pub fromstr_impls: HashSet<String>,
 	/// Types with (possibly cross-module) Display impls, which get to_str methods
 	pub display_impls: HashSet<String>,
+	/// Lifetime-bound guard structs (eg LockedChannelMonitor) which Deref to a mapped object,
+	/// mapped to the object's path. Methods returning such a guard return a clone of the
+	/// deref'd object (see FieldConv::DerefClone).
+	pub guard_derefs: HashMap<String, String>,
+	/// Native `Result<T, E>` types appearing in mapped fields/arguments, mapped as synthesized
+	/// uniffi enums (`Ok { value }`/`Err { error }`) in the generated tuples module, keyed by
+	/// name with their (ok, err) uniffi types. Filled lazily like `tuples`.
+	pub results: std::cell::RefCell<std::collections::BTreeMap<String, (String, String)>>,
+	/// `impl From<X> for Y` impls on local types, keyed by Y's path, with the impl's module and
+	/// the source type X, mapped as `from_{x}` constructors.
+	pub from_impls: HashMap<String, Vec<(String, syn::Type)>>,
+	/// Lifetime-bound guard structs (eg ReadOnlyNetworkGraph) produced by an argument-less
+	/// `&self` method on a mapped object (NetworkGraph::read_only), mapped to that (object path,
+	/// method name). Arguments of the guard type are taken as the producing object, with the
+	/// guard acquired for the duration of the call.
+	pub guard_producers: HashMap<String, (String, String)>,
+	/// Exported structs with lifetime (and no type) parameters, which cannot be mapped as
+	/// objects (see guard_derefs/guard_producers for how some are handled). Those with a
+	/// Display impl map as Strings in return positions (FieldConv::DisplayStr).
+	pub lifetime_structs: HashSet<String>,
+	/// Generic enums mirrored as uniffi enums (also present in mirror_enums), with the concrete
+	/// native instantiation and the substitutions of their type parameters (whose fields map
+	/// via FieldConv::ParamObj)
+	pub generic_enums: HashMap<String, (String, Vec<(String, ParamSubst)>)>,
+	/// The parameter substitutions in scope while mapping a generic enum's fields (see
+	/// FieldConv::ParamObj)
+	pub current_param_substs: std::cell::RefCell<HashMap<String, ParamSubst>>,
 }
 
 /// A trait mapped as a uniffi callback interface (see UniffiTypes::traits)
@@ -160,6 +187,11 @@ pub struct MappedTrait<'a> {
 	pub has_debug: bool,
 	pub has_eq: bool,
 	pub has_hash: bool,
+	/// Whether the trait (or a chain member) has a Writeable supertrait, satisfied by an injected
+	/// `write` method (see writeln_uniffi_trait)
+	pub has_writeable: bool,
+	/// The chain member (path) declaring each entry of assoc_substs
+	pub assoc_owners: Vec<String>,
 }
 
 /// Well-known (mostly rust-bitcoin) types which we map into uniffi as "custom types" wrapping a
@@ -232,6 +264,26 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::secp256k1::ecdh::SharedSecret", "SharedSecret")),
 		"bitcoin::secp256k1::ecdsa::RecoverableSignature" =>
 			Some(("bitcoin::secp256k1::ecdsa::RecoverableSignature", "RecoverableSignature")),
+		"bitcoin::Address"|"bitcoin::address::Address" =>
+			Some(("bitcoin::Address", "Address")),
+		"bitcoin::Witness"|"bitcoin::witness::Witness"|"bitcoin::blockdata::witness::Witness" =>
+			Some(("bitcoin::Witness", "Witness")),
+		"bitcoin::Sequence"|"bitcoin::transaction::Sequence"|"bitcoin::blockdata::transaction::Sequence" =>
+			Some(("bitcoin::Sequence", "Sequence")),
+		"bitcoin::secp256k1::Message"|"secp256k1::Message" =>
+			Some(("bitcoin::secp256k1::Message", "Message")),
+		"bitcoin::PubkeyHash"|"bitcoin::hash_types::PubkeyHash"|"bitcoin::crypto::key::PubkeyHash" =>
+			Some(("bitcoin::PubkeyHash", "PubkeyHash")),
+		"bitcoin::WPubkeyHash"|"bitcoin::hash_types::WPubkeyHash"|"bitcoin::crypto::key::WPubkeyHash" =>
+			Some(("bitcoin::WPubkeyHash", "WPubkeyHash")),
+		"bitcoin::ScriptHash"|"bitcoin::hash_types::ScriptHash"|"bitcoin::script::ScriptHash"|"bitcoin::blockdata::script::ScriptHash" =>
+			Some(("bitcoin::ScriptHash", "ScriptHash")),
+		"bitcoin::WScriptHash"|"bitcoin::hash_types::WScriptHash"|"bitcoin::script::WScriptHash"|"bitcoin::blockdata::script::WScriptHash" =>
+			Some(("bitcoin::WScriptHash", "WScriptHash")),
+		"bitcoin::WitnessProgram"|"bitcoin::script::WitnessProgram"|"bitcoin::witness_program::WitnessProgram"|"bitcoin::blockdata::script::witness_program::WitnessProgram" =>
+			Some(("bitcoin::WitnessProgram", "WitnessProgram")),
+		"bitcoin::WitnessVersion"|"bitcoin::script::WitnessVersion"|"bitcoin::witness_version::WitnessVersion"|"bitcoin::blockdata::script::witness_version::WitnessVersion" =>
+			Some(("bitcoin::WitnessVersion", "WitnessVersion")),
 		_ => None,
 	}
 }
@@ -243,7 +295,104 @@ fn well_known_custom_type_names() -> &'static [&'static str] {
 	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
 	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
 	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
-	  "RecoverableSignature"]
+	  "RecoverableSignature", "Address", "Witness", "Sequence", "Message", "PubkeyHash", "WPubkeyHash",
+	  "ScriptHash", "WScriptHash", "WitnessProgram", "WitnessVersion"]
+}
+
+// ***********************************************************************************
+// *** Everything the generator knows about specific types of the mapped library and ***
+// *** its dependencies is tabulated here (and in well_known_custom_type above). The ***
+// *** mapping logic itself is driven by the AST alone.                              ***
+// ***********************************************************************************
+
+/// The serialization traits of the mapped library, whose impls map to write()/read()
+/// methods (the generated code also names these paths directly).
+const SER_WRITEABLE: &str = "lightning::util::ser::Writeable";
+const SER_READABLE: &str = "lightning::util::ser::Readable";
+const SER_LENGTH_READABLE: &str = "lightning::util::ser::LengthReadable";
+const SER_MAYBE_READABLE: &str = "lightning::util::ser::MaybeReadable";
+const SER_READABLE_ARGS: &str = "lightning::util::ser::ReadableArgs";
+
+/// Returns true if the given (resolved) path is a secp256k1 context marker trait (Signing or
+/// Verification), ie bounds a context-type parameter. Context arguments are not exposed over
+/// the FFI at all (the global context is passed instead), see is_secp_ctx_path.
+fn is_secp_ctx_bound(resolved_path: &str) -> bool {
+	match resolved_path {
+		"bitcoin::secp256k1::Signing"|"secp256k1::Signing"|
+		"bitcoin::secp256k1::Verification"|"secp256k1::Verification" => true,
+		_ => false,
+	}
+}
+
+/// The borrowed (unsized) forms of well-known owned types, mapped to the owned type's path:
+/// `&Borrowed` arguments are taken as the owned type (which deref-coerces), and `&Borrowed`
+/// returns are converted via ToOwned.
+fn well_known_borrowed_form(resolved_path: &str) -> Option<&'static str> {
+	match resolved_path {
+		"str" => Some("String"),
+		"bitcoin::Script"|"bitcoin::script::Script"|"bitcoin::blockdata::script::Script" =>
+			Some("bitcoin::script::ScriptBuf"),
+		_ => None,
+	}
+}
+/// The conversion for the owned form named by well_known_borrowed_form
+fn owned_form_conv(owned_path: &str) -> FieldConv {
+	if owned_path == "String" { FieldConv::Str } else {
+		FieldConv::CloneNative(well_known_custom_type(owned_path).expect("owned forms are custom types").0.to_owned())
+	}
+}
+
+/// Well-known reader traits (bounding `R: Read`-style generic parameters, whose `&mut R`
+/// arguments are drained into a byte Vec), with the expression draining the reader `{r}`
+/// into `buf`. Local traits with such a supertrait (eg LengthLimitedRead: Read) qualify too,
+/// see reader_trait_drain.
+fn well_known_reader_drain(resolved_trait: &str) -> Option<&'static str> {
+	match resolved_trait {
+		// (lightning::io re-exports bitcoin::io)
+		"lightning::io::Read"|"bitcoin::io::Read" => Some("{r}.read_to_limit(&mut buf, u64::MAX)"),
+		"std::io::Read" => Some("{r}.read_to_end(&mut buf)"),
+		_ => None,
+	}
+}
+
+/// Native error types which failures of (foreign) trait implementations can be converted into,
+/// with the construction expression (`e` being the foreign error, a crate::LdkError).
+fn well_known_error_construction(resolved_path: &str) -> Option<&'static str> {
+	match resolved_path {
+		"lightning::io::Error"|"bitcoin::io::Error"|"std::io::Error" =>
+			Some("lightning::io::Error::new(lightning::io::ErrorKind::Other, e)"),
+		// The offending peer is ignored (the least-drastic action)
+		"lightning::ln::msgs::LightningError" =>
+			Some("lightning::ln::msgs::LightningError { err: format!(\"{:?}\", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }"),
+		"lightning::ln::msgs::DecodeError" =>
+			Some("{ let _ = e; lightning::ln::msgs::DecodeError::InvalidValue }"),
+		_ => None,
+	}
+}
+
+/// Resolves a trait bound to a reader drain expression (see well_known_reader_drain), walking
+/// the supertraits of local traits (eg LengthLimitedRead: Read).
+fn reader_trait_drain(resolved_trait: &str, crate_types: &CrateTypes, depth: usize) -> Option<&'static str> {
+	if let Some(drain) = well_known_reader_drain(resolved_trait) { return Some(drain); }
+	if depth > 4 { return None; }
+	// (Looked up in the AST directly, as such traits need not be exported themselves)
+	let mut path_it = resolved_trait.rsplitn(2, "::");
+	let ident = path_it.next()?;
+	let module = path_it.next()?;
+	let items = &crate_types.lib_ast.modules.get(module)?.items;
+	let t = items.iter().find_map(|item| match item {
+		syn::Item::Trait(t) if format!("{}", t.ident) == ident => Some(t),
+		_ => None,
+	})?;
+	let resolver = ImportResolver::new(module.splitn(2, "::").next().unwrap(), &crate_types.lib_ast, module, items);
+	for supertrait in t.supertraits.iter() {
+		if let syn::TypeParamBound::Trait(tr) = supertrait {
+			if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
+				if let Some(drain) = reader_trait_drain(&resolved, crate_types, depth + 1) { return Some(drain); }
+			}
+		}
+	}
+	None
 }
 
 /// Returns true if the given enum can be mapped as a plain (mirrored) uniffi enum, ie if all its
@@ -303,18 +452,51 @@ fn secp_only_generics(generics: &syn::Generics, resolver: &ImportResolver) -> Op
 /// object implements it natively (eg chain::Watch, implemented by ChainMonitor), in which case
 /// that object is substituted (shared with the object's wrapper).
 fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>, pending_structs: &HashSet<String>) -> Option<ParamSubst> {
+	// A trait whose unique (mapped) native implementor is an empty struct (IgnoringMessageHandler
+	// for the custom message handler traits) can default to it. Like the implementor fallbacks
+	// below, this must wait for any implementor which may still be decided in a later round,
+	// so decisions and later re-derivations never disagree.
+	let implementors_pending = crate_types.traits_impld.get(trait_path)
+		.map(|implementors| implementors.iter().any(|imp| pending_structs.contains(imp))).unwrap_or(false);
+	let empty_implementor = crate_types.traits_impld.get(trait_path).and_then(|implementors| {
+		if implementors_pending { return None; }
+		let unique: HashSet<&String> = implementors.iter().collect();
+		if unique.iter().any(|imp| uniffi.objects.get(*imp).map(|(inst, _)| inst.is_some()).unwrap_or(false)) {
+			return None;
+		}
+		let mut empties = unique.iter().filter_map(|imp| {
+			uniffi.unit_structs.get(*imp).map(|suffix| ((**imp).clone(), suffix.to_string()))
+		});
+		match (empties.next(), empties.next()) {
+			(Some(empty), None) => Some(empty),
+			_ => None,
+		}
+	});
 	if let Some(mt) = uniffi.traits.get(trait_path) {
 		// Flattened traits (those with exported-trait supertraits, eg the message-handler
 		// family) are not substituted for Deref-bound parameters: existing machinery (eg
 		// PeerManager) instantiates concrete handler stacks via the implementor fallbacks
 		// below, and flipping those to adapters would churn every dependent instantiation.
 		// They are still used for direct (by-value) bounds and associated-type projections
-		// (the signer chain), see resolve_generic_params.
+		// (the signer chain), see resolve_generic_params. The exception is a trait whose only
+		// native implementor is an empty struct: foreign code should be able to plug in its
+		// own implementation there (with the empty one as the default).
 		if mt.has_adapter && mt.chain.len() == 1 {
+			if implementors_pending { return None; }
+			if let Some((empty_path, suffix)) = empty_implementor {
+				if mt.foreign_implementable {
+					return Some(ParamSubst::TraitAdapterOrEmpty(trait_path.to_owned(), empty_path, suffix));
+				}
+			}
 			return Some(ParamSubst::TraitAdapter(trait_path.to_owned()));
 		}
 		if mt.chain.len() == 1 {
 			return None;
+		}
+		if mt.has_adapter && mt.foreign_implementable {
+			if let Some((empty_path, suffix)) = empty_implementor {
+				return Some(ParamSubst::TraitAdapterOrEmpty(trait_path.to_owned(), empty_path, suffix));
+			}
 		}
 	}
 	// LockableScore/WriteableScore-bound parameters (eg DefaultRouter's scorer) are
@@ -358,7 +540,10 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 			}
 		}
 		// Failing that, a unique empty-struct implementor (eg IgnoringMessageHandler) is
-		// substituted with a freshly-constructed instance
+		// substituted with a freshly-constructed instance - unless the (flattened) trait is
+		// foreign-implementable, in which case the slot takes the adapter so foreign code can
+		// plug in its own implementation (eg a CustomMessageHandler; the empty implementor
+		// remains usable in the slot via its exported trait impl)
 		let mut empties = unique.iter().filter_map(|imp| {
 			uniffi.unit_structs.get(*imp).map(|suffix| ((**imp).clone(), suffix.to_string()))
 		});
@@ -413,6 +598,13 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 			syn::GenericParam::Const(_) => return None,
 		};
 		let param_name = format!("{}", type_param.ident);
+		// Parameters bounded only by secp context traits (eg BlindedMessagePath::new's T:
+		// secp256k1::Signing) need no substitution, as the context arguments are skipped
+		if !type_param.bounds.is_empty() && type_param.bounds.iter().all(|bound| match bound {
+			syn::TypeParamBound::Trait(tr) => resolver.maybe_resolve_path(&tr.path, None)
+				.map(|resolved| is_secp_ctx_bound(&resolved)).unwrap_or(false),
+			_ => false,
+		}) { continue; }
 		let mut subst = None;
 		for bound in type_param.bounds.iter() {
 			let trait_bound = if let syn::TypeParamBound::Trait(t) = bound { t } else { continue; };
@@ -608,6 +800,9 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// Generic structs which we may be able to map as (shared) objects, if all their generic
 	// parameters can be substituted (decided last, once traits are known).
 	let mut generic_candidates = Vec::new();
+	// Generic enums which we may be able to mirror, if their parameters can be substituted
+	let mut generic_enum_candidates = Vec::new();
+	let mut lifetime_structs = HashSet::new();
 	// Idents of all mapped types. uniffi exposes types in a single flat namespace, so mapped type
 	// names must be unique crate-wide. This already (mostly) holds as the C bindings flatten
 	// names into a single namespace as well, but we check and skip dupes defensively.
@@ -624,8 +819,17 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					if export_status(&s.attrs) != ExportStatus::Export { continue; }
 					// Types with lifetime or const generics cannot be mapped
 					let mut only_type_params = true;
+					let mut has_lifetime = false;
+					let mut has_type_param = false;
 					for param in s.generics.params.iter() {
-						if let syn::GenericParam::Type(_) = param {} else { only_type_params = false; }
+						match param {
+							syn::GenericParam::Type(_) => has_type_param = true,
+							syn::GenericParam::Lifetime(_) => { has_lifetime = true; only_type_params = false; },
+							_ => only_type_params = false,
+						}
+					}
+					if has_lifetime && !has_type_param {
+						lifetime_structs.insert(format!("{}::{}", module, s.ident));
 					}
 					if !only_type_params { continue; }
 					if !claimed_idents.insert(format!("{}", s.ident)) {
@@ -657,7 +861,16 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				syn::Item::Enum(e) => {
 					if let syn::Visibility::Public(_) = e.vis {} else { continue; }
 					if export_status(&e.attrs) != ExportStatus::Export { continue; }
-					if !e.generics.params.is_empty() { continue; }
+					if !e.generics.params.is_empty() {
+						// Generic enums (eg GossipSync) are mirrored if their parameters can be
+						// substituted like a generic struct's (decided below)
+						if e.generics.params.iter().all(|param| if let syn::GenericParam::Type(_) = param { true } else { false }) &&
+								!is_enum_opaque(e) && all_variants_exported(e) &&
+								claimed_idents.insert(format!("{}", e.ident)) {
+							generic_enum_candidates.push((module.clone(), format!("{}::{}", module, e.ident), e));
+						}
+						continue;
+					}
 					if !claimed_idents.insert(format!("{}", e.ident)) {
 						eprintln!("Skipping uniffi mapping of {}::{} as another type with the same name exists", module, e.ident);
 						continue;
@@ -719,7 +932,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					}
 					if !only_type_params { continue; }
 					let path = format!("{}::{}", module, t.ident);
-					let (chain, has_debug, has_eq, has_hash) =
+					let (chain, has_debug, has_eq, has_hash, has_writeable) =
 						match resolve_trait_chain(&path, module, t, ast_storage, crate_types) {
 							Some(chain_info) => chain_info,
 							None => continue,
@@ -728,29 +941,41 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						eprintln!("Skipping uniffi mapping of {}::{} as another type with the same name exists", module, t.ident);
 						continue;
 					}
-					trait_candidates.push((module.clone(), path, t, foreign_implementable, chain, has_debug, has_eq, has_hash));
+					trait_candidates.push((module.clone(), path, t, foreign_implementable, chain, has_debug, has_eq, has_hash, has_writeable));
 				},
 				_ => {},
 			}
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, generic_enums: HashMap::new(), current_param_substs: Default::default() };
 
-	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in
-	// lightning_invoice::de/ser rather than the type's own module. Prelude paths are
-	// unresolvable, so match the trait by name.
-	for (module, astmod) in ast_storage.modules.iter() {
+	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
+	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
+	// paths are unresolvable, so match the trait by name. Private modules are not walked into
+	// by FullLibraryAST but (like the C bindings' convert_priv_mod) their impls of exported
+	// types are still relevant, so descend into them with a resolver built from their `use`s.
+	fn collect_str_impls(items: &[syn::Item], module: &str, resolver: &ImportResolver, ast_storage: &FullLibraryAST, uniffi: &mut UniffiTypes) {
 		let orig_crate = module.splitn(2, "::").next().unwrap();
-		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
-		for item in astmod.items.iter() {
-			if let syn::Item::Impl(i) = item {
-				let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
-				let trait_name = format!("{}", trait_p.segments.last().unwrap().ident);
-				if trait_name != "FromStr" && trait_name != "Display" { continue; }
-				if let syn::Type::Path(p) = &*i.self_ty {
-					if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
-						if uniffi.objects.contains_key(&resolved) {
+		for item in items.iter() {
+			match item {
+				syn::Item::Impl(i) => {
+					let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
+					let trait_name = format!("{}", trait_p.segments.last().unwrap().ident);
+					if trait_name == "From" && i.generics.params.is_empty() {
+						// `impl From<X> for Y` -> a from_x constructor (same-module impls only)
+						if let (syn::Type::Path(p), Some(src)) = (&*i.self_ty, first_type_arg(trait_p)) {
+							if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+								uniffi.from_impls.entry(resolved).or_insert_with(Vec::new).push((module.to_owned(), src.clone()));
+							}
+						}
+						continue;
+					}
+					if trait_name != "FromStr" && trait_name != "Display" { continue; }
+					if let syn::Type::Path(p) = &*i.self_ty {
+						if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+							// Recorded for any local type (objects and mirrored enums alike);
+							// the writers check what they map.
 							if trait_name == "FromStr" {
 								uniffi.fromstr_impls.insert(resolved);
 							} else {
@@ -758,10 +983,25 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 							}
 						}
 					}
-				}
+				},
+				syn::Item::Mod(m) if m.content.is_some() => {
+					let priv_items = &m.content.as_ref().unwrap().1;
+					let use_items: Vec<&syn::Item> = priv_items.iter()
+						.filter(|item| if let syn::Item::Use(_) = item { true } else { false }).collect();
+					let priv_path = format!("{}::{}", module, m.ident);
+					let priv_resolver = ImportResolver::from_borrowed_items(orig_crate, ast_storage, &priv_path, &use_items);
+					collect_str_impls(priv_items, &priv_path, &priv_resolver, ast_storage, uniffi);
+				},
+				_ => {},
 			}
 		}
 	}
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		collect_str_impls(&astmod.items, module, &resolver, ast_storage, &mut uniffi);
+	}
+
 
 	// Now that all types are known, decide which mirror candidates have fully-mappable fields.
 	// Candidates may reference other candidates (eg PathFailure's NetworkUpdate), whose
@@ -824,6 +1064,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// ChannelMonitor generic struct), so we iterate rounds of both until no progress is made.
 	let mut remaining_traits = trait_candidates;
 	let mut remaining_generics = generic_candidates;
+	let mut remaining_generic_enums = generic_enum_candidates;
 	// In the first stage, parameters bounded by not-yet-decided trait candidates (and
 	// implementor fallbacks involving not-yet-decided struct candidates) are deferred; once no
 	// further progress is made, later stages allow falling back to implementor substitutions
@@ -835,7 +1076,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		let pending_traits: HashSet<String> = if stage >= 1 {
 			HashSet::new()
 		} else {
-			remaining_traits.iter().map(|(_, path, _, _, _, _, _, _)| path.clone()).collect()
+			remaining_traits.iter().map(|(_, path, _, _, _, _, _, _, _)| path.clone()).collect()
 		};
 		let pending_structs: HashSet<String> = if stage >= 2 {
 			HashSet::new()
@@ -844,7 +1085,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		};
 
 		let mut next_traits = Vec::new();
-		for (module, path, t, foreign_implementable, chain, has_debug, has_eq, has_hash) in remaining_traits {
+		for (module, path, t, foreign_implementable, chain, has_debug, has_eq, has_hash, has_writeable) in remaining_traits {
 			let items = &ast_storage.modules.get(&module).unwrap().items;
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
@@ -855,27 +1096,36 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			};
 			let mut mappable = substs.is_some();
 			let mut assoc_substs = Vec::new();
+			let mut assoc_owners = Vec::new();
 			if mappable {
-				// Associated types bounded by a mapped (adapter-having) trait are projected to
-				// that trait's adapter (eg SignerProvider's EcdsaSigner). Bounding traits which
-				// are not (yet) mapped defer the decision to a later round.
-				for item in t.items.iter() {
-					if let syn::TraitItem::Type(at) = item {
-						let mut substituted = false;
-						for bound in at.bounds.iter() {
-							if let syn::TypeParamBound::Trait(tr) = bound {
-								if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
-									if let Some(bound_mt) = uniffi.traits.get(&resolved) {
-										if bound_mt.has_adapter && bound_mt.foreign_implementable {
-											assoc_substs.push((format!("{}", at.ident),
-												format!("crate::{}", adapter_path(&resolved))));
-											substituted = true;
+				// Associated types (of the trait or any chain member, eg CustomMessageHandler's
+				// supertrait CustomMessageReader::CustomMessage) bounded by a mapped
+				// (adapter-having) trait are projected to that trait's adapter (eg
+				// SignerProvider's EcdsaSigner). Bounding traits which are not (yet) mapped
+				// defer the decision to a later round.
+				'assoc_chain: for (chain_path, chain_module, chain_t) in chain.iter() {
+					let chain_items = &ast_storage.modules.get(chain_module).unwrap().items;
+					let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+					let chain_resolver = ImportResolver::new(chain_crate, ast_storage, chain_module, chain_items);
+					for item in chain_t.items.iter() {
+						if let syn::TraitItem::Type(at) = item {
+							let mut substituted = false;
+							for bound in at.bounds.iter() {
+								if let syn::TypeParamBound::Trait(tr) = bound {
+									if let Some(resolved) = chain_resolver.maybe_resolve_path(&tr.path, None) {
+										if let Some(bound_mt) = uniffi.traits.get(&resolved) {
+											if bound_mt.has_adapter && bound_mt.foreign_implementable {
+												assoc_substs.push((format!("{}", at.ident),
+													format!("crate::{}", adapter_path(&resolved))));
+												assoc_owners.push(chain_path.clone());
+												substituted = true;
+											}
 										}
 									}
 								}
 							}
+							if !substituted { mappable = false; break 'assoc_chain; }
 						}
-						if !substituted { mappable = false; break; }
 					}
 				}
 			}
@@ -923,14 +1173,14 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			if mappable {
 				let subst_tys = substs.unwrap().iter().map(|(_, subst)| subst.native_ty()).collect();
 				uniffi.traits.insert(path, MappedTrait {
-					t, subst_tys, assoc_substs, has_adapter, foreign_implementable, chain,
-					has_debug, has_eq, has_hash,
+					t, subst_tys, assoc_substs, assoc_owners, has_adapter, foreign_implementable, chain,
+					has_debug, has_eq, has_hash, has_writeable,
 				});
 				progressed = true;
 			} else {
 				// The method may only be unmappable until some other type is decided, so retry
 				// as long as later rounds make progress.
-				next_traits.push((module, path, t, foreign_implementable, chain, has_debug, has_eq, has_hash));
+				next_traits.push((module, path, t, foreign_implementable, chain, has_debug, has_eq, has_hash, has_writeable));
 			}
 		}
 		remaining_traits = next_traits;
@@ -983,6 +1233,43 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 		remaining_generics = next_generics;
 
+		// Generic enums mirror once their parameters resolve, with parameter-typed fields
+		// converted per the substitution (FieldConv::ParamObj)
+		let mut next_generic_enums = Vec::new();
+		for (module, path, e) in remaining_generic_enums {
+			let items = &ast_storage.modules.get(&module).unwrap().items;
+			let orig_crate = module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
+			match resolve_generic_params(&e.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs) {
+				Some(substs) => {
+					let instantiation = format!("{}<{}>", path,
+						substs.iter().map(|(_, subst)| subst.native_ty()).collect::<Vec<_>>().join(", "));
+					*uniffi.current_param_substs.borrow_mut() = substs.iter().cloned().collect();
+					let mut mappable = true;
+					let mut fallible = false;
+					'variants: for var in e.variants.iter() {
+						for field in var.fields.iter() {
+							if export_status(&field.attrs) != ExportStatus::Export { mappable = false; break 'variants; }
+							match map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true) {
+								Some(conv) => fallible |= conv.from_conv_fallible(),
+								None => { mappable = false; break 'variants; },
+							}
+						}
+					}
+					uniffi.current_param_substs.borrow_mut().clear();
+					if mappable {
+						uniffi.mirror_enums.insert(path.clone(), fallible);
+						uniffi.generic_enums.insert(path, (instantiation, substs));
+					} else {
+						eprintln!("Skipping uniffi mapping of generic enum {} as a field is unmappable", path);
+					}
+					progressed = true;
+				},
+				None => next_generic_enums.push((module, path, e)),
+			}
+		}
+		remaining_generic_enums = next_generic_enums;
+
 		if !progressed {
 			if stage < 2 {
 				stage += 1;
@@ -1013,10 +1300,91 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	}
 	uniffi.slot_traits = slot_traits;
 
+	// Lifetime-bound guard structs which Deref to a mapped object (eg ChainMonitor::get_monitor's
+	// LockedChannelMonitor): methods returning them return a clone of the deref'd object. Runs
+	// last, once generic objects (like ChannelMonitor) have been decided.
+	let mut guard_derefs = HashMap::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+			let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
+			if format!("{}", trait_p.segments.last().unwrap().ident) != "Deref" { continue; }
+			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			if uniffi.objects.contains_key(&self_resolved) { continue; }
+			let self_ident = format!("{}", self_p.path.segments.last().unwrap().ident);
+			let is_guard = astmod.items.iter().any(|it| if let syn::Item::Struct(st) = it {
+				format!("{}", st.ident) == self_ident && export_status(&st.attrs) == ExportStatus::Export &&
+					st.generics.params.iter().any(|param| if let syn::GenericParam::Lifetime(_) = param { true } else { false })
+			} else { false });
+			if !is_guard { continue; }
+			// Guards with exported methods of their own (eg TrustedCommitmentTransaction) are
+			// mapped by hoisting those methods instead (see try_write_guard_methods)
+			let has_own_methods = astmod.items.iter().any(|it| if let syn::Item::Impl(oi) = it {
+				oi.trait_.is_none() && match &*oi.self_ty {
+					syn::Type::Path(sp) => format!("{}", sp.path.segments.last().unwrap().ident) == self_ident,
+					_ => false,
+				} && oi.items.iter().any(|ii| if let syn::ImplItem::Method(m) = ii {
+					if let syn::Visibility::Public(_) = m.vis { export_status(&m.attrs) == ExportStatus::Export } else { false }
+				} else { false })
+			} else { false });
+			if has_own_methods { continue; }
+			for impl_item in i.items.iter() {
+				if let syn::ImplItem::Type(t) = impl_item {
+					if format!("{}", t.ident) != "Target" { continue; }
+					if let syn::Type::Path(tp) = &t.ty {
+						if let Some(target) = resolver.maybe_resolve_path(&tp.path, None) {
+							if uniffi.objects.contains_key(&target) {
+								guard_derefs.insert(self_resolved.clone(), target);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	uniffi.guard_derefs = guard_derefs;
+
+	// Guards produced by argument-less &self methods on mapped objects (NetworkGraph::read_only
+	// -> ReadOnlyNetworkGraph), so arguments of the guard type can be taken as the object
+	// (A guard type produced by several methods - eg DirectedChannelTransactionParameters from
+	// as_holder_broadcastable/as_counterparty_broadcastable - is ambiguous and not mapped)
+	let mut guard_producers: HashMap<String, (String, String)> = HashMap::new();
+	let mut ambiguous_guards = HashSet::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+			if i.trait_.is_some() { continue; }
+			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			if !uniffi.objects.contains_key(&self_resolved) { continue; }
+			let locked = uniffi.lock_shared.contains(&self_resolved);
+			for impl_item in i.items.iter() {
+				if let syn::ImplItem::Method(m) = impl_item {
+					if let Some(guard_path) = guard_return_path(m, locked, &resolver, &uniffi) {
+						if !is_lifetime_guard_struct(&guard_path, ast_storage) { continue; }
+						let producer = (self_resolved.clone(), format!("{}", m.sig.ident));
+						match guard_producers.get(&guard_path) {
+							Some(existing) if *existing != producer => { ambiguous_guards.insert(guard_path); },
+							_ => { guard_producers.insert(guard_path, producer); },
+						}
+					}
+				}
+			}
+		}
+	}
+	for guard_path in ambiguous_guards.iter() { guard_producers.remove(guard_path); }
+	uniffi.guard_producers = guard_producers;
+
 	uniffi
 }
 
 /// Describes how a (field) type is converted from the native type to a uniffi-exportable one.
+#[derive(Clone)]
 enum FieldConv {
 	/// A primitive which can simply be copied (u8, u16, u32, u64, i8..i64, f32, f64, bool)
 	Prim(String),
@@ -1050,6 +1418,42 @@ enum FieldConv {
 	/// UniffiTypes::tuples) with the elements as fields lettered a, b, c... The string is the
 	/// record's name.
 	Tuple(Vec<FieldConv>, String),
+	/// An (unmappable, lifetime-bound) exported struct with a Display impl (eg the offers
+	/// API's PrintableString), mapped as its String form. Only appears in return positions.
+	DisplayStr(String),
+	/// A reference to a mappable type as a tuple element (eg the &Transaction in
+	/// TransactionData's `(usize, &Transaction)`), converted like the referent. Values are
+	/// only built for such tuples via call-scoped temporaries (see ArgConv::RefSliceRef).
+	ByRef(Box<FieldConv>),
+	/// A lifetime-bound guard which Derefs to a mapped object (see UniffiTypes::guard_derefs),
+	/// mapped by cloning the deref'd object out. The string is the guard's path. Only appears in
+	/// return positions.
+	DerefClone(String, Box<FieldConv>),
+	/// A native Result<T, E> with mappable T and E, mapped as a synthesized uniffi enum (see
+	/// UniffiTypes::results) with `Ok { value }` and `Err { error }` variants. The string is the
+	/// enum's name.
+	Result(Box<FieldConv>, Box<FieldConv>, String),
+	/// A Vec of references (`Vec<&T>`, eg Bolt11Invoice::private_routes), cloned out. Only
+	/// appears in return positions.
+	ListRef(Box<FieldConv>),
+	/// An `Option<()>` (eg the require_confirmed_inputs message fields), mapped as a bool
+	OptUnit,
+	/// A `&'static str` field (eg Record::file), mapped as a String. Only appears in return
+	/// (getter) positions.
+	StaticStr,
+	/// A fixed-length array of a (non-u8) primitive, mapped as a Vec
+	PrimArr(String, String),
+	/// A mapped trait's adapter struct (the projection of an associated type bounded by the
+	/// trait, eg CustomMessageReader::CustomMessage: Type), mapped as the uniffi trait object
+	/// the adapter wraps. The string is the trait's path.
+	TraitObj(String),
+	/// A field typed as a generic parameter of a mirrored generic enum (eg GossipSync's P2P(P)),
+	/// converted per the parameter's substitution
+	ParamObj(ParamSubst),
+	/// A value which can never exist (core::convert::Infallible, eg IgnoringMessageHandler's
+	/// CustomMessage), only appearing where an object's native trait impl binds an associated
+	/// type to it: conversions from it are unreachable, and values can never be converted to it.
+	Never,
 }
 
 /// The letter-name of the idx'th tuple record field (or enum tuple-variant field)
@@ -1073,6 +1477,63 @@ impl FieldConv {
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
 			FieldConv::Tuple(_, name) => format!("crate::tuples::{}", name),
+			FieldConv::DisplayStr(_) => "String".to_owned(),
+			FieldConv::ByRef(inner) => inner.uniffi_ty(),
+			FieldConv::DerefClone(_, inner) => inner.uniffi_ty(),
+			FieldConv::Result(_, _, name) => format!("crate::tuples::{}", name),
+			FieldConv::ListRef(inner) => format!("Vec<{}>", inner.uniffi_ty()),
+			FieldConv::OptUnit => "bool".to_owned(),
+			FieldConv::StaticStr => "String".to_owned(),
+			FieldConv::PrimArr(prim, _) => format!("Vec<{}>", prim),
+			FieldConv::TraitObj(trait_path) => format!("std::sync::Arc<dyn crate::{}>", trait_path),
+			FieldConv::Never => "core::convert::Infallible".to_owned(),
+			FieldConv::ParamObj(subst) => subst.arg_uniffi_ty(),
+		}
+	}
+	/// Returns true if this conversion (or a subconversion) is a ByRef
+	fn contains_by_ref(&self) -> bool {
+		match self {
+			FieldConv::ByRef(_) => true,
+			FieldConv::Opt(inner)|FieldConv::List(inner)|FieldConv::ListRef(inner)|FieldConv::DerefClone(_, inner) => inner.contains_by_ref(),
+			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.contains_by_ref()),
+			FieldConv::Result(ok, err, _) => ok.contains_by_ref() || err.contains_by_ref(),
+			_ => false,
+		}
+	}
+	/// Returns true if this conversion (or a subconversion) is a TraitObj of the given trait
+	fn contains_trait_obj_of(&self, trait_path: &str) -> bool {
+		match self {
+			FieldConv::TraitObj(p) => p == trait_path,
+			FieldConv::Opt(inner)|FieldConv::List(inner)|FieldConv::ListRef(inner)|FieldConv::DerefClone(_, inner)|FieldConv::ByRef(inner) => inner.contains_trait_obj_of(trait_path),
+			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.contains_trait_obj_of(trait_path)),
+			FieldConv::Result(ok, err, _) => ok.contains_trait_obj_of(trait_path) || err.contains_trait_obj_of(trait_path),
+			_ => false,
+		}
+	}
+	/// Returns a copy with TraitObj conversions of the given trait replaced by `replacement`
+	/// (an object's own binding of the projected associated type, see impl_assoc_conv)
+	fn subst_trait_obj(&self, trait_path: &str, replacement: &FieldConv) -> FieldConv {
+		match self {
+			FieldConv::TraitObj(p) if p == trait_path => replacement.clone(),
+			FieldConv::Opt(inner) => FieldConv::Opt(Box::new(inner.subst_trait_obj(trait_path, replacement))),
+			FieldConv::List(inner) => FieldConv::List(Box::new(inner.subst_trait_obj(trait_path, replacement))),
+			FieldConv::ListRef(inner) => FieldConv::ListRef(Box::new(inner.subst_trait_obj(trait_path, replacement))),
+			FieldConv::ByRef(inner) => FieldConv::ByRef(Box::new(inner.subst_trait_obj(trait_path, replacement))),
+			FieldConv::Tuple(elems, name) => FieldConv::Tuple(elems.iter().map(|e| e.subst_trait_obj(trait_path, replacement)).collect(), name.clone()),
+			FieldConv::Result(ok, err, name) => FieldConv::Result(Box::new(ok.subst_trait_obj(trait_path, replacement)), Box::new(err.subst_trait_obj(trait_path, replacement)), name.clone()),
+			other => other.clone(),
+		}
+	}
+	/// Returns true if this conversion only maps in return positions (native to uniffi)
+	fn ret_only(&self) -> bool {
+		match self {
+			FieldConv::DisplayStr(_)|FieldConv::DerefClone(_, _) => true,
+			FieldConv::ByRef(inner) => inner.ret_only(),
+			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.ret_only(),
+			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.ret_only()),
+			FieldConv::Result(ok, err, _) => ok.ret_only() || err.ret_only(),
+			FieldConv::ListRef(_)|FieldConv::StaticStr => true,
+			_ => false,
 		}
 	}
 	/// An expression converting `expr` (which evaluates to a reference to the native type) into
@@ -1105,6 +1566,19 @@ impl FieldConv {
 				}
 				format!("crate::tuples::{} {{ {}}}", name, fields)
 			},
+			FieldConv::DisplayStr(_) => format!("format!(\"{{}}\", {})", expr),
+			FieldConv::ByRef(inner) => inner.conv_expr(&format!("(*{})", expr)),
+			FieldConv::DerefClone(_, inner) => inner.conv_expr(&format!("(&**{})", expr)),
+			FieldConv::Result(ok, err, name) =>
+				format!("match {} {{ Ok(ok_val) => crate::tuples::{}::Ok {{ value: {} }}, Err(err_val) => crate::tuples::{}::Err {{ error: {} }} }}",
+					expr, name, ok.conv_expr("ok_val"), name, err.conv_expr("err_val")),
+			FieldConv::ListRef(inner) => format!("{}.iter().map(|inner_val| {}).collect()", expr, inner.conv_expr("(*inner_val)")),
+			FieldConv::OptUnit => format!("{}.is_some()", expr),
+			FieldConv::StaticStr => format!("(*{}).to_owned()", expr),
+			FieldConv::PrimArr(_, _) => format!("{}.to_vec()", expr),
+			FieldConv::TraitObj(_) => format!("std::sync::Arc::clone(&{}.inner)", expr),
+			FieldConv::Never => format!("match *{} {{}}", expr),
+			FieldConv::ParamObj(subst) => subst.field_ref_conv(expr),
 		}
 	}
 	/// The native Rust type being mapped, printed with full paths (valid in any module of the
@@ -1125,6 +1599,17 @@ impl FieldConv {
 			FieldConv::List(inner) => format!("Vec<{}>", inner.native_ty()),
 			FieldConv::Tuple(elems, _) =>
 				format!("({})", elems.iter().map(|e| e.native_ty()).collect::<Vec<_>>().join(", ")),
+			FieldConv::DisplayStr(path) => path.clone(),
+			FieldConv::ByRef(inner) => format!("&{}", inner.native_ty()),
+			FieldConv::DerefClone(path, _) => path.clone(),
+			FieldConv::Result(ok, err, _) => format!("Result<{}, {}>", ok.native_ty(), err.native_ty()),
+			FieldConv::ListRef(inner) => format!("Vec<&{}>", inner.native_ty()),
+			FieldConv::OptUnit => "Option<()>".to_owned(),
+			FieldConv::StaticStr => "&'static str".to_owned(),
+			FieldConv::PrimArr(prim, len) => format!("[{}; {}]", prim, len),
+			FieldConv::TraitObj(trait_path) => format!("crate::{}", adapter_path(trait_path)),
+			FieldConv::Never => "core::convert::Infallible".to_owned(),
+			FieldConv::ParamObj(subst) => subst.native_ty(),
 		}
 	}
 	/// An expression converting `expr` (which evaluates to an owned instance of the native type)
@@ -1161,6 +1646,19 @@ impl FieldConv {
 				}
 				format!("{{ let ({}) = {}; crate::tuples::{} {{ {}}} }}", pat, expr, name, fields)
 			},
+			FieldConv::DisplayStr(_) => format!("format!(\"{{}}\", {})", expr),
+			FieldConv::ByRef(inner) => inner.conv_expr(expr),
+			FieldConv::DerefClone(_, inner) => inner.conv_expr(&format!("(&*{})", expr)),
+			FieldConv::Result(ok, err, name) =>
+				format!("match {} {{ Ok(ok_val) => crate::tuples::{}::Ok {{ value: {} }}, Err(err_val) => crate::tuples::{}::Err {{ error: {} }} }}",
+					expr, name, ok.to_owned_expr("ok_val"), name, err.to_owned_expr("err_val")),
+			FieldConv::ListRef(inner) => format!("{}.into_iter().map(|inner_ret| {}).collect()", expr, inner.conv_expr("inner_ret")),
+			FieldConv::OptUnit => format!("{}.is_some()", expr),
+			FieldConv::StaticStr => format!("{}.to_owned()", expr),
+			FieldConv::PrimArr(_, _) => format!("{}.to_vec()", expr),
+			FieldConv::TraitObj(_) => format!("{}.inner", expr),
+			FieldConv::Never => format!("match {} {{}}", expr),
+			FieldConv::ParamObj(subst) => subst.field_owned_conv(expr),
 		}
 	}
 	/// Returns true if from_conv_expr for this conversion (or a subconversion) requires a
@@ -1171,6 +1669,9 @@ impl FieldConv {
 			FieldConv::MirrorEnum(_, fallible) => *fallible,
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.from_conv_fallible(),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.from_conv_fallible()),
+			FieldConv::Result(ok, err, _) => ok.from_conv_fallible() || err.from_conv_fallible(),
+			FieldConv::PrimArr(_, _) => true,
+			FieldConv::ByRef(inner) => inner.from_conv_fallible(),
 			_ => false,
 		}
 	}
@@ -1215,6 +1716,12 @@ impl FieldConv {
 					self.from_conv_expr(expr)
 				}
 			},
+			FieldConv::Result(ok, err, name) =>
+				format!("match {} {{ crate::tuples::{}::Ok {{ value }} => Ok({}), crate::tuples::{}::Err {{ error }} => Err({}) }}",
+					expr, name, ok.from_conv_expr_or_panic("value"), name, err.from_conv_expr_or_panic("error")),
+			FieldConv::PrimArr(prim, len) =>
+				format!("TryInto::<[{}; {}]>::try_into({}).expect(\"trait implementations must return the correct number of elements\")", prim, len, expr),
+			FieldConv::ByRef(inner) => inner.from_conv_expr_or_panic(expr),
 			_ => self.from_conv_expr(expr),
 		}
 	}
@@ -1263,6 +1770,20 @@ impl FieldConv {
 				}
 				format!("{{ let tuple_conv_val = {}; ({}) }}", expr, tup)
 			},
+			FieldConv::DisplayStr(_)|FieldConv::DerefClone(_, _) =>
+				format!("{{ let _ = {}; unreachable!(\"return-only conversions never map arguments\") }}", expr),
+			// (The owned value, from which a reference is taken by the slice-building code)
+			FieldConv::ByRef(inner) => inner.from_conv_expr(expr),
+			FieldConv::Result(ok, err, name) =>
+				format!("match {} {{ crate::tuples::{}::Ok {{ value }} => Ok({}), crate::tuples::{}::Err {{ error }} => Err({}) }}",
+					expr, name, ok.from_conv_expr("value"), name, err.from_conv_expr("error")),
+			FieldConv::ListRef(_)|FieldConv::StaticStr =>
+				format!("{{ let _ = {}; unreachable!(\"return-only conversions never map arguments\") }}", expr),
+			FieldConv::OptUnit => format!("if {} {{ Some(()) }} else {{ None }}", expr),
+			FieldConv::PrimArr(_, _) => format!("{}.try_into().map_err(|_| crate::LdkError::Decode {{ msg: \"array of invalid length\".to_owned() }})?", expr),
+			FieldConv::TraitObj(trait_path) => format!("crate::{} {{ inner: {} }}", adapter_path(trait_path), expr),
+			FieldConv::Never => format!("{{ let _ = {}; unreachable!(\"the native implementation accepts no such values\") }}", expr),
+			FieldConv::ParamObj(subst) => subst.arg_conv_expr(expr),
 		}
 	}
 	/// A short type-derived token used to build synthesized tuple Record names
@@ -1285,10 +1806,30 @@ impl FieldConv {
 			FieldConv::Opt(inner) => format!("Option{}", inner.name_token()),
 			FieldConv::List(inner) => format!("Vec{}", inner.name_token()),
 			FieldConv::Tuple(_, name) => name.clone(),
+			FieldConv::DisplayStr(_) => "String".to_owned(),
+			FieldConv::ByRef(inner)|FieldConv::DerefClone(_, inner) => inner.name_token(),
+			FieldConv::Result(_, _, name) => name.clone(),
+			FieldConv::ListRef(inner) => format!("Vec{}", inner.name_token()),
+			FieldConv::OptUnit => "OptionUnit".to_owned(),
+			FieldConv::StaticStr => "String".to_owned(),
+			FieldConv::PrimArr(prim, _) => {
+				let mut c = prim.chars();
+				format!("Vec{}", c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default())
+			},
+			FieldConv::TraitObj(trait_path) => trait_path.rsplitn(2, "::").next().unwrap().to_owned(),
+			FieldConv::Never => "Never".to_owned(),
+			FieldConv::ParamObj(subst) => subst.name_token(),
 		}
 	}
 }
 
+/// Extracts the idx'th generic type argument of the last path segment, if any (eg the E in
+/// Result<T, E> for idx 1).
+fn nth_type_arg(path: &syn::Path, idx: usize) -> Option<&syn::Type> {
+	if let syn::PathArguments::AngleBracketed(args) = &path.segments.last()?.arguments {
+		args.args.iter().filter_map(|arg| if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }).nth(idx)
+	} else { None }
+}
 /// Extracts the first generic type argument of the last path segment, if any (eg the T in
 /// Option<T>).
 fn first_type_arg(path: &syn::Path) -> Option<&syn::Type> {
@@ -1312,6 +1853,23 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 	match ty {
 		syn::Type::Path(p) => {
 			if p.qself.is_some() { return None; }
+			// A mapped trait's adapter (substituted for a projected associated type, see
+			// subst_assoc) maps as the trait object it wraps
+			if p.path.segments.first().map(|seg| format!("{}", seg.ident) == "crate").unwrap_or(false) {
+				let joined = p.path.segments.iter().map(|seg| format!("{}", seg.ident)).collect::<Vec<_>>().join("::");
+				for (trait_path, mt) in uniffi.traits.iter() {
+					if mt.has_adapter && joined == format!("crate::{}", adapter_path(trait_path)) {
+						return Some(FieldConv::TraitObj(trait_path.clone()));
+					}
+				}
+				// (Other crate:: paths come from macro-expanded upstream code and resolve normally)
+			}
+			// Fields of a generic enum typed as one of its parameters (see UniffiTypes::generic_enums)
+			if let Some(ident) = p.path.get_ident() {
+				if let Some(subst) = uniffi.current_param_substs.borrow().get(&format!("{}", ident)) {
+					return Some(FieldConv::ParamObj(subst.clone()));
+				}
+			}
 			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
 			match &resolved as &str {
 				// Note that u128 is passed over the FFI as 16 LE bytes (see custom_types.rs)
@@ -1324,9 +1882,13 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 				"std::time::SystemTime" =>
 					Some(FieldConv::Prim("std::time::SystemTime".to_owned())),
 				"usize" => Some(FieldConv::UsizeAsU64),
-				"String" => Some(FieldConv::Str),
+				"String"|"alloc::string::String"|"std::string::String" => Some(FieldConv::Str),
 				"Vec" => {
 					let inner = first_type_arg(&p.path)?;
+					if let syn::Type::Reference(r) = inner {
+						if r.mutability.is_some() { return None; }
+						return map_field_ty(&r.elem, resolver, crate_types, uniffi, true).map(|c| FieldConv::ListRef(Box::new(c)));
+					}
 					if let syn::Type::Path(inner_p) = inner {
 						if inner_p.qself.is_none() {
 							if let Some(inner_resolved) = resolver.maybe_resolve_path(&inner_p.path, None) {
@@ -1338,7 +1900,21 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 				},
 				"Option" => {
 					let inner = first_type_arg(&p.path)?;
+					if let syn::Type::Tuple(tup) = inner {
+						if tup.elems.is_empty() { return Some(FieldConv::OptUnit); }
+					}
 					map_field_ty(inner, resolver, crate_types, uniffi, require_clonable_objs).map(|c| FieldConv::Opt(Box::new(c)))
+				},
+				// Results in fields/arguments (eg UtxoResult::Sync's Result<TxOut, UtxoLookupError>)
+				// map as synthesized uniffi enums (function returns are mapped separately, with
+				// errors flattened into LdkError)
+				"Result" => {
+					let ok = map_field_ty(nth_type_arg(&p.path, 0)?, resolver, crate_types, uniffi, require_clonable_objs)?;
+					let err = map_field_ty(nth_type_arg(&p.path, 1)?, resolver, crate_types, uniffi, require_clonable_objs)?;
+					let name = format!("Result{}{}", ok.name_token(), err.name_token());
+					uniffi.results.borrow_mut().entry(name.clone())
+						.or_insert_with(|| (ok.uniffi_ty(), err.uniffi_ty()));
+					Some(FieldConv::Result(Box::new(ok), Box::new(err), name))
 				},
 				_ => {
 					if let Some((canonical_path, _)) = well_known_custom_type(&resolved) {
@@ -1358,6 +1934,23 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 						} else {
 							Some(FieldConv::Obj(resolved))
 						}
+					} else if let Some(aliased) = crate_types.type_aliases.get(&resolved) {
+						// Non-path type aliases (eg TransactionOutputs = (Txid, Vec<(u32, TxOut)>))
+						// map as their (already fully-resolved) target type
+						map_field_ty(aliased, resolver, crate_types, uniffi, require_clonable_objs)
+					} else if uniffi.lifetime_structs.contains(&resolved) && uniffi.display_impls.contains(&resolved) {
+						Some(FieldConv::DisplayStr(resolved))
+					} else if let Some(target) = uniffi.guard_derefs.get(&resolved) {
+						// The guard's deref target is cloned out, so it must be clonable
+						if !crate_types.is_clonable(&format!("crate::{}", target)) { return None; }
+						let (shared_instantiation, _) = uniffi.objects.get(target)?;
+						let inner = if let Some(instantiation) = shared_instantiation {
+							let locked = uniffi.lock_shared.contains(target);
+							FieldConv::SharedObj(target.clone(), instantiation.clone(), locked)
+						} else {
+							FieldConv::Obj(target.clone())
+						};
+						Some(FieldConv::DerefClone(resolved, Box::new(inner)))
 					} else { None }
 				},
 			}
@@ -1366,14 +1959,27 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			if let syn::Type::Path(elem_p) = &*arr.elem {
 				if elem_p.qself.is_none() {
 					if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
-						if elem_resolved == "u8" {
-							// Only literal lengths are supported, as we sometimes need to print
-							// the array type outside the context where the length was defined.
-							if let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) = &arr.len {
-								return Some(FieldConv::ByteArr(len.base10_digits().to_owned()));
+						// Only literal lengths are supported, as we sometimes need to print
+						// the array type outside the context where the length was defined.
+						if let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) = &arr.len {
+							match &elem_resolved as &str {
+								"u8" => return Some(FieldConv::ByteArr(len.base10_digits().to_owned())),
+								"u16"|"u32"|"u64"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
+									return Some(FieldConv::PrimArr(elem_resolved.clone(), len.base10_digits().to_owned())),
+								_ => {},
 							}
 						}
 					}
+				}
+			}
+			None
+		},
+		// &'static str fields (eg Record::file) are readable as Strings
+		syn::Type::Reference(r) if r.mutability.is_none() => {
+			let is_static = r.lifetime.as_ref().map(|lt| format!("{}", lt.ident) == "static").unwrap_or(false);
+			if let syn::Type::Path(p) = &*r.elem {
+				if is_static && p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("str") {
+					return Some(FieldConv::StaticStr);
 				}
 			}
 			None
@@ -1383,7 +1989,12 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 		syn::Type::Tuple(tup) if !tup.elems.is_empty() => {
 			let mut elems = Vec::with_capacity(tup.elems.len());
 			for elem in tup.elems.iter() {
-				elems.push(map_field_ty(elem, resolver, crate_types, uniffi, require_clonable_objs)?);
+				elems.push(match elem {
+					// Reference elements (eg (usize, &Transaction)) convert like their referent
+					syn::Type::Reference(r) if r.mutability.is_none() =>
+						FieldConv::ByRef(Box::new(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?)),
+					elem => map_field_ty(elem, resolver, crate_types, uniffi, require_clonable_objs)?,
+				});
 			}
 			let mut name = "Tuple".to_owned();
 			for elem in elems.iter() {
@@ -1417,13 +2028,19 @@ pub enum ParamSubst {
 	/// (eg IgnoringMessageHandler), substituted with an Arc of a freshly-constructed one.
 	/// Contains the implementor's path and its construction suffix.
 	EmptyArc(String, String),
+	/// Like TraitAdapter, for a foreign-implementable trait whose only native implementor is
+	/// an empty struct (eg the CustomMessageHandler slot, natively IgnoringMessageHandler):
+	/// taken as an Option-al trait object, defaulting to the empty implementor (via its
+	/// mapped object's - possibly unexported - impl of the uniffi trait). Contains the trait's
+	/// path, the empty implementor's path, and its construction suffix.
+	TraitAdapterOrEmpty(String, String, String),
 }
 
 impl ParamSubst {
 	/// The concrete native type substituted for the generic parameter
 	fn native_ty(&self) -> String {
 		match self {
-			ParamSubst::TraitAdapter(trait_path) =>
+			ParamSubst::TraitAdapter(trait_path)|ParamSubst::TraitAdapterOrEmpty(trait_path, _, _) =>
 				format!("std::sync::Arc<crate::{}>", adapter_path(trait_path)),
 			ParamSubst::SharedObjParam(_, instantiation) =>
 				format!("std::sync::Arc<{}>", instantiation),
@@ -1465,10 +2082,6 @@ enum ArgConv {
 	/// the native object out of the wrapper (which panics if used again). Contains the type's
 	/// path, ident, and native instantiation.
 	Consume(String, String, String),
-	/// The native function takes the (generic) GossipSync enum, special-cased (like the C
-	/// bindings hand-map it) as an optional P2PGossipSync. Contains the turbofished native
-	/// enum type.
-	GossipSync(String),
 	/// The native function takes a non-Clone value object by value, which is rebuilt
 	/// field-by-field from the wrapper (eg OptionalOfferPaymentParams). Contains the type's
 	/// path and its field names (which are all public, see UniffiTypes::value_fields).
@@ -1477,6 +2090,19 @@ enum ArgConv {
 	/// NetworkGraph::update_channel_from_announcement's utxo lookup), converted per the
 	/// parameter's substitution and passed via a call-scoped temporary.
 	RefOptParam(ParamSubst),
+	/// The native function takes a Vec of references to a shared (Arc-held) mapped object (eg
+	/// ChannelManagerReadArgs::new's channel_monitors), borrowed from the passed wrappers.
+	VecRef(FieldConv),
+	/// The native function takes a slice of references (`&[&T]`, eg
+	/// ChainMonitor::get_claimable_balances' ignored channels), built from call-scoped
+	/// temporaries holding the converted values.
+	RefSliceRef(FieldConv),
+	/// The native function takes a reference to a lifetime-bound guard produced by a method on
+	/// a mapped object (eg `&ReadOnlyNetworkGraph` from NetworkGraph::read_only, see
+	/// UniffiTypes::guard_producers), taken as the producing object with the guard acquired via
+	/// a call-scoped temporary. Contains the object's path, its native (instantiated) type,
+	/// the producing method, and the object's holding kind (shared, lock-shared).
+	GuardOf(String, String, String, bool, bool),
 }
 
 impl ParamSubst {
@@ -1485,8 +2111,42 @@ impl ParamSubst {
 		match self {
 			ParamSubst::TraitAdapter(trait_path)|ParamSubst::DirectAdapter(trait_path) =>
 				format!("std::sync::Arc<dyn crate::{}>", trait_path),
+			ParamSubst::TraitAdapterOrEmpty(trait_path, _, _) =>
+				format!("Option<std::sync::Arc<dyn crate::{}>>", trait_path),
 			ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
 				format!("std::sync::Arc<crate::{}>", path),
+		}
+	}
+	/// An expression converting a reference to a native value of this parameter type (`expr`)
+	/// into the uniffi type arg_uniffi_ty (for native fields of mirrored generic enums)
+	fn field_ref_conv(&self, expr: &str) -> String {
+		match self {
+			// (Arc-held and by-value adapters both reach `inner` by auto-deref)
+			ParamSubst::TraitAdapter(_)|ParamSubst::DirectAdapter(_) => format!("std::sync::Arc::clone(&{}.inner)", expr),
+			ParamSubst::TraitAdapterOrEmpty(_, _, _) => format!("Some(std::sync::Arc::clone(&{}.inner))", expr),
+			ParamSubst::SharedObjParam(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::clone({}) }})", path, expr),
+			// (A fresh instance of the stateless empty struct stands in for the passed one)
+			ParamSubst::EmptyArc(path, suffix) =>
+				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
+		}
+	}
+	/// Like field_ref_conv, for an owned native value
+	fn field_owned_conv(&self, expr: &str) -> String {
+		match self {
+			ParamSubst::TraitAdapter(_) => format!("std::sync::Arc::clone(&{}.inner)", expr),
+			ParamSubst::DirectAdapter(_) => format!("{}.inner", expr),
+			ParamSubst::TraitAdapterOrEmpty(_, _, _) => format!("Some(std::sync::Arc::clone(&{}.inner))", expr),
+			ParamSubst::SharedObjParam(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, expr),
+			ParamSubst::EmptyArc(path, suffix) =>
+				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
+		}
+	}
+	/// A short type-derived token naming this parameter type (see FieldConv::name_token)
+	fn name_token(&self) -> String {
+		match self {
+			ParamSubst::TraitAdapter(path)|ParamSubst::DirectAdapter(path)|ParamSubst::TraitAdapterOrEmpty(path, _, _)|
+			ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
+				path.rsplitn(2, "::").next().unwrap().to_owned(),
 		}
 	}
 	/// An expression converting the owned uniffi argument `arg` into the native parameter type
@@ -1499,6 +2159,9 @@ impl ParamSubst {
 				format!("crate::{} {{ inner: {} }}", adapter_path(trait_path), arg),
 			// The passed object is only witness to the (stateless) implementor's use - a fresh
 			// instance is constructed for the native side
+			ParamSubst::TraitAdapterOrEmpty(trait_path, empty_path, suffix) =>
+				format!("std::sync::Arc::new(crate::{} {{ inner: {}.unwrap_or_else(|| std::sync::Arc::new(crate::{}As{} {{ inner: std::sync::RwLock::new({}{}) }}) as std::sync::Arc<dyn crate::{}>) }})",
+					adapter_path(trait_path), arg, empty_path, trait_path.rsplitn(2, "::").next().unwrap(), empty_path, suffix, trait_path),
 			ParamSubst::EmptyArc(path, suffix) =>
 				format!("{{ let _ = {}; std::sync::Arc::new({}{}) }}", arg, path, suffix),
 		}
@@ -1515,10 +2178,10 @@ impl ArgConv {
 			ArgConv::OptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::RefParam(subst, _) => subst.arg_uniffi_ty(),
 			ArgConv::Consume(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
-			ArgConv::GossipSync(_) =>
-				"Option<std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>>".to_owned(),
 			ArgConv::OwnedRebuild(path, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::RefOptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
+			ArgConv::VecRef(conv)|ArgConv::RefSliceRef(conv) => format!("Vec<{}>", conv.uniffi_ty()),
+			ArgConv::GuardOf(path, _, _, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::SkipSecp => unreachable!("skipped arguments have no uniffi type"),
 		}
 	}
@@ -1530,7 +2193,7 @@ impl ArgConv {
 			ArgConv::Ref(_)|ArgConv::RefSlice(_) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
-			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp|ArgConv::GossipSync(_) => None,
+			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::GuardOf(_, _, _, _, _) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
 			ArgConv::OwnedRebuild(path, _) => Some(path.clone()),
 		}
@@ -1539,9 +2202,31 @@ impl ArgConv {
 	fn fallible(&self) -> bool {
 		match self {
 			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.from_conv_fallible(),
-			ArgConv::RefSlice(_) => false,
+			ArgConv::RefSlice(_)|ArgConv::VecRef(_)|ArgConv::GuardOf(_, _, _, _, _) => false,
+			ArgConv::RefSliceRef(conv) => conv.from_conv_fallible(),
 			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp => false,
-			ArgConv::Consume(_, _, _)|ArgConv::GossipSync(_)|ArgConv::OwnedRebuild(_, _) => false,
+			ArgConv::Consume(_, _, _)|ArgConv::OwnedRebuild(_, _) => false,
+		}
+	}
+	/// A statement which must precede the native call for arguments whose conversion must
+	/// outlive the call expression (GuardOf: the guard is bound to a named local so references
+	/// the native function returns into it remain valid), if any.
+	fn prelude_stmt(&self, arg: &str) -> Option<String> {
+		match self {
+			ArgConv::GuardOf(_, native_ty, method, shared, locked) => {
+				// Value and lock-shared objects' own lock guards must be bound first, as the
+				// produced guard borrows from them
+				let (lock_stmt, receiver) = if *locked {
+					(format!("let guard_lock_{} = lightning::routing::scoring::LockableScore::read_lock(&*{}.inner); ", arg, arg),
+						format!("&*guard_lock_{}", arg))
+				} else if *shared {
+					(String::new(), format!("&*{}.inner", arg))
+				} else {
+					(format!("let guard_lock_{} = {}.inner.read().unwrap(); ", arg, arg), format!("&*guard_lock_{}", arg))
+				};
+				Some(format!("{}let guard_{} = <{}>::{}({});", lock_stmt, arg, native_ty, method, receiver))
+			},
+			_ => None,
 		}
 	}
 	/// An expression converting the owned uniffi argument `arg` into what the native fn expects
@@ -1572,10 +2257,27 @@ impl ArgConv {
 				format!("&{}({})", if *mutable { "mut " } else { "" }, subst.arg_conv_expr(arg)),
 			ArgConv::RefOptParam(subst) =>
 				format!("&{}.map(|inner_arg| {})", arg, subst.arg_conv_expr("inner_arg")),
+			// The references borrow the natives held by the passed wrappers' Arcs, which the
+			// (owned) argument Vec keeps alive for the duration of the call
+			ArgConv::VecRef(_) =>
+				format!("{}.iter().map(|inner_arg| &*inner_arg.inner).collect::<Vec<_>>()", arg),
+			// The temporaries live until the end of the enclosing call statement
+			ArgConv::RefSliceRef(conv) => match conv {
+				FieldConv::SharedObj(_, _, false) =>
+					format!("&{}.iter().map(|inner_arg| &*inner_arg.inner).collect::<Vec<_>>()[..]", arg),
+				// &[(&A, &B)]: the owned tuples are built first (via the List conversion, which
+				// handles fallible element conversions), then a Vec of tuples of references
+				// into them
+				FieldConv::Tuple(elems, _) =>
+					format!("&{}.iter().map(|inner_tuple| {}).collect::<Vec<_>>()[..]",
+						owned_vec_expr(arg, conv), tuple_refs_expr(elems, "inner_tuple")),
+				_ => format!("&{}.iter().collect::<Vec<_>>()[..]", owned_vec_expr(arg, conv)),
+			},
+			// (The guard is bound by a prelude statement, see prelude_stmt, so that references
+			// the native function returns into it outlive the call)
+			ArgConv::GuardOf(_, _, _, _, _) => format!("&guard_{}", arg),
 			ArgConv::Consume(_, ident, _) =>
 				format!("{}.inner.lock().unwrap().take().expect(\"{} was already moved into a consumer\")", arg, ident),
-			ArgConv::GossipSync(enum_ty) =>
-				format!("match {} {{ Some(gs) => {}::P2P(std::sync::Arc::clone(&gs.inner)), None => {}::None }}", arg, enum_ty, enum_ty),
 			ArgConv::OwnedRebuild(path, fields) => {
 				let mut init = String::new();
 				for field in fields.iter() {
@@ -1589,10 +2291,46 @@ impl ArgConv {
 	}
 }
 
+/// An expression building, from the owned tuple `var`, the tuple of references/values a
+/// `&[(A, &B)]`-style slice element requires: reference elements borrow from the owned tuple
+/// and the others are cloned out of it.
+fn tuple_refs_expr(elems: &[FieldConv], var: &str) -> String {
+	let parts: Vec<String> = elems.iter().enumerate().map(|(idx, elem)| match elem {
+		FieldConv::ByRef(_) => format!("&{}.{}", var, idx),
+		_ => format!("Clone::clone(&{}.{})", var, idx),
+	}).collect();
+	format!("({})", parts.join(", "))
+}
+
+/// An expression converting the owned uniffi Vec `arg` into a `Vec<Native>` of the given
+/// element conversion (using `?` if the conversion is fallible), explicitly typed so it can be
+/// borrowed from within a larger expression.
+fn owned_vec_expr(arg: &str, conv: &FieldConv) -> String {
+	if conv.from_conv_fallible() {
+		format!("{}.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> {{ Ok({}) }}).collect::<Result<Vec<_>, crate::LdkError>>()?", arg, conv.from_conv_expr("inner_arg"))
+	} else {
+		format!("{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()", arg, conv.from_conv_expr("inner_arg"))
+	}
+}
+
 /// Maps a native function argument type into an ArgConv, or None if we cannot (yet) map
 /// arguments of this type. param_substs contains the substitutions for any in-scope generic
 /// parameters (which may appear directly as argument types).
 fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, param_substs: &HashMap<String, ParamSubst>) -> Option<ArgConv> {
+	let conv = map_arg_ty_intern(ty, resolver, crate_types, uniffi, param_substs)?;
+	let field_conv = match &conv {
+		ArgConv::Owned(c)|ArgConv::Ref(c)|ArgConv::RefSlice(c)|ArgConv::VecRef(c)|ArgConv::RefSliceRef(c) => Some(c),
+		_ => None,
+	};
+	if field_conv.map(|c| c.ret_only()).unwrap_or(false) { return None; }
+	// Reference-typed tuple elements can only be built by the slice-of-tuples path
+	match &conv {
+		ArgConv::Owned(c)|ArgConv::Ref(c)|ArgConv::RefSlice(c)|ArgConv::VecRef(c) if c.contains_by_ref() => return None,
+		_ => {},
+	}
+	Some(conv)
+}
+fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, param_substs: &HashMap<String, ParamSubst>) -> Option<ArgConv> {
 	match ty {
 		syn::Type::Reference(r) => {
 			if let syn::Type::Path(p) = &*r.elem {
@@ -1616,6 +2354,21 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 			if r.mutability.is_some() { return None; }
 			match &*r.elem {
 				syn::Type::Slice(s) => {
+					// Slices of tuples holding references (eg &[(&ChannelId, &PublicKey)], or
+					// TransactionData's [(usize, &Transaction)]) are taken as a Vec of the owned
+					// tuple's Record, with the references built via call-scoped temporaries
+					if let syn::Type::Tuple(_) = &*s.elem {
+						let conv = map_field_ty(&s.elem, resolver, crate_types, uniffi, true)?;
+						if conv.ret_only() { return None; }
+						return Some(if conv.contains_by_ref() { ArgConv::RefSliceRef(conv) } else { ArgConv::RefSlice(conv) });
+					}
+					// &[&T] slices of references
+					if let syn::Type::Reference(elem_r) = &*s.elem {
+						if elem_r.mutability.is_some() { return None; }
+						let inner = map_field_ty(&elem_r.elem, resolver, crate_types, uniffi, true)?;
+						if let FieldConv::SharedObj(_, _, true) = inner { return None; }
+						return Some(ArgConv::RefSliceRef(inner));
+					}
 					if let syn::Type::Path(elem_p) = &*s.elem {
 						if elem_p.qself.is_none() {
 							if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
@@ -1632,14 +2385,29 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 					if is_secp_ctx_path(&resolved) {
 						return Some(ArgConv::SkipSecp);
 					}
-					if resolved == "str" {
-						return Some(ArgConv::Ref(FieldConv::Str));
+					if let Some((obj_path, method)) = uniffi.guard_producers.get(&resolved) {
+						if r.mutability.is_some() { return None; }
+						let (shared_instantiation, _) = uniffi.objects.get(obj_path)?;
+						let locked = uniffi.lock_shared.contains(obj_path);
+						let native_ty = match shared_instantiation {
+							Some(instantiation) => instantiation.clone(),
+							None => obj_path.clone(),
+						};
+						return Some(ArgConv::GuardOf(obj_path.clone(), native_ty, method.clone(), shared_instantiation.is_some(), locked));
 					}
-					// &Script arguments are taken as (owned) ScriptBufs, which deref-coerce
-					match &resolved as &str {
-						"bitcoin::Script"|"bitcoin::script::Script"|"bitcoin::blockdata::script::Script" =>
-							return Some(ArgConv::Ref(FieldConv::CloneNative("bitcoin::script::ScriptBuf".to_owned()))),
-						_ => {},
+					// References to non-path type aliases (eg &TransactionData, an alias of
+					// [(usize, &Transaction)]) map as references to the aliased type
+					if let Some(aliased) = crate_types.type_aliases.get(&resolved) {
+						let aliased_ref = syn::Type::Reference(syn::TypeReference {
+							and_token: r.and_token, lifetime: r.lifetime.clone(), mutability: r.mutability,
+							elem: Box::new(aliased.clone()),
+						});
+						return map_arg_ty_intern(&aliased_ref, resolver, crate_types, uniffi, param_substs);
+					}
+					// References to the borrowed forms of well-known owned types (&str, &Script)
+					// are taken as the owned type, which deref-coerces
+					if let Some(owned) = well_known_borrowed_form(&resolved) {
+						return Some(ArgConv::Ref(owned_form_conv(owned)));
 					}
 					// References to mapped objects can be passed by borrowing the wrapped native
 					// object directly, without requiring the native type be clonable.
@@ -1667,30 +2435,28 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 				}
 			}
 			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
-				// The GossipSync enum (generic over both sync types) is special-cased as an
-				// optional P2PGossipSync, like the C bindings hand-map it
-				if resolved == "lightning_background_processor::GossipSync" {
-					let p2p = match uniffi.objects.get("lightning::routing::gossip::P2PGossipSync") {
-						Some((Some(inst), _)) => format!("std::sync::Arc<{}>", inst),
-						_ => return None,
-					};
-					let rgs = match uniffi.objects.get("lightning_rapid_gossip_sync::RapidGossipSync") {
-						Some((Some(inst), _)) => format!("std::sync::Arc<{}>", inst),
-						_ => return None,
-					};
-					let graph = match uniffi.objects.get("lightning::routing::gossip::NetworkGraph") {
-						Some((Some(inst), _)) => format!("std::sync::Arc<{}>", inst),
-						_ => return None,
-					};
-					let enum_ty = format!("lightning_background_processor::GossipSync::<{}, {}, {}, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>", p2p, rgs, graph);
-					return Some(ArgConv::GossipSync(enum_ty));
-				}
 				if uniffi.consumable.contains(&resolved) {
 					let (instantiation, ident) = match uniffi.objects.get(&resolved) {
 						Some((Some(instantiation), ident)) => (instantiation.clone(), format!("{}", ident)),
 						_ => unreachable!("consumable types are mapped generic objects"),
 					};
 					return Some(ArgConv::Consume(resolved, ident, instantiation));
+				}
+				// Vec<&Obj> where Obj is a shared (Arc-held, unlocked) mapped object
+				if resolved == "Vec" {
+					if let Some(syn::Type::Reference(r)) = first_type_arg(&p.path) {
+						if let syn::Type::Path(elem_p) = &*r.elem {
+							if r.mutability.is_none() && elem_p.qself.is_none() {
+								if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
+									if let Some((Some(instantiation), _)) = uniffi.objects.get(&elem_resolved) {
+										if !uniffi.lock_shared.contains(&elem_resolved) && !uniffi.consumable.contains(&elem_resolved) {
+											return Some(ArgConv::VecRef(FieldConv::SharedObj(elem_resolved, instantiation.clone(), false)));
+										}
+									}
+								}
+							}
+						}
+					}
 				}
 			}
 			// Option<P> where P is an in-scope generic parameter
@@ -1722,9 +2488,52 @@ fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 	}
 }
 
+impl TraitArgConv {
+	/// Returns true if this conversion involves the given trait's TraitObj (see FieldConv)
+	fn contains_trait_obj(&self, trait_path: &str) -> bool {
+		match self {
+			TraitArgConv::Owned(c)|TraitArgConv::Ref(c)|TraitArgConv::RefSlice(c)|TraitArgConv::RefSliceOfRefs(c)|
+			TraitArgConv::OptRef(c)|TraitArgConv::OptRefSlice(c, _) => c.contains_trait_obj_of(trait_path),
+			_ => false,
+		}
+	}
+	/// Returns a copy with the given trait's TraitObj conversions replaced (see FieldConv)
+	fn subst_trait_obj(&self, trait_path: &str, replacement: &FieldConv) -> TraitArgConv {
+		match self {
+			TraitArgConv::Owned(c) => TraitArgConv::Owned(c.subst_trait_obj(trait_path, replacement)),
+			TraitArgConv::Ref(c) => TraitArgConv::Ref(c.subst_trait_obj(trait_path, replacement)),
+			TraitArgConv::RefSlice(c) => TraitArgConv::RefSlice(c.subst_trait_obj(trait_path, replacement)),
+			TraitArgConv::RefSliceOfRefs(c) => TraitArgConv::RefSliceOfRefs(c.subst_trait_obj(trait_path, replacement)),
+			TraitArgConv::OptRef(c) => TraitArgConv::OptRef(c.subst_trait_obj(trait_path, replacement)),
+			TraitArgConv::OptRefSlice(c, refs) => TraitArgConv::OptRefSlice(c.subst_trait_obj(trait_path, replacement), *refs),
+			other => other.clone(),
+		}
+	}
+}
+impl TraitRet {
+	/// Returns true if this return conversion involves the given trait's TraitObj (nested in a
+	/// Plain/Result conversion; the bare TraitObj return is handled separately)
+	fn contains_trait_obj(&self, trait_path: &str) -> bool {
+		match self {
+			TraitRet::Plain(c) => c.contains_trait_obj_of(trait_path),
+			TraitRet::ResultRet(Some(c), _) => c.contains_trait_obj_of(trait_path),
+			_ => false,
+		}
+	}
+	/// Returns a copy with the given trait's TraitObj conversions replaced (see FieldConv)
+	fn subst_trait_obj(&self, trait_path: &str, replacement: &FieldConv) -> TraitRet {
+		match self {
+			TraitRet::Plain(c) => TraitRet::Plain(c.subst_trait_obj(trait_path, replacement)),
+			TraitRet::ResultRet(Some(c), err) => TraitRet::ResultRet(Some(c.subst_trait_obj(trait_path, replacement)), err.clone()),
+			other => other.clone(),
+		}
+	}
+}
+
 /// Describes how a native trait-method argument is mapped into a uniffi-exportable type. Note
 /// that this is the opposite direction from ArgConv: the native side calls into a
 /// (possibly-foreign) trait implementation, so arguments are converted native-to-uniffi.
+#[derive(Clone)]
 enum TraitArgConv {
 	/// The native trait method receives the type by value
 	Owned(FieldConv),
@@ -1734,11 +2543,10 @@ enum TraitArgConv {
 	RefSlice(FieldConv),
 	/// The native trait method receives a slice of references to the type
 	RefSliceOfRefs(FieldConv),
-	/// The native trait method receives a &str
-	RefStr,
-	/// The native trait method receives a &Script (passed to the implementation as an owned
-	/// ScriptBuf)
-	RefScript,
+	/// The native trait method receives a reference to the borrowed form of a well-known owned
+	/// type (&str, &Script), passed to the implementation as the owned type (the conversion of
+	/// which is given) - the second string is the borrowed type's path.
+	RefBorrowed(FieldConv, String),
 	/// The native trait method receives an Option of a reference to the type
 	OptRef(FieldConv),
 	/// The native trait method receives an Option of a slice of the type (of references to the
@@ -1748,10 +2556,11 @@ enum TraitArgConv {
 	/// (possibly-foreign) implementation at all. Contains the native type to print in
 	/// signatures.
 	SkipSecp(String),
-	/// The native trait method receives a &TransactionData (a slice of
-	/// (index-in-block, &Transaction) tuples, eg Confirm::transactions_confirmed), passed to
-	/// the implementation as a Vec of the corresponding owned tuple Record.
-	TxData,
+	/// The native trait method receives a `&mut R` reader (`R` bounded by a well-known reader
+	/// trait, or a local trait with one as a supertrait, eg CustomMessageReader::read's
+	/// buffer), whose remaining contents are read into a byte Vec for the uniffi side. Contains
+	/// the drain expression (see well_known_reader_drain).
+	ReadBuf(String),
 	/// The native trait method is generic over this argument's type, converted per the
 	/// parameter's substitution. Note that methods with such arguments prevent generating an
 	/// adapter for the trait (the native-to-uniffi direction would require wrapping a native
@@ -1767,11 +2576,10 @@ impl TraitArgConv {
 			TraitArgConv::Owned(conv)|TraitArgConv::Ref(conv) => conv.uniffi_ty(),
 			TraitArgConv::RefSlice(conv)|TraitArgConv::RefSliceOfRefs(conv) =>
 				format!("Vec<{}>", conv.uniffi_ty()),
-			TraitArgConv::RefStr => "String".to_owned(),
-			TraitArgConv::RefScript => "bitcoin::script::ScriptBuf".to_owned(),
+			TraitArgConv::RefBorrowed(conv, _) => conv.uniffi_ty(),
 			TraitArgConv::OptRef(conv) => format!("Option<{}>", conv.uniffi_ty()),
 			TraitArgConv::OptRefSlice(conv, _) => format!("Option<Vec<{}>>", conv.uniffi_ty()),
-			TraitArgConv::TxData => "Vec<crate::tuples::TupleU64Transaction>".to_owned(),
+			TraitArgConv::ReadBuf(_) => "Vec<u8>".to_owned(),
 			TraitArgConv::SkipSecp(_) => unreachable!("skipped arguments have no uniffi type"),
 			TraitArgConv::Param(subst) => subst.arg_uniffi_ty(),
 		}
@@ -1783,8 +2591,7 @@ impl TraitArgConv {
 			TraitArgConv::Ref(conv) => format!("&{}", conv.native_ty()),
 			TraitArgConv::RefSlice(conv) => format!("&[{}]", conv.native_ty()),
 			TraitArgConv::RefSliceOfRefs(conv) => format!("&[&{}]", conv.native_ty()),
-			TraitArgConv::RefStr => "&str".to_owned(),
-			TraitArgConv::RefScript => "&bitcoin::script::Script".to_owned(),
+			TraitArgConv::RefBorrowed(_, borrowed) => format!("&{}", borrowed),
 			TraitArgConv::OptRef(conv) => format!("Option<&{}>", conv.native_ty()),
 			TraitArgConv::OptRefSlice(conv, elem_refs) => {
 				if *elem_refs {
@@ -1793,7 +2600,7 @@ impl TraitArgConv {
 					format!("Option<&[{}]>", conv.native_ty())
 				}
 			},
-			TraitArgConv::TxData => "&lightning::chain::transaction::TransactionData".to_owned(),
+			TraitArgConv::ReadBuf(_) => "&mut R".to_owned(),
 			TraitArgConv::SkipSecp(ty) => ty.clone(),
 			TraitArgConv::Param(_) => unreachable!("adapters are not generated for param-generic methods"),
 		}
@@ -1807,16 +2614,16 @@ impl TraitArgConv {
 				format!("{}.iter().map(|inner_val| {}).collect()", expr, conv.conv_expr("inner_val")),
 			TraitArgConv::RefSliceOfRefs(conv) =>
 				format!("{}.iter().map(|inner_val| {}).collect()", expr, conv.conv_expr("(*inner_val)")),
-			TraitArgConv::RefStr => format!("{}.to_owned()", expr),
-			TraitArgConv::RefScript => format!("{}.to_owned()", expr),
+			TraitArgConv::RefBorrowed(_, _) => format!("{}.to_owned()", expr),
 			TraitArgConv::OptRef(conv) =>
 				format!("{}.map(|inner_val| {})", expr, conv.conv_expr("inner_val")),
 			TraitArgConv::OptRefSlice(conv, elem_refs) => {
 				let inner = if *elem_refs { conv.conv_expr("(*inner_val)") } else { conv.conv_expr("inner_val") };
 				format!("{}.map(|slice_val| slice_val.iter().map(|inner_val| {}).collect())", expr, inner)
 			},
-			TraitArgConv::TxData =>
-				format!("{}.iter().map(|(tx_idx, tx)| crate::tuples::TupleU64Transaction {{ a: *tx_idx as u64, b: (*tx).clone() }}).collect()", expr),
+			// (The drain's methods resolve through the adapter method's reader bound)
+			TraitArgConv::ReadBuf(drain) =>
+				format!("{{ let mut buf = Vec::new(); let _ = {}; buf }}", drain.replace("{r}", expr)),
 			TraitArgConv::SkipSecp(_) => unreachable!("skipped arguments are not passed through"),
 			TraitArgConv::Param(_) => unreachable!("adapters are not generated for param-generic methods"),
 		}
@@ -1855,24 +2662,19 @@ fn map_trait_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cra
 						} else { "bitcoin::secp256k1::All".to_owned() };
 						return Some(TraitArgConv::SkipSecp(format!("&bitcoin::secp256k1::Secp256k1<{}>", ctx_ty)));
 					}
-					if resolved == "lightning::chain::transaction::TransactionData" {
-						// TransactionData = [(usize, &Transaction)], mapped as a Vec of the
-						// corresponding owned tuple Record (registered here as the alias hides
-						// the tuple from map_field_ty)
-						let elems = vec![FieldConv::UsizeAsU64,
-							FieldConv::CloneNative("bitcoin::transaction::Transaction".to_owned())];
-						let mut tuple_name = "Tuple".to_owned();
-						for elem in elems.iter() { tuple_name.push_str(&elem.name_token()); }
-						uniffi.tuples.borrow_mut().entry(tuple_name)
-							.or_insert_with(|| elems.iter().map(|e| e.uniffi_ty()).collect());
-						return Some(TraitArgConv::TxData);
+					// References to non-path type aliases (eg &TransactionData, an alias of
+					// [(usize, &Transaction)]) map as references to the aliased type
+					if let Some(aliased) = crate_types.type_aliases.get(&resolved) {
+						let aliased_ref = syn::Type::Reference(syn::TypeReference {
+							and_token: r.and_token, lifetime: r.lifetime.clone(), mutability: r.mutability,
+							elem: Box::new(aliased.clone()),
+						});
+						return map_trait_arg_ty(&aliased_ref, resolver, crate_types, uniffi);
 					}
-					match resolved.as_str() {
-						"str" => Some(TraitArgConv::RefStr),
-						"bitcoin::Script"|"bitcoin::script::Script"|"bitcoin::blockdata::script::Script" =>
-							Some(TraitArgConv::RefScript),
-						_ => Some(TraitArgConv::Ref(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?)),
+					if let Some(owned) = well_known_borrowed_form(&resolved) {
+						return Some(TraitArgConv::RefBorrowed(owned_form_conv(owned), resolved.clone()));
 					}
+					Some(TraitArgConv::Ref(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?))
 				},
 				_ => Some(TraitArgConv::Ref(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?)),
 			}
@@ -1902,6 +2704,7 @@ fn map_trait_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cra
 
 /// Describes how a native trait-method return value is produced from the uniffi-exportable type
 /// returned by the (possibly-foreign) implementation.
+#[derive(Clone)]
 enum TraitRet {
 	/// The native trait method returns nothing (or the unit type)
 	Unit,
@@ -1921,7 +2724,11 @@ enum TraitRet {
 
 /// Describes how an LdkError returned by a (possibly-foreign) trait implementation is converted
 /// into the native error type a trait method requires.
+#[derive(Clone)]
 enum TraitErrConv {
+	/// A well-known native error type (see well_known_error_construction), with its path and
+	/// the expression constructing it from the foreign error `e`
+	Known(String, String),
 	/// The native error is an empty struct, constructed out of thin air (the error contents,
 	/// beyond the fact that an error occurred, are dropped). The second string is the suffix
 	/// required to construct the struct.
@@ -1930,12 +2737,6 @@ enum TraitErrConv {
 	UnitTuple,
 	/// The native error is a &'static str, built by leaking the (rare, small) error message
 	StaticStr,
-	/// The native error is an io::Error, constructed with ErrorKind::Other and the LdkError as
-	/// its source.
-	IoError,
-	/// The native error is a LightningError, built from the error message with the offending
-	/// peer ignored (the least-drastic ErrorAction).
-	LightningError,
 }
 
 impl TraitRet {
@@ -1960,8 +2761,7 @@ impl TraitRet {
 					TraitErrConv::UnitStruct(path, _) => path.clone(),
 					TraitErrConv::UnitTuple => "()".to_owned(),
 					TraitErrConv::StaticStr => "&'static str".to_owned(),
-					TraitErrConv::IoError => "lightning::io::Error".to_owned(),
-					TraitErrConv::LightningError => "lightning::ln::msgs::LightningError".to_owned(),
+					TraitErrConv::Known(path, _) => path.clone(),
 				};
 				Some(format!("Result<{}, {}>", ok.as_ref().map(|c| c.native_ty()).unwrap_or_else(|| "()".to_owned()), err_ty))
 			},
@@ -2065,17 +2865,39 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 	// Deref parameters which can be substituted like a generic type's (eg the EventHandler in
 	// EventsProvider::process_pending_events). The latter prevents generating an adapter.
 	let mut method_substs: HashMap<String, ParamSubst> = HashMap::new();
-	let generics_str = match secp_only_generics(&sig.generics, resolver) {
-		Some(generics_str) if sig.generics.where_clause.is_none() => generics_str,
-		_ => {
-			match resolve_generic_params(&sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
-				Some(substs) => {
-					method_substs = substs.into_iter().collect();
-					String::new()
-				},
-				None => return None,
+	// Methods generic over a single reader parameter (CustomMessageReader::read's
+	// `R: LengthLimitedRead`) take the reader's remaining contents as a byte Vec
+	let mut reader_param: Option<(String, String)> = None;
+	let mut reader_generics = None;
+	if sig.generics.params.len() == 1 && sig.generics.where_clause.is_none() {
+		if let syn::GenericParam::Type(tp) = &sig.generics.params[0] {
+			if tp.bounds.len() == 1 {
+				if let syn::TypeParamBound::Trait(tr) = &tp.bounds[0] {
+					if let Some(bound) = resolver.maybe_resolve_path(&tr.path, None) {
+						if let Some(drain) = reader_trait_drain(&bound, crate_types, 0) {
+							reader_param = Some((format!("{}", tp.ident), drain.to_owned()));
+							reader_generics = Some(format!("<{}: {}>", tp.ident, bound));
+						}
+					}
+				}
 			}
-		},
+		}
+	}
+	let generics_str = if let Some(reader_generics) = reader_generics {
+		reader_generics
+	} else {
+		match secp_only_generics(&sig.generics, resolver) {
+			Some(generics_str) if sig.generics.where_clause.is_none() => generics_str,
+			_ => {
+				match resolve_generic_params(&sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+					Some(substs) => {
+						method_substs = substs.into_iter().collect();
+						String::new()
+					},
+					None => return None,
+				}
+			},
+		}
 	};
 
 	let mut have_receiver = false;
@@ -2100,6 +2922,14 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 					if let Some(ident) = p.path.get_ident() {
 						if let Some(subst) = method_substs.get(&format!("{}", ident)) {
 							args.push((arg_name, TraitArgConv::Param(subst.clone())));
+							continue;
+						}
+					}
+				}
+				if let (Some((reader_ident, drain)), syn::Type::Reference(r)) = (&reader_param, &arg_ty) {
+					if let syn::Type::Path(p) = &*r.elem {
+						if r.mutability.is_some() && p.path.get_ident().map(|id| format!("{}", id) == *reader_ident).unwrap_or(false) {
+							args.push((arg_name, TraitArgConv::ReadBuf(drain.clone())));
 							continue;
 						}
 					}
@@ -2175,18 +3005,14 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 							if p.qself.is_some() { return None; }
 							resolver.maybe_resolve_path(&p.path, None)?
 						} else { return None; };
-						let err = match &err_resolved as &str {
-							"lightning::io::Error"|"bitcoin::io::Error"|"std::io::Error" => TraitErrConv::IoError,
-							"lightning::ln::msgs::LightningError" => TraitErrConv::LightningError,
-							_ => {
-								if let Some(suffix) = uniffi.unit_structs.get(&err_resolved) {
-									TraitErrConv::UnitStruct(err_resolved.clone(), suffix.to_string())
-								} else { return None; }
-							},
-						};
+						let err = if let Some(construction) = well_known_error_construction(&err_resolved) {
+							TraitErrConv::Known(err_resolved.clone(), construction.to_owned())
+						} else if let Some(suffix) = uniffi.unit_structs.get(&err_resolved) {
+							TraitErrConv::UnitStruct(err_resolved.clone(), suffix.to_string())
+						} else { return None; };
 						TraitRet::ResultRet(ok, err)
 					} else {
-						TraitRet::Plain(map_field_ty(ty, resolver, crate_types, uniffi, true)?)
+						TraitRet::Plain(map_field_ty(ty, resolver, crate_types, uniffi, true).filter(|c| !c.ret_only())?)
 					}
 				},
 			}
@@ -2207,8 +3033,8 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 /// Returns the chain in supertraits-first order (the trait itself last, so single-element for
 /// plain traits) along with the merged Debug/Eq/Hash flags, or None if a supertrait prevents
 /// mapping the trait.
-fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>) -> Option<(Vec<(String, String, &'a syn::ItemTrait)>, bool, bool, bool)> {
-	fn walk_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, chain: &mut Vec<(String, String, &'a syn::ItemTrait)>, flags: &mut (bool, bool, bool), visiting: &mut HashSet<String>, is_root: bool) -> bool {
+fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>) -> Option<(Vec<(String, String, &'a syn::ItemTrait)>, bool, bool, bool, bool)> {
+	fn walk_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, chain: &mut Vec<(String, String, &'a syn::ItemTrait)>, flags: &mut (bool, bool, bool, bool), visiting: &mut HashSet<String>, is_root: bool) -> bool {
 		// Diamond supertrait graphs flatten each trait once
 		if chain.iter().any(|(chain_path, _, _)| chain_path == path) { return true; }
 		// ... while cyclic ones cannot be mapped at all
@@ -2219,7 +3045,9 @@ fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_
 			// methods (the root trait's associated types are handled by the normal mapping).
 			if export_status(&t.attrs) != ExportStatus::Export { return false; }
 			if !t.generics.params.is_empty() { return false; }
-			if t.items.iter().any(|item| if let syn::TraitItem::Method(_) = item { false } else { true }) {
+			// (Associated types of chain members, eg CustomMessageReader::CustomMessage, are
+			// projected like the root's)
+			if t.items.iter().any(|item| match item { syn::TraitItem::Method(_)|syn::TraitItem::Type(_) => false, _ => true }) {
 				return false;
 			}
 		}
@@ -2240,6 +3068,10 @@ fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_
 									Some(resolved) => resolved,
 									None => return false,
 								};
+								// Serialization supertraits (the custom message traits) are
+								// satisfied by injecting a `write` method, implemented natively
+								// by the adapter
+								if resolved == SER_WRITEABLE { flags.3 = true; continue; }
 								let supertrait_t = match crate_types.traits.get(&resolved) {
 									Some(supertrait_t) => *supertrait_t,
 									None => return false,
@@ -2262,12 +3094,12 @@ fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_
 		true
 	}
 	let mut chain = Vec::new();
-	let mut flags = (false, false, false);
+	let mut flags = (false, false, false, false);
 	let mut visiting = HashSet::new();
 	if !walk_chain(path, module, t, ast_storage, crate_types, &mut chain, &mut flags, &mut visiting, true) {
 		return None;
 	}
-	Some((chain, flags.0, flags.1, flags.2))
+	Some((chain, flags.0, flags.1, flags.2, flags.3))
 }
 
 /// Describes how a native function return value is mapped into a uniffi-exportable type.
@@ -2278,8 +3110,9 @@ enum RetKind {
 	Owned(FieldConv),
 	/// The native function returns a reference, which we clone out of
 	RefClone(FieldConv),
-	/// The native function returns a &str, cloned into an owned String
-	RefStr,
+	/// The native function returns a reference to the borrowed form of a well-known owned type
+	/// (&str, &Script), converted to the owned type (with the given conversion) via ToOwned
+	RefToOwned(FieldConv),
 	/// The native function returns a slice, whose elements are cloned out
 	RefSlice(FieldConv),
 	/// The native function returns an Option of a reference, cloned out when present
@@ -2296,7 +3129,7 @@ impl RetKind {
 		match self {
 			RetKind::Unit => None,
 			RetKind::Owned(conv)|RetKind::RefClone(conv) => Some(conv.uniffi_ty()),
-			RetKind::RefStr => Some("String".to_owned()),
+			RetKind::RefToOwned(conv) => Some(conv.uniffi_ty()),
 			RetKind::RefSlice(conv) => Some(format!("Vec<{}>", conv.uniffi_ty())),
 			RetKind::OptRef(conv) => Some(format!("Option<{}>", conv.uniffi_ty())),
 			RetKind::ResultOk(inner) => inner.uniffi_ok_ty(),
@@ -2312,7 +3145,7 @@ impl RetKind {
 			RetKind::Unit => "()".to_owned(),
 			RetKind::Owned(conv) => conv.to_owned_expr(expr),
 			RetKind::RefClone(conv) => conv.conv_expr(expr),
-			RetKind::RefStr => format!("{}.to_owned()", expr),
+			RetKind::RefToOwned(_) => format!("{}.to_owned()", expr),
 			RetKind::RefSlice(conv) =>
 				format!("{}.iter().map(|inner_val| {}).collect()", expr, conv.conv_expr("inner_val")),
 			RetKind::OptRef(conv) =>
@@ -2340,9 +3173,12 @@ fn map_ret_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				return Some(RetKind::RefSlice(map_field_ty(&s.elem, resolver, crate_types, uniffi, true)?));
 			}
 			if let syn::Type::Path(p) = &*r.elem {
-				if p.qself.is_none() &&
-						resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("str") {
-					return Some(RetKind::RefStr);
+				if p.qself.is_none() {
+					if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+						if let Some(owned) = well_known_borrowed_form(&resolved) {
+							return Some(RetKind::RefToOwned(owned_form_conv(owned)));
+						}
+					}
 				}
 			}
 			Some(RetKind::RefClone(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?))
@@ -2407,6 +3243,24 @@ fn subst_self_in_place(ty: &mut syn::Type, self_path: &str) {
 	}
 }
 
+/// The names of the functions defined in the given (generated) method buffer
+fn generated_fn_names(methods: &[u8]) -> Vec<String> {
+	let text = String::from_utf8_lossy(methods);
+	let mut names = Vec::new();
+	for part in text.split("pub fn ").skip(1) {
+		let name: String = part.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+		if !name.is_empty() { names.push(name); }
+	}
+	names
+}
+
+/// Returns true if the given (generated) method buffer already defines a function of the given
+/// name.
+fn methods_has_fn(methods: &[u8], name: &str) -> bool {
+	let needle = format!("pub fn {}(", name);
+	String::from_utf8_lossy(methods).contains(&needle)
+}
+
 /// Returns true if the given attribute list includes the given (single-ident) attribute, eg
 /// #[non_exhaustive].
 fn has_attr(attrs: &[syn::Attribute], attr_name: &str) -> bool {
@@ -2434,8 +3288,8 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 				if export_status(&field.attrs) != ExportStatus::Export { return; }
 				let field_name = format!("{}", field.ident.as_ref().unwrap());
 				match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
-					Some(conv) => field_convs.push((format!("{}_arg", field_name), format!("{}: ", field_name), conv)),
-					None => return,
+					Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", field_name), format!("{}: ", field_name), conv)),
+					_ => return,
 				}
 			}
 		},
@@ -2446,8 +3300,8 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 				if export_status(&field.attrs) != ExportStatus::Export { return; }
 				let field_name = format!("{}", ('a' as u8 + idx as u8) as char);
 				match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
-					Some(conv) => field_convs.push((format!("{}_arg", field_name), "".to_owned(), conv)),
-					None => return,
+					Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", field_name), "".to_owned(), conv)),
+					_ => return,
 				}
 			}
 		},
@@ -2513,6 +3367,9 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 	}
 	writeln!(methods, ") -> Result<Self, crate::LdkError> {{").unwrap();
 	if let syn::Type::Tuple(_) = args_ty {
+		for (prelude_arg, prelude_conv) in args.iter() {
+			if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+		}
 		write!(methods, "\t\tlet args = (").unwrap();
 		for (idx, (arg_name, conv)) in args.iter().enumerate() {
 			if idx != 0 { write!(methods, ", ").unwrap(); }
@@ -2520,6 +3377,9 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 		}
 		writeln!(methods, ");").unwrap();
 	} else {
+		for (prelude_arg, prelude_conv) in args.iter() {
+			if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+		}
 		writeln!(methods, "\t\tlet args = {};", args[0].1.conv_expr(&args[0].0)).unwrap();
 	}
 	let args_native_ty = if let syn::Type::Tuple(_) = args_ty {
@@ -2546,16 +3406,35 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 	writeln!(methods, "\t}}").unwrap();
 }
 
-/// Converts a CamelCase ident into snake_case for accessor naming
+/// Appends an underscore to names which are Rust keywords (eg `async`), as generated function
+/// names must be plain identifiers.
+fn keyword_safe(name: String) -> String {
+	const KEYWORDS: &[&str] = &["as", "async", "await", "break", "const", "continue", "crate",
+		"dyn", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop",
+		"match", "mod", "move", "mut", "pub", "ref", "return", "self", "static", "struct",
+		"super", "trait", "true", "type", "unsafe", "use", "where", "while", "yield", "abstract",
+		"become", "box", "do", "final", "macro", "override", "priv", "try", "typeof", "unsized",
+		"virtual"];
+	if KEYWORDS.contains(&&name[..]) { name + "_" } else { name }
+}
+
+/// Converts a CamelCase ident into snake_case for accessor naming, keeping runs of capitals
+/// (acronyms) together as a single word: HTLCEvent -> htlc_event, ResolvingHTLCs ->
+/// resolving_htlcs, SendRevokeAndACK -> send_revoke_and_ack.
 fn snake_case(ident: &str) -> String {
+	let chars: Vec<char> = ident.chars().collect();
 	let mut res = String::new();
-	for (idx, c) in ident.chars().enumerate() {
-		if c.is_uppercase() {
-			if idx != 0 { res.push('_'); }
-			res.push(c.to_ascii_lowercase());
-		} else {
-			res.push(c);
+	for (idx, c) in chars.iter().enumerate() {
+		if c.is_uppercase() && idx != 0 {
+			let prev = chars[idx - 1];
+			let next_lower = chars.get(idx + 1).map(|n| n.is_lowercase()).unwrap_or(false);
+			// Start a new word at a capital following a lowercase/digit, or at the last capital
+			// of a run which is followed by a lowercase (the start of the next CamelCase word)
+			if !prev.is_uppercase() || (prev.is_uppercase() && next_lower) {
+				res.push('_');
+			}
 		}
+		res.push(c.to_ascii_lowercase());
 	}
 	res
 }
@@ -2622,6 +3501,83 @@ fn write_enum_accessors(methods: &mut Vec<u8>, native_path: &str, variants: &syn
 	}
 }
 
+/// Writes out per-variant constructors (into the given method block buffer) for enums mapped as
+/// objects, named after the variant in snake_case and taking each of the variant's fields (the
+/// analog of the C bindings' per-variant constructor functions), for variants whose fields are
+/// all mappable. Unit variants get argument-less constructors.
+fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], native_path: &str, variants: &syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	// A non_exhaustive enum can still have its variants constructed from another crate, but a
+	// non_exhaustive variant cannot.
+	let _ = attrs;
+	'variants: for var in variants.iter() {
+		if export_status(&var.attrs) != ExportStatus::Export { continue; }
+		if has_attr(&var.attrs, "non_exhaustive") { continue; }
+		let name = keyword_safe(snake_case(&format!("{}", var.ident)));
+		if used_names.contains(&name) { continue; }
+		// (arg name, field initializer prefix, conv)
+		let mut field_convs = Vec::new();
+		let named = match &var.fields {
+			syn::Fields::Named(fields) => {
+				for field in fields.named.iter() {
+					if export_status(&field.attrs) != ExportStatus::Export { continue 'variants; }
+					let fname = format!("{}", field.ident.as_ref().unwrap());
+					match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
+						Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", fname), format!("{}: ", fname), conv)),
+						_ => continue 'variants,
+					}
+				}
+				true
+			},
+			syn::Fields::Unnamed(fields) => {
+				for (idx, field) in fields.unnamed.iter().enumerate() {
+					if export_status(&field.attrs) != ExportStatus::Export { continue 'variants; }
+					match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
+						Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", tuple_field_name(idx)), "".to_owned(), conv)),
+						_ => continue 'variants,
+					}
+				}
+				false
+			},
+			syn::Fields::Unit => false,
+		};
+		let fallible = field_convs.iter().any(|(_, _, conv)| conv.from_conv_fallible());
+		writeln!(methods, "\t/// Constructs a new {}-variant {}", var.ident, native_path.rsplitn(2, "::").next().unwrap()).unwrap();
+		writeln!(methods, "\t#[uniffi::constructor]").unwrap();
+		write!(methods, "\tpub fn {}(", name).unwrap();
+		for (idx, (arg_name, _, conv)) in field_convs.iter().enumerate() {
+			if idx != 0 { write!(methods, ", ").unwrap(); }
+			write!(methods, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
+		}
+		if fallible {
+			writeln!(methods, ") -> Result<Self, crate::LdkError> {{").unwrap();
+		} else {
+			writeln!(methods, ") -> Self {{").unwrap();
+		}
+		let (self_pfx, self_sfx) = if fallible { ("Ok(", ")") } else { ("", "") };
+		match &var.fields {
+			syn::Fields::Unit => {
+				writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({}::{}) }}{}", self_pfx, native_path, var.ident, self_sfx).unwrap();
+			},
+			_ if named => {
+				writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({}::{} {{", self_pfx, native_path, var.ident).unwrap();
+				for (arg_name, field_pfx, conv) in field_convs.iter() {
+					writeln!(methods, "\t\t\t{}{},", field_pfx, conv.from_conv_expr(arg_name)).unwrap();
+				}
+				writeln!(methods, "\t\t}}) }}{}", self_sfx).unwrap();
+			},
+			_ => {
+				writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({}::{}(", self_pfx, native_path, var.ident).unwrap();
+				for (arg_name, _, conv) in field_convs.iter() {
+					writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
+				}
+				writeln!(methods, "\t\t)) }}{}", self_sfx).unwrap();
+			},
+		}
+		writeln!(methods, "\t}}").unwrap();
+	}
+}
+
+
 /// Writes out getter methods (into the given method block buffer) for any fields of the given
 /// struct which we know how to map.
 fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
@@ -2641,8 +3597,9 @@ fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used
 				writeln!(methods, "\t\t{}", conv.conv_expr("inner_val")).unwrap();
 				writeln!(methods, "\t}}").unwrap();
 			}
-			// Value objects (held behind a lock) also get setters
-			if !shared && !used_names.contains(&format!("set_{}", getter_name)) {
+			// Value objects (held behind a lock) also get setters (for types mappable in both
+			// directions)
+			if !shared && !conv.ret_only() && !used_names.contains(&format!("set_{}", getter_name)) {
 				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
 				if conv.from_conv_fallible() {
 					writeln!(methods, "\tpub fn set_{}(&self, val: {}) -> Result<(), crate::LdkError> {{", getter_name, conv.uniffi_ty()).unwrap();
@@ -2679,6 +3636,208 @@ fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used
 /// associated functions returning Self are mapped as named constructors; other associated
 /// functions and methods taking `self`/`&mut self` are not (yet) mappable. Returns the name of
 /// the emitted method if one was written.
+/// If `m` is an argument-less `&self` method returning a bare (non-mapped) type by value -
+/// the shape of a method returning a lifetime-bound guard - returns the resolved path of the
+/// returned type.
+fn guard_return_path(m: &syn::ImplItemMethod, locked: bool, resolver: &ImportResolver, uniffi: &UniffiTypes) -> Option<String> {
+	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
+	if export_status(&m.attrs) != ExportStatus::Export { return None; }
+	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
+			m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() ||
+			!m.sig.generics.params.is_empty() || locked {
+		return None;
+	}
+	// Only an argument-less &self method can be re-acquired per hoisted call
+	let mut have_receiver = false;
+	for inp in m.sig.inputs.iter() {
+		match inp {
+			syn::FnArg::Receiver(recv) => {
+				if recv.reference.is_none() || recv.mutability.is_some() { return None; }
+				have_receiver = true;
+			},
+			syn::FnArg::Typed(_) => return None,
+		}
+	}
+	if !have_receiver { return None; }
+
+	// The return type must be a bare (non-Result) exported struct which is not itself mapped
+	// (ie it has lifetime parameters)
+	let guard_ty = match &m.sig.output {
+		syn::ReturnType::Type(_, ty) => &**ty,
+		syn::ReturnType::Default => return None,
+	};
+	let guard_path = if let syn::Type::Path(p) = guard_ty {
+		if p.qself.is_some() { return None; }
+		resolver.maybe_resolve_path(&p.path, None)?
+	} else { return None; };
+	if uniffi.objects.contains_key(&guard_path) { return None; }
+	Some(guard_path)
+}
+
+/// Returns true if the given (resolved) path names an exported struct with lifetime parameters
+/// (and no type parameters), ie a guard type like ReadOnlyNetworkGraph.
+fn is_lifetime_guard_struct(guard_path: &str, libast: &FullLibraryAST) -> bool {
+	let mut path_it = guard_path.rsplitn(2, "::");
+	let guard_ident = path_it.next().unwrap();
+	let guard_module = match path_it.next() { Some(guard_module) => guard_module, None => return false };
+	let guard_astmod = match libast.modules.get(guard_module) { Some(astmod) => astmod, None => return false };
+	guard_astmod.items.iter().any(|item| if let syn::Item::Struct(st) = item {
+		format!("{}", st.ident) == guard_ident && export_status(&st.attrs) == ExportStatus::Export &&
+			st.generics.params.iter().any(|param| if let syn::GenericParam::Lifetime(_) = param { true } else { false }) &&
+			!st.generics.params.iter().any(|param| if let syn::GenericParam::Type(_) = param { true } else { false })
+	} else { false })
+}
+
+/// Attempts to map a method returning a lifetime-bound guard (eg NetworkGraph::read_only's
+/// ReadOnlyNetworkGraph, a read-lock guard) by hoisting each of the guard's mappable &self
+/// methods onto the parent object - the guard is acquired, queried, and dropped within a
+/// single call, so its borrow of the parent never escapes. Hoisted methods keep the guard
+/// method's own name (eg network_graph.list_channels()), unless `name_prefix` is given (when
+/// several methods on the object return the same guard type, eg
+/// ChannelTransactionParameters::as_holder_broadcastable/as_counterparty_broadcastable, each
+/// method's hoisted names are prefixed with its own name, less any leading `as_`). Only
+/// argument-less &self methods returning such a guard are hoisted from (see
+/// guard_return_path). Returns the hoisted names.
+fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_prefix: Option<&str>, self_native_ty: &str, shared: bool, locked: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Vec<String> {
+	let guard_path = match guard_return_path(m, locked, resolver, uniffi) {
+		Some(guard_path) => guard_path,
+		None => return Vec::new(),
+	};
+	let mut path_it = guard_path.rsplitn(2, "::");
+	let guard_ident = path_it.next().unwrap();
+	let guard_module = match path_it.next() { Some(guard_module) => guard_module, None => return Vec::new() };
+	let guard_astmod = match libast.modules.get(guard_module) { Some(astmod) => astmod, None => return Vec::new() };
+	let guard_crate = guard_module.splitn(2, "::").next().unwrap();
+	let guard_resolver = ImportResolver::new(guard_crate, libast, guard_module, &guard_astmod.items);
+	let mut found_struct = false;
+	for item in guard_astmod.items.iter() {
+		if let syn::Item::Struct(s) = item {
+			if format!("{}", s.ident) != guard_ident { continue; }
+			if export_status(&s.attrs) != ExportStatus::Export { return Vec::new(); }
+			if s.generics.params.iter().any(|param|
+					if let syn::GenericParam::Lifetime(_) = param { false } else { true }) {
+				return Vec::new();
+			}
+			found_struct = true;
+		}
+	}
+	if !found_struct { return Vec::new(); }
+
+	let mut hoisted = Vec::new();
+	for item in guard_astmod.items.iter() {
+		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+		if i.trait_.is_some() { continue; }
+		match &*i.self_ty {
+			syn::Type::Path(self_p)
+				if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == guard_ident).unwrap_or(false) => {},
+			_ => continue,
+		}
+		for impl_item in i.items.iter() {
+			let gm = if let syn::ImplItem::Method(gm) = impl_item { gm } else { continue; };
+			if let syn::Visibility::Public(_) = gm.vis {} else { continue; }
+			if export_status(&gm.attrs) != ExportStatus::Export { continue; }
+			if !gm.sig.generics.params.is_empty() || gm.sig.generics.where_clause.is_some() { continue; }
+			let name = match name_prefix {
+				Some(prefix) => format!("{}_{}", prefix, gm.sig.ident),
+				None => format!("{}", gm.sig.ident),
+			};
+			if used_names.contains(&name) || hoisted.contains(&name) { continue; }
+			let mut recv_ok = false;
+			let mut args = Vec::new();
+			let mut mappable = true;
+			for inp in gm.sig.inputs.iter() {
+				match inp {
+					syn::FnArg::Receiver(r) => {
+						if r.reference.is_none() || r.mutability.is_some() { mappable = false; break; }
+						recv_ok = true;
+					},
+					syn::FnArg::Typed(arg) => {
+						if let syn::Pat::Ident(id) = &*arg.pat {
+							if format!("{}", id.ident) == "self" {
+								match &*arg.ty {
+									syn::Type::Reference(r) if r.mutability.is_none() => { recv_ok = true; continue; },
+									_ => { mappable = false; break; },
+								}
+							}
+							match map_arg_ty(&arg.ty, &guard_resolver, crate_types, uniffi, &HashMap::new()) {
+								Some(conv) => args.push((format!("{}", id.ident), conv)),
+								None => { mappable = false; break; },
+							}
+						} else { mappable = false; break; }
+					},
+				}
+			}
+			if !mappable || !recv_ok { continue; }
+			let ret = match map_ret_ty(&gm.sig.output, &guard_resolver, crate_types, uniffi) {
+				Some(ret) => ret,
+				None => continue,
+			};
+			let fallible = args.iter().any(|(_, conv)| conv.fallible()) || ret.is_result();
+
+			writeln_docs_capped(methods, &gm.attrs, "\t", 1200);
+			writeln!(methods, "\t///").unwrap();
+			writeln!(methods, "\t/// (Calls `{}` on the native {} returned by `{}`, within this call.)", gm.sig.ident, guard_ident, m.sig.ident).unwrap();
+			write!(methods, "\tpub fn {}(&self", name).unwrap();
+			for (arg_name, conv) in args.iter() {
+				if let ArgConv::SkipSecp = conv { continue; }
+				write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+			}
+			write!(methods, ")").unwrap();
+			if fallible {
+				write!(methods, " -> Result<{}, crate::LdkError>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned())).unwrap();
+			} else if let Some(ty) = ret.uniffi_ok_ty() {
+				write!(methods, " -> {}", ty).unwrap();
+			}
+			writeln!(methods, " {{").unwrap();
+			let receiver_expr = if shared {
+				"&*self.inner".to_owned()
+			} else {
+				writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
+				"&*this_guard".to_owned()
+			};
+			writeln!(methods, "\t\tlet lock_guard = <{}>::{}({});", self_native_ty, m.sig.ident, receiver_expr).unwrap();
+			for (prelude_arg, prelude_conv) in args.iter() {
+				if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+			}
+			write!(methods, "\t\tlet mut ret = lock_guard.{}(", gm.sig.ident).unwrap();
+			let mut first_arg = true;
+			for (arg_name, conv) in args.iter() {
+				if !first_arg { write!(methods, ", ").unwrap(); }
+				first_arg = false;
+				write!(methods, "{}", conv.conv_expr(arg_name)).unwrap();
+			}
+			writeln!(methods, ");").unwrap();
+			match &ret {
+				RetKind::ResultOk(inner) => {
+					writeln!(methods, "\t\tmatch ret {{").unwrap();
+					let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
+					writeln!(methods, "\t\t\tOk(res) => Ok({}),", ok_expr).unwrap();
+					writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+					writeln!(methods, "\t\t}}").unwrap();
+				},
+				RetKind::Unit => {
+					if fallible {
+						writeln!(methods, "\t\tlet _ = ret;").unwrap();
+						writeln!(methods, "\t\tOk(())").unwrap();
+					} else {
+						writeln!(methods, "\t\tret").unwrap();
+					}
+				},
+				_ => {
+					if fallible {
+						writeln!(methods, "\t\tOk({})", ret.ok_conv_expr("ret")).unwrap();
+					} else {
+						writeln!(methods, "\t\t{}", ret.ok_conv_expr("ret")).unwrap();
+					}
+				},
+			}
+			writeln!(methods, "\t}}").unwrap();
+			hoisted.push(name);
+		}
+	}
+	hoisted
+}
+
 /// Attempts to map a method returning a lifetime-bound builder (eg
 /// ChannelManager::create_offer_builder) as a one-shot method which constructs the builder,
 /// applies any of its setters (each exposed as an Option-al argument), and builds the final
@@ -2691,11 +3850,16 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-			m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() ||
-			!m.sig.generics.params.is_empty() || locked {
+			m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() || locked {
 		return None;
 	}
-	let name = format!("{}", m.sig.ident).strip_suffix("_builder")?.to_owned();
+	// (The method may be generic over secp contexts, whose arguments are skipped)
+	if !m.sig.generics.params.is_empty() && secp_only_generics(&m.sig.generics, resolver).is_none() {
+		return None;
+	}
+	// create_offer_builder -> create_offer; respond_with (returning a builder) keeps its name
+	let full_name = format!("{}", m.sig.ident);
+	let name = full_name.strip_suffix("_builder").map(|s| s.to_owned()).unwrap_or(full_name);
 	if used_names.contains(&name) { return None; }
 
 	// The builder-returning method itself must take &self plus mappable arguments
@@ -2736,9 +3900,22 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		resolver.maybe_resolve_path(&p.path, None)?
 	} else { return None; };
 	if uniffi.objects.contains_key(&builder_path) { return None; }
+	// The builder may have (concrete) type arguments, eg InvoiceBuilder<ExplicitSigningPubkey>
+	let mut builder_args: Vec<String> = Vec::new();
+	if let syn::Type::Path(p) = builder_ty {
+		if let syn::PathArguments::AngleBracketed(a) = &p.path.segments.last().unwrap().arguments {
+			for arg in a.args.iter() {
+				if let syn::GenericArgument::Type(t) = arg {
+					if let syn::Type::Path(ap) = t {
+						builder_args.push(resolver.maybe_resolve_path(&ap.path, None)?);
+					} else { return None; }
+				}
+			}
+		}
+	}
 	let mut path_it = builder_path.rsplitn(2, "::");
 	let builder_ident = path_it.next().unwrap();
-	let builder_module = path_it.next().unwrap();
+	let builder_module = path_it.next()?;
 	let builder_items = &libast.modules.get(builder_module)?.items;
 	let builder_crate = builder_module.splitn(2, "::").next().unwrap();
 	let builder_resolver = ImportResolver::new(builder_crate, libast, builder_module, builder_items);
@@ -2748,10 +3925,9 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		if let syn::Item::Struct(s) = item {
 			if format!("{}", s.ident) != builder_ident { continue; }
 			if export_status(&s.attrs) != ExportStatus::Export { return None; }
-			if s.generics.params.iter().any(|param|
-					if let syn::GenericParam::Lifetime(_) = param { false } else { true }) {
-				return None;
-			}
+			let type_params = s.generics.params.iter().filter(|param|
+				if let syn::GenericParam::Type(_) = param { true } else { false }).count();
+			if type_params != builder_args.len() { return None; }
 			found_struct = true;
 		}
 	}
@@ -2761,19 +3937,40 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	// ones and any whose name collides with the method's own arguments) and its build method
 	let mut setters = Vec::new();
 	let mut build_ret = None;
+	let mut build_name = String::new();
+	let mut build_secp = false;
 	for item in builder_items.iter() {
 		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
 		if i.trait_.is_some() { continue; }
-		match &*i.self_ty {
+		let self_p = match &*i.self_ty {
 			syn::Type::Path(self_p)
-				if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == builder_ident).unwrap_or(false) => {},
+				if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == builder_ident).unwrap_or(false) => self_p,
 			_ => continue,
-		}
+		};
+		// The impl block must apply to the concrete builder instantiation: each of its type
+		// arguments is either one of the impl's own generic parameters (a blanket impl, eg
+		// the setters shared by all InvoiceBuilders) or resolves to the concrete argument
+		let impl_type_params: Vec<String> = i.generics.params.iter().filter_map(|param|
+			if let syn::GenericParam::Type(t) = param { Some(format!("{}", t.ident)) } else { None }).collect();
+		let self_type_args: Vec<&syn::Type> = match &self_p.path.segments.last().unwrap().arguments {
+			syn::PathArguments::AngleBracketed(a) => a.args.iter().filter_map(|arg|
+				if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }).collect(),
+			_ => Vec::new(),
+		};
+		if self_type_args.len() != builder_args.len() { continue; }
+		let applies = self_type_args.iter().zip(builder_args.iter()).all(|(self_arg, concrete)| match self_arg {
+			syn::Type::Path(ap) =>
+				ap.path.get_ident().map(|id| impl_type_params.contains(&format!("{}", id))).unwrap_or(false) ||
+				builder_resolver.maybe_resolve_path(&ap.path, None).as_deref() == Some(concrete.as_str()),
+			_ => false,
+		});
+		if !applies { continue; }
 		for impl_item in i.items.iter() {
 			let bm = if let syn::ImplItem::Method(bm) = impl_item { bm } else { continue; };
 			if let syn::Visibility::Public(_) = bm.vis {} else { continue; }
 			if export_status(&bm.attrs) != ExportStatus::Export { continue; }
-			if !bm.sig.generics.params.is_empty() || bm.sig.generics.where_clause.is_some() { continue; }
+			if bm.sig.generics.where_clause.is_some() { continue; }
+			if !bm.sig.generics.params.is_empty() && secp_only_generics(&bm.sig.generics, &builder_resolver).is_none() { continue; }
 			let mut recv = None;
 			let mut setter_args = Vec::new();
 			for inp in bm.sig.inputs.iter() {
@@ -2795,9 +3992,16 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 					},
 				}
 			}
-			if format!("{}", bm.sig.ident) == "build" {
-				if !setter_args.is_empty() { continue; }
-				build_ret = map_ret_ty(&bm.sig.output, &builder_resolver, crate_types, uniffi);
+			let bm_name = format!("{}", bm.sig.ident);
+			if bm_name == "build" || bm_name == "build_and_sign" {
+				// Terminal methods take only (skipped) secp context arguments; `build` is
+				// preferred where a builder offers both
+				if !setter_args.iter().all(|arg| if let Some(ArgConv::SkipSecp) = arg { true } else { false }) { continue; }
+				if bm_name == "build" || build_ret.is_none() {
+					build_ret = map_ret_ty(&bm.sig.output, &builder_resolver, crate_types, uniffi);
+					build_name = bm_name.clone();
+					build_secp = !setter_args.is_empty();
+				}
 			} else {
 				// Setters take (&mut self, one mappable argument) and return nothing
 				match &bm.sig.output {
@@ -2836,12 +4040,18 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
 		"&*this_guard".to_owned()
 	};
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+	}
 	write!(methods, "\t\tlet mut builder = <{}>::{}({}", self_native_ty, m.sig.ident, receiver_expr).unwrap();
 	for (arg_name, conv) in args.iter() {
 		write!(methods, ", {}", conv.conv_expr(arg_name)).unwrap();
 	}
 	writeln!(methods, ");").unwrap();
 	if ctor_fallible {
+		for (prelude_arg, prelude_conv) in args.iter() {
+			if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+		}
 		writeln!(methods, "\t\tlet mut builder = match builder {{").unwrap();
 		writeln!(methods, "\t\t\tOk(builder) => builder,").unwrap();
 		writeln!(methods, "\t\t\tErr(e) => return Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
@@ -2851,7 +4061,11 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		writeln!(methods, "\t\tif let Some(setter_val) = {} {{ builder.{}({}); }}",
 			setter_name, setter_name, conv.conv_expr("setter_val")).unwrap();
 	}
-	writeln!(methods, "\t\tlet mut ret = builder.build();").unwrap();
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+	}
+	writeln!(methods, "\t\tlet mut ret = builder.{}({});", build_name,
+		if build_secp { "&bitcoin::secp256k1::global::SECP256K1" } else { "" }).unwrap();
 	match &build_ret {
 		RetKind::ResultOk(inner) => {
 			writeln!(methods, "\t\tmatch ret {{").unwrap();
@@ -2996,6 +4210,9 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 		3 => writeln!(methods, "\t\tlet mut this = Clone::clone(&*self.inner.read().unwrap());").unwrap(),
 		_ => {},
 	}
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+	}
 	write!(methods, "\t\tlet mut ret = ").unwrap();
 	match receiver {
 		0 => {
@@ -3061,8 +4278,17 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 			f.sig.variadic.is_some() {
 		return;
 	}
-	if secp_only_generics(&f.sig.generics, resolver).is_none() { return; }
-	if f.sig.generics.where_clause.is_some() { return; }
+	// Functions generic over substitutable Deref parameters (eg read_channel_monitors) resolve
+	// them like generic types' parameters; otherwise only secp context generics are allowed.
+	let param_substs: HashMap<String, ParamSubst> = if secp_only_generics(&f.sig.generics, resolver).is_some() {
+		if f.sig.generics.where_clause.is_some() { return; }
+		HashMap::new()
+	} else {
+		match resolve_generic_params(&f.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+			Some(substs) => substs.into_iter().collect(),
+			None => return,
+		}
+	};
 
 	let name = format!("{}", f.sig.ident);
 
@@ -3074,7 +4300,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 					format!("{}", id.ident)
 				} else { return; };
-				match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &HashMap::new()) {
+				match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &param_substs) {
 					Some(conv) => args.push((arg_name, conv)),
 					None => return,
 				}
@@ -3115,6 +4341,9 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	}
 	writeln!(w, " {{").unwrap();
 
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
+	}
 	write!(w, "\tlet mut ret = {}::{}(", module, f.sig.ident).unwrap();
 	for (idx, (arg_name, conv)) in args.iter().enumerate() {
 		if idx != 0 { write!(w, ", ").unwrap(); }
@@ -3146,6 +4375,187 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 			}
 		},
 	}
+	writeln!(w, "}}").unwrap();
+}
+
+/// Collects the methods of a generic impl block on a generic struct with exported type aliases
+/// (eg `impl<T: sealed::DataLossProtect> Features<T>`, possibly inside a private submodule like
+/// Features' `mod sealed`) into each alias (InitFeatures = Features<InitContext>) whose
+/// arguments implement the impl's bounds, like the C bindings' create_alias_for_impl. `module`
+/// is the (public) module the aliases live in; `resolver` resolves paths in the impl's scope.
+fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: &str, resolver: &ImportResolver, alias_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, impl_methods: &mut HashMap<String, Vec<(&'a syn::ImplItemMethod, HashMap<String, ParamSubst>)>>) {
+	if i.generics.where_clause.is_some() { return; }
+	let aliases = match crate_types.reverse_alias_map.get(resolved) { Some(aliases) => aliases, None => return };
+	'aliases: for (alias_resolved, arguments) in aliases.iter() {
+		if !uniffi.objects.contains_key(alias_resolved) { continue; }
+		// Only aliases in the same module as the impl (as the arguments
+		// are resolved with its resolver)
+		if alias_resolved.rsplitn(2, "::").nth(1) != Some(module) { continue; }
+		let alias_args: Vec<&syn::GenericArgument> = match arguments {
+			syn::PathArguments::AngleBracketed(a) => a.args.iter().collect(),
+			_ => continue,
+		};
+		for (idx, gen) in i.generics.params.iter().enumerate() {
+			let tp = match gen {
+				syn::GenericParam::Type(tp) => tp,
+				syn::GenericParam::Lifetime(_) => continue,
+				syn::GenericParam::Const(_) => continue 'aliases,
+			};
+			let arg_resolved = match alias_args.get(idx) {
+				Some(syn::GenericArgument::Type(syn::Type::Path(ap))) =>
+					match alias_resolver.maybe_resolve_path(&ap.path, None) {
+						Some(r) => r,
+						None => continue 'aliases,
+					},
+				_ => continue 'aliases,
+			};
+			for bound in tp.bounds.iter() {
+				if let syn::TypeParamBound::Trait(tb) = bound {
+					let impls = match crate_types.trait_impls.get(&arg_resolved) {
+						Some(impls) => impls,
+						None => continue 'aliases,
+					};
+					// Bounds on traits in private modules (Features'
+					// `sealed::*`) may not resolve; match those by name
+					let by_name = match tb.path.get_ident() {
+						Some(id) => {
+							let suffix = format!("::{}", id);
+							impls.iter().any(|t| t.ends_with(&suffix))
+						},
+						None => false,
+					};
+					let bound_ok = match resolver.maybe_resolve_path(&tb.path, None) {
+						Some(bound_resolved) => impls.contains(&bound_resolved) || by_name,
+						None => by_name,
+					};
+					if !bound_ok { continue 'aliases; }
+				}
+			}
+		}
+		for impl_item in i.items.iter() {
+			if let syn::ImplItem::Method(m) = impl_item {
+				impl_methods.entry(alias_resolved.clone()).or_insert_with(Vec::new).push((m, HashMap::new()));
+			}
+		}
+	}
+}
+
+/// Writes out a free function deserializing a native tuple (eg `(BlockHash, ChannelMonitor)`)
+/// via a `ReadableArgs` impl on the tuple - the analog of the C bindings' `C2Tuple_*_read`
+/// functions. The function is named `{snake_case_object}_read` after the tuple's mapped object
+/// element, takes the deserialization args as arguments (the elements of a tuple args type,
+/// or - for an args struct like `ChannelManagerReadArgs` - the arguments of the struct's `new`
+/// constructor, which is called internally so the lifetime-bound struct never escapes), and
+/// returns the tuple's synthesized Record.
+fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::Type, generics: &syn::Generics, items: &[syn::Item], resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
+	let tup = if let syn::Type::Tuple(tup) = self_ty { tup } else { return; };
+	let mut obj_ident = None;
+	for elem in tup.elems.iter() {
+		if let syn::Type::Path(p) = elem {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				if uniffi.objects.contains_key(&resolved) {
+					obj_ident = Some(resolved.rsplitn(2, "::").next().unwrap().to_owned());
+				}
+			}
+		}
+	}
+	let obj_ident = match obj_ident { Some(obj_ident) => obj_ident, None => return };
+	fn has_type_params(generics: &syn::Generics) -> bool {
+		generics.params.iter().any(|p| if let syn::GenericParam::Type(_) = p { true } else { false })
+	}
+	let param_substs: HashMap<String, ParamSubst> = if has_type_params(generics) {
+		match resolve_generic_params(generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+			Some(substs) => substs.into_iter().collect(),
+			None => return,
+		}
+	} else { HashMap::new() };
+	let ret_conv = match map_field_ty(self_ty, resolver, crate_types, uniffi, false) {
+		Some(conv) => conv,
+		None => return,
+	};
+
+	let mut args: Vec<(String, ArgConv)> = Vec::new();
+	let args_expr;
+	match args_ty {
+		syn::Type::Tuple(args_tup) => {
+			for (idx, ty) in args_tup.elems.iter().enumerate() {
+				match map_arg_ty(ty, resolver, crate_types, uniffi, &param_substs) {
+					Some(conv) => args.push((format!("arg_{}", tuple_field_name(idx)), conv)),
+					None => return,
+				}
+			}
+			args_expr = format!("({})", args.iter().map(|(name, conv)| conv.conv_expr(name)).collect::<Vec<_>>().join(", "));
+		},
+		syn::Type::Path(args_p) => {
+			// An args struct: collapse its `new` constructor's arguments into ours
+			let args_ident = format!("{}", args_p.path.segments.last().unwrap().ident);
+			let args_resolved = match resolver.maybe_resolve_path(&args_p.path, None) {
+				Some(resolved) => resolved,
+				None => return,
+			};
+			let mut found = None;
+			for item in items.iter() {
+				if let syn::Item::Impl(ai) = item {
+					if ai.trait_.is_some() { continue; }
+					if let syn::Type::Path(sp) = &*ai.self_ty {
+						if format!("{}", sp.path.segments.last().unwrap().ident) != args_ident { continue; }
+						for impl_item in ai.items.iter() {
+							if let syn::ImplItem::Method(m) = impl_item {
+								if format!("{}", m.sig.ident) == "new" { found = Some((ai, m)); }
+							}
+						}
+					}
+				}
+			}
+			let (ai, m) = match found { Some(found) => found, None => return };
+			if let syn::Visibility::Public(_) = m.vis {} else { return; }
+			if !m.sig.generics.params.is_empty() { return; }
+			let new_substs: HashMap<String, ParamSubst> = if has_type_params(&ai.generics) {
+				match resolve_generic_params(&ai.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+					Some(substs) => substs.into_iter().collect(),
+					None => return,
+				}
+			} else { HashMap::new() };
+			for inp in m.sig.inputs.iter() {
+				match inp {
+					syn::FnArg::Receiver(_) => return,
+					syn::FnArg::Typed(arg) => {
+						let name = if let syn::Pat::Ident(id) = &*arg.pat { format!("{}", id.ident) } else { return; };
+						match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &new_substs) {
+							Some(conv) => args.push((name, conv)),
+							None => return,
+						}
+					},
+				}
+			}
+			args_expr = format!("{}::new({})", args_resolved, args.iter().map(|(name, conv)| conv.conv_expr(name)).collect::<Vec<_>>().join(", "));
+		},
+		_ => return,
+	}
+	let fn_name = format!("{}_read", snake_case(&obj_ident));
+	if !claimed_fn_names.insert(fn_name.clone()) {
+		eprintln!("Skipping uniffi mapping of the {} tuple read as another function with the same name exists", obj_ident);
+		return;
+	}
+	writeln!(w, "").unwrap();
+	writeln!(w, "/// Reads a {} (with the other element of the native tuple it is read with) from a byte array created", obj_ident).unwrap();
+	writeln!(w, "/// by its `write` method, given the additional arguments its deserialization requires.").unwrap();
+	writeln!(w, "#[uniffi::export]").unwrap();
+	write!(w, "pub fn {}(ser: Vec<u8>", fn_name).unwrap();
+	for (name, conv) in args.iter() {
+		if let ArgConv::SkipSecp = conv { continue; }
+		write!(w, ", {}: {}", name, conv.uniffi_ty()).unwrap();
+	}
+	writeln!(w, ") -> Result<{}, crate::LdkError> {{", ret_conv.uniffi_ty()).unwrap();
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
+	}
+	writeln!(w, "\tlet args = {};", args_expr).unwrap();
+	writeln!(w, "\tlet res: Result<{}, _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);", ret_conv.native_ty()).unwrap();
+	writeln!(w, "\tmatch res {{").unwrap();
+	writeln!(w, "\t\tOk(res) => Ok({}),", ret_conv.to_owned_expr("res")).unwrap();
+	writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
 }
 
@@ -3241,6 +4651,22 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 			used_names.insert(name);
 		}
 	}
+	// ... and methods returning (unmappable, lifetime-bound) guards get the guard's own
+	// methods hoisted onto this object. Where several methods return the same guard type, the
+	// hoisted names are prefixed with the returning method's name to keep them apart.
+	let guard_paths: Vec<Option<String>> = impl_methods.iter()
+		.map(|(m, _)| guard_return_path(m, locked, resolver, uniffi)).collect();
+	for ((m, _), guard_path) in impl_methods.iter().zip(guard_paths.iter()) {
+		let guard_path = if let Some(guard_path) = guard_path { guard_path } else { continue; };
+		let returners = guard_paths.iter().filter(|p| p.as_ref() == Some(guard_path)).count();
+		let prefix = if returners > 1 {
+			let ident = format!("{}", m.sig.ident);
+			Some(ident.strip_prefix("as_").map(|s| s.to_owned()).unwrap_or(ident))
+		} else { None };
+		for name in try_write_guard_methods(&mut native_methods, m, prefix.as_deref(), &self_native_ty, shared_instantiation.is_some(), locked, resolver, libast, crate_types, uniffi, &used_names) {
+			used_names.insert(name);
+		}
+	}
 
 	let mut methods = Vec::new();
 
@@ -3268,12 +4694,40 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t\tSelf {{ inner: {} }}", wrapped).unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
+	// `impl From<X> for Self` impls become from_x constructors (for value objects)
+	if shared_instantiation.is_none() {
+		if let Some(from_impls) = uniffi.from_impls.get(&native_path) {
+			for (impl_module, src_ty) in from_impls.iter() {
+				if impl_module != module { continue; }
+				let conv = match map_arg_ty(src_ty, resolver, crate_types, uniffi, &HashMap::new()) {
+					Some(conv) => conv,
+					None => continue,
+				};
+				let token = match &conv {
+					ArgConv::Owned(field_conv) => field_conv.name_token(),
+					_ => continue,
+				};
+				let name = keyword_safe(format!("from_{}", snake_case(&token)));
+				if used_names.contains(&name) || methods_has_fn(&methods, &name) { continue; }
+				writeln!(&mut methods, "\t/// Constructs a {} from a {}", ident, token).unwrap();
+				writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
+				if conv.fallible() {
+					writeln!(&mut methods, "\tpub fn {}(value: {}) -> Result<Self, crate::LdkError> {{", name, conv.uniffi_ty()).unwrap();
+					writeln!(&mut methods, "\t\tOk(Self {{ inner: std::sync::RwLock::new({}::from({})) }})", native_path, conv.conv_expr("value")).unwrap();
+				} else {
+					writeln!(&mut methods, "\tpub fn {}(value: {}) -> Self {{", name, conv.uniffi_ty()).unwrap();
+					writeln!(&mut methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}::from({})) }}", native_path, conv.conv_expr("value")).unwrap();
+				}
+				writeln!(&mut methods, "\t}}").unwrap();
+			}
+		}
+	}
 	let impls_writeable = impl_list.map(|traits|
-		traits.iter().any(|t| t == "lightning::util::ser::Writeable")).unwrap_or(false);
+		traits.iter().any(|t| t == SER_WRITEABLE)).unwrap_or(false);
 	// Note that LengthReadable has a blanket impl for all Readable types, so we can always
 	// deserialize via LengthReadable::read_from_fixed_length_buffer.
 	let impls_readable = impl_list.map(|traits|
-		traits.iter().any(|t| t == "lightning::util::ser::Readable" || t == "lightning::util::ser::LengthReadable")).unwrap_or(false);
+		traits.iter().any(|t| t == SER_READABLE || t == SER_LENGTH_READABLE)).unwrap_or(false);
 
 	if impls_writeable && !used_names.contains("write") {
 		writeln!(&mut methods, "\t/// Serialize the {} object into a byte array which can be read by {}::read", ident, ident).unwrap();
@@ -3327,6 +4781,9 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	}
 	if let Some(variants) = enum_variants {
 		write_enum_accessors(&mut methods, &native_path, variants, &used_names, resolver, crate_types, uniffi);
+		if shared_instantiation.is_none() {
+			write_enum_variant_ctors(&mut methods, attrs, &native_path, variants, &used_names, resolver, crate_types, uniffi);
+		}
 	}
 
 	methods.extend_from_slice(&native_methods);
@@ -3338,7 +4795,10 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(w, "}}").unwrap();
 	}
 
-	write_object_trait_impls(w, ident, &native_path, shared_instantiation.is_some(), module, &used_names, trait_use_imports, libast, crate_types, uniffi);
+	// (The synthesized methods - constructors, write/read, getters - count as used names too)
+	let mut all_used_names = used_names.clone();
+	for name in generated_fn_names(&methods) { all_used_names.insert(name); }
+	write_object_trait_impls(w, ident, &native_path, shared_instantiation.is_some(), module, &all_used_names, trait_use_imports, libast, crate_types, uniffi);
 }
 
 /// An expression converting the owned uniffi argument `arg` into what a native trait method
@@ -3360,19 +4820,24 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 				format!("&{}", arg),
 			_ => format!("&({})", conv.from_conv_expr_or_panic(arg)),
 		},
+		// Slices of tuples holding references are built in two stages (owned tuples, then the
+		// references into them); all the temporaries live until the end of the call statement
+		TraitArgConv::RefSlice(FieldConv::Tuple(elems, _)) if elems.iter().any(|e| e.contains_by_ref()) => {
+			let tuple_conv = FieldConv::Tuple(elems.clone(), String::new());
+			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>().iter().map(|inner_tuple| {}).collect::<Vec<_>>()[..]",
+				arg, tuple_conv.from_conv_expr_or_panic("inner_arg"), tuple_refs_expr(elems, "inner_tuple"))
+		},
 		TraitArgConv::RefSlice(conv) =>
 			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr_or_panic("inner_arg")),
-		// The tuple Vec is a call-scoped temporary, so references into it live long enough
-		TraitArgConv::TxData =>
-			format!("&{}.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..]", arg),
 		TraitArgConv::OptRef(conv) => match conv {
 			FieldConv::Obj(_) => format!("{}.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref()", arg),
-			FieldConv::SharedObj(_, _, false) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
 			FieldConv::SharedObj(_, _, false) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
 			FieldConv::Prim(_)|FieldConv::CloneNative(_) => format!("{}.as_ref()", arg),
 			_ => unreachable!(),
 		},
-		TraitArgConv::RefSliceOfRefs(_) => unreachable!(),
+		// Chained temporaries all live until the end of the call statement
+		TraitArgConv::RefSliceOfRefs(conv) =>
+			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>().iter().collect::<Vec<_>>()[..]", arg, conv.from_conv_expr_or_panic("inner_arg")),
 		// Chained temporaries all live until the end of the call statement
 		TraitArgConv::OptRefSlice(conv, elem_refs) => {
 			if *elem_refs {
@@ -3382,7 +4847,9 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 			}
 		},
 		// &String coerces to &str and &ScriptBuf to &Script
-		TraitArgConv::RefStr|TraitArgConv::RefScript => format!("&{}", arg),
+		TraitArgConv::RefBorrowed(_, _) => format!("&{}", arg),
+		// (&[u8] implements both Read and LengthLimitedRead)
+		TraitArgConv::ReadBuf(_) => format!("&mut &{}[..]", arg),
 		// The global context stands in for skipped secp context arguments
 		TraitArgConv::SkipSecp(_) => "&bitcoin::secp256k1::global::SECP256K1".to_owned(),
 		TraitArgConv::Param(subst) => subst.arg_conv_expr(arg),
@@ -3451,7 +4918,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 							// machinery) objects don't have
 							if mut_self && shared && !locked { mappable = false; break 'chain; }
 							if args.iter().any(|(_, conv)| match conv {
-								TraitArgConv::RefSliceOfRefs(_) => true,
+								TraitArgConv::RefSliceOfRefs(_) => false,
 								TraitArgConv::OptRef(inner) => match inner {
 									FieldConv::Obj(_)|FieldConv::SharedObj(_, _, false)|
 									FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
@@ -3471,7 +4938,26 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 									None => { mappable = false; break 'chain; },
 								}
 							} else { None };
-							methods.push((chain_idx, &m.sig.ident, uniffi_name, args, ret, mut_self, ret_obj_conv));
+							// Likewise, projected associated types nested in argument/return
+							// types (eg Option<Self::CustomMessage>) are converted per the
+							// object's own binding (found via the chain member declaring the
+							// associated type)
+							let mut impl_args = args.clone();
+							let mut impl_ret = ret.clone();
+							for ((assoc_name, concrete), owner) in mt.assoc_substs.iter().zip(mt.assoc_owners.iter()) {
+								let obj_trait = if concrete.starts_with("crate::") && concrete.ends_with("Adapter") {
+									concrete["crate::".len()..concrete.len() - "Adapter".len()].to_owned()
+								} else { continue; };
+								let uses = impl_args.iter().any(|(_, conv)| conv.contains_trait_obj(&obj_trait)) || impl_ret.contains_trait_obj(&obj_trait);
+								if !uses { continue; }
+								let binding = match impl_assoc_conv(ident, owner, assoc_name, obj_items, &obj_resolver, crate_types, uniffi) {
+									Some(binding) => binding,
+									None => { mappable = false; break 'chain; },
+								};
+								impl_args = impl_args.iter().map(|(name, conv)| (name.clone(), conv.subst_trait_obj(&obj_trait, &binding))).collect();
+								impl_ret = impl_ret.subst_trait_obj(&obj_trait, &binding);
+							}
+							methods.push((chain_idx, &m.sig.ident, uniffi_name, args, ret, mut_self, ret_obj_conv, impl_args, impl_ret));
 						},
 						None => { mappable = false; break 'chain; },
 					}
@@ -3479,12 +4965,24 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			}
 		}
 		if !mappable { continue; }
-		if methods.iter().any(|(_, _, uniffi_name, _, _, _, _)| taken_names.contains(uniffi_name)) {
+		let injected_write = mt.foreign_implementable && mt.has_writeable;
+		// uniffi names exported methods by object + method, so a trait whose methods collide
+		// with already-exported ones cannot be exported on this object - but its impl is still
+		// emitted (unexported) so Rust-side code can use the object as the trait (eg
+		// IgnoringMessageHandler as the default CustomMessageHandler, see
+		// ParamSubst::TraitAdapterOrEmpty).
+		let exported = !(methods.iter().any(|(_, _, uniffi_name, _, _, _, _, _, _)| taken_names.contains(uniffi_name)) ||
+				(injected_write && taken_names.contains("write")));
+		if !exported {
 			eprintln!("Skipping uniffi export of {} on {}::{} as its methods conflict with already-exported ones", trait_path, module, ident);
-			continue;
-		}
-		for (_, _, uniffi_name, _, _, _, _) in methods.iter() {
-			taken_names.insert(uniffi_name.clone());
+			// (Only empty structs need the unexported impl, as only they serve as defaults;
+			// elsewhere a second impl would make method calls ambiguous)
+			if !uniffi.unit_structs.contains_key(native_path) { continue; }
+		} else {
+			for (_, _, uniffi_name, _, _, _, _, _, _) in methods.iter() {
+				taken_names.insert(uniffi_name.clone());
+			}
+			if injected_write { taken_names.insert("write".to_owned()); }
 		}
 
 		writeln!(w, "").unwrap();
@@ -3496,74 +4994,100 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		if trait_module != module && trait_use_imports.insert(trait_path.clone()) {
 			writeln!(w, "use crate::{};", trait_path).unwrap();
 		}
-		writeln!(w, "/// {} can be used directly anywhere an implementation of {} is expected,", ident, trait_name).unwrap();
-		writeln!(w, "/// using its native implementation of the trait.").unwrap();
-		writeln!(w, "#[uniffi::export]").unwrap();
-		writeln!(w, "impl {} for {} {{", trait_name, ident).unwrap();
-		for (chain_idx, method_ident, uniffi_name, args, ret, mut_self, ret_obj_conv) in methods.iter() {
-			write!(w, "\tfn {}(&self", uniffi_name).unwrap();
-			for (arg_name, conv) in args.iter() {
-				if let TraitArgConv::SkipSecp(_) = conv { continue; }
-				write!(w, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
-			}
-			write!(w, ")").unwrap();
-			if let Some(ty) = ret.uniffi_ty() {
-				write!(w, " -> {}", ty).unwrap();
-			}
-			writeln!(w, " {{").unwrap();
-			// Call the native trait's method fully-qualified - the native trait cannot be
-			// imported by name as it would collide with the mapped uniffi trait. Flattened
-			// methods are called via the chain member which defines them; generic native
-			// traits must be called with their substituted parameters, which cannot be
-			// inferred for methods whose signatures don't mention them.
-			let (origin_path, _, _) = &mt.chain[*chain_idx];
-			let native_call_path = if *chain_idx == mt.chain.len() - 1 && !mt.subst_tys.is_empty() {
-				format!("{}::<{}>", origin_path, mt.subst_tys.join(", "))
+		// The impl is written for the object itself (exported, where its method names are free)
+		// and, for empty structs, for a private newtype implementing the uniffi trait outside
+		// uniffi's exported method namespace, usable as a Rust-side default (see
+		// ParamSubst::TraitAdapterOrEmpty)
+		let is_unit = uniffi.unit_structs.contains_key(native_path);
+		let mut targets: Vec<(String, bool)> = Vec::new();
+		if exported { targets.push((format!("{}", ident), true)); }
+		if is_unit { targets.push((format!("{}As{}", ident, trait_name), false)); }
+		for (target, target_exported) in targets.iter() {
+			if *target_exported {
+				writeln!(w, "/// {} can be used directly anywhere an implementation of {} is expected,", ident, trait_name).unwrap();
+				writeln!(w, "/// using its native implementation of the trait.").unwrap();
+				writeln!(w, "#[uniffi::export]").unwrap();
 			} else {
-				origin_path.clone()
-			};
-			let receiver_expr = match (*mut_self, locked, shared) {
-				(false, true, _) => "&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)",
-				(false, false, true) => "&*self.inner",
-				(false, false, false) => "&*self.inner.read().unwrap()",
-				(true, true, _) => "&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)",
-				(true, false, false) => "&mut *self.inner.write().unwrap()",
-				(true, false, true) => unreachable!("mutating methods on plain-shared objects are unmappable"),
-			};
-			write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident, receiver_expr).unwrap();
-			for (arg_name, conv) in args.iter() {
-				write!(w, ", {}", delegate_arg_expr(conv, arg_name)).unwrap();
+				writeln!(w, "/// A {} used (natively, as a default) as an implementation of {}", ident, trait_name).unwrap();
+				writeln!(w, "pub struct {} {{", target).unwrap();
+				writeln!(w, "\tpub(crate) inner: std::sync::RwLock<{}>,", native_path).unwrap();
+				writeln!(w, "}}").unwrap();
 			}
-			writeln!(w, ");").unwrap();
-			match ret {
-				TraitRet::Unit => writeln!(w, "\t\tret").unwrap(),
-				TraitRet::Plain(conv) => writeln!(w, "\t\t{}", conv.to_owned_expr("ret")).unwrap(),
-				TraitRet::TraitObj(obj_trait_path, _) => {
-					writeln!(w, "\t\t{} as std::sync::Arc<dyn crate::{}>",
-						ret_obj_conv.as_ref().expect("TraitObj methods have an assoc conv").to_owned_expr("ret"),
-						obj_trait_path).unwrap();
-				},
-				TraitRet::ResultRet(ok, err) => {
-					writeln!(w, "\t\tmatch ret {{").unwrap();
-					match ok {
-						Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.to_owned_expr("res")).unwrap(),
-						None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
-					}
-					match err {
-						// Empty-struct errors may not implement Debug, so use a fixed message
-						TraitErrConv::UnitStruct(_, _) => {
-							writeln!(w, "\t\t\tErr(_) => Err(crate::LdkError::Other {{ msg: \"{} failed\".to_owned() }}),", method_ident).unwrap();
-						},
-						_ => {
-							writeln!(w, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
-						},
-					}
-					writeln!(w, "\t\t}}").unwrap();
-				},
+			writeln!(w, "impl {} for {} {{", trait_name, target).unwrap();
+			if injected_write {
+				let receiver_expr = if locked {
+					"&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)"
+				} else if shared { "&*self.inner" } else { "&*self.inner.read().unwrap()" };
+				writeln!(w, "\tfn write(&self) -> Vec<u8> {{").unwrap();
+				writeln!(w, "\t\tlightning::util::ser::Writeable::encode({})", receiver_expr).unwrap();
+				writeln!(w, "\t}}").unwrap();
 			}
-			writeln!(w, "\t}}").unwrap();
+			for (chain_idx, method_ident, uniffi_name, args, ret, mut_self, ret_obj_conv, impl_args, impl_ret) in methods.iter() {
+				write!(w, "\tfn {}(&self", uniffi_name).unwrap();
+				for (arg_name, conv) in args.iter() {
+					if let TraitArgConv::SkipSecp(_) = conv { continue; }
+					write!(w, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+				}
+				write!(w, ")").unwrap();
+				if let Some(ty) = ret.uniffi_ty() {
+					write!(w, " -> {}", ty).unwrap();
+				}
+				writeln!(w, " {{").unwrap();
+				// Call the native trait's method fully-qualified - the native trait cannot be
+				// imported by name as it would collide with the mapped uniffi trait. Flattened
+				// methods are called via the chain member which defines them; generic native
+				// traits must be called with their substituted parameters, which cannot be
+				// inferred for methods whose signatures don't mention them.
+				let (origin_path, _, _) = &mt.chain[*chain_idx];
+				let native_call_path = if *chain_idx == mt.chain.len() - 1 && !mt.subst_tys.is_empty() {
+					format!("{}::<{}>", origin_path, mt.subst_tys.join(", "))
+				} else {
+					origin_path.clone()
+				};
+				let receiver_expr = match (*mut_self, locked, shared) {
+					(false, true, _) => "&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)",
+					(false, false, true) => "&*self.inner",
+					(false, false, false) => "&*self.inner.read().unwrap()",
+					(true, true, _) => "&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)",
+					(true, false, false) => "&mut *self.inner.write().unwrap()",
+					(true, false, true) => unreachable!("mutating methods on plain-shared objects are unmappable"),
+				};
+				write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident, receiver_expr).unwrap();
+				for (arg_name, conv) in impl_args.iter() {
+					write!(w, ", {}", delegate_arg_expr(conv, arg_name)).unwrap();
+				}
+				writeln!(w, ");").unwrap();
+				let _ = ret;
+				match impl_ret {
+					TraitRet::Unit => writeln!(w, "\t\tret").unwrap(),
+					TraitRet::Plain(conv) => writeln!(w, "\t\t{}", conv.to_owned_expr("ret")).unwrap(),
+					TraitRet::TraitObj(obj_trait_path, _) => {
+						writeln!(w, "\t\t{} as std::sync::Arc<dyn crate::{}>",
+							ret_obj_conv.as_ref().expect("TraitObj methods have an assoc conv").to_owned_expr("ret"),
+							obj_trait_path).unwrap();
+					},
+					TraitRet::ResultRet(ok, err) => {
+						writeln!(w, "\t\tmatch ret {{").unwrap();
+						match ok {
+							Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.to_owned_expr("res")).unwrap(),
+							None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
+						}
+						match err {
+							// Empty-struct errors may not implement Debug, so use a fixed message
+							TraitErrConv::UnitStruct(_, _) => {
+								writeln!(w, "\t\t\tErr(_) => Err(crate::LdkError::Other {{ msg: \"{} failed\".to_owned() }}),", method_ident).unwrap();
+							},
+							_ => {
+								writeln!(w, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+							},
+						}
+						writeln!(w, "\t\t}}").unwrap();
+					},
+				}
+				writeln!(w, "\t}}").unwrap();
+			}
+			writeln!(w, "}}").unwrap();
 		}
-		writeln!(w, "}}").unwrap();
 	}
 }
 
@@ -3586,6 +5110,12 @@ fn impl_assoc_conv(obj_ident: &syn::Ident, trait_path: &str, assoc_name: &str, o
 			for impl_item in i.items.iter() {
 				if let syn::ImplItem::Type(at) = impl_item {
 					if format!("{}", at.ident) == assoc_name {
+						if let syn::Type::Path(p) = &at.ty {
+							if p.qself.is_none() && matches!(obj_resolver.maybe_resolve_path(&p.path, None).as_deref(),
+									Some("core::convert::Infallible")|Some("std::convert::Infallible")) {
+								return Some(FieldConv::Never);
+							}
+						}
 						return map_field_ty(&at.ty, obj_resolver, crate_types, uniffi, false);
 					}
 				}
@@ -3666,6 +5196,12 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		writeln!(w, "\t/// This is used, for example, for inclusion of this object in a hash map.").unwrap();
 		writeln!(w, "\tfn hash(&self) -> u64;").unwrap();
 	}
+	// Writeable supertraits are satisfied by injecting a write method, which the adapter's
+	// native Writeable impl calls
+	if mt.foreign_implementable && mt.has_writeable {
+		writeln!(w, "\t/// Serialize the object into a byte array (its native serialized form)").unwrap();
+		writeln!(w, "\tfn write(&self) -> Vec<u8>;").unwrap();
+	}
 	writeln!(w, "}}").unwrap();
 
 	if !mt.has_adapter { return; }
@@ -3705,8 +5241,8 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 			chain_path.clone()
 		};
 		writeln!(w, "impl {} for {}Adapter {{", native_impl_target, trait_name).unwrap();
-		if is_root {
-			for (assoc_name, concrete) in mt.assoc_substs.iter() {
+		for ((assoc_name, concrete), owner) in mt.assoc_substs.iter().zip(mt.assoc_owners.iter()) {
+			if owner == chain_path {
 				writeln!(w, "\ttype {} = {};", assoc_name, concrete).unwrap();
 			}
 		}
@@ -3751,16 +5287,20 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 						TraitErrConv::StaticStr => {
 							writeln!(w, "\t\t\tErr(e) => Err(Box::leak(format!(\"{{}}\", e).into_boxed_str())),").unwrap();
 						},
-						TraitErrConv::IoError => {
-							writeln!(w, "\t\t\tErr(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),").unwrap();
-						},
-						TraitErrConv::LightningError => {
-							writeln!(w, "\t\t\tErr(e) => Err(lightning::ln::msgs::LightningError {{ err: format!(\"{{:?}}\", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }}),").unwrap();
+						TraitErrConv::Known(_, construction) => {
+							writeln!(w, "\t\t\tErr(e) => Err({}),", construction).unwrap();
 						},
 					}
 					writeln!(w, "\t\t}}").unwrap();
 				},
 			}
+			writeln!(w, "\t}}").unwrap();
+		}
+		if is_root && mt.has_writeable {
+			writeln!(w, "}}").unwrap();
+			writeln!(w, "impl lightning::util::ser::Writeable for {}Adapter {{", trait_name).unwrap();
+			writeln!(w, "\tfn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {{").unwrap();
+			writeln!(w, "\t\tw.write_all(&self.inner.write())").unwrap();
 			writeln!(w, "\t}}").unwrap();
 		}
 		writeln!(w, "}}").unwrap();
@@ -3769,7 +5309,7 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 
 /// Writes out a plain uniffi enum mirroring the native enum at module::(e.ident), with conversion
 /// functions to and from the native type.
-fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str) {
+fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], claimed_fn_names: &mut HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, e.ident);
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &e.attrs, "", 3000);
@@ -3802,6 +5342,7 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 	writeln!(w, "\t\t}}").unwrap();
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
+	write_enum_free_fns(w, e, &native_path, false, impl_methods, claimed_fn_names, resolver, crate_types, uniffi);
 }
 
 /// Writes out a uniffi enum with fields mirroring the native enum at module::(e.ident), with
@@ -3809,6 +5350,17 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], claimed_fn_names: &mut HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, e.ident);
 	let fallible = *uniffi.mirror_enums.get(&native_path).unwrap();
+	// Generic enums are mirrored at their concrete instantiation (parameter-typed fields map
+	// per the substitutions, which are put in scope here); the native path is still used for
+	// variant patterns and constructors, which infer the instantiation.
+	let generic = uniffi.generic_enums.get(&native_path);
+	let native_ty = generic.map(|(instantiation, _)| instantiation.clone()).unwrap_or_else(|| native_path.clone());
+	if let Some((_, substs)) = generic {
+		*uniffi.current_param_substs.borrow_mut() = substs.iter().cloned().collect();
+	}
+	// (Impl blocks on generic enums may target other instantiations, so their methods are not
+	// mapped)
+	let impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)] = if generic.is_some() { &[] } else { impl_methods };
 
 	let field_conv = |field: &syn::Field| {
 		map_field_ty(&field.ty, resolver, crate_types, uniffi, true)
@@ -3859,7 +5411,7 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 
 	writeln!(w, "impl {} {{", e.ident).unwrap();
 	writeln!(w, "\t#[allow(unused)]").unwrap();
-	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_path).unwrap();
+	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_ty).unwrap();
 	writeln!(w, "\t\tmatch native {{").unwrap();
 	for var in e.variants.iter() {
 		match &var.fields {
@@ -3901,9 +5453,9 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 
 	writeln!(w, "\t#[allow(unused)]").unwrap();
 	if fallible {
-		writeln!(w, "\tpub(crate) fn into_native(self) -> Result<{}, crate::LdkError> {{", native_path).unwrap();
+		writeln!(w, "\tpub(crate) fn into_native(self) -> Result<{}, crate::LdkError> {{", native_ty).unwrap();
 	} else {
-		writeln!(w, "\tpub(crate) fn into_native(self) -> {} {{", native_path).unwrap();
+		writeln!(w, "\tpub(crate) fn into_native(self) -> {} {{", native_ty).unwrap();
 	}
 	writeln!(w, "\t\tmatch self {{").unwrap();
 	let (ok_pfx, ok_sfx) = if fallible { ("Ok(", ")") } else { ("", "") };
@@ -3943,15 +5495,24 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
 
+	write_enum_free_fns(w, e, &native_path, fallible, impl_methods, claimed_fn_names, resolver, crate_types, uniffi);
+	uniffi.current_param_substs.borrow_mut().clear();
+}
+
+/// Writes out the `{snake_case_enum}_`-prefixed free functions exposing a mirrored (plain
+/// uniffi) enum's native serialization, string conversions, and inherent methods - uniffi
+/// Enums cannot carry methods themselves. `fallible` indicates whether recovering the native
+/// enum from the mirror (into_native) can fail.
+fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str, fallible: bool, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], claimed_fn_names: &mut HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	// Mirrored enums are plain uniffi Enums, which cannot have methods, so their native
 	// serialization support and inherent methods are exposed as {snake_case_enum}_-prefixed
 	// free functions instead.
 	let name_snake = snake_case(&format!("{}", e.ident));
-	let impl_list = crate_types.trait_impls.get(&native_path);
+	let impl_list = crate_types.trait_impls.get(native_path);
 	let impls_writeable = impl_list.map(|traits|
-		traits.iter().any(|t| t == "lightning::util::ser::Writeable")).unwrap_or(false);
+		traits.iter().any(|t| t == SER_WRITEABLE)).unwrap_or(false);
 	let impls_readable = impl_list.map(|traits|
-		traits.iter().any(|t| t == "lightning::util::ser::Readable" || t == "lightning::util::ser::LengthReadable")).unwrap_or(false);
+		traits.iter().any(|t| t == SER_READABLE || t == SER_LENGTH_READABLE)).unwrap_or(false);
 	if impls_writeable {
 		let fn_name = format!("{}_write", name_snake);
 		if claimed_fn_names.insert(fn_name.clone()) {
@@ -3979,6 +5540,78 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 			writeln!(w, "\t\tOk(res) => Ok(crate::{}::from_native(&res)),", native_path).unwrap();
 			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
 			writeln!(w, "\t}}").unwrap();
+			writeln!(w, "}}").unwrap();
+		}
+	} else if impl_list.map(|traits| traits.iter().any(|t| t == SER_MAYBE_READABLE)).unwrap_or(false) {
+		// MaybeReadable types (eg Event) may decode to nothing (an unknown, odd-typed variant)
+		let fn_name = format!("{}_read", name_snake);
+		if claimed_fn_names.insert(fn_name.clone()) {
+			writeln!(w, "").unwrap();
+			writeln!(w, "/// Read a {} from a byte array, created by {}_write. Returns None if the bytes", e.ident, name_snake).unwrap();
+			writeln!(w, "/// decode to a value which this version does not understand (but may skip).").unwrap();
+			writeln!(w, "#[uniffi::export]").unwrap();
+			writeln!(w, "pub fn {}(ser: Vec<u8>) -> Result<Option<crate::{}>, crate::LdkError> {{", fn_name, native_path).unwrap();
+			writeln!(w, "\tmatch <{} as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {{", native_path).unwrap();
+			writeln!(w, "\t\tOk(res) => Ok(res.map(|res| crate::{}::from_native(&res))),", native_path).unwrap();
+			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(w, "\t}}").unwrap();
+			writeln!(w, "}}").unwrap();
+		}
+	}
+	if uniffi.fromstr_impls.contains(native_path) {
+		let fn_name = format!("{}_from_str", name_snake);
+		if claimed_fn_names.insert(fn_name.clone()) {
+			writeln!(w, "").unwrap();
+			writeln!(w, "/// Parse a {} from its string representation", e.ident).unwrap();
+			writeln!(w, "#[uniffi::export]").unwrap();
+			writeln!(w, "pub fn {}(s: String) -> Result<crate::{}, crate::LdkError> {{", fn_name, native_path).unwrap();
+			writeln!(w, "\tmatch <{} as core::str::FromStr>::from_str(&s) {{", native_path).unwrap();
+			writeln!(w, "\t\tOk(res) => Ok(crate::{}::from_native(&res)),", native_path).unwrap();
+			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(w, "\t}}").unwrap();
+			writeln!(w, "}}").unwrap();
+		}
+	}
+	if let Some(from_impls) = uniffi.from_impls.get(native_path) {
+		let module = native_path.rsplitn(2, "::").nth(1).unwrap_or("");
+		for (impl_module, src_ty) in from_impls.iter() {
+			if impl_module != module { continue; }
+			let conv = match map_arg_ty(src_ty, resolver, crate_types, uniffi, &HashMap::new()) {
+				Some(conv) => conv,
+				None => continue,
+			};
+			let token = match &conv {
+				ArgConv::Owned(field_conv) => field_conv.name_token(),
+				_ => continue,
+			};
+			let fn_name = keyword_safe(format!("{}_from_{}", name_snake, snake_case(&token)));
+			if !claimed_fn_names.insert(fn_name.clone()) { continue; }
+			writeln!(w, "").unwrap();
+			writeln!(w, "/// Constructs a {} from a {}", e.ident, token).unwrap();
+			writeln!(w, "#[uniffi::export]").unwrap();
+			if conv.fallible() {
+				writeln!(w, "pub fn {}(value: {}) -> Result<crate::{}, crate::LdkError> {{", fn_name, conv.uniffi_ty(), native_path).unwrap();
+				writeln!(w, "\tOk(crate::{}::from_native(&{}::from({})))", native_path, native_path, conv.conv_expr("value")).unwrap();
+			} else {
+				writeln!(w, "pub fn {}(value: {}) -> crate::{} {{", fn_name, conv.uniffi_ty(), native_path).unwrap();
+				writeln!(w, "\tcrate::{}::from_native(&{}::from({}))", native_path, native_path, conv.conv_expr("value")).unwrap();
+			}
+			writeln!(w, "}}").unwrap();
+		}
+	}
+	if uniffi.display_impls.contains(native_path) {
+		let fn_name = format!("{}_to_str", name_snake);
+		if claimed_fn_names.insert(fn_name.clone()) {
+			writeln!(w, "").unwrap();
+			writeln!(w, "/// Get the string representation of a {}", e.ident).unwrap();
+			writeln!(w, "#[uniffi::export]").unwrap();
+			if fallible {
+				writeln!(w, "pub fn {}(obj: crate::{}) -> Result<String, crate::LdkError> {{", fn_name, native_path).unwrap();
+				writeln!(w, "\tOk(format!(\"{{}}\", obj.into_native()?))").unwrap();
+			} else {
+				writeln!(w, "pub fn {}(obj: crate::{}) -> String {{", fn_name, native_path).unwrap();
+				writeln!(w, "\tformat!(\"{{}}\", obj.into_native())").unwrap();
+			}
 			writeln!(w, "}}").unwrap();
 		}
 	}
@@ -4015,11 +5648,14 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 				},
 			}
 		}
-		let recv_ref = match recv_ref {
-			Some(recv_ref) if mappable => recv_ref,
-			_ => continue,
+		if !mappable { continue; }
+		// Associated functions (no receiver, eg Level::max or Retry-style constructors) map as
+		// free functions too, with any `Self` in the signature resolved to the native enum.
+		let ret_output = match &m.sig.output {
+			syn::ReturnType::Type(arrow, ty) => syn::ReturnType::Type(*arrow, Box::new(subst_self(ty, native_path))),
+			syn::ReturnType::Default => syn::ReturnType::Default,
 		};
-		let ret = match map_ret_ty(&m.sig.output, resolver, crate_types, uniffi) {
+		let ret = match map_ret_ty(&ret_output, resolver, crate_types, uniffi) {
 			Some(ret) => ret,
 			None => continue,
 		};
@@ -4028,15 +5664,22 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 			eprintln!("Skipping uniffi mapping of {}::{} as another function with the same name exists", native_path, m.sig.ident);
 			continue;
 		}
-		let method_fallible = fallible || args.iter().any(|(_, conv)| conv.fallible()) || ret.is_result();
+		let method_fallible = (fallible && recv_ref.is_some()) || args.iter().any(|(_, conv)| conv.fallible()) || ret.is_result();
 
 		writeln!(w, "").unwrap();
 		writeln_docs_capped(w, &m.attrs, "", 1500);
 		writeln!(w, "#[uniffi::export]").unwrap();
-		write!(w, "pub fn {}(this: crate::{}", fn_name, native_path).unwrap();
+		write!(w, "pub fn {}(", fn_name).unwrap();
+		let mut first_arg = true;
+		if recv_ref.is_some() {
+			write!(w, "this: crate::{}", native_path).unwrap();
+			first_arg = false;
+		}
 		for (arg_name, conv) in args.iter() {
 			if let ArgConv::SkipSecp = conv { continue; }
-			write!(w, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+			if !first_arg { write!(w, ", ").unwrap(); }
+			first_arg = false;
+			write!(w, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 		}
 		write!(w, ")").unwrap();
 		if method_fallible {
@@ -4045,11 +5688,27 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 			write!(w, " -> {}", ty).unwrap();
 		}
 		writeln!(w, " {{").unwrap();
-		writeln!(w, "\tlet this_native = this.into_native(){};", if fallible { "?" } else { "" }).unwrap();
-		write!(w, "\tlet mut ret = {}::{}{}({}this_native", native_path, m.sig.ident, generics_str,
-			if recv_ref { "&" } else { "" }).unwrap();
+		// (Any secp context generics are inferred from the global context argument)
+		let _ = generics_str;
+		let mut first_arg = true;
+		if let Some(recv_ref) = recv_ref {
+			writeln!(w, "\tlet this_native = this.into_native(){};", if fallible { "?" } else { "" }).unwrap();
+			for (prelude_arg, prelude_conv) in args.iter() {
+				if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
+			}
+			write!(w, "\tlet mut ret = {}::{}({}this_native", native_path, m.sig.ident,
+				if recv_ref { "&" } else { "" }).unwrap();
+			first_arg = false;
+		} else {
+			for (prelude_arg, prelude_conv) in args.iter() {
+				if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
+			}
+			write!(w, "\tlet mut ret = {}::{}(", native_path, m.sig.ident).unwrap();
+		}
 		for (arg_name, conv) in args.iter() {
-			write!(w, ", {}", conv.conv_expr(arg_name)).unwrap();
+			if !first_arg { write!(w, ", ").unwrap(); }
+			first_arg = false;
+			write!(w, "{}", conv.conv_expr(arg_name)).unwrap();
 		}
 		writeln!(w, ");").unwrap();
 		match &ret {
@@ -4283,6 +5942,114 @@ uniffi::custom_type!(LockTime, u32, {{
 	remote,
 	lower: |locktime| locktime.to_consensus_u32(),
 	try_lift: |v| Ok(bitcoin::locktime::absolute::LockTime::from_consensus(v)),
+}});
+
+/// A bitcoin address, passed across the FFI as its string encoding. Note that the address's
+/// network is not checked when passed in.
+pub use bitcoin::Address;
+uniffi::custom_type!(Address, String, {{
+	remote,
+	lower: |addr| addr.to_string(),
+	try_lift: |v| {{
+		use core::str::FromStr;
+		Ok(bitcoin::Address::from_str(&v)?.assume_checked())
+	}},
+}});
+
+/// A transaction input witness, passed across the FFI in its consensus encoding.
+pub use bitcoin::Witness;
+uniffi::custom_type!(Witness, Vec<u8>, {{
+	remote,
+	lower: |witness| bitcoin::consensus::serialize(&witness),
+	try_lift: |v| Ok(bitcoin::consensus::deserialize(&v)?),
+}});
+
+/// A transaction input nSequence, passed across the FFI as its u32 value.
+pub use bitcoin::Sequence;
+uniffi::custom_type!(Sequence, u32, {{
+	remote,
+	lower: |sequence| sequence.0,
+	try_lift: |v| Ok(bitcoin::Sequence(v)),
+}});
+
+/// A 32-byte digest to be signed, passed across the FFI as its bytes.
+pub use bitcoin::secp256k1::Message;
+uniffi::custom_type!(Message, Vec<u8>, {{
+	remote,
+	lower: |msg| <bitcoin::secp256k1::Message as AsRef<[u8; 32]>>::as_ref(&msg).to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::secp256k1::Message::from_digest(arr))
+	}},
+}});
+
+/// A (20-byte) hash of a public key, passed across the FFI as its bytes.
+pub use bitcoin::PubkeyHash;
+uniffi::custom_type!(PubkeyHash, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 20] = v[..].try_into()?;
+		Ok(bitcoin::PubkeyHash::from_byte_array(arr))
+	}},
+}});
+
+/// A (20-byte) segwit v0 hash of a public key, passed across the FFI as its bytes.
+pub use bitcoin::WPubkeyHash;
+uniffi::custom_type!(WPubkeyHash, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 20] = v[..].try_into()?;
+		Ok(bitcoin::WPubkeyHash::from_byte_array(arr))
+	}},
+}});
+
+/// A (20-byte) hash of a script, passed across the FFI as its bytes.
+pub use bitcoin::ScriptHash;
+uniffi::custom_type!(ScriptHash, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 20] = v[..].try_into()?;
+		Ok(bitcoin::ScriptHash::from_byte_array(arr))
+	}},
+}});
+
+/// A (32-byte) segwit v0 hash of a script, passed across the FFI as its bytes.
+pub use bitcoin::WScriptHash;
+uniffi::custom_type!(WScriptHash, Vec<u8>, {{
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {{
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::WScriptHash::from_byte_array(arr))
+	}},
+}});
+
+/// A segwit witness version, passed across the FFI as its number (0-16).
+pub use bitcoin::WitnessVersion;
+uniffi::custom_type!(WitnessVersion, u8, {{
+	remote,
+	lower: |version| version.to_num(),
+	try_lift: |v| Ok(bitcoin::WitnessVersion::try_from(v)?),
+}});
+
+/// A segwit witness program, passed across the FFI as its version number (one byte) followed
+/// by the program bytes.
+pub use bitcoin::WitnessProgram;
+uniffi::custom_type!(WitnessProgram, Vec<u8>, {{
+	remote,
+	lower: |program| {{
+		let mut v = vec![program.version().to_num()];
+		v.extend_from_slice(program.program().as_bytes());
+		v
+	}},
+	try_lift: |v| {{
+		// (An empty encoding fails the version parse below)
+		let version = bitcoin::WitnessVersion::try_from(*v.get(0).unwrap_or(&255))?;
+		Ok(bitcoin::WitnessProgram::new(version, &v[1..])?)
+	}},
 }});
 
 /// A filesystem path, passed across the FFI as a (UTF-8) string.
@@ -4528,12 +6295,31 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 			let mut manual_default_impls: HashSet<String> = HashSet::new();
 			// Traits imported into this module file for object trait impls (deduplicated)
 			let mut trait_use_imports: HashSet<String> = HashSet::new();
+			// ReadableArgs impls on tuples (eg (BlockHash, ChannelMonitor)), mapped as free
+			// functions after the module's items
+			let mut tuple_read_impls: Vec<(&syn::Type, &syn::Type, &syn::Generics)> = Vec::new();
 			for item in items.iter() {
 				if let syn::Item::Impl(i) = item {
+					if let syn::Type::Tuple(_) = &*i.self_ty {
+						if let Some((_, trait_path, _)) = &i.trait_ {
+							if resolver.maybe_resolve_path(trait_path, None).as_deref() == Some(SER_READABLE_ARGS) {
+								if let syn::PathArguments::AngleBracketed(args) = &trait_path.segments.last().unwrap().arguments {
+									if let Some(args_ty) = args.args.iter().find_map(|arg|
+											if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }) {
+										tuple_read_impls.push((&*i.self_ty, args_ty, &i.generics));
+									}
+								}
+							}
+						}
+						continue;
+					}
 					if let syn::Type::Path(p) = &*i.self_ty {
 						let resolved = match resolver.maybe_resolve_path(&p.path, None) {
 							Some(resolved) if uniffi.objects.contains_key(&resolved) ||
-							uniffi.mirror_enums.contains_key(&resolved) => resolved,
+							uniffi.mirror_enums.contains_key(&resolved) ||
+							uniffi.unit_enums.contains_key(&resolved) ||
+							// Generic structs with exported aliases (Features), see below
+							crate_types.reverse_alias_map.contains_key(&resolved) => resolved,
 							_ => continue,
 						};
 						if let Some((_, trait_path, _)) = &i.trait_ {
@@ -4551,7 +6337,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 								continue;
 							}
 							// Note the trait impls we can map read constructors from
-							if resolver.maybe_resolve_path(trait_path, None).as_deref() != Some("lightning::util::ser::ReadableArgs") {
+							if resolver.maybe_resolve_path(trait_path, None).as_deref() != Some(SER_READABLE_ARGS) {
 								continue;
 							}
 							let args_ty = if let syn::PathArguments::AngleBracketed(args) = &trait_path.segments.last().unwrap().arguments {
@@ -4576,6 +6362,12 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							eprintln!("Skipping uniffi mapping of methods on {} implemented outside its module", resolved);
 							continue;
 						}
+						// Generic impl blocks on a generic struct with exported type aliases (eg
+						// `impl<T: sealed::DataLossProtect> Features<T>`) apply to each alias
+						if !i.generics.params.is_empty() && crate_types.reverse_alias_map.contains_key(&resolved) {
+							collect_alias_impl_methods(i, &resolved, module, &resolver, &resolver, crate_types, uniffi, &mut impl_methods);
+							continue;
+						}
 						let param_substs = if i.generics.params.is_empty() {
 							HashMap::new()
 						} else {
@@ -4590,6 +6382,28 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						for impl_item in i.items.iter() {
 							if let syn::ImplItem::Method(m) = impl_item {
 								impl_methods.entry(resolved.clone()).or_insert_with(Vec::new).push((m, param_substs.clone()));
+							}
+						}
+					}
+				}
+			}
+
+			// Impls in private submodules (eg Features' per-feature impl blocks, which the
+			// define_feature! macro expands inside `mod sealed`) on aliased generic structs
+			for item in items.iter() {
+				let m = if let syn::Item::Mod(m) = item { m } else { continue; };
+				let priv_items = match &m.content { Some((_, priv_items)) => priv_items, None => continue };
+				let use_items: Vec<&syn::Item> = priv_items.iter()
+					.filter(|item| if let syn::Item::Use(_) = item { true } else { false }).collect();
+				let priv_path = format!("{}::{}", module, m.ident);
+				let priv_resolver = ImportResolver::from_borrowed_items(orig_crate, libast, &priv_path, &use_items);
+				for priv_item in priv_items.iter() {
+					let i = if let syn::Item::Impl(i) = priv_item { i } else { continue; };
+					if i.trait_.is_some() || i.generics.params.is_empty() { continue; }
+					if let syn::Type::Path(p) = &*i.self_ty {
+						if let Some(resolved) = priv_resolver.maybe_resolve_path(&p.path, None) {
+							if crate_types.reverse_alias_map.contains_key(&resolved) {
+								collect_alias_impl_methods(i, &resolved, module, &priv_resolver, &resolver, crate_types, uniffi, &mut impl_methods);
 							}
 						}
 					}
@@ -4612,7 +6426,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 					syn::Item::Enum(e) => {
 						let path = format!("{}::{}", module, e.ident);
 						if uniffi.unit_enums.contains_key(&path) {
-							writeln_uniffi_unit_enum(&mut out, &e, module);
+							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
+							writeln_uniffi_unit_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
 						} else if uniffi.mirror_enums.contains_key(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_mirror_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
@@ -4639,6 +6454,9 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 					},
 					_ => {},
 				}
+			}
+			for (self_ty, args_ty, generics) in tuple_read_impls.iter() {
+				write_tuple_read_fn(&mut out, self_ty, args_ty, generics, items, &resolver, crate_types, uniffi, claimed_fn_names);
 			}
 		}
 
@@ -4674,6 +6492,17 @@ fn write_tuples_mod(uniffi: &UniffiTypes, out_dir: &str) {
 			writeln!(out, "	/// The tuple's {} element", ordinal.get(idx).unwrap_or(&"next")).unwrap();
 			writeln!(out, "	pub {}: {},", tuple_field_name(idx), ty).unwrap();
 		}
+		writeln!(out, "}}").unwrap();
+	}
+	for (name, (ok_ty, err_ty)) in uniffi.results.borrow().iter() {
+		writeln!(out, "").unwrap();
+		writeln!(out, "/// A mapping of a native Result type (see the variants' field types)").unwrap();
+		writeln!(out, "#[derive(Clone, uniffi::Enum)]").unwrap();
+		writeln!(out, "pub enum {} {{", name).unwrap();
+		writeln!(out, "	/// The successful result").unwrap();
+		writeln!(out, "	Ok {{ value: {} }},", ok_ty).unwrap();
+		writeln!(out, "	/// The error").unwrap();
+		writeln!(out, "	Err {{ error: {} }},", err_ty).unwrap();
 		writeln!(out, "}}").unwrap();
 	}
 	out.flush().unwrap();
