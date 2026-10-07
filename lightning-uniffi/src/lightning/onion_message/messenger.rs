@@ -87,15 +87,15 @@
 #[derive(uniffi::Object)]
 pub struct OnionMessenger {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>>>,
+	pub(crate) inner: std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter>>>,
 }
 #[uniffi::export]
 impl OnionMessenger {
 	/// Constructs a new `OnionMessenger` to send, forward, and delegate received onion messages to
 	/// their respective handlers.
 	#[uniffi::constructor]
-	pub fn new(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, offers_handler: std::sync::Arc<dyn crate::lightning::onion_message::offers::OffersMessageHandler>, async_payments_handler: std::sync::Arc<dyn crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>, dns_resolver: std::sync::Arc<dyn crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler>, custom_handler: std::sync::Arc<crate::lightning::ln::peer_handler::IgnoringMessageHandler>) -> Self {
-		let mut ret = <lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>>>::new(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }), std::sync::Arc::new(crate::lightning::onion_message::offers::OffersMessageHandlerAdapter { inner: offers_handler }), std::sync::Arc::new(crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter { inner: async_payments_handler }), std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter { inner: dns_resolver }), { let _ = custom_handler; std::sync::Arc::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) });
+	pub fn new(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, offers_handler: std::sync::Arc<dyn crate::lightning::onion_message::offers::OffersMessageHandler>, async_payments_handler: std::sync::Arc<dyn crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>, dns_resolver: std::sync::Arc<dyn crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler>, custom_handler: Option<std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>>) -> Self {
+		let mut ret = <lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter>>>::new(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }), std::sync::Arc::new(crate::lightning::onion_message::offers::OffersMessageHandlerAdapter { inner: offers_handler }), std::sync::Arc::new(crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter { inner: async_payments_handler }), std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter { inner: dns_resolver }), std::sync::Arc::new(crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter { inner: custom_handler.unwrap_or_else(|| std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandlerAsCustomOnionMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) }) as std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>) }));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Similar to [`Self::new`], but rather than dropping onion messages that are
@@ -120,9 +120,17 @@ impl OnionMessenger {
 	/// onion messages are persisted and only persist onion messages for relevant
 	/// peers.
 	#[uniffi::constructor]
-	pub fn new_with_offline_peer_interception(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, offers_handler: std::sync::Arc<dyn crate::lightning::onion_message::offers::OffersMessageHandler>, async_payments_handler: std::sync::Arc<dyn crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>, dns_resolver: std::sync::Arc<dyn crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler>, custom_handler: std::sync::Arc<crate::lightning::ln::peer_handler::IgnoringMessageHandler>) -> Self {
-		let mut ret = <lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<lightning::ln::peer_handler::IgnoringMessageHandler>>>::new_with_offline_peer_interception(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }), std::sync::Arc::new(crate::lightning::onion_message::offers::OffersMessageHandlerAdapter { inner: offers_handler }), std::sync::Arc::new(crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter { inner: async_payments_handler }), std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter { inner: dns_resolver }), { let _ = custom_handler; std::sync::Arc::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) });
+	pub fn new_with_offline_peer_interception(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, offers_handler: std::sync::Arc<dyn crate::lightning::onion_message::offers::OffersMessageHandler>, async_payments_handler: std::sync::Arc<dyn crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>, dns_resolver: std::sync::Arc<dyn crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler>, custom_handler: Option<std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>>) -> Self {
+		let mut ret = <lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter>>>::new_with_offline_peer_interception(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), std::sync::Arc::new(crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }), std::sync::Arc::new(crate::lightning::onion_message::offers::OffersMessageHandlerAdapter { inner: offers_handler }), std::sync::Arc::new(crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter { inner: async_payments_handler }), std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter { inner: dns_resolver }), std::sync::Arc::new(crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter { inner: custom_handler.unwrap_or_else(|| std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandlerAsCustomOnionMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) }) as std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>) }));
 		Self { inner: std::sync::Arc::new(ret) }
+	}
+	/// Sends an [`OnionMessage`] based on its [`MessageSendInstructions`].
+	pub fn send_onion_message(&self, contents: std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>, instructions: crate::lightning::onion_message::messenger::MessageSendInstructions) -> Result<crate::lightning::onion_message::messenger::SendSuccess, crate::LdkError> {
+		let mut ret = self.inner.send_onion_message(crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: contents }, instructions.into_native());
+		match ret {
+			Ok(res) => Ok(crate::lightning::onion_message::messenger::SendSuccess::from_native(&res)),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 	/// Forwards an [`OnionMessage`] to `peer_node_id`. Useful if we initialized
 	/// the [`OnionMessenger`] with [`Self::new_with_offline_peer_interception`]
@@ -132,6 +140,21 @@ impl OnionMessenger {
 		let mut ret = self.inner.forward_onion_message({ let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &peer_node_id);
 		match ret {
 			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Handles the response to an [`OnionMessage`] based on its [`ResponseInstruction`],
+	/// enqueueing any response for sending.
+	///
+	/// This function is useful for asynchronous handling of [`OnionMessage`]s.
+	/// Handlers have the option to return `None`, indicating that no immediate response should be
+	/// sent. Then, they can transfer the associated [`Responder`] to another task responsible for
+	/// generating the response asynchronously. Subsequently, when the response is prepared and
+	/// ready for sending, that task can invoke this method to enqueue the response for delivery.
+	pub fn handle_onion_message_response(&self, response: std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>, instructions: std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>) -> Result<crate::lightning::onion_message::messenger::SendSuccess, crate::LdkError> {
+		let mut ret = self.inner.handle_onion_message_response(crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: response }, { let inner_lock = instructions.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(crate::lightning::onion_message::messenger::SendSuccess::from_native(&res)),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
@@ -532,6 +555,26 @@ impl MessageRouter for NullMessageRouter {
 		}
 	}
 }
+/// A NullMessageRouter used (natively, as a default) as an implementation of MessageRouter
+pub struct NullMessageRouterAsMessageRouter {
+	pub(crate) inner: std::sync::RwLock<lightning::onion_message::messenger::NullMessageRouter>,
+}
+impl MessageRouter for NullMessageRouterAsMessageRouter {
+	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Result<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, crate::LdkError> {
+		let mut ret = lightning::onion_message::messenger::MessageRouter::find_path(&*self.inner.read().unwrap(), sender, peers.into_iter().map(|inner_arg| inner_arg).collect(), destination.into_native());
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::onion_message::messenger::OnionMessagePath { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
+		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner.read().unwrap(), recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
 
 /// A path for sending an [`OnionMessage`].
 #[derive(uniffi::Object)]
@@ -685,5 +728,196 @@ impl SendError {
 		if let lightning::onion_message::messenger::SendError::InvalidFirstHop(a, ..) = &*self.inner.read().unwrap() {
 			Some(Clone::clone(a))
 		} else { None }
+	}
+	/// Constructs a new TooBigPacket-variant SendError
+	#[uniffi::constructor]
+	pub fn too_big_packet() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::TooBigPacket) }
+	}
+	/// Constructs a new TooFewBlindedHops-variant SendError
+	#[uniffi::constructor]
+	pub fn too_few_blinded_hops() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::TooFewBlindedHops) }
+	}
+	/// Constructs a new InvalidFirstHop-variant SendError
+	#[uniffi::constructor]
+	pub fn invalid_first_hop(a_arg: bitcoin::secp256k1::PublicKey) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::InvalidFirstHop(
+			a_arg,
+		)) }
+	}
+	/// Constructs a new PathNotFound-variant SendError
+	#[uniffi::constructor]
+	pub fn path_not_found() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::PathNotFound) }
+	}
+	/// Constructs a new InvalidMessage-variant SendError
+	#[uniffi::constructor]
+	pub fn invalid_message() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::InvalidMessage) }
+	}
+	/// Constructs a new BufferFull-variant SendError
+	#[uniffi::constructor]
+	pub fn buffer_full() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::BufferFull) }
+	}
+	/// Constructs a new GetNodeIdFailed-variant SendError
+	#[uniffi::constructor]
+	pub fn get_node_id_failed() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::GetNodeIdFailed) }
+	}
+	/// Constructs a new UnresolvedIntroductionNode-variant SendError
+	#[uniffi::constructor]
+	pub fn unresolved_introduction_node() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::UnresolvedIntroductionNode) }
+	}
+	/// Constructs a new BlindedPathAdvanceFailed-variant SendError
+	#[uniffi::constructor]
+	pub fn blinded_path_advance_failed() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::messenger::SendError::BlindedPathAdvanceFailed) }
+	}
+}
+
+/// Handler for custom onion messages. If you are using [`SimpleArcOnionMessenger`],
+/// [`SimpleRefOnionMessenger`], or prefer to ignore inbound custom onion messages,
+/// [`IgnoringMessageHandler`] must be provided to [`OnionMessenger::new`]. Otherwise, a custom
+/// implementation of this trait must be provided, with [`CustomMessage`] specifying the supported
+/// message types.
+///
+/// See [`OnionMessenger`] for example usage.
+///
+/// [`IgnoringMessageHandler`]: crate::ln::peer_handler::IgnoringMessageHandler
+/// [`CustomMessage`]: Self::CustomMessage
+#[uniffi::export(with_foreign)]
+pub trait CustomOnionMessageHandler: Send + Sync {
+	/// Called with the custom message that was received, returning a response to send, if any.
+	///
+	/// If the provided `context` is `Some`, then the message was sent to a blinded path that we
+	/// created and was authenticated as such by the [`OnionMessenger`].
+	///
+	/// The returned [`Self::CustomMessage`], if any, is enqueued to be sent by [`OnionMessenger`].
+	fn handle_custom_message(&self, message: std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>, context: Option<Vec<u8>>, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleOnionMessageContentsResponseInstruction>;
+	/// Read a custom message of type `message_type` from `buffer`, returning `Ok(None)` if the
+	/// message type is unknown.
+	fn read_custom_message(&self, message_type: u64, buffer: Vec<u8>) -> Result<Option<std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>>, crate::LdkError>;
+	/// Releases any [`Self::CustomMessage`]s that need to be sent.
+	///
+	/// Typically, this is used for messages initiating a message flow rather than in response to
+	/// another message. The latter should use the return value of [`Self::handle_custom_message`].
+	fn release_pending_custom_messages(&self) -> Vec<crate::tuples::TupleOnionMessageContentsMessageSendInstructions>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of CustomOnionMessageHandler,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct CustomOnionMessageHandlerAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn CustomOnionMessageHandler>,
+}
+impl lightning::onion_message::messenger::CustomOnionMessageHandler for CustomOnionMessageHandlerAdapter {
+	type CustomMessage = crate::lightning::onion_message::packet::OnionMessageContentsAdapter;
+	fn handle_custom_message(&self, message: crate::lightning::onion_message::packet::OnionMessageContentsAdapter, context: Option<Vec<u8>>, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(crate::lightning::onion_message::packet::OnionMessageContentsAdapter, lightning::onion_message::messenger::ResponseInstruction)> {
+		let mut ret = self.inner.handle_custom_message(message.inner, context.map(|inner_ret| inner_ret), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: tuple_conv_val.a }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
+	}
+	fn read_custom_message<R: lightning::io::Read>(&self, message_type: u64, buffer: &mut R) -> Result<Option<crate::lightning::onion_message::packet::OnionMessageContentsAdapter>, lightning::ln::msgs::DecodeError> {
+		let mut ret = self.inner.read_custom_message(message_type, { let mut buf = Vec::new(); let _ = buffer.read_to_limit(&mut buf, u64::MAX); buf });
+		match ret {
+			Ok(res) => Ok(res.map(|inner_arg| crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: inner_arg })),
+			Err(e) => Err({ let _ = e; lightning::ln::msgs::DecodeError::InvalidValue }),
+		}
+	}
+	fn release_pending_custom_messages(&self) -> Vec<(crate::lightning::onion_message::packet::OnionMessageContentsAdapter, lightning::onion_message::messenger::MessageSendInstructions)> {
+		let mut ret = self.inner.release_pending_custom_messages();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: tuple_conv_val.a }, tuple_conv_val.b.into_native()) }).collect()
+	}
+}
+
+/// A processed incoming onion message, containing either a Forward (another onion message)
+/// or a Receive payload with decrypted contents.
+#[derive(Clone, uniffi::Enum)]
+pub enum PeeledOnion {
+	/// Forwarded onion, with the next node id and a new onion
+	Forward(crate::lightning::blinded_path::message::NextMessageHop, std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>),
+	/// Received offers onion message, with decrypted contents, context, and reply path
+	Offers(crate::lightning::onion_message::offers::OffersMessage, Option<crate::lightning::blinded_path::message::OffersContext>, Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>),
+	/// Received async payments onion message, with decrypted contents, context, and reply path
+	AsyncPayments(crate::lightning::onion_message::async_payments::AsyncPaymentsMessage, crate::lightning::blinded_path::message::AsyncPaymentsContext, Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>),
+	/// Received DNS resolver onion message, with decrypted contents, context, and reply path
+	DNSResolver(crate::lightning::onion_message::dns_resolution::DNSResolverMessage, Option<std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>>, Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>),
+	/// Received custom onion message, with decrypted contents, context, and reply path
+	Custom(std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>, Option<Vec<u8>>, Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>),
+}
+impl PeeledOnion {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::onion_message::messenger::PeeledOnion<crate::lightning::onion_message::packet::OnionMessageContentsAdapter>) -> Self {
+		match native {
+			lightning::onion_message::messenger::PeeledOnion::Forward(orig_a, orig_b, ..) => PeeledOnion::Forward(crate::lightning::blinded_path::message::NextMessageHop::from_native(orig_a), std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(Clone::clone(orig_b)) })),
+			lightning::onion_message::messenger::PeeledOnion::Offers(orig_a, orig_b, orig_c, ..) => PeeledOnion::Offers(crate::lightning::onion_message::offers::OffersMessage::from_native(orig_a), orig_b.as_ref().map(|inner_val| crate::lightning::blinded_path::message::OffersContext::from_native(inner_val)), orig_c.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))),
+			lightning::onion_message::messenger::PeeledOnion::AsyncPayments(orig_a, orig_b, orig_c, ..) => PeeledOnion::AsyncPayments(crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(orig_a), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(orig_b), orig_c.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))),
+			lightning::onion_message::messenger::PeeledOnion::DNSResolver(orig_a, orig_b, orig_c, ..) => PeeledOnion::DNSResolver(crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(orig_a), orig_b.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })), orig_c.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))),
+			lightning::onion_message::messenger::PeeledOnion::Custom(orig_a, orig_b, orig_c, ..) => PeeledOnion::Custom(std::sync::Arc::clone(&orig_a.inner), orig_b.as_ref().map(|inner_val| inner_val.clone()), orig_c.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of PeeledOnion are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::onion_message::messenger::PeeledOnion<crate::lightning::onion_message::packet::OnionMessageContentsAdapter> {
+		match self {
+			PeeledOnion::Forward(orig_a, orig_b) => lightning::onion_message::messenger::PeeledOnion::Forward(orig_a.into_native(), { let inner_lock = orig_b.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			PeeledOnion::Offers(orig_a, orig_b, orig_c) => lightning::onion_message::messenger::PeeledOnion::Offers(orig_a.into_native(), orig_b.map(|inner_arg| inner_arg.into_native()), orig_c.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })),
+			PeeledOnion::AsyncPayments(orig_a, orig_b, orig_c) => lightning::onion_message::messenger::PeeledOnion::AsyncPayments(orig_a.into_native(), orig_b.into_native(), orig_c.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })),
+			PeeledOnion::DNSResolver(orig_a, orig_b, orig_c) => lightning::onion_message::messenger::PeeledOnion::DNSResolver(orig_a.into_native(), orig_b.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), orig_c.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })),
+			PeeledOnion::Custom(orig_a, orig_b, orig_c) => lightning::onion_message::messenger::PeeledOnion::Custom(crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: orig_a }, orig_b.map(|inner_arg| inner_arg), orig_c.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })),
+		}
+	}
+}
+
+/// Creates an [`OnionMessage`] with the given `contents` for sending to the destination of
+/// `path`, first calling [`Destination::resolve`] on `path.destination` with the given
+/// [`ReadOnlyNetworkGraph`].
+///
+/// Returns the node id of the peer to send the message to, the message itself, and any addresses
+/// needed to connect to the first node.
+#[uniffi::export]
+pub fn create_onion_message_resolving_destination(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, path: std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, contents: std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>, reply_path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>) -> Result<crate::tuples::TuplePublicKeyOnionMessageVecSocketAddress, crate::LdkError> {
+	let guard_network_graph = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*network_graph.inner);
+	let mut ret = lightning::onion_message::messenger::create_onion_message_resolving_destination(&(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source })), &(std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer })), &(std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup })), &guard_network_graph, &bitcoin::secp256k1::global::SECP256K1, { let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) }, crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: contents }, reply_path.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+	match ret {
+		Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TuplePublicKeyOnionMessageVecSocketAddress { a: orig_a, b: std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| crate::lightning::ln::msgs::SocketAddress::from_native(&inner_ret)).collect(), } }),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Creates an [`OnionMessage`] with the given `contents` for sending to the destination of
+/// `path`.
+///
+/// Returns the node id of the peer to send the message to, the message itself, and any addresses
+/// needed to connect to the first node.
+///
+/// Returns [`SendError::UnresolvedIntroductionNode`] if:
+/// - `destination` contains a blinded path with an [`IntroductionNode::DirectedShortChannelId`],
+/// - unless it can be resolved by [`NodeIdLookUp::next_node_id`].
+/// Use [`create_onion_message_resolving_destination`] instead to resolve the introduction node
+/// first with a [`ReadOnlyNetworkGraph`].
+#[uniffi::export]
+pub fn create_onion_message(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>, path: std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, contents: std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>, reply_path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>) -> Result<crate::tuples::TuplePublicKeyOnionMessageVecSocketAddress, crate::LdkError> {
+	let mut ret = lightning::onion_message::messenger::create_onion_message(&(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source })), &(std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer })), &(std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup })), &bitcoin::secp256k1::global::SECP256K1, { let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) }, crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: contents }, reply_path.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+	match ret {
+		Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TuplePublicKeyOnionMessageVecSocketAddress { a: orig_a, b: std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| crate::lightning::ln::msgs::SocketAddress::from_native(&inner_ret)).collect(), } }),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Decode one layer of an incoming [`OnionMessage`].
+///
+/// Returns either the next layer of the onion for forwarding or the decrypted content for the
+/// receiver.
+#[uniffi::export]
+pub fn peel_onion_message(msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, custom_handler: Option<std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>>) -> Result<crate::lightning::onion_message::messenger::PeeledOnion, crate::LdkError> {
+	let mut ret = lightning::onion_message::messenger::peel_onion_message(&*msg.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1, std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter { inner: custom_handler.unwrap_or_else(|| std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandlerAsCustomOnionMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) }) as std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>) }));
+	match ret {
+		Ok(res) => Ok(crate::lightning::onion_message::messenger::PeeledOnion::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 	}
 }

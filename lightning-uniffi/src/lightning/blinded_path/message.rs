@@ -29,6 +29,47 @@ impl BlindedMessagePath {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Create a one-hop blinded path for a message.
+	#[uniffi::constructor]
+	pub fn one_hop(recipient_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
+		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::one_hop(recipient_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Create a path for an onion message, to be forwarded along `node_pks`.
+	#[uniffi::constructor]
+	pub fn new(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, recipient_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
+		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::new(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], recipient_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Same as [`BlindedMessagePath::new`], but allows specifying a number of dummy hops.
+	///
+	/// Note:
+	/// At most [`MAX_DUMMY_HOPS_COUNT`] dummy hops can be added to the blinded path.
+	#[uniffi::constructor]
+	pub fn new_with_dummy_hops(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, recipient_node_id: bitcoin::secp256k1::PublicKey, dummy_hop_count: u64, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
+		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::new_with_dummy_hops(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], recipient_node_id, dummy_hop_count as usize, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Attempts to a use a compact representation for the [`IntroductionNode`] by using a directed
+	/// short channel id from a channel in `network_graph` leading to the introduction node.
+	///
+	/// While this may result in a smaller encoding, there is a trade off in that the path may
+	/// become invalid if the channel is closed or hasn't been propagated via gossip. Therefore,
+	/// calling this may not be suitable for long-lived blinded paths.
+	pub fn use_compact_introduction_node(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) {
+		let mut this_lock = self.inner.write().unwrap();
+		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*network_graph.inner);
+		let mut ret = this_lock.use_compact_introduction_node(&guard_network_graph);
+		ret
+	}
+	/// Returns the introduction [`NodeId`] of the blinded path, if it is publicly reachable (i.e.,
+	/// it is found in the network graph).
+	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*network_graph.inner);
+		let mut ret = this_lock.public_introduction_node_id(&guard_network_graph);
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
 	/// The [`IntroductionNode`] of the blinded path.
 	pub fn introduction_node(&self) -> crate::lightning::blinded_path::IntroductionNode {
 		let mut this_lock = self.inner.read().unwrap();
@@ -48,6 +89,18 @@ impl BlindedMessagePath {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.blinded_hops();
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::BlindedHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// Advance the blinded onion message path by one hop, making the second hop into the new
+	/// introduction node.
+	///
+	/// Will only modify `self` when returning `Ok`.
+	pub fn advance_path_by_one(&self, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.advance_path_by_one(&(std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer })), &(std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup })), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 	/// Creates a new [`BlindedMessagePath`] from its constituent parts.
 	///

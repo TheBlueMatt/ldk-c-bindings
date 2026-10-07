@@ -374,6 +374,31 @@ pub fn spendable_output_descriptor_read(ser: Vec<u8>) -> Result<crate::lightning
 	}
 }
 
+/// Creates an unsigned [`Psbt`] which spends the given descriptors to
+/// the given outputs, plus an output to the given change destination (if sufficient
+/// change value remains). The PSBT will have a feerate, at least, of the given value.
+///
+/// The `locktime` argument is used to set the transaction's locktime. If `None`, the
+/// transaction will have a locktime of 0. It it recommended to set this to the current block
+/// height to avoid fee sniping, unless you have some specific reason to use a different
+/// locktime.
+///
+/// Returns the PSBT and expected max transaction weight.
+///
+/// Returns `Err(())` if the output value is greater than the input value minus required fee,
+/// if a descriptor was duplicated, or if an output descriptor `script_pubkey`
+/// does not match the one we can spend.
+///
+/// We do not enforce that outputs meet the dust limit or that any output scripts are standard.
+#[uniffi::export]
+pub fn spendable_output_descriptor_create_spendable_outputs_psbt(descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>) -> Result<crate::tuples::TuplePsbtU64, crate::LdkError> {
+	let mut ret = lightning::sign::SpendableOutputDescriptor::create_spendable_outputs_psbt(&bitcoin::secp256k1::global::SECP256K1, &descriptors.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?.iter().collect::<Vec<_>>()[..], outputs.into_iter().map(|inner_arg| inner_arg).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_arg| inner_arg));
+	match ret {
+		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TuplePsbtU64 { a: orig_a, b: orig_b, } }),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Returns the outpoint of the spendable output.
 #[uniffi::export]
 pub fn spendable_output_descriptor_spendable_outpoint(this: crate::lightning::sign::SpendableOutputDescriptor) -> Result<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>, crate::LdkError> {
@@ -604,6 +629,13 @@ impl HTLCDescriptor {
 	pub fn witness_script(&self) -> bitcoin::script::ScriptBuf {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.witness_script(&bitcoin::secp256k1::global::SECP256K1);
+		ret
+	}
+	/// Returns the fully signed witness required to spend the HTLC output in the commitment
+	/// transaction.
+	pub fn tx_input_witness(&self, signature: bitcoin::secp256k1::ecdsa::Signature, witness_script: bitcoin::script::ScriptBuf) -> bitcoin::Witness {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.tx_input_witness(&signature, &witness_script);
 		ret
 	}
 }
@@ -1252,6 +1284,40 @@ impl InMemorySigner {
 		let mut ret = this_lock.funding_key(splice_parent_funding_txid.map(|inner_arg| inner_arg));
 		ret
 	}
+	/// Sign the single input of `spend_tx` at index `input_idx`, which spends the output described
+	/// by `descriptor`, returning the witness stack for the input.
+	///
+	/// Returns an error if the input at `input_idx` does not exist, has a non-empty `script_sig`,
+	/// is not spending the outpoint described by [`descriptor.outpoint`],
+	/// or if an output descriptor `script_pubkey` does not match the one we can spend.
+	///
+	/// [`descriptor.outpoint`]: StaticPaymentOutputDescriptor::outpoint
+	pub fn sign_counterparty_payment_input(&self, spend_tx: bitcoin::transaction::Transaction, input_idx: u64, descriptor: std::sync::Arc<crate::lightning::sign::StaticPaymentOutputDescriptor>) -> Result<bitcoin::Witness, crate::LdkError> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.sign_counterparty_payment_input(&spend_tx, input_idx as usize, &*descriptor.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sign the single input of `spend_tx` at index `input_idx` which spends the output
+	/// described by `descriptor`, returning the witness stack for the input.
+	///
+	/// Returns an error if the input at `input_idx` does not exist, has a non-empty `script_sig`,
+	/// is not spending the outpoint described by [`descriptor.outpoint`], does not have a
+	/// sequence set to [`descriptor.to_self_delay`], or if an output descriptor
+	/// `script_pubkey` does not match the one we can spend.
+	///
+	/// [`descriptor.outpoint`]: DelayedPaymentOutputDescriptor::outpoint
+	/// [`descriptor.to_self_delay`]: DelayedPaymentOutputDescriptor::to_self_delay
+	pub fn sign_dynamic_p2wsh_input(&self, spend_tx: bitcoin::transaction::Transaction, input_idx: u64, descriptor: std::sync::Arc<crate::lightning::sign::DelayedPaymentOutputDescriptor>) -> Result<bitcoin::Witness, crate::LdkError> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.sign_dynamic_p2wsh_input(&spend_tx, input_idx as usize, &*descriptor.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 }
 
 /// InMemorySigner can be used directly anywhere an implementation of EntropySource is expected,
@@ -1454,6 +1520,22 @@ impl KeysManager {
 		let mut ret = this_lock.derive_channel_keys(&(params.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
 		Ok(std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: std::sync::RwLock::new(ret) }))
 	}
+	/// Signs the given [`Psbt`] which spends the given [`SpendableOutputDescriptor`]s.
+	/// The resulting inputs will be finalized and the PSBT will be ready for broadcast if there
+	/// are no other inputs that need signing.
+	///
+	/// Returns `Err(())` if the PSBT is missing a descriptor or if we fail to sign.
+	///
+	/// May panic if the [`SpendableOutputDescriptor`]s were not generated by channels which used
+	/// this [`KeysManager`] or one of the [`InMemorySigner`] created by this [`KeysManager`].
+	pub fn sign_spendable_outputs_psbt(&self, descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::psbt::Psbt, crate::LdkError> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.sign_spendable_outputs_psbt(&descriptors.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?.iter().collect::<Vec<_>>()[..], psbt, &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 }
 
 /// KeysManager can be used directly anywhere an implementation of EntropySource is expected,
@@ -1519,6 +1601,19 @@ impl NodeSigner for KeysManager {
 	}
 	fn sign_message(&self, msg: Vec<u8>) -> Result<String, crate::LdkError> {
 		let mut ret = lightning::sign::NodeSigner::sign_message(&*self.inner.read().unwrap(), &msg.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..]);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// KeysManager can be used directly anywhere an implementation of OutputSpender is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl OutputSpender for KeysManager {
+	fn spend_spendable_outputs(&self, descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>) -> Result<bitcoin::transaction::Transaction, crate::LdkError> {
+		let mut ret = lightning::sign::OutputSpender::spend_spendable_outputs(&*self.inner.read().unwrap(), &descriptors.into_iter().map(|inner_arg| inner_arg.into_native().expect("trait implementations must return enums containing correctly-sized byte arrays")).collect::<Vec<_>>().iter().collect::<Vec<_>>()[..], outputs.into_iter().map(|inner_arg| inner_arg).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -1676,6 +1771,19 @@ impl NodeSigner for PhantomKeysManager {
 	}
 	fn sign_message(&self, msg: Vec<u8>) -> Result<String, crate::LdkError> {
 		let mut ret = lightning::sign::NodeSigner::sign_message(&*self.inner.read().unwrap(), &msg.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..]);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// PhantomKeysManager can be used directly anywhere an implementation of OutputSpender is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl OutputSpender for PhantomKeysManager {
+	fn spend_spendable_outputs(&self, descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>) -> Result<bitcoin::transaction::Transaction, crate::LdkError> {
+		let mut ret = lightning::sign::OutputSpender::spend_spendable_outputs(&*self.inner.read().unwrap(), &descriptors.into_iter().map(|inner_arg| inner_arg.into_native().expect("trait implementations must return enums containing correctly-sized byte arrays")).collect::<Vec<_>>().iter().collect::<Vec<_>>()[..], outputs.into_iter().map(|inner_arg| inner_arg).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

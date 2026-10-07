@@ -120,8 +120,8 @@ pub struct ListenAdapter {
 	pub inner: std::sync::Arc<dyn Listen>,
 }
 impl lightning::chain::Listen for ListenAdapter {
-	fn filtered_block_connected(&self, header: &bitcoin::block::Header, txdata: &lightning::chain::transaction::TransactionData, height: u32) {
-		let mut ret = self.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|(tx_idx, tx)| crate::tuples::TupleU64Transaction { a: *tx_idx as u64, b: (*tx).clone() }).collect(), height);
+	fn filtered_block_connected(&self, header: &bitcoin::block::Header, txdata: &[(usize, &bitcoin::transaction::Transaction)], height: u32) {
+		let mut ret = self.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
 		ret
 	}
 	fn blocks_disconnected(&self, fork_point_block: lightning::chain::BestBlock) {
@@ -225,8 +225,8 @@ pub struct ConfirmAdapter {
 	pub inner: std::sync::Arc<dyn Confirm>,
 }
 impl lightning::chain::Confirm for ConfirmAdapter {
-	fn transactions_confirmed(&self, header: &bitcoin::block::Header, txdata: &lightning::chain::transaction::TransactionData, height: u32) {
-		let mut ret = self.inner.transactions_confirmed(Clone::clone(header), txdata.iter().map(|(tx_idx, tx)| crate::tuples::TupleU64Transaction { a: *tx_idx as u64, b: (*tx).clone() }).collect(), height);
+	fn transactions_confirmed(&self, header: &bitcoin::block::Header, txdata: &[(usize, &bitcoin::transaction::Transaction)], height: u32) {
+		let mut ret = self.inner.transactions_confirmed(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
 		ret
 	}
 	fn transaction_unconfirmed(&self, txid: &bitcoin::hash_types::Txid) {

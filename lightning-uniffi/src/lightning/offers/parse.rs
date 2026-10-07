@@ -16,6 +16,16 @@ pub struct Bolt12ParseError {
 }
 #[uniffi::export]
 impl Bolt12ParseError {
+	/// Constructs a Bolt12ParseError from a DecodeError
+	#[uniffi::constructor]
+	pub fn from_decode_error(value: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) })) }
+	}
+	/// Constructs a Bolt12ParseError from a Bolt12SemanticError
+	#[uniffi::constructor]
+	pub fn from_bolt12_semantic_error(value: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(value.into_native())) }
+	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -41,6 +51,35 @@ impl Bolt12ParseError {
 		if let lightning::offers::parse::Bolt12ParseError::InvalidSemantics(a, ..) = &*self.inner.read().unwrap() {
 			Some(crate::lightning::offers::parse::Bolt12SemanticError::from_native(a))
 		} else { None }
+	}
+	/// Constructs a new InvalidContinuation-variant Bolt12ParseError
+	#[uniffi::constructor]
+	pub fn invalid_continuation() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidContinuation) }
+	}
+	/// Constructs a new InvalidLeadingWhitespace-variant Bolt12ParseError
+	#[uniffi::constructor]
+	pub fn invalid_leading_whitespace() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidLeadingWhitespace) }
+	}
+	/// Constructs a new InvalidBech32Hrp-variant Bolt12ParseError
+	#[uniffi::constructor]
+	pub fn invalid_bech32_hrp() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidBech32Hrp) }
+	}
+	/// Constructs a new Decode-variant Bolt12ParseError
+	#[uniffi::constructor]
+	pub fn decode(a_arg: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::Decode(
+			{ let inner_lock = a_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+		)) }
+	}
+	/// Constructs a new InvalidSemantics-variant Bolt12ParseError
+	#[uniffi::constructor]
+	pub fn invalid_semantics(a_arg: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidSemantics(
+			a_arg.into_native(),
+		)) }
 	}
 }
 

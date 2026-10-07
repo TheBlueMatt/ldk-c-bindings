@@ -152,6 +152,13 @@ pub fn async_payments_message_write(obj: crate::lightning::onion_message::async_
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
+/// Returns whether `tlv_type` corresponds to a TLV record for async payment messages.
+#[uniffi::export]
+pub fn async_payments_message_is_known_type(tlv_type: u64) -> bool {
+	let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessage::is_known_type(tlv_type);
+	ret
+}
+
 /// A request from an async recipient for [`BlindedMessagePath`]s from a static invoice server.
 /// These paths will be used in the async recipient's [`Offer::paths`], so payers can request
 /// [`StaticInvoice`]s from the static invoice server.
@@ -426,5 +433,24 @@ impl ReleaseHeldHtlc {
 			Ok(res) => Ok(ReleaseHeldHtlc { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+}
+
+use crate::lightning::onion_message::packet::OnionMessageContents;
+/// A ReleaseHeldHtlc used (natively, as a default) as an implementation of OnionMessageContents
+pub struct ReleaseHeldHtlcAsOnionMessageContents {
+	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::ReleaseHeldHtlc>,
+}
+impl OnionMessageContents for ReleaseHeldHtlcAsOnionMessageContents {
+	fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	fn tlv_type(&self) -> u64 {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&*self.inner.read().unwrap());
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&*self.inner.read().unwrap());
+		ret
 	}
 }

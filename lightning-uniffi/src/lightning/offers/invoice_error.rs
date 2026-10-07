@@ -27,6 +27,11 @@ impl InvoiceError {
 			message: { let inner_lock = message_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 		}) }
 	}
+	/// Constructs a InvoiceError from a Bolt12SemanticError
+	#[uniffi::constructor]
+	pub fn from_bolt12_semantic_error(value: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::invoice_error::InvoiceError::from(value.into_native())) }
+	}
 	/// Serialize the InvoiceError object into a byte array which can be read by InvoiceError::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())

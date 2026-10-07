@@ -139,3 +139,18 @@ pub fn get_supportable_anchor_channels(context: std::sync::Arc<crate::lightning:
 	let mut ret = lightning::util::anchor_channel_reserves::get_supportable_anchor_channels(&*context.inner.read().unwrap(), &utxos.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..]);
 	ret
 }
+
+/// Verifies whether the anchor channel reserve provided by `utxos` is sufficient to support
+/// an additional anchor channel.
+///
+/// This should be verified:
+/// - Before opening a new outbound anchor channel with [ChannelManager::create_channel].
+/// - Before accepting a new inbound anchor channel while handling [Event::OpenChannelRequest].
+///
+/// [ChannelManager::create_channel]: crate::ln::channelmanager::ChannelManager::create_channel
+/// [Event::OpenChannelRequest]: crate::events::Event::OpenChannelRequest
+#[uniffi::export]
+pub fn can_support_additional_anchor_channel(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>, utxos: Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>>, a_channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>) -> bool {
+	let mut ret = lightning::util::anchor_channel_reserves::can_support_additional_anchor_channel(&*context.inner.read().unwrap(), &utxos.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], std::sync::Arc::clone(&a_channel_manager.inner), std::sync::Arc::clone(&chain_monitor.inner));
+	ret
+}

@@ -309,7 +309,7 @@ use crate::lightning::chain::Listen;
 #[uniffi::export]
 impl Listen for OutputSweeperSync {
 	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
-		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..], height);
+		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
 	}
 	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BestBlock>) {
@@ -324,7 +324,7 @@ use crate::lightning::chain::Confirm;
 #[uniffi::export]
 impl Confirm for OutputSweeperSync {
 	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
-		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.iter().map(|tuple_val| (tuple_val.a as usize, &tuple_val.b)).collect::<Vec<_>>()[..], height);
+		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
 	}
 	fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid) {
@@ -338,5 +338,17 @@ impl Confirm for OutputSweeperSync {
 	fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
 		let mut ret = lightning::chain::Confirm::get_relevant_txids(&*self.inner);
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
+	}
+}
+
+/// Reads a OutputSweeperSync (with the other element of the native tuple it is read with) from a byte array created
+/// by its `write` method, given the additional arguments its deserialization requires.
+#[uniffi::export]
+pub fn output_sweeper_sync_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, arg_b: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, arg_c: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, arg_d: std::sync::Arc<dyn crate::lightning::sign::OutputSpender>, arg_e: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>, arg_f: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, arg_g: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<crate::tuples::TupleBestBlockOutputSweeperSync, crate::LdkError> {
+	let args = (std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: arg_a }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: arg_b }), arg_c.map(|inner_arg| std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::sign::OutputSpenderAdapter { inner: arg_d }), std::sync::Arc::new(crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: arg_e }), std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: arg_f }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: arg_g }));
+	let res: Result<(lightning::chain::BestBlock, lightning::util::sweep::OutputSweeperSync<std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::sign::OutputSpenderAdapter>>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
+	match res {
+		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBestBlockOutputSweeperSync { a: std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::util::sweep::OutputSweeperSync { inner: std::sync::Arc::new(orig_b) }), } }),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }

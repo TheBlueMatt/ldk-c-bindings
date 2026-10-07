@@ -111,6 +111,914 @@ impl InitFeatures {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::InitFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::InitFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::InitFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Set this feature as optional.
+	pub fn set_data_loss_protect_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_data_loss_protect_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_data_loss_protect_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_data_loss_protect_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_data_loss_protect(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_data_loss_protect();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_data_loss_protect(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_data_loss_protect();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_data_loss_protect(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_data_loss_protect();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_initial_routing_sync_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_initial_routing_sync_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_initial_routing_sync_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_initial_routing_sync_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_initial_routing_sync(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_initial_routing_sync();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn initial_routing_sync(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.initial_routing_sync();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_upfront_shutdown_script_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_upfront_shutdown_script_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_upfront_shutdown_script_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_upfront_shutdown_script_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_upfront_shutdown_script(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_upfront_shutdown_script();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_upfront_shutdown_script(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_upfront_shutdown_script();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_upfront_shutdown_script(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_upfront_shutdown_script();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_gossip_queries_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_gossip_queries_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_gossip_queries_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_gossip_queries_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_gossip_queries(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_gossip_queries();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_gossip_queries(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_gossip_queries();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_gossip_queries(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_gossip_queries();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_variable_length_onion_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_variable_length_onion_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_variable_length_onion_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_variable_length_onion_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_variable_length_onion(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_variable_length_onion();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_variable_length_onion(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_variable_length_onion();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_variable_length_onion(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_variable_length_onion();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_static_remote_key_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_static_remote_key_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_static_remote_key_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_static_remote_key_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_static_remote_key(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_static_remote_key();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_static_remote_key(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_static_remote_key();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_static_remote_key(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_static_remote_key();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_payment_secret_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_secret_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_payment_secret_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_secret_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_payment_secret(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_payment_secret();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_payment_secret(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_payment_secret();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_payment_secret(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_payment_secret();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_basic_mpp_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_basic_mpp_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_basic_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_basic_mpp();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_wumbo_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_wumbo_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_wumbo_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_wumbo_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_wumbo(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_wumbo();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_wumbo(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_wumbo();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_wumbo(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_wumbo();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchors_nonzero_fee_htlc_tx_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_nonzero_fee_htlc_tx_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchors_nonzero_fee_htlc_tx_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_nonzero_fee_htlc_tx_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchors_nonzero_fee_htlc_tx(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchors_nonzero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchors_nonzero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchors_zero_fee_htlc_tx_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_zero_fee_htlc_tx_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchors_zero_fee_htlc_tx_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_zero_fee_htlc_tx_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchors_zero_fee_htlc_tx(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchors_zero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchors_zero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_route_blinding_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_route_blinding_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_route_blinding_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_route_blinding_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_route_blinding(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_route_blinding();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_route_blinding(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_route_blinding();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_route_blinding(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_route_blinding();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_shutdown_any_segwit_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_shutdown_any_segwit_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_shutdown_any_segwit_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_shutdown_any_segwit_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_shutdown_anysegwit(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_shutdown_anysegwit();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_shutdown_anysegwit(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_shutdown_anysegwit();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_shutdown_anysegwit(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_shutdown_anysegwit();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_dual_fund_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_dual_fund_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_dual_fund_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_dual_fund_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_dual_fund(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_dual_fund();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_dual_fund(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_dual_fund();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_dual_fund(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_dual_fund();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_taproot_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_taproot_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_taproot_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_taproot_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_taproot(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_taproot();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_taproot(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_taproot();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_taproot(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_taproot();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_quiescence_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_quiescence_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_quiescence_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_quiescence_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_quiescence(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_quiescence();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_quiescence(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_quiescence();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_quiescence(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_quiescence();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_onion_messages_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_onion_messages_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_onion_messages_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_onion_messages_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_onion_messages(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_onion_messages();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_onion_messages(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_onion_messages();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_onion_messages(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_onion_messages();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_provide_storage_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_provide_storage_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_provide_storage_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_provide_storage_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_provide_storage(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_provide_storage();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_provide_storage(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_provide_storage();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_provide_storage(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_provide_storage();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_channel_type_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_channel_type_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_channel_type_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_channel_type_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_channel_type(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_channel_type();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_channel_type(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_channel_type();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_channel_type(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_channel_type();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_scid_privacy_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_scid_privacy_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_scid_privacy_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_scid_privacy_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_scid_privacy(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_scid_privacy();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_scid_privacy(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_scid_privacy();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_scid_privacy(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_scid_privacy();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_zero_conf_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_zero_conf_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_zero_conf_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_zero_conf_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_zero_conf(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_zero_conf();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_zero_conf(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_zero_conf();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_zero_conf(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_zero_conf();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_trampoline_routing_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_trampoline_routing_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_trampoline_routing(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_trampoline_routing();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_simple_close_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_simple_close_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_simple_close_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_simple_close_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_simple_close(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_simple_close();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_simple_close(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_simple_close();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_simple_close(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_simple_close();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_splicing_production_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_production_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_splicing_production_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_production_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_splicing_production(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_splicing_production();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_splicing_production(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_splicing_production();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_splicing_production(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_splicing_production();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchor_zero_fee_commitments_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchor_zero_fee_commitments_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchor_zero_fee_commitments(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_htlc_hold_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_htlc_hold_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_htlc_hold_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_htlc_hold_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_htlc_hold(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_htlc_hold();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_htlc_hold(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_htlc_hold();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_htlc_hold(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_htlc_hold();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_splicing_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_splicing_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_splicing(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_splicing();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_splicing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_splicing();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_splicing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_splicing();
+		ret
+	}
 }
 
 /// Features used within a `node_announcement` message.
@@ -133,6 +1041,950 @@ impl NodeFeatures {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::NodeFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::NodeFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::NodeFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Set this feature as optional.
+	pub fn set_data_loss_protect_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_data_loss_protect_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_data_loss_protect_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_data_loss_protect_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_data_loss_protect(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_data_loss_protect();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_data_loss_protect(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_data_loss_protect();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_data_loss_protect(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_data_loss_protect();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_upfront_shutdown_script_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_upfront_shutdown_script_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_upfront_shutdown_script_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_upfront_shutdown_script_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_upfront_shutdown_script(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_upfront_shutdown_script();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_upfront_shutdown_script(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_upfront_shutdown_script();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_upfront_shutdown_script(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_upfront_shutdown_script();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_gossip_queries_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_gossip_queries_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_gossip_queries_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_gossip_queries_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_gossip_queries(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_gossip_queries();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_gossip_queries(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_gossip_queries();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_gossip_queries(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_gossip_queries();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_variable_length_onion_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_variable_length_onion_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_variable_length_onion_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_variable_length_onion_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_variable_length_onion(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_variable_length_onion();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_variable_length_onion(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_variable_length_onion();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_variable_length_onion(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_variable_length_onion();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_static_remote_key_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_static_remote_key_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_static_remote_key_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_static_remote_key_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_static_remote_key(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_static_remote_key();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_static_remote_key(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_static_remote_key();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_static_remote_key(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_static_remote_key();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_payment_secret_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_secret_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_payment_secret_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_secret_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_payment_secret(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_payment_secret();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_payment_secret(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_payment_secret();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_payment_secret(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_payment_secret();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_basic_mpp_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_basic_mpp_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_basic_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_basic_mpp();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_wumbo_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_wumbo_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_wumbo_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_wumbo_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_wumbo(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_wumbo();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_wumbo(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_wumbo();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_wumbo(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_wumbo();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchors_nonzero_fee_htlc_tx_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_nonzero_fee_htlc_tx_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchors_nonzero_fee_htlc_tx_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_nonzero_fee_htlc_tx_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchors_nonzero_fee_htlc_tx(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchors_nonzero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchors_nonzero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchors_zero_fee_htlc_tx_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_zero_fee_htlc_tx_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchors_zero_fee_htlc_tx_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_zero_fee_htlc_tx_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchors_zero_fee_htlc_tx(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchors_zero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchors_zero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_route_blinding_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_route_blinding_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_route_blinding_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_route_blinding_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_route_blinding(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_route_blinding();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_route_blinding(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_route_blinding();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_route_blinding(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_route_blinding();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_shutdown_any_segwit_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_shutdown_any_segwit_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_shutdown_any_segwit_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_shutdown_any_segwit_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_shutdown_anysegwit(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_shutdown_anysegwit();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_shutdown_anysegwit(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_shutdown_anysegwit();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_shutdown_anysegwit(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_shutdown_anysegwit();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_dual_fund_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_dual_fund_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_dual_fund_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_dual_fund_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_dual_fund(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_dual_fund();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_dual_fund(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_dual_fund();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_dual_fund(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_dual_fund();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_taproot_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_taproot_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_taproot_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_taproot_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_taproot(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_taproot();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_taproot(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_taproot();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_taproot(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_taproot();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_quiescence_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_quiescence_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_quiescence_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_quiescence_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_quiescence(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_quiescence();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_quiescence(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_quiescence();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_quiescence(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_quiescence();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_onion_messages_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_onion_messages_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_onion_messages_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_onion_messages_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_onion_messages(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_onion_messages();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_onion_messages(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_onion_messages();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_onion_messages(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_onion_messages();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_provide_storage_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_provide_storage_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_provide_storage_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_provide_storage_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_provide_storage(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_provide_storage();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_provide_storage(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_provide_storage();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_provide_storage(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_provide_storage();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_channel_type_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_channel_type_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_channel_type_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_channel_type_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_channel_type(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_channel_type();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_channel_type(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_channel_type();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_channel_type(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_channel_type();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_scid_privacy_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_scid_privacy_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_scid_privacy_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_scid_privacy_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_scid_privacy(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_scid_privacy();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_scid_privacy(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_scid_privacy();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_scid_privacy(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_scid_privacy();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_zero_conf_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_zero_conf_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_zero_conf_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_zero_conf_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_zero_conf(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_zero_conf();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_zero_conf(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_zero_conf();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_zero_conf(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_zero_conf();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_keysend_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_keysend_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_keysend_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_keysend_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_keysend(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_keysend();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_keysend(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_keysend();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_keysend(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_keysend();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_trampoline_routing_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_trampoline_routing_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_trampoline_routing(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_trampoline_routing();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_simple_close_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_simple_close_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_simple_close_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_simple_close_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_simple_close(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_simple_close();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_simple_close(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_simple_close();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_simple_close(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_simple_close();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_splicing_production_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_production_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_splicing_production_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_production_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_splicing_production(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_splicing_production();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_splicing_production(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_splicing_production();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_splicing_production(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_splicing_production();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchor_zero_fee_commitments_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchor_zero_fee_commitments_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchor_zero_fee_commitments(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_htlc_hold_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_htlc_hold_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_htlc_hold_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_htlc_hold_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_htlc_hold(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_htlc_hold();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_htlc_hold(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_htlc_hold();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_htlc_hold(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_htlc_hold();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_splicing_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_splicing_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_splicing_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_splicing(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_splicing();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_splicing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_splicing();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_splicing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_splicing();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_dns_resolution_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_dns_resolution_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_dns_resolution_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_dns_resolution_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_dns_resolution(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_dns_resolution();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_dns_resolution(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_dns_resolution();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_dns_resolution(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_dns_resolution();
+		ret
+	}
 }
 
 /// Features used within a `channel_announcement` message.
@@ -153,6 +2005,110 @@ impl ChannelFeatures {
 		match <lightning_types::features::ChannelFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 			Ok(res) => Ok(ChannelFeatures { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::ChannelFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 }
@@ -189,6 +2145,260 @@ impl Bolt11InvoiceFeatures {
 		let mut ret = <lightning_types::features::Bolt11InvoiceFeatures>::for_keysend(allow_mpp);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::Bolt11InvoiceFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Set this feature as optional.
+	pub fn set_variable_length_onion_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_variable_length_onion_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_variable_length_onion_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_variable_length_onion_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_variable_length_onion(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_variable_length_onion();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_variable_length_onion(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_variable_length_onion();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_variable_length_onion(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_variable_length_onion();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_payment_secret_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_secret_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_payment_secret_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_secret_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_payment_secret(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_payment_secret();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_payment_secret(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_payment_secret();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_payment_secret(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_payment_secret();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_basic_mpp_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_basic_mpp_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_basic_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_basic_mpp();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_payment_metadata_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_metadata_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_payment_metadata_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_payment_metadata_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_payment_metadata(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_payment_metadata();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_payment_metadata(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_payment_metadata();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_payment_metadata(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_payment_metadata();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_trampoline_routing_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_trampoline_routing_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_trampoline_routing(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_trampoline_routing();
+		ret
+	}
 }
 
 /// Features used within an `offer`.
@@ -197,12 +2407,226 @@ pub struct OfferFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::OfferFeatures>,
 }
+#[uniffi::export]
+impl OfferFeatures {
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::OfferFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::OfferFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::OfferFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
 
 /// Features used within an `invoice_request`.
 #[derive(uniffi::Object)]
 pub struct InvoiceRequestFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::InvoiceRequestFeatures>,
+}
+#[uniffi::export]
+impl InvoiceRequestFeatures {
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::InvoiceRequestFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 }
 
 /// Features used within an `invoice`.
@@ -225,6 +2649,170 @@ impl Bolt12InvoiceFeatures {
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::Bolt12InvoiceFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Set this feature as optional.
+	pub fn set_basic_mpp_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_basic_mpp_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_basic_mpp_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_basic_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_basic_mpp();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_basic_mpp(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_basic_mpp();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_trampoline_routing_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_trampoline_routing_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_trampoline_routing_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_trampoline_routing(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_trampoline_routing();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_trampoline_routing(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_trampoline_routing();
+		ret
+	}
 }
 
 /// Features used within BOLT 4 encrypted_data_tlv and BOLT 12 blinded_payinfo
@@ -245,6 +2833,110 @@ impl BlindedHopFeatures {
 		match <lightning_types::features::BlindedHopFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 			Ok(res) => Ok(BlindedHopFeatures { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::BlindedHopFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
 }
@@ -295,5 +2987,319 @@ impl ChannelTypeFeatures {
 	pub fn anchors_zero_fee_commitments() -> Self {
 		let mut ret = <lightning_types::features::ChannelTypeFeatures>::anchors_zero_fee_commitments();
 		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Create a blank Features with no features set
+	#[uniffi::constructor]
+	pub fn empty() -> Self {
+		let mut ret = <lightning_types::features::ChannelTypeFeatures>::empty();
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
+	/// from most on-the-wire encodings.
+	pub fn le_flags(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.le_flags();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Returns true if this `Features` has any optional flags set
+	pub fn supports_any_optional_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_any_optional_bits();
+		ret
+	}
+	/// Returns true if this `Features` object contains required features unknown by `other`.
+	pub fn requires_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits_from(&*other.inner.read().unwrap());
+		ret
+	}
+	/// Returns the set of required features unknown by `other`, as their bit position.
+	pub fn required_unknown_bits_from(&self, other: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> Vec<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.required_unknown_bits_from(&*other.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns true if this `Features` object contains unknown feature flags which are set as
+	/// \"required\".
+	pub fn requires_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_unknown_bits();
+		ret
+	}
+	/// Returns true if this `Features` supports any bits which we do not know of
+	pub fn supports_unknown_bits(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_unknown_bits();
+		ret
+	}
+	/// Sets a required feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
+	/// by [BOLT 9].
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Required bits are even. If an odd bit is given, then the corresponding even bit will
+	/// be set instead (i.e., `bit - 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_required_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
+	/// by [bLIP 2] or if it is a known `T` feature.
+	///
+	/// Note: Optional bits are odd. If an even bit is given, then the corresponding odd bit will be
+	/// set instead (i.e., `bit + 1`).
+	///
+	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::LdkError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Set this feature as optional.
+	pub fn set_static_remote_key_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_static_remote_key_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_static_remote_key_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_static_remote_key_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_static_remote_key(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_static_remote_key();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_static_remote_key(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_static_remote_key();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_static_remote_key(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_static_remote_key();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchors_nonzero_fee_htlc_tx_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_nonzero_fee_htlc_tx_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchors_nonzero_fee_htlc_tx_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_nonzero_fee_htlc_tx_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchors_nonzero_fee_htlc_tx(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchors_nonzero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchors_nonzero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchors_nonzero_fee_htlc_tx();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchors_zero_fee_htlc_tx_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_zero_fee_htlc_tx_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchors_zero_fee_htlc_tx_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchors_zero_fee_htlc_tx_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchors_zero_fee_htlc_tx(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchors_zero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchors_zero_fee_htlc_tx(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchors_zero_fee_htlc_tx();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_taproot_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_taproot_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_taproot_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_taproot_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_taproot(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_taproot();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_taproot(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_taproot();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_taproot(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_taproot();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_scid_privacy_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_scid_privacy_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_scid_privacy_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_scid_privacy_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_scid_privacy(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_scid_privacy();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_scid_privacy(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_scid_privacy();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_scid_privacy(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_scid_privacy();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_zero_conf_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_zero_conf_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_zero_conf_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_zero_conf_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_zero_conf(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_zero_conf();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_zero_conf(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_zero_conf();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_zero_conf(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_zero_conf();
+		ret
+	}
+	/// Set this feature as optional.
+	pub fn set_anchor_zero_fee_commitments_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchor_zero_fee_commitments_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchor_zero_fee_commitments(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		ret
 	}
 }

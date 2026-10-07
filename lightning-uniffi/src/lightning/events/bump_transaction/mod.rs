@@ -74,6 +74,13 @@ impl AnchorDescriptor {
 		let mut ret = this_lock.unsigned_tx_input();
 		ret
 	}
+	/// Returns the fully signed witness required to spend the anchor output in the commitment
+	/// transaction.
+	pub fn tx_input_witness(&self, signature: bitcoin::secp256k1::ecdsa::Signature) -> bitcoin::Witness {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.tx_input_witness(&signature);
+		ret
+	}
 }
 
 /// Represents the different types of transactions, originating from LDK, to be bumped.
@@ -313,6 +320,12 @@ impl Utxo {
 	/// the input's `script_sig` must account for [`WITNESS_SCALE_FACTOR`].
 	pub fn set_satisfaction_weight(&self, val: u64) {
 		self.inner.write().unwrap().satisfaction_weight = val;
+	}
+	/// Returns a `Utxo` with the `satisfaction_weight` estimate for a legacy P2PKH output.
+	#[uniffi::constructor]
+	pub fn new_p2pkh(outpoint: bitcoin::transaction::OutPoint, value: crate::custom_types::SatAmount, pubkey_hash: bitcoin::PubkeyHash) -> Self {
+		let mut ret = <lightning::events::bump_transaction::Utxo>::new_p2pkh(outpoint, value, &pubkey_hash);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }
 

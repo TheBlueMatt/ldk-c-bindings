@@ -34,6 +34,34 @@ impl ShutdownScript {
 	pub fn to_str(&self) -> String {
 		format!("{}", &*self.inner.read().unwrap())
 	}
+	/// Generates a P2WPKH script pubkey from the given [`WPubkeyHash`].
+	#[uniffi::constructor]
+	pub fn new_p2wpkh(pubkey_hash: bitcoin::WPubkeyHash) -> Self {
+		let mut ret = <lightning::ln::script::ShutdownScript>::new_p2wpkh(&pubkey_hash);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Generates a P2WSH script pubkey from the given [`WScriptHash`].
+	#[uniffi::constructor]
+	pub fn new_p2wsh(script_hash: bitcoin::WScriptHash) -> Self {
+		let mut ret = <lightning::ln::script::ShutdownScript>::new_p2wsh(&script_hash);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Generates a witness script pubkey from the given segwit version and program.
+	///
+	/// Note for version-zero witness scripts you must use [`ShutdownScript::new_p2wpkh`] or
+	/// [`ShutdownScript::new_p2wsh`] instead.
+	///
+	/// # Errors
+	///
+	/// This function may return an error if `program` is invalid for the segwit `version`.
+	#[uniffi::constructor]
+	pub fn new_witness_program(witness_program: bitcoin::WitnessProgram) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::ln::script::ShutdownScript>::new_witness_program(&witness_program);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Converts the shutdown script into the underlying [`ScriptBuf`].
 	pub fn into_inner(&self) -> bitcoin::script::ScriptBuf {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());

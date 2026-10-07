@@ -155,6 +155,13 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
+	/// Fallback addresses for paying the invoice on-chain, in order of most-preferred to
+	/// least-preferred.
+	pub fn fallbacks(&self) -> Vec<bitcoin::Address> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallbacks();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
 	/// Features pertaining to paying an invoice.
 	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -237,6 +244,16 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.offer_features();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// A complete description of the purpose of the originating offer or refund.
+	///
+	/// From [`Offer::description`] or [`Refund::description`].
+	///
+	/// [`Offer::description`]: crate::offers::offer::Offer::description
+	pub fn description(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// From [`Offer::absolute_expiry`] or [`Refund::absolute_expiry`].
@@ -246,6 +263,16 @@ impl UnsignedBolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// The issuer of the offer or refund.
+	///
+	/// From [`Offer::issuer`] or [`Refund::issuer`].
+	///
+	/// [`Offer::issuer`]: crate::offers::offer::Offer::issuer
+	pub fn issuer(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Paths to the recipient originating from publicly reachable nodes.
 	///
@@ -311,6 +338,14 @@ impl UnsignedBolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payer_signing_pubkey();
 		ret
+	}
+	/// A payer-provided note reflected back in the invoice.
+	///
+	/// From [`InvoiceRequest::payer_note`] or [`Refund::payer_note`].
+	pub fn payer_note(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_note();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// SHA256 hash of the payment preimage that will be given in return for paying the invoice.
 	pub fn payment_hash(&self) -> lightning_types::payment::PaymentHash {
@@ -414,6 +449,13 @@ impl Bolt12Invoice {
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
+	/// Fallback addresses for paying the invoice on-chain, in order of most-preferred to
+	/// least-preferred.
+	pub fn fallbacks(&self) -> Vec<bitcoin::Address> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallbacks();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
 	/// Features pertaining to paying an invoice.
 	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -496,6 +538,16 @@ impl Bolt12Invoice {
 		let mut ret = this_lock.offer_features();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// A complete description of the purpose of the originating offer or refund.
+	///
+	/// From [`Offer::description`] or [`Refund::description`].
+	///
+	/// [`Offer::description`]: crate::offers::offer::Offer::description
+	pub fn description(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested.
 	///
 	/// From [`Offer::absolute_expiry`] or [`Refund::absolute_expiry`].
@@ -505,6 +557,16 @@ impl Bolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// The issuer of the offer or refund.
+	///
+	/// From [`Offer::issuer`] or [`Refund::issuer`].
+	///
+	/// [`Offer::issuer`]: crate::offers::offer::Offer::issuer
+	pub fn issuer(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Paths to the recipient originating from publicly reachable nodes.
 	///
@@ -570,6 +632,14 @@ impl Bolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payer_signing_pubkey();
 		ret
+	}
+	/// A payer-provided note reflected back in the invoice.
+	///
+	/// From [`InvoiceRequest::payer_note`] or [`Refund::payer_note`].
+	pub fn payer_note(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_note();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// SHA256 hash of the payment preimage that will be given in return for paying the invoice.
 	pub fn payment_hash(&self) -> lightning_types::payment::PaymentHash {

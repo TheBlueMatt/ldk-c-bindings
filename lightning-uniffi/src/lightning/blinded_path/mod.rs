@@ -123,6 +123,16 @@ impl NodeIdLookUp for EmptyNodeIdLookUp {
 		ret.map(|inner_ret| inner_ret)
 	}
 }
+/// A EmptyNodeIdLookUp used (natively, as a default) as an implementation of NodeIdLookUp
+pub struct EmptyNodeIdLookUpAsNodeIdLookUp {
+	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::EmptyNodeIdLookUp>,
+}
+impl NodeIdLookUp for EmptyNodeIdLookUpAsNodeIdLookUp {
+	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner.read().unwrap(), short_channel_id);
+		ret.map(|inner_ret| inner_ret)
+	}
+}
 
 /// An encrypted payload and node id corresponding to a hop in a payment or onion message path, to
 /// be encoded in the sender's onion packet. These hops cannot be identified by outside observers

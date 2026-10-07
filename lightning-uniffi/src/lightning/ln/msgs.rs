@@ -50,6 +50,41 @@ impl DecodeError {
 			_ => "Unknown".to_owned(),
 		}
 	}
+	/// Constructs a new UnknownVersion-variant DecodeError
+	#[uniffi::constructor]
+	pub fn unknown_version() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::DecodeError::UnknownVersion) }
+	}
+	/// Constructs a new UnknownRequiredFeature-variant DecodeError
+	#[uniffi::constructor]
+	pub fn unknown_required_feature() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::DecodeError::UnknownRequiredFeature) }
+	}
+	/// Constructs a new InvalidValue-variant DecodeError
+	#[uniffi::constructor]
+	pub fn invalid_value() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::DecodeError::InvalidValue) }
+	}
+	/// Constructs a new ShortRead-variant DecodeError
+	#[uniffi::constructor]
+	pub fn short_read() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::DecodeError::ShortRead) }
+	}
+	/// Constructs a new BadLengthDescriptor-variant DecodeError
+	#[uniffi::constructor]
+	pub fn bad_length_descriptor() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::DecodeError::BadLengthDescriptor) }
+	}
+	/// Constructs a new UnsupportedCompression-variant DecodeError
+	#[uniffi::constructor]
+	pub fn unsupported_compression() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::DecodeError::UnsupportedCompression) }
+	}
+	/// Constructs a new DangerousValue-variant DecodeError
+	#[uniffi::constructor]
+	pub fn dangerous_value() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::DecodeError::DangerousValue) }
+	}
 }
 
 /// An [`init`] message to be sent to or received from a peer.
@@ -768,6 +803,17 @@ pub struct OpenChannelV2 {
 }
 #[uniffi::export]
 impl OpenChannelV2 {
+	/// Constructs a new OpenChannelV2 given each field
+	#[uniffi::constructor]
+	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonOpenChannelFields>, funding_feerate_sat_per_1000_weight_arg: u32, locktime_arg: u32, second_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::OpenChannelV2 {
+			common_fields: { let inner_lock = common_fields_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_arg,
+			locktime: locktime_arg,
+			second_per_commitment_point: second_per_commitment_point_arg,
+			require_confirmed_inputs: if require_confirmed_inputs_arg { Some(()) } else { None },
+		}) }
+	}
 	/// Serialize the OpenChannelV2 object into a byte array which can be read by OpenChannelV2::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -819,6 +865,16 @@ impl OpenChannelV2 {
 	/// The second to-be-broadcast-by-channel-initiator transaction's per commitment point
 	pub fn set_second_per_commitment_point(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().second_per_commitment_point = val;
+	}
+	/// Optionally, a requirement that only confirmed inputs can be added
+	pub fn get_require_confirmed_inputs(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.require_confirmed_inputs;
+		inner_val.is_some()
+	}
+	/// Optionally, a requirement that only confirmed inputs can be added
+	pub fn set_require_confirmed_inputs(&self, val: bool) {
+		self.inner.write().unwrap().require_confirmed_inputs = if val { Some(()) } else { None };
 	}
 }
 
@@ -1088,6 +1144,16 @@ pub struct AcceptChannelV2 {
 }
 #[uniffi::export]
 impl AcceptChannelV2 {
+	/// Constructs a new AcceptChannelV2 given each field
+	#[uniffi::constructor]
+	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonAcceptChannelFields>, funding_satoshis_arg: u64, second_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::AcceptChannelV2 {
+			common_fields: { let inner_lock = common_fields_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			funding_satoshis: funding_satoshis_arg,
+			second_per_commitment_point: second_per_commitment_point_arg,
+			require_confirmed_inputs: if require_confirmed_inputs_arg { Some(()) } else { None },
+		}) }
+	}
 	/// Serialize the AcceptChannelV2 object into a byte array which can be read by AcceptChannelV2::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -1129,6 +1195,16 @@ impl AcceptChannelV2 {
 	/// The second to-be-broadcast-by-channel-acceptor transaction's per commitment point
 	pub fn set_second_per_commitment_point(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().second_per_commitment_point = val;
+	}
+	/// Optionally, a requirement that only confirmed inputs can be added
+	pub fn get_require_confirmed_inputs(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.require_confirmed_inputs;
+		inner_val.is_some()
+	}
+	/// Optionally, a requirement that only confirmed inputs can be added
+	pub fn set_require_confirmed_inputs(&self, val: bool) {
+		self.inner.write().unwrap().require_confirmed_inputs = if val { Some(()) } else { None };
 	}
 }
 
@@ -1391,6 +1467,18 @@ pub struct SpliceInit {
 }
 #[uniffi::export]
 impl SpliceInit {
+	/// Constructs a new SpliceInit given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, funding_contribution_satoshis_arg: i64, funding_feerate_per_kw_arg: u32, locktime_arg: u32, funding_pubkey_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::SpliceInit {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			funding_contribution_satoshis: funding_contribution_satoshis_arg,
+			funding_feerate_per_kw: funding_feerate_per_kw_arg,
+			locktime: locktime_arg,
+			funding_pubkey: funding_pubkey_arg,
+			require_confirmed_inputs: if require_confirmed_inputs_arg { Some(()) } else { None },
+		}) }
+	}
 	/// Serialize the SpliceInit object into a byte array which can be read by SpliceInit::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -1455,6 +1543,16 @@ impl SpliceInit {
 	pub fn set_funding_pubkey(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().funding_pubkey = val;
 	}
+	/// If set, only confirmed inputs added (by the splice acceptor) will be accepted
+	pub fn get_require_confirmed_inputs(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.require_confirmed_inputs;
+		inner_val.is_some()
+	}
+	/// If set, only confirmed inputs added (by the splice acceptor) will be accepted
+	pub fn set_require_confirmed_inputs(&self, val: bool) {
+		self.inner.write().unwrap().require_confirmed_inputs = if val { Some(()) } else { None };
+	}
 }
 
 /// A `splice_ack` message to be received by or sent to the splice initiator.
@@ -1466,6 +1564,16 @@ pub struct SpliceAck {
 }
 #[uniffi::export]
 impl SpliceAck {
+	/// Constructs a new SpliceAck given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, funding_contribution_satoshis_arg: i64, funding_pubkey_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::SpliceAck {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			funding_contribution_satoshis: funding_contribution_satoshis_arg,
+			funding_pubkey: funding_pubkey_arg,
+			require_confirmed_inputs: if require_confirmed_inputs_arg { Some(()) } else { None },
+		}) }
+	}
 	/// Serialize the SpliceAck object into a byte array which can be read by SpliceAck::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -1509,6 +1617,16 @@ impl SpliceAck {
 	/// The key of the sender (splice acceptor) controlling the new funding transaction
 	pub fn set_funding_pubkey(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().funding_pubkey = val;
+	}
+	/// If set, only confirmed inputs added (by the splice initiator) will be accepted
+	pub fn get_require_confirmed_inputs(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.require_confirmed_inputs;
+		inner_val.is_some()
+	}
+	/// If set, only confirmed inputs added (by the splice initiator) will be accepted
+	pub fn set_require_confirmed_inputs(&self, val: bool) {
+		self.inner.write().unwrap().require_confirmed_inputs = if val { Some(()) } else { None };
 	}
 }
 
@@ -1896,6 +2014,16 @@ pub struct TxSignatures {
 }
 #[uniffi::export]
 impl TxSignatures {
+	/// Constructs a new TxSignatures given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, tx_hash_arg: bitcoin::hash_types::Txid, witnesses_arg: Vec<bitcoin::Witness>, shared_input_signature_arg: Option<bitcoin::secp256k1::ecdsa::Signature>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::TxSignatures {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			tx_hash: tx_hash_arg,
+			witnesses: witnesses_arg.into_iter().map(|inner_arg| inner_arg).collect(),
+			shared_input_signature: shared_input_signature_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
 	/// Serialize the TxSignatures object into a byte array which can be read by TxSignatures::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -1927,6 +2055,16 @@ impl TxSignatures {
 	/// The TXID
 	pub fn set_tx_hash(&self, val: bitcoin::hash_types::Txid) {
 		self.inner.write().unwrap().tx_hash = val;
+	}
+	/// The list of witnesses
+	pub fn get_witnesses(&self) -> Vec<bitcoin::Witness> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.witnesses;
+		inner_val.iter().map(|inner_val| Clone::clone(inner_val)).collect()
+	}
+	/// The list of witnesses
+	pub fn set_witnesses(&self, val: Vec<bitcoin::Witness>) {
+		self.inner.write().unwrap().witnesses = val.into_iter().map(|inner_arg| inner_arg).collect();
 	}
 	/// Optional signature for the shared input -- the previous funding outpoint -- signed by both peers
 	pub fn get_shared_input_signature(&self) -> Option<bitcoin::secp256k1::ecdsa::Signature> {
@@ -2623,6 +2761,21 @@ pub struct UpdateAddHTLC {
 }
 #[uniffi::export]
 impl UpdateAddHTLC {
+	/// Constructs a new UpdateAddHTLC given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, htlc_id_arg: u64, amount_msat_arg: u64, payment_hash_arg: lightning_types::payment::PaymentHash, cltv_expiry_arg: u32, skimmed_fee_msat_arg: Option<u64>, onion_routing_packet_arg: std::sync::Arc<crate::lightning::ln::msgs::OnionPacket>, blinding_point_arg: Option<bitcoin::secp256k1::PublicKey>, hold_htlc_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::UpdateAddHTLC {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			htlc_id: htlc_id_arg,
+			amount_msat: amount_msat_arg,
+			payment_hash: payment_hash_arg,
+			cltv_expiry: cltv_expiry_arg,
+			skimmed_fee_msat: skimmed_fee_msat_arg.map(|inner_arg| inner_arg),
+			onion_routing_packet: { let inner_lock = onion_routing_packet_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			blinding_point: blinding_point_arg.map(|inner_arg| inner_arg),
+			hold_htlc: if hold_htlc_arg { Some(()) } else { None },
+		}) }
+	}
 	/// Serialize the UpdateAddHTLC object into a byte array which can be read by UpdateAddHTLC::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -2722,6 +2875,22 @@ impl UpdateAddHTLC {
 	/// routing packet and the recipient-provided encrypted payload within.
 	pub fn set_blinding_point(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
 		self.inner.write().unwrap().blinding_point = val.map(|inner_arg| inner_arg);
+	}
+	/// Set to `Some` if the sender wants the receiver of this message to hold onto this HTLC until
+	/// receipt of a [`ReleaseHeldHtlc`] onion message from the payment recipient.
+	///
+	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+	pub fn get_hold_htlc(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.hold_htlc;
+		inner_val.is_some()
+	}
+	/// Set to `Some` if the sender wants the receiver of this message to hold onto this HTLC until
+	/// receipt of a [`ReleaseHeldHtlc`] onion message from the payment recipient.
+	///
+	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
+	pub fn set_hold_htlc(&self, val: bool) {
+		self.inner.write().unwrap().hold_htlc = if val { Some(()) } else { None };
 	}
 }
 
@@ -3775,6 +3944,21 @@ pub fn socket_address_read(ser: Vec<u8>) -> Result<crate::lightning::ln::msgs::S
 	}
 }
 
+/// Parse a SocketAddress from its string representation
+#[uniffi::export]
+pub fn socket_address_from_str(s: String) -> Result<crate::lightning::ln::msgs::SocketAddress, crate::LdkError> {
+	match <lightning::ln::msgs::SocketAddress as core::str::FromStr>::from_str(&s) {
+		Ok(res) => Ok(crate::lightning::ln::msgs::SocketAddress::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Get the string representation of a SocketAddress
+#[uniffi::export]
+pub fn socket_address_to_str(obj: crate::lightning::ln::msgs::SocketAddress) -> Result<String, crate::LdkError> {
+	Ok(format!("{}", obj.into_native()?))
+}
+
 /// [`SocketAddress`] error variants
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum SocketAddressParseError {
@@ -3808,6 +3992,12 @@ impl SocketAddressParseError {
 			SocketAddressParseError::InvalidOnionV3 => lightning::ln::msgs::SocketAddressParseError::InvalidOnionV3,
 		}
 	}
+}
+
+/// Get the string representation of a SocketAddressParseError
+#[uniffi::export]
+pub fn socket_address_parse_error_to_str(obj: crate::lightning::ln::msgs::SocketAddressParseError) -> String {
+	format!("{}", obj.into_native())
 }
 
 /// Parses an OnionV3 host and port into a [`SocketAddress::OnionV3`].

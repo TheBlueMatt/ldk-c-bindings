@@ -28,6 +28,11 @@ impl DelayedPaymentBasepoint {
 			a_arg,
 		)) }
 	}
+	/// Constructs a DelayedPaymentBasepoint from a PublicKey
+	#[uniffi::constructor]
+	pub fn from_public_key(value: bitcoin::secp256k1::PublicKey) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_keys::DelayedPaymentBasepoint::from(value)) }
+	}
 	/// Serialize the DelayedPaymentBasepoint object into a byte array which can be read by DelayedPaymentBasepoint::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -143,6 +148,11 @@ impl HtlcBasepoint {
 		Self { inner: std::sync::RwLock::new(lightning::ln::channel_keys::HtlcBasepoint(
 			a_arg,
 		)) }
+	}
+	/// Constructs a HtlcBasepoint from a PublicKey
+	#[uniffi::constructor]
+	pub fn from_public_key(value: bitcoin::secp256k1::PublicKey) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_keys::HtlcBasepoint::from(value)) }
 	}
 	/// Serialize the HtlcBasepoint object into a byte array which can be read by HtlcBasepoint::read
 	pub fn write(&self) -> Vec<u8> {
@@ -265,6 +275,11 @@ impl RevocationBasepoint {
 		Self { inner: std::sync::RwLock::new(lightning::ln::channel_keys::RevocationBasepoint(
 			a_arg,
 		)) }
+	}
+	/// Constructs a RevocationBasepoint from a PublicKey
+	#[uniffi::constructor]
+	pub fn from_public_key(value: bitcoin::secp256k1::PublicKey) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_keys::RevocationBasepoint::from(value)) }
 	}
 	/// Serialize the RevocationBasepoint object into a byte array which can be read by RevocationBasepoint::read
 	pub fn write(&self) -> Vec<u8> {

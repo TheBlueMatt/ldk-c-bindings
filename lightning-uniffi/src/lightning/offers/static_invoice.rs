@@ -74,6 +74,13 @@ impl StaticInvoice {
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
+	/// Fallback addresses for paying the invoice on-chain, in order of most-preferred to
+	/// least-preferred.
+	pub fn fallbacks(&self) -> Vec<bitcoin::Address> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallbacks();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
 	/// Features pertaining to paying an invoice.
 	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -127,6 +134,14 @@ impl StaticInvoice {
 		let mut ret = this_lock.offer_features();
 		std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
+	/// A complete description of the purpose of the originating offer, from [`Offer::description`].
+	///
+	/// [`Offer::description`]: crate::offers::offer::Offer::description
+	pub fn description(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested, from
 	/// [`Offer::absolute_expiry`].
 	///
@@ -135,6 +150,14 @@ impl StaticInvoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// The issuer of the offer, from [`Offer::issuer`].
+	///
+	/// [`Offer::issuer`]: crate::offers::offer::Offer::issuer
+	pub fn issuer(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Paths to the node that may supply the invoice on the recipient's behalf, originating from
 	/// publicly reachable nodes. Taken from [`Offer::paths`].
@@ -243,6 +266,13 @@ impl UnsignedStaticInvoice {
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
+	/// Fallback addresses for paying the invoice on-chain, in order of most-preferred to
+	/// least-preferred.
+	pub fn fallbacks(&self) -> Vec<bitcoin::Address> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallbacks();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
 	/// Features pertaining to paying an invoice.
 	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -296,6 +326,14 @@ impl UnsignedStaticInvoice {
 		let mut ret = this_lock.offer_features();
 		std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
+	/// A complete description of the purpose of the originating offer, from [`Offer::description`].
+	///
+	/// [`Offer::description`]: crate::offers::offer::Offer::description
+	pub fn description(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be requested, from
 	/// [`Offer::absolute_expiry`].
 	///
@@ -304,6 +342,14 @@ impl UnsignedStaticInvoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// The issuer of the offer, from [`Offer::issuer`].
+	///
+	/// [`Offer::issuer`]: crate::offers::offer::Offer::issuer
+	pub fn issuer(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Paths to the node that may supply the invoice on the recipient's behalf, originating from
 	/// publicly reachable nodes. Taken from [`Offer::paths`].

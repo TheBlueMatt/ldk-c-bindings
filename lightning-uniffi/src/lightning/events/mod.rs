@@ -407,6 +407,16 @@ pub fn path_failure_write(obj: crate::lightning::events::PathFailure) -> Vec<u8>
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
+/// Read a PathFailure from a byte array, created by path_failure_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn path_failure_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::PathFailure>, crate::LdkError> {
+	match <lightning::events::PathFailure as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::events::PathFailure::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
 /// The reason the channel was closed. See individual variants for more details.
 #[derive(Clone, uniffi::Enum)]
 pub enum ClosureReason {
@@ -604,6 +614,22 @@ pub fn closure_reason_write(obj: crate::lightning::events::ClosureReason) -> Vec
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
+/// Read a ClosureReason from a byte array, created by closure_reason_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn closure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::ClosureReason>, crate::LdkError> {
+	match <lightning::events::ClosureReason as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::events::ClosureReason::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Get the string representation of a ClosureReason
+#[uniffi::export]
+pub fn closure_reason_to_str(obj: crate::lightning::events::ClosureReason) -> String {
+	format!("{}", obj.into_native())
+}
+
 /// The type of HTLC handling performed in [`Event::HTLCHandlingFailed`].
 #[derive(Clone, uniffi::Enum)]
 pub enum HTLCHandlingFailureType {
@@ -693,10 +719,20 @@ impl HTLCHandlingFailureType {
 	}
 }
 
-/// Serialize the HTLCHandlingFailureType into a byte array which can be read by h_t_l_c_handling_failure_type_read
+/// Serialize the HTLCHandlingFailureType into a byte array which can be read by htlc_handling_failure_type_read
 #[uniffi::export]
-pub fn h_t_l_c_handling_failure_type_write(obj: crate::lightning::events::HTLCHandlingFailureType) -> Vec<u8> {
+pub fn htlc_handling_failure_type_write(obj: crate::lightning::events::HTLCHandlingFailureType) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a HTLCHandlingFailureType from a byte array, created by htlc_handling_failure_type_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn htlc_handling_failure_type_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::HTLCHandlingFailureType>, crate::LdkError> {
+	match <lightning::events::HTLCHandlingFailureType as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::events::HTLCHandlingFailureType::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
 }
 
 /// The reason for HTLC failures in [`Event::HTLCHandlingFailed`].
@@ -733,19 +769,25 @@ impl HTLCHandlingFailureReason {
 	}
 }
 
-/// Serialize the HTLCHandlingFailureReason into a byte array which can be read by h_t_l_c_handling_failure_reason_read
+/// Serialize the HTLCHandlingFailureReason into a byte array which can be read by htlc_handling_failure_reason_read
 #[uniffi::export]
-pub fn h_t_l_c_handling_failure_reason_write(obj: crate::lightning::events::HTLCHandlingFailureReason) -> Vec<u8> {
+pub fn htlc_handling_failure_reason_write(obj: crate::lightning::events::HTLCHandlingFailureReason) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
-/// Read a HTLCHandlingFailureReason from a byte array, created by h_t_l_c_handling_failure_reason_write
+/// Read a HTLCHandlingFailureReason from a byte array, created by htlc_handling_failure_reason_write
 #[uniffi::export]
-pub fn h_t_l_c_handling_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::events::HTLCHandlingFailureReason, crate::LdkError> {
+pub fn htlc_handling_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::events::HTLCHandlingFailureReason, crate::LdkError> {
 	match <lightning::events::HTLCHandlingFailureReason as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::events::HTLCHandlingFailureReason::from_native(&res)),
 		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
+}
+
+/// Constructs a HTLCHandlingFailureReason from a LocalHTLCFailureReason
+#[uniffi::export]
+pub fn htlc_handling_failure_reason_from_local_htlc_failure_reason(value: crate::lightning::ln::onion_utils::LocalHTLCFailureReason) -> crate::lightning::events::HTLCHandlingFailureReason {
+	crate::lightning::events::HTLCHandlingFailureReason::from_native(&lightning::events::HTLCHandlingFailureReason::from(value.into_native()))
 }
 
 /// The reason the payment failed. Used in [`Event::PaymentFailed`].
@@ -838,6 +880,22 @@ impl PaymentFailureReason {
 			PaymentFailureReason::InvoiceRequestRejected => lightning::events::PaymentFailureReason::InvoiceRequestRejected,
 			PaymentFailureReason::BlindedPathCreationFailed => lightning::events::PaymentFailureReason::BlindedPathCreationFailed,
 		}
+	}
+}
+
+/// Serialize the PaymentFailureReason into a byte array which can be read by payment_failure_reason_read
+#[uniffi::export]
+pub fn payment_failure_reason_write(obj: crate::lightning::events::PaymentFailureReason) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a PaymentFailureReason from a byte array, created by payment_failure_reason_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn payment_failure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::PaymentFailureReason>, crate::LdkError> {
+	match <lightning::events::PaymentFailureReason as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::events::PaymentFailureReason::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }
 
@@ -1599,6 +1657,16 @@ impl Event {
 #[uniffi::export]
 pub fn event_write(obj: crate::lightning::events::Event) -> Result<Vec<u8>, crate::LdkError> {
 	Ok(lightning::util::ser::Writeable::encode(&obj.into_native()?))
+}
+
+/// Read a Event from a byte array, created by event_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn event_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::Event>, crate::LdkError> {
+	match <lightning::events::Event as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::events::Event::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
 }
 
 /// A trait indicating an object may generate events.

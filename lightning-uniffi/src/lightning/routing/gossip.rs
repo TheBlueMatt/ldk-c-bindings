@@ -21,6 +21,11 @@ pub struct NodeId {
 }
 #[uniffi::export]
 impl NodeId {
+	/// Constructs a NodeId from a PublicKey
+	#[uniffi::constructor]
+	pub fn from_public_key(value: bitcoin::secp256k1::PublicKey) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::routing::gossip::NodeId::from(value)) }
+	}
 	/// Serialize the NodeId object into a byte array which can be read by NodeId::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -104,6 +109,10 @@ impl NetworkGraph {
 			Ok(res) => Ok(Self { inner: std::sync::Arc::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Get the string representation of a NetworkGraph
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner)
 	}
 	/// Handles any network updates originating from [`Event`]s.
 	///
@@ -306,6 +315,48 @@ impl NetworkGraph {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Returns information on a channel with the given id.
+	///
+	/// (Calls `channel` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
+	pub fn channel(&self, short_channel_id: u64) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelInfo>> {
+		let lock_guard = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*self.inner);
+		let mut ret = lock_guard.channel(short_channel_id);
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Returns the list of channels in the graph
+	///
+	/// (Calls `list_channels` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
+	pub fn list_channels(&self) -> Vec<u64> {
+		let lock_guard = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*self.inner);
+		let mut ret = lock_guard.list_channels();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns information on a node with the given id.
+	///
+	/// (Calls `node` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
+	pub fn node(&self, node_id: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeInfo>> {
+		let lock_guard = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*self.inner);
+		let mut ret = lock_guard.node(&*node_id.inner.read().unwrap());
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Returns the list of nodes in the graph
+	///
+	/// (Calls `list_nodes` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
+	pub fn list_nodes(&self) -> Vec<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
+		let lock_guard = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*self.inner);
+		let mut ret = lock_guard.list_nodes();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(inner_ret) })).collect()
+	}
+	/// Get network addresses by node id.
+	/// Returns None if the requested node is completely unknown,
+	/// or if node announcement for the node was never received.
+	///
+	/// (Calls `get_addresses` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
+	pub fn get_addresses(&self, pubkey: bitcoin::secp256k1::PublicKey) -> Option<Vec<crate::lightning::ln::msgs::SocketAddress>> {
+		let lock_guard = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*self.inner);
+		let mut ret = lock_guard.get_addresses(&pubkey);
+		ret.map(|inner_ret| inner_ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::SocketAddress::from_native(&inner_ret)).collect())
+	}
 }
 
 /// Update to the [`NetworkGraph`] based on payment failure information conveyed via the Onion
@@ -368,6 +419,16 @@ impl NetworkUpdate {
 #[uniffi::export]
 pub fn network_update_write(obj: crate::lightning::routing::gossip::NetworkUpdate) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a NetworkUpdate from a byte array, created by network_update_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn network_update_read(ser: Vec<u8>) -> Result<Option<crate::lightning::routing::gossip::NetworkUpdate>, crate::LdkError> {
+	match <lightning::routing::gossip::NetworkUpdate as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::routing::gossip::NetworkUpdate::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
 }
 
 /// Receives and validates network updates from peers,

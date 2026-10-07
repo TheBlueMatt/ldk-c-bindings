@@ -86,6 +86,18 @@ impl GraphSyncError {
 	}
 }
 
+/// Constructs a GraphSyncError from a DecodeError
+#[uniffi::export]
+pub fn graph_sync_error_from_decode_error(value: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
+	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }))
+}
+
+/// Constructs a GraphSyncError from a LightningError
+#[uniffi::export]
+pub fn graph_sync_error_from_lightning_error(value: std::sync::Arc<crate::lightning::ln::msgs::LightningError>) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
+	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }))
+}
+
 /// The main Rapid Gossip Sync object.
 ///
 /// See [crate-level documentation] for usage.

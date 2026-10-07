@@ -99,3 +99,10 @@ impl OffersMessage {
 pub fn offers_message_write(obj: crate::lightning::onion_message::offers::OffersMessage) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
+
+/// Returns whether `tlv_type` corresponds to a TLV record for Offers.
+#[uniffi::export]
+pub fn offers_message_is_known_type(tlv_type: u64) -> bool {
+	let mut ret = lightning::onion_message::offers::OffersMessage::is_known_type(tlv_type);
+	ret
+}

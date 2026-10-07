@@ -280,6 +280,34 @@ impl ProbabilisticScorer {
 		let mut ret = this_lock.estimated_channel_liquidity_range(scid, &*target.inner.read().unwrap());
 		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU64U64 { a: orig_a, b: orig_b, } })
 	}
+	/// Query the historical estimated minimum and maximum liquidity available for sending a
+	/// payment over the channel with `scid` towards the given `target` node.
+	///
+	/// Returns two sets of 32 buckets. The first set describes the lower-bound liquidity history,
+	/// the second set describes the upper-bound liquidity history. Each bucket describes the
+	/// relative frequency at which we've seen a liquidity bound in the bucket's range relative to
+	/// the channel's total capacity, on an arbitrary scale. Because the values are slowly decayed,
+	/// more recent data points are weighted more heavily than older datapoints.
+	///
+	/// Note that the range of each bucket varies by its location to provide more granular results
+	/// at the edges of a channel's capacity, where it is more likely to sit.
+	///
+	/// When scoring, the estimated probability that an upper-/lower-bound lies in a given bucket
+	/// is calculated by dividing that bucket's value with the total value of all buckets.
+	///
+	/// For example, using a lower bucket count for illustrative purposes, a value of
+	/// `[0, 0, 0, ..., 0, 32]` indicates that we believe the probability of a bound being very
+	/// close to the channel's capacity to be 100%, and have never (recently) seen it in any other
+	/// bucket. A value of `[31, 0, 0, ..., 0, 0, 32]` indicates we've seen the bound being both
+	/// in the top and bottom bucket, and roughly with similar (recent) frequency.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn historical_estimated_channel_liquidity_probabilities(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleVecU16VecU16> {
+		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut ret = this_lock.historical_estimated_channel_liquidity_probabilities(scid, &*target.inner.read().unwrap());
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleVecU16VecU16 { a: orig_a.to_vec(), b: orig_b.to_vec(), } })
+	}
 	/// Query the probability of payment success sending the given `amount_msat` over the channel
 	/// with `scid` towards the given `target` node, based on the historical estimated liquidity
 	/// bounds.

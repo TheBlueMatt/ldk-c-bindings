@@ -270,19 +270,25 @@ impl LocalHTLCFailureReason {
 	}
 }
 
-/// Serialize the LocalHTLCFailureReason into a byte array which can be read by local_h_t_l_c_failure_reason_read
+/// Serialize the LocalHTLCFailureReason into a byte array which can be read by local_htlc_failure_reason_read
 #[uniffi::export]
-pub fn local_h_t_l_c_failure_reason_write(obj: crate::lightning::ln::onion_utils::LocalHTLCFailureReason) -> Vec<u8> {
+pub fn local_htlc_failure_reason_write(obj: crate::lightning::ln::onion_utils::LocalHTLCFailureReason) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
-/// Read a LocalHTLCFailureReason from a byte array, created by local_h_t_l_c_failure_reason_write
+/// Read a LocalHTLCFailureReason from a byte array, created by local_htlc_failure_reason_write
 #[uniffi::export]
-pub fn local_h_t_l_c_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::ln::onion_utils::LocalHTLCFailureReason, crate::LdkError> {
+pub fn local_htlc_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::ln::onion_utils::LocalHTLCFailureReason, crate::LdkError> {
 	match <lightning::ln::onion_utils::LocalHTLCFailureReason as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(&res)),
 		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
+}
+
+/// Constructs a LocalHTLCFailureReason from a U16
+#[uniffi::export]
+pub fn local_htlc_failure_reason_from_u16(value: u16) -> crate::lightning::ln::onion_utils::LocalHTLCFailureReason {
+	crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(&lightning::ln::onion_utils::LocalHTLCFailureReason::from(value))
 }
 
 /// Attribution data allows the sender of an HTLC to identify which hop failed an HTLC robustly,

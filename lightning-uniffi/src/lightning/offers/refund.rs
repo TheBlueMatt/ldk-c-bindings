@@ -120,6 +120,13 @@ impl Refund {
 	pub fn to_str(&self) -> String {
 		format!("{}", &*self.inner.read().unwrap())
 	}
+	/// A complete description of the purpose of the refund. Intended to be displayed to the user
+	/// but with the caveat that it has not been verified in any way.
+	pub fn description(&self) -> String {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		format!("{}", ret)
+	}
 	/// Duration since the Unix epoch when an invoice should no longer be sent.
 	///
 	/// If `None`, the refund does not expire.
@@ -139,6 +146,13 @@ impl Refund {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
+	}
+	/// The issuer of the refund, possibly beginning with `user@domain` or `domain`. Intended to be
+	/// displayed to the user but with the caveat that it has not been verified in any way.
+	pub fn issuer(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Paths to the sender originating from publicly reachable nodes. Blinded paths provide sender
 	/// privacy by obfuscating its node id.
@@ -190,5 +204,11 @@ impl Refund {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payer_signing_pubkey();
 		ret
+	}
+	/// Payer provided note to include in the invoice.
+	pub fn payer_note(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_note();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 }

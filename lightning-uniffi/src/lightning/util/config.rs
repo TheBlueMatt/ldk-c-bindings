@@ -763,15 +763,15 @@ impl MaxDustHTLCExposure {
 	}
 }
 
-/// Serialize the MaxDustHTLCExposure into a byte array which can be read by max_dust_h_t_l_c_exposure_read
+/// Serialize the MaxDustHTLCExposure into a byte array which can be read by max_dust_htlc_exposure_read
 #[uniffi::export]
-pub fn max_dust_h_t_l_c_exposure_write(obj: crate::lightning::util::config::MaxDustHTLCExposure) -> Vec<u8> {
+pub fn max_dust_htlc_exposure_write(obj: crate::lightning::util::config::MaxDustHTLCExposure) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
-/// Read a MaxDustHTLCExposure from a byte array, created by max_dust_h_t_l_c_exposure_write
+/// Read a MaxDustHTLCExposure from a byte array, created by max_dust_htlc_exposure_write
 #[uniffi::export]
-pub fn max_dust_h_t_l_c_exposure_read(ser: Vec<u8>) -> Result<crate::lightning::util::config::MaxDustHTLCExposure, crate::LdkError> {
+pub fn max_dust_htlc_exposure_read(ser: Vec<u8>) -> Result<crate::lightning::util::config::MaxDustHTLCExposure, crate::LdkError> {
 	match <lightning::util::config::MaxDustHTLCExposure as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::util::config::MaxDustHTLCExposure::from_native(&res)),
 		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
@@ -1070,6 +1070,11 @@ impl ChannelConfigUpdate {
 	#[uniffi::constructor]
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
+	/// Constructs a ChannelConfigUpdate from a ChannelConfig
+	#[uniffi::constructor]
+	pub fn from_channel_config(value: std::sync::Arc<crate::lightning::util::config::ChannelConfig>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::config::ChannelConfigUpdate::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) })) }
 	}
 	/// Amount (in millionths of a satoshi) charged per satoshi for payments forwarded outbound over the channel. See
 	/// [`ChannelConfig::forwarding_fee_proportional_millionths`].

@@ -166,6 +166,40 @@ impl OfferFromHrn {
 	pub fn set_hrn(&self, val: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) {
 		self.inner.write().unwrap().hrn = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
+	/// Creates an [`InvoiceRequestBuilder`] for the offer, which
+	/// - derives the [`InvoiceRequest::payer_signing_pubkey`] such that a different key can be used
+	///   for each request in order to protect the sender's privacy,
+	/// - sets [`InvoiceRequest::payer_metadata`] when [`InvoiceRequestBuilder::build_and_sign`] is
+	///   called such that it can be used by [`Bolt12Invoice::verify_using_metadata`] to determine
+	///   if the invoice was requested using a base [`ExpandedKey`] from which the payer id was
+	///   derived, and
+	/// - includes the [`PaymentId`] encrypted in [`InvoiceRequest::payer_metadata`] so that it can
+	///   be used when sending the payment for the requested invoice.
+	///
+	/// Errors if the offer contains unknown required features.
+	///
+	/// [`InvoiceRequest::payer_signing_pubkey`]: crate::offers::invoice_request::InvoiceRequest::payer_signing_pubkey
+	/// [`InvoiceRequest::payer_metadata`]: crate::offers::invoice_request::InvoiceRequest::payer_metadata
+	/// [`Bolt12Invoice::verify_using_metadata`]: crate::offers::invoice::Bolt12Invoice::verify_using_metadata
+	/// [`ExpandedKey`]: crate::ln::inbound_payment::ExpandedKey
+	///
+	/// The builder this returns in native Rust is applied immediately: each Option-al
+	/// argument, when set, invokes the corresponding builder method before building.
+	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId, payer_note: Option<String>, sourced_from_human_readable_name: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::LdkError> {
+		let this_guard = self.inner.read().unwrap();
+		let mut builder = <lightning::offers::offer::OfferFromHrn>::request_invoice(&*this_guard, &*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1, payment_id);
+		let mut builder = match builder {
+			Ok(builder) => builder,
+			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		};
+		if let Some(setter_val) = payer_note { builder.payer_note(setter_val); }
+		if let Some(setter_val) = sourced_from_human_readable_name { builder.sourced_from_human_readable_name({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
+		let mut ret = builder.build_and_sign();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
 }
 
 /// An `Offer` is a potentially long-lived proposal for payment of a good or service.
@@ -233,6 +267,13 @@ impl Offer {
 		let mut ret = this_lock.amount();
 		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
+	/// A complete description of the purpose of the payment. Intended to be displayed to the user
+	/// but with the caveat that it has not been verified in any way.
+	pub fn description(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
 	/// Features pertaining to the offer.
 	pub fn offer_features(&self) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -246,6 +287,13 @@ impl Offer {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
+	}
+	/// The issuer of the offer, possibly beginning with `user@domain` or `domain`. Intended to be
+	/// displayed to the user but with the caveat that it has not been verified in any way.
+	pub fn issuer(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer();
+		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
 	/// recipient privacy by obfuscating its node id.
@@ -313,6 +361,40 @@ impl Offer {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.expects_quantity();
 		ret
+	}
+	/// Creates an [`InvoiceRequestBuilder`] for the offer, which
+	/// - derives the [`InvoiceRequest::payer_signing_pubkey`] such that a different key can be used
+	///   for each request in order to protect the sender's privacy,
+	/// - sets [`InvoiceRequest::payer_metadata`] when [`InvoiceRequestBuilder::build_and_sign`] is
+	///   called such that it can be used by [`Bolt12Invoice::verify_using_metadata`] to determine
+	///   if the invoice was requested using a base [`ExpandedKey`] from which the payer id was
+	///   derived, and
+	/// - includes the [`PaymentId`] encrypted in [`InvoiceRequest::payer_metadata`] so that it can
+	///   be used when sending the payment for the requested invoice.
+	///
+	/// Errors if the offer contains unknown required features.
+	///
+	/// [`InvoiceRequest::payer_signing_pubkey`]: crate::offers::invoice_request::InvoiceRequest::payer_signing_pubkey
+	/// [`InvoiceRequest::payer_metadata`]: crate::offers::invoice_request::InvoiceRequest::payer_metadata
+	/// [`Bolt12Invoice::verify_using_metadata`]: crate::offers::invoice::Bolt12Invoice::verify_using_metadata
+	/// [`ExpandedKey`]: crate::ln::inbound_payment::ExpandedKey
+	///
+	/// The builder this returns in native Rust is applied immediately: each Option-al
+	/// argument, when set, invokes the corresponding builder method before building.
+	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId, payer_note: Option<String>, sourced_from_human_readable_name: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::LdkError> {
+		let this_guard = self.inner.read().unwrap();
+		let mut builder = <lightning::offers::offer::Offer>::request_invoice(&*this_guard, &*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1, payment_id);
+		let mut builder = match builder {
+			Ok(builder) => builder,
+			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		};
+		if let Some(setter_val) = payer_note { builder.payer_note(setter_val); }
+		if let Some(setter_val) = sourced_from_human_readable_name { builder.sourced_from_human_readable_name({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
+		let mut ret = builder.build_and_sign();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 
@@ -426,6 +508,16 @@ impl Quantity {
 			#[allow(unreachable_patterns)]
 			_ => "Unknown".to_owned(),
 		}
+	}
+	/// Constructs a new Unbounded-variant Quantity
+	#[uniffi::constructor]
+	pub fn unbounded() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::offer::Quantity::Unbounded) }
+	}
+	/// Constructs a new One-variant Quantity
+	#[uniffi::constructor]
+	pub fn one() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::offer::Quantity::One) }
 	}
 }
 

@@ -20,6 +20,12 @@ pub struct TaggedHash {
 }
 #[uniffi::export]
 impl TaggedHash {
+	/// Returns the digest to sign.
+	pub fn as_digest(&self) -> bitcoin::secp256k1::Message {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_digest();
+		Clone::clone(ret)
+	}
 	/// Returns the tag used in the tagged hash.
 	pub fn tag(&self) -> String {
 		let mut this_lock = self.inner.read().unwrap();
@@ -50,6 +56,11 @@ impl SignError {
 			#[allow(unreachable_patterns)]
 			_ => "Unknown".to_owned(),
 		}
+	}
+	/// Constructs a new Signing-variant SignError
+	#[uniffi::constructor]
+	pub fn signing() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::merkle::SignError::Signing) }
 	}
 }
 

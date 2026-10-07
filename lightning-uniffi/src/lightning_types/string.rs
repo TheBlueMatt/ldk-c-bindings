@@ -16,6 +16,13 @@ pub struct UntrustedString {
 }
 #[uniffi::export]
 impl UntrustedString {
+	/// Constructs a new UntrustedString given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: String) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_types::string::UntrustedString(
+			a_arg,
+		)) }
+	}
 	/// Constructs a UntrustedString with sane defaults
 	#[uniffi::constructor]
 	pub fn default() -> Self {
@@ -36,5 +43,13 @@ impl UntrustedString {
 	/// Get the string representation of a UntrustedString
 	pub fn to_str(&self) -> String {
 		format!("{}", &*self.inner.read().unwrap())
+	}
+	pub fn get_a(&self) -> String {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.0;
+		inner_val.clone()
+	}
+	pub fn set_a(&self, val: String) {
+		self.inner.write().unwrap().0 = val;
 	}
 }

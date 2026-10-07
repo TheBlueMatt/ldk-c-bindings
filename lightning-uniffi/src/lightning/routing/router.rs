@@ -1097,3 +1097,16 @@ impl Payee {
 		}
 	}
 }
+
+/// Construct a route from us (payer) to the target node (payee) via the given hops (which should
+/// exclude the payer, but include the payee). This may be useful, e.g., for probing the chosen path.
+///
+/// Re-uses logic from `find_route`, so the restrictions described there also apply here.
+#[uniffi::export]
+pub fn build_route_from_hops(our_node_pubkey: bitcoin::secp256k1::PublicKey, hops: Vec<bitcoin::secp256k1::PublicKey>, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, random_seed_bytes: Vec<u8>) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::LdkError> {
+	let mut ret = lightning::routing::router::build_route_from_hops(&our_node_pubkey, &hops.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..], &*route_params.inner.read().unwrap(), &*network_graph.inner, std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), &(random_seed_bytes.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
+	match ret {
+		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::routing::router::Route { inner: std::sync::RwLock::new(res) })),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}

@@ -39,7 +39,7 @@ pub trait DNSResolverMessageHandler: Send + Sync {
 	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
 	fn handle_dnssec_proof(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>);
 	/// Release any [`DNSResolverMessage`]s that need to be sent.
-	fn d_n_s_resolver_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions>;
+	fn dns_resolver_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of DNSResolverMessageHandler,
@@ -59,7 +59,7 @@ impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DNS
 		ret
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.inner.d_n_s_resolver_message_handler_release_pending_messages();
+		let mut ret = self.inner.dns_resolver_message_handler_release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }
@@ -92,10 +92,17 @@ impl DNSResolverMessage {
 	}
 }
 
-/// Serialize the DNSResolverMessage into a byte array which can be read by d_n_s_resolver_message_read
+/// Serialize the DNSResolverMessage into a byte array which can be read by dns_resolver_message_read
 #[uniffi::export]
-pub fn d_n_s_resolver_message_write(obj: crate::lightning::onion_message::dns_resolution::DNSResolverMessage) -> Vec<u8> {
+pub fn dns_resolver_message_write(obj: crate::lightning::onion_message::dns_resolution::DNSResolverMessage) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Returns whether `tlv_type` corresponds to a TLV record for DNS Resolvers.
+#[uniffi::export]
+pub fn dns_resolver_message_is_known_type(tlv_type: u64) -> bool {
+	let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessage::is_known_type(tlv_type);
+	ret
 }
 
 /// A message which is sent to a DNSSEC prover requesting a DNSSEC proof for the given name.

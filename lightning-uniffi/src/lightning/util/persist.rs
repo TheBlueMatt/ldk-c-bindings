@@ -215,6 +215,33 @@ impl lightning::util::persist::MigratableKVStore for MigratableKVStoreAdapter {
 	}
 }
 
+/// Migrates all data from one store to another.
+///
+/// This operation assumes that `target_store` is empty, i.e., any data present under copied keys
+/// might get overriden. User must ensure `source_store` is not modified during operation,
+/// otherwise no consistency guarantees can be given.
+///
+/// Will abort and return an error if any IO operation fails. Note that in this case the
+/// `target_store` might get left in an intermediate state.
+#[uniffi::export]
+pub fn migrate_kv_store_data(source_store: std::sync::Arc<dyn crate::lightning::util::persist::MigratableKVStore>, target_store: std::sync::Arc<dyn crate::lightning::util::persist::MigratableKVStore>) -> Result<(), crate::LdkError> {
+	let mut ret = lightning::util::persist::migrate_kv_store_data(&mut (crate::lightning::util::persist::MigratableKVStoreAdapter { inner: source_store }), &mut (crate::lightning::util::persist::MigratableKVStoreAdapter { inner: target_store }));
+	match ret {
+		Ok(res) => Ok(()),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Read previously persisted [`ChannelMonitor`]s from the store.
+#[uniffi::export]
+pub fn read_channel_monitors(kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, signer_provider: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>) -> Result<Vec<crate::tuples::TupleBlockHashChannelMonitor>, crate::LdkError> {
+	let mut ret = lightning::util::persist::read_channel_monitors(std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), std::sync::Arc::new(crate::lightning::sign::SignerProviderAdapter { inner: signer_provider }));
+	match ret {
+		Ok(res) => Ok(res.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleBlockHashChannelMonitor { a: orig_a, b: std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(orig_b) }), } }).collect()),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Implements [`Persist`] in a way that writes and reads both [`ChannelMonitor`]s and
 /// [`ChannelMonitorUpdate`]s.
 ///
@@ -459,6 +486,12 @@ impl MonitorName {
 	}
 }
 
+/// Get the string representation of a MonitorName
+#[uniffi::export]
+pub fn monitor_name_to_str(obj: crate::lightning::util::persist::MonitorName) -> String {
+	format!("{}", obj.into_native())
+}
+
 /// A struct representing a name for a channel monitor update.
 ///
 /// [`UpdateName`] is primarily used within the [`MonitorUpdatingPersister`] in
@@ -499,6 +532,11 @@ pub struct UpdateName {
 }
 #[uniffi::export]
 impl UpdateName {
+	/// Constructs a UpdateName from a U64
+	#[uniffi::constructor]
+	pub fn from_u64(value: u64) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::persist::UpdateName::from(value)) }
+	}
 	pub fn get_a(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.0;

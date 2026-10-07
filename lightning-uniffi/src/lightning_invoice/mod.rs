@@ -27,6 +27,10 @@ pub struct Bolt11ParseError {
 }
 #[uniffi::export]
 impl Bolt11ParseError {
+	/// Get the string representation of a Bolt11ParseError
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -63,6 +67,72 @@ impl Bolt11ParseError {
 			Some((*b) as u64)
 		} else { None }
 	}
+	/// Returns the c of a InvalidSliceLength, or None for other variants
+	pub fn invalid_slice_length_c(&self) -> Option<String> {
+		if let lightning_invoice::Bolt11ParseError::InvalidSliceLength(_, _, c, ..) = &*self.inner.read().unwrap() {
+			Some((*c).to_owned())
+		} else { None }
+	}
+	/// Constructs a new BadPrefix-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn bad_prefix() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::BadPrefix) }
+	}
+	/// Constructs a new UnknownCurrency-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn unknown_currency() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::UnknownCurrency) }
+	}
+	/// Constructs a new UnknownSiPrefix-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn unknown_si_prefix() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::UnknownSiPrefix) }
+	}
+	/// Constructs a new MalformedHRP-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn malformed_hrp() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::MalformedHRP) }
+	}
+	/// Constructs a new TooShortDataPart-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn too_short_data_part() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::TooShortDataPart) }
+	}
+	/// Constructs a new UnexpectedEndOfTaggedFields-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn unexpected_end_of_tagged_fields() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::UnexpectedEndOfTaggedFields) }
+	}
+	/// Constructs a new PaddingError-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn padding_error() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::PaddingError) }
+	}
+	/// Constructs a new IntegerOverflowError-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn integer_overflow_error() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::IntegerOverflowError) }
+	}
+	/// Constructs a new InvalidSegWitProgramLength-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn invalid_seg_wit_program_length() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidSegWitProgramLength) }
+	}
+	/// Constructs a new InvalidPubKeyHashLength-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn invalid_pub_key_hash_length() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidPubKeyHashLength) }
+	}
+	/// Constructs a new InvalidScriptHashLength-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn invalid_script_hash_length() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidScriptHashLength) }
+	}
+	/// Constructs a new Skip-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn skip() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::Skip) }
+	}
 }
 
 /// Indicates that something went wrong while parsing or validating the invoice. Parsing errors
@@ -94,6 +164,12 @@ impl ParseOrSemanticError {
 	}
 }
 
+/// Get the string representation of a ParseOrSemanticError
+#[uniffi::export]
+pub fn parse_or_semantic_error_to_str(obj: crate::lightning_invoice::ParseOrSemanticError) -> String {
+	format!("{}", obj.into_native())
+}
+
 /// Represents a syntactically and semantically correct lightning BOLT11 invoice.
 ///
 /// There are three ways to construct a `Bolt11Invoice`:
@@ -109,6 +185,18 @@ pub struct Bolt11Invoice {
 }
 #[uniffi::export]
 impl Bolt11Invoice {
+	/// Parse a Bolt11Invoice from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+		match <lightning_invoice::Bolt11Invoice as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the string representation of a Bolt11Invoice
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// The hash of the [`RawBolt11Invoice`] that was signed.
 	pub fn signable_hash(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -262,6 +350,26 @@ impl Bolt11Invoice {
 		let mut ret = this_lock.min_final_cltv_expiry_delta();
 		ret
 	}
+	/// Returns a list of all fallback addresses as [`Address`]es
+	pub fn fallback_addresses(&self) -> Vec<bitcoin::Address> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallback_addresses();
+		ret.into_iter().map(|inner_ret| inner_ret).collect()
+	}
+	/// Returns the first fallback address as an [`Address`].
+	///
+	/// See [`Self::fallback_addresses`] to fetch all addresses of known type.
+	pub fn first_fallback_address(&self) -> Option<bitcoin::Address> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.first_fallback_address();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Returns a list of all routes included in the invoice
+	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.private_routes();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning_invoice::PrivateRoute { inner: std::sync::RwLock::new(Clone::clone(inner_ret)) })).collect()
+	}
 	/// Returns a list of all routes included in the invoice as the underlying hints
 	pub fn route_hints(&self) -> Vec<std::sync::Arc<crate::lightning_types::routing::RouteHint>> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -310,6 +418,12 @@ impl Bolt11InvoiceDescription {
 	}
 }
 
+/// Get the string representation of a Bolt11InvoiceDescription
+#[uniffi::export]
+pub fn bolt11_invoice_description_to_str(obj: crate::lightning_invoice::Bolt11InvoiceDescription) -> String {
+	format!("{}", obj.into_native())
+}
+
 /// Represents a signed [`RawBolt11Invoice`] with cached hash. The signature is not checked and may be
 /// invalid.
 ///
@@ -322,6 +436,18 @@ pub struct SignedRawBolt11Invoice {
 }
 #[uniffi::export]
 impl SignedRawBolt11Invoice {
+	/// Parse a SignedRawBolt11Invoice from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+		match <lightning_invoice::SignedRawBolt11Invoice as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the string representation of a SignedRawBolt11Invoice
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// Disassembles the `SignedRawBolt11Invoice` into its three parts:
 	///  1. raw invoice
 	///  2. hash of the raw invoice
@@ -439,6 +565,11 @@ impl RawBolt11Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.features();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.private_routes();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning_invoice::PrivateRoute { inner: std::sync::RwLock::new(Clone::clone(inner_ret)) })).collect()
 	}
 	/// Returns `None` if no amount is set or on overflow.
 	pub fn amount_pico_btc(&self) -> Option<u64> {
@@ -580,6 +711,30 @@ impl SiPrefix {
 	}
 }
 
+/// Parse a SiPrefix from its string representation
+#[uniffi::export]
+pub fn si_prefix_from_str(s: String) -> Result<crate::lightning_invoice::SiPrefix, crate::LdkError> {
+	match <lightning_invoice::SiPrefix as core::str::FromStr>::from_str(&s) {
+		Ok(res) => Ok(crate::lightning_invoice::SiPrefix::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Get the string representation of a SiPrefix
+#[uniffi::export]
+pub fn si_prefix_to_str(obj: crate::lightning_invoice::SiPrefix) -> String {
+	format!("{}", obj.into_native())
+}
+
+/// Returns the multiplier to go from a BTC value to picoBTC implied by this SiPrefix.
+/// This is effectively 10^12 * the prefix multiplier
+#[uniffi::export]
+pub fn si_prefix_multiplier(this: crate::lightning_invoice::SiPrefix) -> u64 {
+	let this_native = this.into_native();
+	let mut ret = lightning_invoice::SiPrefix::multiplier(&this_native);
+	ret
+}
+
 /// Enum representing the crypto currencies (or networks) supported by this library
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Currency {
@@ -617,6 +772,18 @@ impl Currency {
 			Currency::Signet => lightning_invoice::Currency::Signet,
 		}
 	}
+}
+
+/// Constructs a Currency from a Network
+#[uniffi::export]
+pub fn currency_from_network(value: bitcoin::network::Network) -> crate::lightning_invoice::Currency {
+	crate::lightning_invoice::Currency::from_native(&lightning_invoice::Currency::from(value))
+}
+
+/// Get the string representation of a Currency
+#[uniffi::export]
+pub fn currency_to_str(obj: crate::lightning_invoice::Currency) -> String {
+	format!("{}", obj.into_native())
 }
 
 /// SHA-256 hash
@@ -703,6 +870,11 @@ impl PayeePubKey {
 			a_arg,
 		)) }
 	}
+	/// Constructs a PayeePubKey from a PublicKey
+	#[uniffi::constructor]
+	pub fn from_public_key(value: bitcoin::secp256k1::PublicKey) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::PayeePubKey::from(value)) }
+	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.0;
@@ -774,28 +946,39 @@ impl MinFinalCltvExpiryDelta {
 }
 
 /// Fallback address in case no LN payment is possible
-#[derive(uniffi::Object)]
-pub struct Fallback {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning_invoice::Fallback>,
+#[derive(Clone, uniffi::Enum)]
+pub enum Fallback {
+	SegWitProgram {
+		version: bitcoin::WitnessVersion,
+		program: Vec<u8>,
+	},
+	PubKeyHash(bitcoin::PubkeyHash),
+	ScriptHash(bitcoin::ScriptHash),
 }
-#[uniffi::export]
 impl Fallback {
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning_invoice::Fallback::SegWitProgram { .. } => "SegWitProgram".to_owned(),
-			lightning_invoice::Fallback::PubKeyHash(..) => "PubKeyHash".to_owned(),
-			lightning_invoice::Fallback::ScriptHash(..) => "ScriptHash".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_invoice::Fallback) -> Self {
+		match native {
+			lightning_invoice::Fallback::SegWitProgram { version, program, .. } => Fallback::SegWitProgram {
+				version: Clone::clone(version),
+				program: program.clone(),
+			},
+			lightning_invoice::Fallback::PubKeyHash(orig_a, ..) => Fallback::PubKeyHash(Clone::clone(orig_a)),
+			lightning_invoice::Fallback::ScriptHash(orig_a, ..) => Fallback::ScriptHash(Clone::clone(orig_a)),
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of Fallback are mapped"),
 		}
 	}
-	/// Returns the program of a SegWitProgram, or None for other variants
-	pub fn seg_wit_program_program(&self) -> Option<Vec<u8>> {
-		if let lightning_invoice::Fallback::SegWitProgram { program, .. } = &*self.inner.read().unwrap() {
-			Some(program.clone())
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning_invoice::Fallback {
+		match self {
+			Fallback::SegWitProgram { version, program, } => lightning_invoice::Fallback::SegWitProgram {
+				version: version,
+				program: program,
+			},
+			Fallback::PubKeyHash(orig_a) => lightning_invoice::Fallback::PubKeyHash(orig_a),
+			Fallback::ScriptHash(orig_a) => lightning_invoice::Fallback::ScriptHash(orig_a),
+		}
 	}
 }
 
@@ -896,6 +1079,12 @@ impl CreationError {
 	}
 }
 
+/// Get the string representation of a CreationError
+#[uniffi::export]
+pub fn creation_error_to_str(obj: crate::lightning_invoice::CreationError) -> String {
+	format!("{}", obj.into_native())
+}
+
 /// Errors that may occur when converting a [`RawBolt11Invoice`] to a [`Bolt11Invoice`]. They relate to
 /// the requirements sections in BOLT #11
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -951,4 +1140,10 @@ impl Bolt11SemanticError {
 			Bolt11SemanticError::ImpreciseAmount => lightning_invoice::Bolt11SemanticError::ImpreciseAmount,
 		}
 	}
+}
+
+/// Get the string representation of a Bolt11SemanticError
+#[uniffi::export]
+pub fn bolt11_semantic_error_to_str(obj: crate::lightning_invoice::Bolt11SemanticError) -> String {
+	format!("{}", obj.into_native())
 }

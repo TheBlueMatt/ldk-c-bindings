@@ -76,8 +76,39 @@ impl BackgroundProcessor {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	#[uniffi::constructor]
-	pub fn start(kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, event_handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, onion_messenger: std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>, gossip_sync: Option<std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>>, peer_manager: std::sync::Arc<crate::lightning::ln::peer_handler::PeerManager>, sweeper: Option<std::sync::Arc<crate::lightning::util::sweep::OutputSweeperSync>>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, scorer: Option<std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScorer>>) -> Self {
-		let mut ret = <lightning_background_processor::BackgroundProcessor>::start(std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), crate::lightning::events::EventHandlerAdapter { inner: event_handler }, std::sync::Arc::clone(&chain_monitor.inner), std::sync::Arc::clone(&channel_manager.inner), std::sync::Arc::clone(&onion_messenger.inner), match gossip_sync { Some(gs) => lightning_background_processor::GossipSync::<std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>::P2P(std::sync::Arc::clone(&gs.inner)), None => lightning_background_processor::GossipSync::<std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>::None }, std::sync::Arc::clone(&peer_manager.inner), sweeper.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), scorer.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)));
+	pub fn start(kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, event_handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, onion_messenger: std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>, gossip_sync: crate::lightning_background_processor::GossipSync, peer_manager: std::sync::Arc<crate::lightning::ln::peer_handler::PeerManager>, sweeper: Option<std::sync::Arc<crate::lightning::util::sweep::OutputSweeperSync>>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, scorer: Option<std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScorer>>) -> Self {
+		let mut ret = <lightning_background_processor::BackgroundProcessor>::start(std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), crate::lightning::events::EventHandlerAdapter { inner: event_handler }, std::sync::Arc::clone(&chain_monitor.inner), std::sync::Arc::clone(&channel_manager.inner), std::sync::Arc::clone(&onion_messenger.inner), gossip_sync.into_native(), std::sync::Arc::clone(&peer_manager.inner), sweeper.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), scorer.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)));
 		Self { inner: std::sync::RwLock::new(ret) }
+	}
+}
+
+/// Either [`P2PGossipSync`] or [`RapidGossipSync`].
+#[derive(Clone, uniffi::Enum)]
+pub enum GossipSync {
+	/// Gossip sync via the lightning peer-to-peer network as defined by BOLT 7.
+	P2P(std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>),
+	/// Rapid gossip sync from a trusted server.
+	Rapid(std::sync::Arc<crate::lightning_rapid_gossip_sync::RapidGossipSync>),
+	/// No gossip sync.
+	None,
+}
+impl GossipSync {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_background_processor::GossipSync<std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>) -> Self {
+		match native {
+			lightning_background_processor::GossipSync::P2P(orig_a, ..) => GossipSync::P2P(std::sync::Arc::new(crate::lightning::routing::gossip::P2PGossipSync { inner: std::sync::Arc::clone(orig_a) })),
+			lightning_background_processor::GossipSync::Rapid(orig_a, ..) => GossipSync::Rapid(std::sync::Arc::new(crate::lightning_rapid_gossip_sync::RapidGossipSync { inner: std::sync::Arc::clone(orig_a) })),
+			lightning_background_processor::GossipSync::None => GossipSync::None,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of GossipSync are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning_background_processor::GossipSync<std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>> {
+		match self {
+			GossipSync::P2P(orig_a) => lightning_background_processor::GossipSync::P2P(std::sync::Arc::clone(&orig_a.inner)),
+			GossipSync::Rapid(orig_a) => lightning_background_processor::GossipSync::Rapid(std::sync::Arc::clone(&orig_a.inner)),
+			GossipSync::None => lightning_background_processor::GossipSync::None,
+		}
 	}
 }

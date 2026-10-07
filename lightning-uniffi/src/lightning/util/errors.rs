@@ -111,8 +111,18 @@ impl APIError {
 	}
 }
 
-/// Serialize the APIError into a byte array which can be read by a_p_i_error_read
+/// Serialize the APIError into a byte array which can be read by api_error_read
 #[uniffi::export]
-pub fn a_p_i_error_write(obj: crate::lightning::util::errors::APIError) -> Vec<u8> {
+pub fn api_error_write(obj: crate::lightning::util::errors::APIError) -> Vec<u8> {
 	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a APIError from a byte array, created by api_error_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn api_error_read(ser: Vec<u8>) -> Result<Option<crate::lightning::util::errors::APIError>, crate::LdkError> {
+	match <lightning::util::errors::APIError as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::util::errors::APIError::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
 }

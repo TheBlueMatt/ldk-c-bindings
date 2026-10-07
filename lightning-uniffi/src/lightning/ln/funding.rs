@@ -169,6 +169,22 @@ impl FundingTxInput {
 		let mut ret = this_lock.outpoint();
 		ret
 	}
+	/// The sequence number to use in the [`TxIn`].
+	///
+	/// [`TxIn`]: bitcoin::TxIn
+	pub fn sequence(&self) -> bitcoin::Sequence {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.sequence();
+		ret
+	}
+	/// Sets the sequence number to use in the [`TxIn`].
+	///
+	/// [`TxIn`]: bitcoin::TxIn
+	pub fn set_sequence(&self, sequence: bitcoin::Sequence) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_sequence(sequence);
+		ret
+	}
 	/// Converts the [`FundingTxInput`] into a [`Utxo`] for coin selection.
 	pub fn into_utxo(&self) -> std::sync::Arc<crate::lightning::events::bump_transaction::Utxo> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());

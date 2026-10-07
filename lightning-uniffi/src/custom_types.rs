@@ -197,6 +197,114 @@ uniffi::custom_type!(LockTime, u32, {
 	try_lift: |v| Ok(bitcoin::locktime::absolute::LockTime::from_consensus(v)),
 });
 
+/// A bitcoin address, passed across the FFI as its string encoding. Note that the address's
+/// network is not checked when passed in.
+pub use bitcoin::Address;
+uniffi::custom_type!(Address, String, {
+	remote,
+	lower: |addr| addr.to_string(),
+	try_lift: |v| {
+		use core::str::FromStr;
+		Ok(bitcoin::Address::from_str(&v)?.assume_checked())
+	},
+});
+
+/// A transaction input witness, passed across the FFI in its consensus encoding.
+pub use bitcoin::Witness;
+uniffi::custom_type!(Witness, Vec<u8>, {
+	remote,
+	lower: |witness| bitcoin::consensus::serialize(&witness),
+	try_lift: |v| Ok(bitcoin::consensus::deserialize(&v)?),
+});
+
+/// A transaction input nSequence, passed across the FFI as its u32 value.
+pub use bitcoin::Sequence;
+uniffi::custom_type!(Sequence, u32, {
+	remote,
+	lower: |sequence| sequence.0,
+	try_lift: |v| Ok(bitcoin::Sequence(v)),
+});
+
+/// A 32-byte digest to be signed, passed across the FFI as its bytes.
+pub use bitcoin::secp256k1::Message;
+uniffi::custom_type!(Message, Vec<u8>, {
+	remote,
+	lower: |msg| <bitcoin::secp256k1::Message as AsRef<[u8; 32]>>::as_ref(&msg).to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::secp256k1::Message::from_digest(arr))
+	},
+});
+
+/// A (20-byte) hash of a public key, passed across the FFI as its bytes.
+pub use bitcoin::PubkeyHash;
+uniffi::custom_type!(PubkeyHash, Vec<u8>, {
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 20] = v[..].try_into()?;
+		Ok(bitcoin::PubkeyHash::from_byte_array(arr))
+	},
+});
+
+/// A (20-byte) segwit v0 hash of a public key, passed across the FFI as its bytes.
+pub use bitcoin::WPubkeyHash;
+uniffi::custom_type!(WPubkeyHash, Vec<u8>, {
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 20] = v[..].try_into()?;
+		Ok(bitcoin::WPubkeyHash::from_byte_array(arr))
+	},
+});
+
+/// A (20-byte) hash of a script, passed across the FFI as its bytes.
+pub use bitcoin::ScriptHash;
+uniffi::custom_type!(ScriptHash, Vec<u8>, {
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 20] = v[..].try_into()?;
+		Ok(bitcoin::ScriptHash::from_byte_array(arr))
+	},
+});
+
+/// A (32-byte) segwit v0 hash of a script, passed across the FFI as its bytes.
+pub use bitcoin::WScriptHash;
+uniffi::custom_type!(WScriptHash, Vec<u8>, {
+	remote,
+	lower: |hash| hash.to_byte_array().to_vec(),
+	try_lift: |v| {
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(bitcoin::WScriptHash::from_byte_array(arr))
+	},
+});
+
+/// A segwit witness version, passed across the FFI as its number (0-16).
+pub use bitcoin::WitnessVersion;
+uniffi::custom_type!(WitnessVersion, u8, {
+	remote,
+	lower: |version| version.to_num(),
+	try_lift: |v| Ok(bitcoin::WitnessVersion::try_from(v)?),
+});
+
+/// A segwit witness program, passed across the FFI as its version number (one byte) followed
+/// by the program bytes.
+pub use bitcoin::WitnessProgram;
+uniffi::custom_type!(WitnessProgram, Vec<u8>, {
+	remote,
+	lower: |program| {
+		let mut v = vec![program.version().to_num()];
+		v.extend_from_slice(program.program().as_bytes());
+		v
+	},
+	try_lift: |v| {
+		// (An empty encoding fails the version parse below)
+		let version = bitcoin::WitnessVersion::try_from(*v.get(0).unwrap_or(&255))?;
+		Ok(bitcoin::WitnessProgram::new(version, &v[1..])?)
+	},
+});
+
 /// A filesystem path, passed across the FFI as a (UTF-8) string.
 pub use std::path::PathBuf;
 uniffi::custom_type!(PathBuf, String, {

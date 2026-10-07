@@ -69,6 +69,22 @@ impl InboundHTLCStateDetails {
 	}
 }
 
+/// Serialize the InboundHTLCStateDetails into a byte array which can be read by inbound_htlc_state_details_read
+#[uniffi::export]
+pub fn inbound_htlc_state_details_write(obj: crate::lightning::ln::channel_state::InboundHTLCStateDetails) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a InboundHTLCStateDetails from a byte array, created by inbound_htlc_state_details_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn inbound_htlc_state_details_read(ser: Vec<u8>) -> Result<Option<crate::lightning::ln::channel_state::InboundHTLCStateDetails>, crate::LdkError> {
+	match <lightning::ln::channel_state::InboundHTLCStateDetails as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::ln::channel_state::InboundHTLCStateDetails::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Exposes details around pending inbound HTLCs.
 #[derive(uniffi::Object)]
 pub struct InboundHTLCDetails {
@@ -260,6 +276,22 @@ impl OutboundHTLCStateDetails {
 			OutboundHTLCStateDetails::AwaitingRemoteRevokeToRemoveSuccess => lightning::ln::channel_state::OutboundHTLCStateDetails::AwaitingRemoteRevokeToRemoveSuccess,
 			OutboundHTLCStateDetails::AwaitingRemoteRevokeToRemoveFailure => lightning::ln::channel_state::OutboundHTLCStateDetails::AwaitingRemoteRevokeToRemoveFailure,
 		}
+	}
+}
+
+/// Serialize the OutboundHTLCStateDetails into a byte array which can be read by outbound_htlc_state_details_read
+#[uniffi::export]
+pub fn outbound_htlc_state_details_write(obj: crate::lightning::ln::channel_state::OutboundHTLCStateDetails) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a OutboundHTLCStateDetails from a byte array, created by outbound_htlc_state_details_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn outbound_htlc_state_details_read(ser: Vec<u8>) -> Result<Option<crate::lightning::ln::channel_state::OutboundHTLCStateDetails>, crate::LdkError> {
+	match <lightning::ln::channel_state::OutboundHTLCStateDetails as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::ln::channel_state::OutboundHTLCStateDetails::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }
 
@@ -1317,5 +1349,20 @@ impl ChannelShutdownState {
 			ChannelShutdownState::NegotiatingClosingFee => lightning::ln::channel_state::ChannelShutdownState::NegotiatingClosingFee,
 			ChannelShutdownState::ShutdownComplete => lightning::ln::channel_state::ChannelShutdownState::ShutdownComplete,
 		}
+	}
+}
+
+/// Serialize the ChannelShutdownState into a byte array which can be read by channel_shutdown_state_read
+#[uniffi::export]
+pub fn channel_shutdown_state_write(obj: crate::lightning::ln::channel_state::ChannelShutdownState) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a ChannelShutdownState from a byte array, created by channel_shutdown_state_write
+#[uniffi::export]
+pub fn channel_shutdown_state_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channel_state::ChannelShutdownState, crate::LdkError> {
+	match <lightning::ln::channel_state::ChannelShutdownState as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::ln::channel_state::ChannelShutdownState::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }

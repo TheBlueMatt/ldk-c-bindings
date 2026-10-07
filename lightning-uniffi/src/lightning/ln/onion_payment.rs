@@ -39,4 +39,28 @@ impl InboundHTLCErr {
 	pub fn set_err_data(&self, val: Vec<u8>) {
 		self.inner.write().unwrap().err_data = val;
 	}
+	/// Error message text.
+	pub fn get_msg(&self) -> String {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.msg;
+		(*inner_val).to_owned()
+	}
+}
+
+/// Peel one layer off an incoming onion, returning a [`PendingHTLCInfo`] that contains information
+/// about the intended next-hop for the HTLC.
+///
+/// This does all the relevant context-free checks that LDK requires for payment relay or
+/// acceptance. If the payment is to be received, and the amount matches the expected amount for
+/// a given invoice, this indicates the [`msgs::UpdateAddHTLC`], once fully committed in the
+/// channel, will generate an [`Event::PaymentClaimable`].
+///
+/// [`Event::PaymentClaimable`]: crate::events::Event::PaymentClaimable
+#[uniffi::export]
+pub fn peel_payment_onion(msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, cur_height: u32, allow_skimmed_fees: bool) -> Result<std::sync::Arc<crate::lightning::ln::channelmanager::PendingHTLCInfo>, crate::LdkError> {
+	let mut ret = lightning::ln::onion_payment::peel_payment_onion(&*msg.inner.read().unwrap(), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), &bitcoin::secp256k1::global::SECP256K1, cur_height, allow_skimmed_fees);
+	match ret {
+		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::channelmanager::PendingHTLCInfo { inner: std::sync::RwLock::new(res) })),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
 }

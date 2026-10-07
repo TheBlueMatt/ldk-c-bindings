@@ -55,6 +55,19 @@ impl Level {
 	}
 }
 
+/// Get the string representation of a Level
+#[uniffi::export]
+pub fn level_to_str(obj: crate::lightning::util::logger::Level) -> String {
+	format!("{}", obj.into_native())
+}
+
+/// Returns the most verbose logging level.
+#[uniffi::export]
+pub fn level_max() -> crate::lightning::util::logger::Level {
+	let mut ret = lightning::util::logger::Level::max();
+	crate::lightning::util::logger::Level::from_native(&ret)
+}
+
 /// A Record, unit of logging output with Metadata to enable filtering
 /// Module_path, file, line to inform on log's source
 #[derive(uniffi::Object)]
@@ -113,6 +126,18 @@ impl Record {
 	/// The message body.
 	pub fn set_args(&self, val: String) {
 		self.inner.write().unwrap().args = val;
+	}
+	/// The module path of the message.
+	pub fn get_module_path(&self) -> String {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.module_path;
+		(*inner_val).to_owned()
+	}
+	/// The source file containing the message.
+	pub fn get_file(&self) -> String {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.file;
+		(*inner_val).to_owned()
 	}
 	/// The line containing the message.
 	pub fn get_line(&self) -> u32 {

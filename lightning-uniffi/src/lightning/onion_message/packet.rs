@@ -80,3 +80,85 @@ impl Packet {
 		Ok(())
 	}
 }
+
+/// The contents of an [`OnionMessage`] as read from the wire.
+///
+/// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+#[derive(Clone, uniffi::Enum)]
+pub enum ParsedOnionMessageContents {
+	/// A message related to BOLT 12 Offers.
+	Offers(crate::lightning::onion_message::offers::OffersMessage),
+	/// A message related to async payments.
+	AsyncPayments(crate::lightning::onion_message::async_payments::AsyncPaymentsMessage),
+	/// A message requesting or providing a DNSSEC proof
+	DNSResolver(crate::lightning::onion_message::dns_resolution::DNSResolverMessage),
+	/// A custom onion message specified by the user.
+	Custom(std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>),
+}
+impl ParsedOnionMessageContents {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::onion_message::packet::ParsedOnionMessageContents<crate::lightning::onion_message::packet::OnionMessageContentsAdapter>) -> Self {
+		match native {
+			lightning::onion_message::packet::ParsedOnionMessageContents::Offers(orig_a, ..) => ParsedOnionMessageContents::Offers(crate::lightning::onion_message::offers::OffersMessage::from_native(orig_a)),
+			lightning::onion_message::packet::ParsedOnionMessageContents::AsyncPayments(orig_a, ..) => ParsedOnionMessageContents::AsyncPayments(crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(orig_a)),
+			lightning::onion_message::packet::ParsedOnionMessageContents::DNSResolver(orig_a, ..) => ParsedOnionMessageContents::DNSResolver(crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(orig_a)),
+			lightning::onion_message::packet::ParsedOnionMessageContents::Custom(orig_a, ..) => ParsedOnionMessageContents::Custom(std::sync::Arc::clone(&orig_a.inner)),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of ParsedOnionMessageContents are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::onion_message::packet::ParsedOnionMessageContents<crate::lightning::onion_message::packet::OnionMessageContentsAdapter> {
+		match self {
+			ParsedOnionMessageContents::Offers(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::Offers(orig_a.into_native()),
+			ParsedOnionMessageContents::AsyncPayments(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::AsyncPayments(orig_a.into_native()),
+			ParsedOnionMessageContents::DNSResolver(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::DNSResolver(orig_a.into_native()),
+			ParsedOnionMessageContents::Custom(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::Custom(crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: orig_a }),
+		}
+	}
+}
+
+/// Serialize the ParsedOnionMessageContents into a byte array which can be read by parsed_onion_message_contents_read
+#[uniffi::export]
+pub fn parsed_onion_message_contents_write(obj: crate::lightning::onion_message::packet::ParsedOnionMessageContents) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// The contents of an onion message.
+#[uniffi::export(with_foreign)]
+pub trait OnionMessageContents: Send + Sync {
+	/// Returns the TLV type identifying the message contents. MUST be >= 64.
+	fn tlv_type(&self) -> u64;
+	/// Returns the message type
+	fn msg_type(&self) -> String;
+	/// Serialize the object into a byte array (its native serialized form)
+	fn write(&self) -> Vec<u8>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of OnionMessageContents,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct OnionMessageContentsAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn OnionMessageContents>,
+}
+impl core::fmt::Debug for OnionMessageContentsAdapter {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str("OnionMessageContentsAdapter")
+	}
+}
+impl lightning::onion_message::packet::OnionMessageContents for OnionMessageContentsAdapter {
+	fn tlv_type(&self) -> u64 {
+		let mut ret = self.inner.tlv_type();
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = self.inner.msg_type();
+		ret
+	}
+}
+impl lightning::util::ser::Writeable for OnionMessageContentsAdapter {
+	fn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {
+		w.write_all(&self.inner.write())
+	}
+}

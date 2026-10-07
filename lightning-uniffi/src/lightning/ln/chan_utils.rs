@@ -87,6 +87,13 @@ impl HTLCClaim {
 	}
 }
 
+/// Check if a given input witness attempts to claim a HTLC.
+#[uniffi::export]
+pub fn htlc_claim_from_witness(witness: bitcoin::Witness) -> Option<crate::lightning::ln::chan_utils::HTLCClaim> {
+	let mut ret = lightning::ln::chan_utils::HTLCClaim::from_witness(&witness);
+	ret.map(|inner_ret| crate::lightning::ln::chan_utils::HTLCClaim::from_native(&inner_ret))
+}
+
 /// Build the commitment secret from the seed and the commitment number
 #[uniffi::export]
 pub fn build_commitment_secret(commitment_seed: Vec<u8>, idx: u64) -> Result<Vec<u8>, crate::LdkError> {
@@ -538,6 +545,13 @@ pub fn build_htlc_transaction(commitment_txid: bitcoin::hash_types::Txid, feerat
 	ret
 }
 
+/// Returns the witness required to satisfy and spend a HTLC input.
+#[uniffi::export]
+pub fn build_htlc_input_witness(local_sig: bitcoin::secp256k1::ecdsa::Signature, remote_sig: bitcoin::secp256k1::ecdsa::Signature, preimage: Option<lightning_types::payment::PaymentPreimage>, redeem_script: bitcoin::script::ScriptBuf, channel_type_features: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) -> bitcoin::Witness {
+	let mut ret = lightning::ln::chan_utils::build_htlc_input_witness(&local_sig, &remote_sig, &(preimage.map(|inner_arg| inner_arg)), &redeem_script, &*channel_type_features.inner.read().unwrap());
+	ret
+}
+
 /// Gets the witnessScript for the to_remote output when anchors are enabled.
 #[uniffi::export]
 pub fn get_to_countersigner_keyed_anchor_redeemscript(payment_point: bitcoin::secp256k1::PublicKey) -> bitcoin::script::ScriptBuf {
@@ -563,6 +577,14 @@ pub fn shared_anchor_script_pubkey() -> bitcoin::script::ScriptBuf {
 #[uniffi::export]
 pub fn get_keyed_anchor_redeemscript(funding_pubkey: bitcoin::secp256k1::PublicKey) -> bitcoin::script::ScriptBuf {
 	let mut ret = lightning::ln::chan_utils::get_keyed_anchor_redeemscript(&funding_pubkey);
+	ret
+}
+
+/// Returns the witness required to satisfy and spend a keyed anchor (non-zero-fee-commitments)
+/// input.
+#[uniffi::export]
+pub fn build_keyed_anchor_input_witness(funding_key: bitcoin::secp256k1::PublicKey, funding_sig: bitcoin::secp256k1::ecdsa::Signature) -> bitcoin::Witness {
+	let mut ret = lightning::ln::chan_utils::build_keyed_anchor_input_witness(&funding_key, &funding_sig);
 	ret
 }
 
@@ -722,6 +744,140 @@ impl ChannelTransactionParameters {
 		let mut ret = this_lock.counterparty_pubkeys();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// Get the channel pubkeys for the broadcaster
+	///
+	/// (Calls `broadcaster_pubkeys` on the native DirectedChannelTransactionParameters returned by `as_holder_broadcastable`, within this call.)
+	pub fn holder_broadcastable_broadcaster_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_holder_broadcastable(&*this_guard);
+		let mut ret = lock_guard.broadcaster_pubkeys();
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Get the channel pubkeys for the countersignatory
+	///
+	/// (Calls `countersignatory_pubkeys` on the native DirectedChannelTransactionParameters returned by `as_holder_broadcastable`, within this call.)
+	pub fn holder_broadcastable_countersignatory_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_holder_broadcastable(&*this_guard);
+		let mut ret = lock_guard.countersignatory_pubkeys();
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Get the contest delay applicable to the transactions.
+	/// Note that the contest delay was selected by the countersignatory.
+	///
+	/// (Calls `contest_delay` on the native DirectedChannelTransactionParameters returned by `as_holder_broadcastable`, within this call.)
+	pub fn holder_broadcastable_contest_delay(&self) -> u16 {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_holder_broadcastable(&*this_guard);
+		let mut ret = lock_guard.contest_delay();
+		ret
+	}
+	/// Whether the channel is outbound from the broadcaster.
+	///
+	/// The boolean representing the side that initiated the channel is
+	/// an input to the commitment number obscure factor computation.
+	///
+	/// (Calls `is_outbound` on the native DirectedChannelTransactionParameters returned by `as_holder_broadcastable`, within this call.)
+	pub fn holder_broadcastable_is_outbound(&self) -> bool {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_holder_broadcastable(&*this_guard);
+		let mut ret = lock_guard.is_outbound();
+		ret
+	}
+	/// The funding outpoint
+	///
+	/// (Calls `funding_outpoint` on the native DirectedChannelTransactionParameters returned by `as_holder_broadcastable`, within this call.)
+	pub fn holder_broadcastable_funding_outpoint(&self) -> bitcoin::transaction::OutPoint {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_holder_broadcastable(&*this_guard);
+		let mut ret = lock_guard.funding_outpoint();
+		ret
+	}
+	/// The type of channel these parameters are for
+	///
+	/// (Calls `channel_type_features` on the native DirectedChannelTransactionParameters returned by `as_holder_broadcastable`, within this call.)
+	pub fn holder_broadcastable_channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_holder_broadcastable(&*this_guard);
+		let mut ret = lock_guard.channel_type_features();
+		std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// The value locked in the channel, denominated in satoshis.
+	///
+	/// (Calls `channel_value_satoshis` on the native DirectedChannelTransactionParameters returned by `as_holder_broadcastable`, within this call.)
+	pub fn holder_broadcastable_channel_value_satoshis(&self) -> u64 {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_holder_broadcastable(&*this_guard);
+		let mut ret = lock_guard.channel_value_satoshis();
+		ret
+	}
+	/// Get the channel pubkeys for the broadcaster
+	///
+	/// (Calls `broadcaster_pubkeys` on the native DirectedChannelTransactionParameters returned by `as_counterparty_broadcastable`, within this call.)
+	pub fn counterparty_broadcastable_broadcaster_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_counterparty_broadcastable(&*this_guard);
+		let mut ret = lock_guard.broadcaster_pubkeys();
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Get the channel pubkeys for the countersignatory
+	///
+	/// (Calls `countersignatory_pubkeys` on the native DirectedChannelTransactionParameters returned by `as_counterparty_broadcastable`, within this call.)
+	pub fn counterparty_broadcastable_countersignatory_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_counterparty_broadcastable(&*this_guard);
+		let mut ret = lock_guard.countersignatory_pubkeys();
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Get the contest delay applicable to the transactions.
+	/// Note that the contest delay was selected by the countersignatory.
+	///
+	/// (Calls `contest_delay` on the native DirectedChannelTransactionParameters returned by `as_counterparty_broadcastable`, within this call.)
+	pub fn counterparty_broadcastable_contest_delay(&self) -> u16 {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_counterparty_broadcastable(&*this_guard);
+		let mut ret = lock_guard.contest_delay();
+		ret
+	}
+	/// Whether the channel is outbound from the broadcaster.
+	///
+	/// The boolean representing the side that initiated the channel is
+	/// an input to the commitment number obscure factor computation.
+	///
+	/// (Calls `is_outbound` on the native DirectedChannelTransactionParameters returned by `as_counterparty_broadcastable`, within this call.)
+	pub fn counterparty_broadcastable_is_outbound(&self) -> bool {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_counterparty_broadcastable(&*this_guard);
+		let mut ret = lock_guard.is_outbound();
+		ret
+	}
+	/// The funding outpoint
+	///
+	/// (Calls `funding_outpoint` on the native DirectedChannelTransactionParameters returned by `as_counterparty_broadcastable`, within this call.)
+	pub fn counterparty_broadcastable_funding_outpoint(&self) -> bitcoin::transaction::OutPoint {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_counterparty_broadcastable(&*this_guard);
+		let mut ret = lock_guard.funding_outpoint();
+		ret
+	}
+	/// The type of channel these parameters are for
+	///
+	/// (Calls `channel_type_features` on the native DirectedChannelTransactionParameters returned by `as_counterparty_broadcastable`, within this call.)
+	pub fn counterparty_broadcastable_channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_counterparty_broadcastable(&*this_guard);
+		let mut ret = lock_guard.channel_type_features();
+		std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// The value locked in the channel, denominated in satoshis.
+	///
+	/// (Calls `channel_value_satoshis` on the native DirectedChannelTransactionParameters returned by `as_counterparty_broadcastable`, within this call.)
+	pub fn counterparty_broadcastable_channel_value_satoshis(&self) -> u64 {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ChannelTransactionParameters>::as_counterparty_broadcastable(&*this_guard);
+		let mut ret = lock_guard.channel_value_satoshis();
+		ret
+	}
 }
 
 /// Late-bound per-channel counterparty data used to build transactions.
@@ -879,10 +1035,24 @@ impl BuiltCommitmentTransaction {
 	pub fn set_txid(&self, val: bitcoin::hash_types::Txid) {
 		self.inner.write().unwrap().txid = val;
 	}
+	/// Get the SIGHASH_ALL sighash value of the transaction.
+	///
+	/// This can be used to verify a signature.
+	pub fn get_sighash_all(&self, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64) -> bitcoin::secp256k1::Message {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.get_sighash_all(&funding_redeemscript, channel_value_satoshis);
+		ret
+	}
 	/// Signs the counterparty's commitment transaction.
 	pub fn sign_counterparty_commitment(&self, funding_key: bitcoin::secp256k1::SecretKey, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64) -> bitcoin::secp256k1::ecdsa::Signature {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.sign_counterparty_commitment(&funding_key, &funding_redeemscript, channel_value_satoshis, &bitcoin::secp256k1::global::SECP256K1);
+		ret
+	}
+	/// Signs the holder commitment transaction because we are about to broadcast it.
+	pub fn sign_holder_commitment(&self, funding_key: bitcoin::secp256k1::SecretKey, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> bitcoin::secp256k1::ecdsa::Signature {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.sign_holder_commitment(&funding_key, &funding_redeemscript, channel_value_satoshis, &(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source })), &bitcoin::secp256k1::global::SECP256K1);
 		ret
 	}
 }
@@ -915,6 +1085,38 @@ impl ClosingTransaction {
 	pub fn to_counterparty_value_sat(&self) -> u64 {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.to_counterparty_value_sat();
+		ret
+	}
+	/// The destination of the holder's output
+	pub fn to_holder_script(&self) -> bitcoin::script::ScriptBuf {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.to_holder_script();
+		ret.to_owned()
+	}
+	/// The destination of the counterparty's output
+	pub fn to_counterparty_script(&self) -> bitcoin::script::ScriptBuf {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.to_counterparty_script();
+		ret.to_owned()
+	}
+	/// The pre-built Bitcoin commitment transaction
+	///
+	/// (Calls `built_transaction` on the native TrustedClosingTransaction returned by `trust`, within this call.)
+	pub fn built_transaction(&self) -> bitcoin::transaction::Transaction {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ClosingTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.built_transaction();
+		Clone::clone(ret)
+	}
+	/// Get the SIGHASH_ALL sighash value of the transaction.
+	///
+	/// This can be used to verify a signature.
+	///
+	/// (Calls `get_sighash_all` on the native TrustedClosingTransaction returned by `trust`, within this call.)
+	pub fn get_sighash_all(&self, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64) -> bitcoin::secp256k1::Message {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ClosingTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.get_sighash_all(&funding_redeemscript, channel_value_satoshis);
 		ret
 	}
 }
@@ -976,6 +1178,81 @@ impl CommitmentTransaction {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.negotiated_feerate_per_kw();
 		ret
+	}
+	/// The transaction ID of the built Bitcoin transaction
+	///
+	/// (Calls `txid` on the native TrustedCommitmentTransaction returned by `trust`, within this call.)
+	pub fn txid(&self) -> bitcoin::hash_types::Txid {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::CommitmentTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.txid();
+		ret
+	}
+	/// The pre-built Bitcoin commitment transaction
+	///
+	/// (Calls `built_transaction` on the native TrustedCommitmentTransaction returned by `trust`, within this call.)
+	pub fn built_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::BuiltCommitmentTransaction> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::CommitmentTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.built_transaction();
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::BuiltCommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// The pre-calculated transaction creation public keys.
+	///
+	/// (Calls `keys` on the native TrustedCommitmentTransaction returned by `trust`, within this call.)
+	pub fn keys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::TxCreationKeys> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::CommitmentTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.keys();
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::TxCreationKeys { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Should anchors be used.
+	///
+	/// (Calls `channel_type_features` on the native TrustedCommitmentTransaction returned by `trust`, within this call.)
+	pub fn channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::CommitmentTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.channel_type_features();
+		std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Returns the index of the revokeable output, i.e. the `to_local` output sending funds to
+	/// the broadcaster, in the built transaction, if any exists.
+	///
+	/// There are two cases where this may return `None`:
+	/// - The balance of the revokeable output is below the dust limit (only found on commitments
+	/// early in the channel's lifetime, i.e. before the channel reserve is met).
+	/// - This commitment was created before LDK 0.0.117. In this case, the
+	/// commitment transaction previously didn't contain enough information to locate the
+	/// revokeable output.
+	///
+	/// (Calls `revokeable_output_index` on the native TrustedCommitmentTransaction returned by `trust`, within this call.)
+	pub fn revokeable_output_index(&self) -> Option<u64> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::CommitmentTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.revokeable_output_index();
+		ret.map(|inner_ret| inner_ret as u64)
+	}
+	/// Helper method to build an unsigned justice transaction spending the revokeable
+	/// `to_local` output to a destination script. Fee estimation accounts for the expected
+	/// revocation witness data that will be added when signed.
+	///
+	/// This method will error if the given fee rate results in a fee greater than the value
+	/// of the output being spent, or if there exists no revokeable `to_local` output on this
+	/// commitment transaction. See [`Self::revokeable_output_index`] for more details.
+	///
+	/// The built transaction will allow fee bumping with RBF, and this method takes
+	/// `feerate_per_kw` as an input such that multiple copies of a justice transaction at different
+	/// fee rates may be built.
+	///
+	/// (Calls `build_to_local_justice_tx` on the native TrustedCommitmentTransaction returned by `trust`, within this call.)
+	pub fn build_to_local_justice_tx(&self, feerate_per_kw: u64, destination_script: bitcoin::script::ScriptBuf) -> Result<bitcoin::transaction::Transaction, crate::LdkError> {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::CommitmentTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.build_to_local_justice_tx(feerate_per_kw, destination_script);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 
