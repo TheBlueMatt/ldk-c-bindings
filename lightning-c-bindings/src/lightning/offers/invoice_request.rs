@@ -140,8 +140,8 @@ impl InvoiceRequestWithDerivedPayerSigningPubkeyBuilder {
 /// Builds a signed [`InvoiceRequest`] after checking for valid semantics.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_build_and_sign(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder) -> crate::c_types::derived::CResult_InvoiceRequestBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).build_and_sign();
+pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_build_and_sign(this_arg: &mut crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder) -> crate::c_types::derived::CResult_InvoiceRequestBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice_request::nativeInvoiceRequestWithDerivedPayerSigningPubkeyBuilder)) }.build_and_sign();
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice_request::InvoiceRequest { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -153,8 +153,8 @@ pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_build_and_s
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_chain(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut network: crate::bitcoin::network::Network) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).chain(network.into_bitcoin());
+pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_chain(this_arg: &mut crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut network: crate::bitcoin::network::Network) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice_request::nativeInvoiceRequestWithDerivedPayerSigningPubkeyBuilder)) }.chain(network.into_bitcoin());
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -167,8 +167,8 @@ pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_chain(mut t
 /// [`quantity`]: Self::quantity
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_amount_msats(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut amount_msats: u64) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).amount_msats(amount_msats);
+pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_amount_msats(this_arg: &mut crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut amount_msats: u64) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice_request::nativeInvoiceRequestWithDerivedPayerSigningPubkeyBuilder)) }.amount_msats(amount_msats);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -179,8 +179,8 @@ pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_amount_msat
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_quantity(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut quantity: u64) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).quantity(quantity);
+pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_quantity(this_arg: &mut crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut quantity: u64) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice_request::nativeInvoiceRequestWithDerivedPayerSigningPubkeyBuilder)) }.quantity(quantity);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -190,8 +190,8 @@ pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_quantity(mu
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_payer_note(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut payer_note: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).payer_note(payer_note.into_string());
+pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_payer_note(this_arg: &mut crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut payer_note: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice_request::nativeInvoiceRequestWithDerivedPayerSigningPubkeyBuilder)) }.payer_note(payer_note.into_string());
 	() /*ret*/
 }
 
@@ -200,8 +200,8 @@ pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_payer_note(
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_sourced_from_human_readable_name(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut hrn: crate::lightning::onion_message::dns_resolution::HumanReadableName) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).sourced_from_human_readable_name(*unsafe { Box::from_raw(hrn.take_inner()) });
+pub extern "C" fn InvoiceRequestWithDerivedPayerSigningPubkeyBuilder_sourced_from_human_readable_name(this_arg: &mut crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder, mut hrn: crate::lightning::onion_message::dns_resolution::HumanReadableName) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice_request::nativeInvoiceRequestWithDerivedPayerSigningPubkeyBuilder)) }.sourced_from_human_readable_name(*unsafe { Box::from_raw(hrn.take_inner()) });
 	() /*ret*/
 }
 
@@ -522,6 +522,33 @@ pub extern "C" fn VerifiedInvoiceRequest_get_offer_id(this_ptr: &VerifiedInvoice
 pub extern "C" fn VerifiedInvoiceRequest_set_offer_id(this_ptr: &mut VerifiedInvoiceRequest, mut val: crate::lightning::offers::offer::OfferId) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.offer_id = *unsafe { Box::from_raw(val.take_inner()) };
 }
+/// Keys used for signing a [`Bolt12Invoice`] if they can be derived.
+///
+/// If `Some`, must call [`respond_using_derived_keys`] when responding. Otherwise, call
+/// [`respond_with`].
+///
+/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+/// [`respond_using_derived_keys`]: Self::respond_using_derived_keys
+/// [`respond_with`]: Self::respond_with
+#[no_mangle]
+pub extern "C" fn VerifiedInvoiceRequest_get_keys(this_ptr: &VerifiedInvoiceRequest) -> crate::c_types::derived::COption_SecretKeyZ {
+	let mut inner_val = &mut VerifiedInvoiceRequest::get_native_mut_ref(this_ptr).keys;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_SecretKeyZ::None } else { crate::c_types::derived::COption_SecretKeyZ::Some(/* WARNING: CLONING CONVERSION HERE! &Option<Enum> is otherwise un-expressable. */ { crate::c_types::SecretKey::from_rust((*inner_val.as_ref().unwrap()).clone().secret_key()) }) };
+	local_inner_val
+}
+/// Keys used for signing a [`Bolt12Invoice`] if they can be derived.
+///
+/// If `Some`, must call [`respond_using_derived_keys`] when responding. Otherwise, call
+/// [`respond_with`].
+///
+/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+/// [`respond_using_derived_keys`]: Self::respond_using_derived_keys
+/// [`respond_with`]: Self::respond_with
+#[no_mangle]
+pub extern "C" fn VerifiedInvoiceRequest_set_keys(this_ptr: &mut VerifiedInvoiceRequest, mut val: crate::c_types::derived::COption_SecretKeyZ) {
+	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { ::bitcoin::secp256k1::Keypair::from_secret_key(&secp256k1::global::SECP256K1, &{ val_opt.take() }.into_rust()) }})} };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.keys = local_val;
+}
 impl Clone for VerifiedInvoiceRequest {
 	fn clone(&self) -> Self {
 		Self {
@@ -544,6 +571,138 @@ pub extern "C" fn VerifiedInvoiceRequest_clone(orig: &VerifiedInvoiceRequest) ->
 /// Get a string which allows debug introspection of a VerifiedInvoiceRequest object
 pub extern "C" fn VerifiedInvoiceRequest_debug_str_void(o: *const c_void) -> Str {
 	alloc::format!("{:?}", unsafe { o as *const crate::lightning::offers::invoice_request::VerifiedInvoiceRequest }).into()}
+/// Represents a [`VerifiedInvoiceRequest`], along with information about how the resulting
+/// [`Bolt12Invoice`] should be signed.
+///
+/// The signing strategy determines whether the signing keys are:
+/// - Derived either from the originating [`Offer`]’s metadata or recipient_data, or
+/// - Explicitly provided.
+///
+/// This distinction is required to produce a valid, signed [`Bolt12Invoice`] from a verified request.
+///
+/// For more on key derivation strategies, see:
+/// [`InvoiceRequest::verify_using_metadata`] and [`InvoiceRequest::verify_using_recipient_data`].
+///
+/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+#[derive(Clone)]
+#[must_use]
+#[repr(C)]
+pub enum InvoiceRequestVerifiedFromOffer {
+	/// A verified invoice request that uses signing keys derived from the originating [`Offer`]’s metadata or recipient_data.
+	DerivedKeys(
+		crate::lightning::offers::invoice_request::VerifiedInvoiceRequest),
+	/// A verified invoice request that requires explicitly provided signing keys to sign the resulting [`Bolt12Invoice`].
+	///
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	ExplicitKeys(
+		crate::lightning::offers::invoice_request::VerifiedInvoiceRequest),
+}
+use lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer as InvoiceRequestVerifiedFromOfferImport;
+pub(crate) type nativeInvoiceRequestVerifiedFromOffer = InvoiceRequestVerifiedFromOfferImport;
+
+impl InvoiceRequestVerifiedFromOffer {
+	#[allow(unused)]
+	pub(crate) fn to_native(&self) -> nativeInvoiceRequestVerifiedFromOffer {
+		match self {
+			InvoiceRequestVerifiedFromOffer::DerivedKeys (ref a, ) => {
+				let mut a_nonref = Clone::clone(a);
+				nativeInvoiceRequestVerifiedFromOffer::DerivedKeys (
+					*unsafe { Box::from_raw(a_nonref.take_inner()) },
+				)
+			},
+			InvoiceRequestVerifiedFromOffer::ExplicitKeys (ref a, ) => {
+				let mut a_nonref = Clone::clone(a);
+				nativeInvoiceRequestVerifiedFromOffer::ExplicitKeys (
+					*unsafe { Box::from_raw(a_nonref.take_inner()) },
+				)
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> nativeInvoiceRequestVerifiedFromOffer {
+		match self {
+			InvoiceRequestVerifiedFromOffer::DerivedKeys (mut a, ) => {
+				nativeInvoiceRequestVerifiedFromOffer::DerivedKeys (
+					*unsafe { Box::from_raw(a.take_inner()) },
+				)
+			},
+			InvoiceRequestVerifiedFromOffer::ExplicitKeys (mut a, ) => {
+				nativeInvoiceRequestVerifiedFromOffer::ExplicitKeys (
+					*unsafe { Box::from_raw(a.take_inner()) },
+				)
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &InvoiceRequestVerifiedFromOfferImport) -> Self {
+		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeInvoiceRequestVerifiedFromOffer) };
+		match native {
+			nativeInvoiceRequestVerifiedFromOffer::DerivedKeys (ref a, ) => {
+				let mut a_nonref = Clone::clone(a);
+				InvoiceRequestVerifiedFromOffer::DerivedKeys (
+					crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
+				)
+			},
+			nativeInvoiceRequestVerifiedFromOffer::ExplicitKeys (ref a, ) => {
+				let mut a_nonref = Clone::clone(a);
+				InvoiceRequestVerifiedFromOffer::ExplicitKeys (
+					crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
+				)
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn native_into(native: nativeInvoiceRequestVerifiedFromOffer) -> Self {
+		match native {
+			nativeInvoiceRequestVerifiedFromOffer::DerivedKeys (mut a, ) => {
+				InvoiceRequestVerifiedFromOffer::DerivedKeys (
+					crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(a), is_owned: true },
+				)
+			},
+			nativeInvoiceRequestVerifiedFromOffer::ExplicitKeys (mut a, ) => {
+				InvoiceRequestVerifiedFromOffer::ExplicitKeys (
+					crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(a), is_owned: true },
+				)
+			},
+		}
+	}
+}
+/// Frees any resources used by the InvoiceRequestVerifiedFromOffer
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_free(this_ptr: InvoiceRequestVerifiedFromOffer) { }
+/// Creates a copy of the InvoiceRequestVerifiedFromOffer
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_clone(orig: &InvoiceRequestVerifiedFromOffer) -> InvoiceRequestVerifiedFromOffer {
+	orig.clone()
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn InvoiceRequestVerifiedFromOffer_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(unsafe { (*(this_ptr as *const InvoiceRequestVerifiedFromOffer)).clone() })) as *mut c_void
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn InvoiceRequestVerifiedFromOffer_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut InvoiceRequestVerifiedFromOffer) };
+}
+#[no_mangle]
+/// Utility method to constructs a new DerivedKeys-variant InvoiceRequestVerifiedFromOffer
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_derived_keys(a: crate::lightning::offers::invoice_request::VerifiedInvoiceRequest) -> InvoiceRequestVerifiedFromOffer {
+	InvoiceRequestVerifiedFromOffer::DerivedKeys(a, )
+}
+#[no_mangle]
+/// Utility method to constructs a new ExplicitKeys-variant InvoiceRequestVerifiedFromOffer
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_explicit_keys(a: crate::lightning::offers::invoice_request::VerifiedInvoiceRequest) -> InvoiceRequestVerifiedFromOffer {
+	InvoiceRequestVerifiedFromOffer::ExplicitKeys(a, )
+}
+/// Returns the `OfferId` of the offer this invoice request is for.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_offer_id(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::lightning::offers::offer::OfferId {
+	let mut ret = this_arg.to_native().offer_id();
+	crate::lightning::offers::offer::OfferId { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
 /// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
 /// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
 /// for the selected chain.
@@ -990,7 +1149,7 @@ pub extern "C" fn InvoiceRequest_respond_with(this_arg: &crate::lightning::offer
 ///
 /// If the originating [`Offer`] was created using [`OfferBuilder::deriving_signing_pubkey`],
 /// then first use [`InvoiceRequest::verify_using_metadata`] or
-/// [`InvoiceRequest::verify_using_recipient_data`] and then [`VerifiedInvoiceRequest`] methods
+/// [`InvoiceRequest::verify_using_recipient_data`] and then [`InvoiceRequestVerifiedFromOffer`] methods
 /// instead.
 ///
 /// [`Bolt12Invoice::created_at`]: crate::offers::invoice::Bolt12Invoice::created_at
@@ -1013,9 +1172,9 @@ pub extern "C" fn InvoiceRequest_respond_with_no_std(this_arg: &crate::lightning
 /// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequest_verify_using_metadata(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequest, key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_VerifiedInvoiceRequestNoneZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).verify_using_metadata(key.get_native_ref(), secp256k1::global::SECP256K1);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
+pub extern "C" fn InvoiceRequest_verify_using_metadata(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequest, key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.verify_using_metadata(key.get_native_ref(), secp256k1::global::SECP256K1);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::native_into(o) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
 
@@ -1028,9 +1187,9 @@ pub extern "C" fn InvoiceRequest_verify_using_metadata(mut this_arg: crate::ligh
 /// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceRequest_verify_using_recipient_data(mut this_arg: crate::lightning::offers::invoice_request::InvoiceRequest, mut nonce: crate::lightning::offers::nonce::Nonce, key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_VerifiedInvoiceRequestNoneZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).verify_using_recipient_data(*unsafe { Box::from_raw(nonce.take_inner()) }, key.get_native_ref(), secp256k1::global::SECP256K1);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
+pub extern "C" fn InvoiceRequest_verify_using_recipient_data(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequest, mut nonce: crate::lightning::offers::nonce::Nonce, key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.verify_using_recipient_data(*unsafe { Box::from_raw(nonce.take_inner()) }, key.get_native_ref(), secp256k1::global::SECP256K1);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::native_into(o) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
 
@@ -1249,6 +1408,20 @@ pub extern "C" fn VerifiedInvoiceRequest_offer_from_hrn(this_arg: &crate::lightn
 	local_ret
 }
 
+/// Fetch the [`InvoiceRequestFields`] for this verified invoice.
+///
+/// These are fields which we expect to be useful when receiving a payment for this invoice
+/// request, and include the returned [`InvoiceRequestFields`] in the
+/// [`PaymentContext::Bolt12Offer`].
+///
+/// [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
+#[must_use]
+#[no_mangle]
+pub extern "C" fn VerifiedInvoiceRequest_fields(this_arg: &crate::lightning::offers::invoice_request::VerifiedInvoiceRequest) -> crate::lightning::offers::invoice_request::InvoiceRequestFields {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.fields();
+	crate::lightning::offers::invoice_request::InvoiceRequestFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
 /// Creates an [`InvoiceBuilder`] for the request with the given required fields and using the
 /// [`Duration`] since [`std::time::SystemTime::UNIX_EPOCH`] as the creation time.
 ///
@@ -1285,7 +1458,7 @@ pub extern "C" fn VerifiedInvoiceRequest_respond_with(this_arg: &crate::lightnin
 ///
 /// If the originating [`Offer`] was created using [`OfferBuilder::deriving_signing_pubkey`],
 /// then first use [`InvoiceRequest::verify_using_metadata`] or
-/// [`InvoiceRequest::verify_using_recipient_data`] and then [`VerifiedInvoiceRequest`] methods
+/// [`InvoiceRequest::verify_using_recipient_data`] and then [`InvoiceRequestVerifiedFromOffer`] methods
 /// instead.
 ///
 /// [`Bolt12Invoice::created_at`]: crate::offers::invoice::Bolt12Invoice::created_at
@@ -1329,20 +1502,6 @@ pub extern "C" fn VerifiedInvoiceRequest_respond_using_derived_keys_no_std(this_
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.respond_using_derived_keys_no_std(local_payment_paths, ::lightning::types::payment::PaymentHash(payment_hash.data), core::time::Duration::from_secs(created_at));
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
-}
-
-/// Fetch the [`InvoiceRequestFields`] for this verified invoice.
-///
-/// These are fields which we expect to be useful when receiving a payment for this invoice
-/// request, and include the returned [`InvoiceRequestFields`] in the
-/// [`PaymentContext::Bolt12Offer`].
-///
-/// [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
-#[must_use]
-#[no_mangle]
-pub extern "C" fn VerifiedInvoiceRequest_fields(this_arg: &crate::lightning::offers::invoice_request::VerifiedInvoiceRequest) -> crate::lightning::offers::invoice_request::InvoiceRequestFields {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.fields();
-	crate::lightning::offers::invoice_request::InvoiceRequestFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 #[no_mangle]

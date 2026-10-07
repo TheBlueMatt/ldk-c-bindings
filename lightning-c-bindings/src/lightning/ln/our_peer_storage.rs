@@ -27,7 +27,7 @@ pub(crate) type nativeDecryptedOurPeerStorage = nativeDecryptedOurPeerStorageImp
 /// `peer_storage` backup.
 ///
 /// This structure is designed to serialize channel data for backup and supports encryption
-/// using `ChaCha20Poly1305RFC` for transmission.
+/// using `ChaCha20Poly1305` for transmission.
 ///
 /// # Key Methods
 /// - [`DecryptedOurPeerStorage::new`]: Returns [`DecryptedOurPeerStorage`] with the given data.

@@ -263,8 +263,8 @@ pub extern "C" fn ShutdownScript_new_witness_program(mut witness_program: crate:
 /// Converts the shutdown script into the underlying [`ScriptBuf`].
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ShutdownScript_into_inner(mut this_arg: crate::lightning::ln::script::ShutdownScript) -> crate::c_types::derived::CVec_u8Z {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).into_inner();
+pub extern "C" fn ShutdownScript_into_inner(this_arg: &crate::lightning::ln::script::ShutdownScript) -> crate::c_types::derived::CVec_u8Z {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().into_inner();
 	ret.to_bytes().into()
 }
 

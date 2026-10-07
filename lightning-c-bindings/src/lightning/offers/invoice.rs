@@ -243,8 +243,8 @@ impl InvoiceWithDerivedSigningPubkeyBuilder {
 /// Builds an unsigned [`Bolt12Invoice`] after checking for valid semantics.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_build(mut this_arg: crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder) -> crate::c_types::derived::CResult_UnsignedBolt12InvoiceBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).build();
+pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_build(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder) -> crate::c_types::derived::CResult_UnsignedBolt12InvoiceBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithExplicitSigningPubkeyBuilder)) }.build();
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -257,8 +257,8 @@ pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_build(mut this_arg: cr
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_relative_expiry(mut this_arg: crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, mut relative_expiry_secs: u32) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).relative_expiry(relative_expiry_secs);
+pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_relative_expiry(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, mut relative_expiry_secs: u32) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithExplicitSigningPubkeyBuilder)) }.relative_expiry(relative_expiry_secs);
 	() /*ret*/
 }
 
@@ -268,8 +268,8 @@ pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_relative_expiry(mut th
 /// adding duplicate addresses and only calling if capable of receiving to P2WSH addresses.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v0_p2wsh(mut this_arg: crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, script_hash: *const [u8; 32]) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).fallback_v0_p2wsh(&bitcoin::WScriptHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *script_hash }.clone())));
+pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v0_p2wsh(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, script_hash: *const [u8; 32]) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithExplicitSigningPubkeyBuilder)) }.fallback_v0_p2wsh(&bitcoin::WScriptHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *script_hash }.clone())));
 	() /*ret*/
 }
 
@@ -279,8 +279,8 @@ pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v0_p2wsh(mut 
 /// adding duplicate addresses and only calling if capable of receiving to P2WPKH addresses.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v0_p2wpkh(mut this_arg: crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, pubkey_hash: *const [u8; 20]) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).fallback_v0_p2wpkh(&bitcoin::WPubkeyHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *pubkey_hash }.clone())));
+pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v0_p2wpkh(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, pubkey_hash: *const [u8; 20]) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithExplicitSigningPubkeyBuilder)) }.fallback_v0_p2wpkh(&bitcoin::WPubkeyHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *pubkey_hash }.clone())));
 	() /*ret*/
 }
 
@@ -290,8 +290,8 @@ pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v0_p2wpkh(mut
 /// adding duplicate addresses and only calling if capable of receiving to P2TR addresses.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v1_p2tr_tweaked(mut this_arg: crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, mut output_key: crate::c_types::TweakedPublicKey) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).fallback_v1_p2tr_tweaked(&output_key.into_rust());
+pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v1_p2tr_tweaked(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder, mut output_key: crate::c_types::TweakedPublicKey) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithExplicitSigningPubkeyBuilder)) }.fallback_v1_p2tr_tweaked(&output_key.into_rust());
 	() /*ret*/
 }
 
@@ -299,16 +299,27 @@ pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_fallback_v1_p2tr_tweak
 ///to indicate MPP may be used. Otherwise, MPP is disallowed.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_allow_mpp(mut this_arg: crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).allow_mpp();
+pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_allow_mpp(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithExplicitSigningPubkeyBuilder)) }.allow_mpp();
+	() /*ret*/
+}
+
+///Sets [`Bolt12Invoice::invoice_features`]
+///to indicate MPP must not be used.
+///
+/// This only controls what the invoice advertises. It does not enforce single-HTLC receipt.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_disallow_mpp(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithExplicitSigningPubkeyBuilder)) }.disallow_mpp();
 	() /*ret*/
 }
 
 /// Builds a signed [`Bolt12Invoice`] after checking for valid semantics.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_build_and_sign(mut this_arg: crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder) -> crate::c_types::derived::CResult_Bolt12InvoiceBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).build_and_sign(secp256k1::global::SECP256K1);
+pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_build_and_sign(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder) -> crate::c_types::derived::CResult_Bolt12InvoiceBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithDerivedSigningPubkeyBuilder)) }.build_and_sign(secp256k1::global::SECP256K1);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice::Bolt12Invoice { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -321,8 +332,8 @@ pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_build_and_sign(mut this
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_relative_expiry(mut this_arg: crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, mut relative_expiry_secs: u32) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).relative_expiry(relative_expiry_secs);
+pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_relative_expiry(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, mut relative_expiry_secs: u32) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithDerivedSigningPubkeyBuilder)) }.relative_expiry(relative_expiry_secs);
 	() /*ret*/
 }
 
@@ -332,8 +343,8 @@ pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_relative_expiry(mut thi
 /// adding duplicate addresses and only calling if capable of receiving to P2WSH addresses.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v0_p2wsh(mut this_arg: crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, script_hash: *const [u8; 32]) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).fallback_v0_p2wsh(&bitcoin::WScriptHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *script_hash }.clone())));
+pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v0_p2wsh(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, script_hash: *const [u8; 32]) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithDerivedSigningPubkeyBuilder)) }.fallback_v0_p2wsh(&bitcoin::WScriptHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *script_hash }.clone())));
 	() /*ret*/
 }
 
@@ -343,8 +354,8 @@ pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v0_p2wsh(mut t
 /// adding duplicate addresses and only calling if capable of receiving to P2WPKH addresses.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v0_p2wpkh(mut this_arg: crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, pubkey_hash: *const [u8; 20]) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).fallback_v0_p2wpkh(&bitcoin::WPubkeyHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *pubkey_hash }.clone())));
+pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v0_p2wpkh(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, pubkey_hash: *const [u8; 20]) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithDerivedSigningPubkeyBuilder)) }.fallback_v0_p2wpkh(&bitcoin::WPubkeyHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *pubkey_hash }.clone())));
 	() /*ret*/
 }
 
@@ -354,8 +365,8 @@ pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v0_p2wpkh(mut 
 /// adding duplicate addresses and only calling if capable of receiving to P2TR addresses.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v1_p2tr_tweaked(mut this_arg: crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, mut output_key: crate::c_types::TweakedPublicKey) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).fallback_v1_p2tr_tweaked(&output_key.into_rust());
+pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v1_p2tr_tweaked(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder, mut output_key: crate::c_types::TweakedPublicKey) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithDerivedSigningPubkeyBuilder)) }.fallback_v1_p2tr_tweaked(&output_key.into_rust());
 	() /*ret*/
 }
 
@@ -363,8 +374,19 @@ pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_fallback_v1_p2tr_tweake
 ///to indicate MPP may be used. Otherwise, MPP is disallowed.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_allow_mpp(mut this_arg: crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).allow_mpp();
+pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_allow_mpp(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithDerivedSigningPubkeyBuilder)) }.allow_mpp();
+	() /*ret*/
+}
+
+///Sets [`Bolt12Invoice::invoice_features`]
+///to indicate MPP must not be used.
+///
+/// This only controls what the invoice advertises. It does not enforce single-HTLC receipt.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceWithDerivedSigningPubkeyBuilder_disallow_mpp(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeInvoiceWithDerivedSigningPubkeyBuilder)) }.disallow_mpp();
 	() /*ret*/
 }
 
@@ -699,6 +721,25 @@ pub extern "C" fn UnsignedBolt12Invoice_signing_pubkey(this_arg: &crate::lightni
 	crate::c_types::PublicKey::from_rust(&ret)
 }
 
+/// Whether the invoice was created in response to a [`Refund`].
+#[must_use]
+#[no_mangle]
+pub extern "C" fn UnsignedBolt12Invoice_is_for_refund(this_arg: &crate::lightning::offers::invoice::UnsignedBolt12Invoice) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.is_for_refund();
+	ret
+}
+
+/// Whether the invoice was created in response to an [`InvoiceRequest`] created from an
+/// [`Offer`].
+///
+/// [`Offer`]: crate::offers::offer::Offer
+#[must_use]
+#[no_mangle]
+pub extern "C" fn UnsignedBolt12Invoice_is_for_offer(this_arg: &crate::lightning::offers::invoice::UnsignedBolt12Invoice) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.is_for_offer();
+	ret
+}
+
 /// The chains that may be used when paying a requested invoice.
 ///
 /// From [`Offer::chains`]; `None` if the invoice was created in response to a [`Refund`].
@@ -1017,6 +1058,25 @@ pub extern "C" fn Bolt12Invoice_signing_pubkey(this_arg: &crate::lightning::offe
 	crate::c_types::PublicKey::from_rust(&ret)
 }
 
+/// Whether the invoice was created in response to a [`Refund`].
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Bolt12Invoice_is_for_refund(this_arg: &crate::lightning::offers::invoice::Bolt12Invoice) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.is_for_refund();
+	ret
+}
+
+/// Whether the invoice was created in response to an [`InvoiceRequest`] created from an
+/// [`Offer`].
+///
+/// [`Offer`]: crate::offers::offer::Offer
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Bolt12Invoice_is_for_offer(this_arg: &crate::lightning::offers::invoice::Bolt12Invoice) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.is_for_offer();
+	ret
+}
+
 /// The chains that may be used when paying a requested invoice.
 ///
 /// From [`Offer::chains`]; `None` if the invoice was created in response to a [`Refund`].
@@ -1290,14 +1350,28 @@ pub extern "C" fn Bolt12Invoice_verify_using_metadata(this_arg: &crate::lightnin
 	local_ret
 }
 
-/// Verifies that the invoice was for a request or refund created using the given key by
-/// checking a payment id and nonce included with the [`BlindedMessagePath`] for which the invoice was
-/// sent through.
+/// Re-derives the payer's signing keypair for payer proof creation.
+///
+/// For an invoice requested with [`Offer::request_invoice`], this performs the same key
+/// derivation that occurs when the originating offer was created with
+/// [`OfferBuilder::deriving_signing_pubkey`], allowing the payer to recover their signing
+/// keypair. Likewise, for the refund flow, this performs the same key derivation used by
+/// [`RefundBuilder::deriving_signing_pubkey`].
+///
+/// The keypair is derived from the invoice's own payer metadata (which embeds the payer
+/// [`Nonce`]), so no externally-held nonce or payment id is required. In the common
+/// proof-of-payment flow, callers can use [`PaidBolt12Invoice::prove_payer_derived`].
+///
+/// [`Offer::request_invoice`]: crate::offers::offer::Offer::request_invoice
+/// [`OfferBuilder::deriving_signing_pubkey`]: crate::offers::offer::OfferBuilder::deriving_signing_pubkey
+/// [`RefundBuilder::deriving_signing_pubkey`]: crate::offers::refund::RefundBuilder::deriving_signing_pubkey
+/// [`PaidBolt12Invoice::prove_payer_derived`]: crate::offers::payer_proof::PaidBolt12Invoice::prove_payer_derived
+/// [`Nonce`]: crate::offers::nonce::Nonce
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Bolt12Invoice_verify_using_payer_data(this_arg: &crate::lightning::offers::invoice::Bolt12Invoice, mut payment_id: crate::c_types::ThirtyTwoBytes, mut nonce: crate::lightning::offers::nonce::Nonce, key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_ThirtyTwoBytesNoneZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.verify_using_payer_data(::lightning::ln::channelmanager::PaymentId(payment_id.data), *unsafe { Box::from_raw(nonce.take_inner()) }, key.get_native_ref(), secp256k1::global::SECP256K1);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::ThirtyTwoBytes { data: o.0 } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
+pub extern "C" fn Bolt12Invoice_derive_payer_signing_keys(this_arg: &crate::lightning::offers::invoice::Bolt12Invoice, key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_SecretKeyNoneZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.derive_payer_signing_keys(key.get_native_ref(), secp256k1::global::SECP256K1);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::SecretKey::from_rust(o.secret_key()) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
 

@@ -85,7 +85,7 @@ impl OffersMessageFlow {
 /// Creates a new [`OffersMessageFlow`]
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OffersMessageFlow_new(mut chain_hash: crate::c_types::ThirtyTwoBytes, mut best_block: crate::lightning::chain::BestBlock, mut our_network_pubkey: crate::c_types::PublicKey, mut current_timestamp: u32, mut inbound_payment_key: crate::lightning::ln::inbound_payment::ExpandedKey, mut receive_auth_key: crate::lightning::sign::ReceiveAuthKey, mut message_router: crate::lightning::onion_message::messenger::MessageRouter, mut logger: crate::lightning::util::logger::Logger) -> crate::lightning::offers::flow::OffersMessageFlow {
+pub extern "C" fn OffersMessageFlow_new(mut chain_hash: crate::c_types::ThirtyTwoBytes, mut best_block: crate::lightning::chain::BlockLocator, mut our_network_pubkey: crate::c_types::PublicKey, mut current_timestamp: u32, mut inbound_payment_key: crate::lightning::ln::inbound_payment::ExpandedKey, mut receive_auth_key: crate::lightning::sign::ReceiveAuthKey, mut message_router: crate::lightning::onion_message::messenger::MessageRouter, mut logger: crate::lightning::util::logger::Logger) -> crate::lightning::offers::flow::OffersMessageFlow {
 	let mut ret = lightning::offers::flow::OffersMessageFlow::new(::bitcoin::constants::ChainHash::from(&chain_hash.data), *unsafe { Box::from_raw(best_block.take_inner()) }, our_network_pubkey.into_rust(), current_timestamp, *unsafe { Box::from_raw(inbound_payment_key.take_inner()) }, *unsafe { Box::from_raw(receive_auth_key.take_inner()) }, message_router, logger);
 	crate::lightning::offers::flow::OffersMessageFlow { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
@@ -159,14 +159,13 @@ pub extern "C" fn OffersMessageFlow_blinded_paths_for_async_recipient(this_arg: 
 }
 
 /// Instructions for how to respond to an `InvoiceRequest`.
-#[derive(Clone)]
 #[must_use]
 #[repr(C)]
 pub enum InvreqResponseInstructions {
 	/// We are the recipient of this payment, and a [`Bolt12Invoice`] should be sent in response to
 	/// the invoice request since it is now verified.
 	SendInvoice(
-		crate::lightning::offers::invoice_request::VerifiedInvoiceRequest),
+		crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer),
 	/// We are a static invoice server and should respond to this invoice request by retrieving the
 	/// [`StaticInvoice`] corresponding to the `recipient_id` and `invoice_slot` and calling
 	/// [`OffersMessageFlow::enqueue_static_invoice`].
@@ -190,33 +189,11 @@ pub(crate) type nativeInvreqResponseInstructions = InvreqResponseInstructionsImp
 
 impl InvreqResponseInstructions {
 	#[allow(unused)]
-	pub(crate) fn to_native(&self) -> nativeInvreqResponseInstructions {
-		match self {
-			InvreqResponseInstructions::SendInvoice (ref a, ) => {
-				let mut a_nonref = Clone::clone(a);
-				nativeInvreqResponseInstructions::SendInvoice (
-					*unsafe { Box::from_raw(a_nonref.take_inner()) },
-				)
-			},
-			InvreqResponseInstructions::SendStaticInvoice {ref recipient_id, ref invoice_slot, ref invoice_request, } => {
-				let mut recipient_id_nonref = Clone::clone(recipient_id);
-				let mut local_recipient_id_nonref = Vec::new(); for mut item in recipient_id_nonref.into_rust().drain(..) { local_recipient_id_nonref.push( { item }); };
-				let mut invoice_slot_nonref = Clone::clone(invoice_slot);
-				let mut invoice_request_nonref = Clone::clone(invoice_request);
-				nativeInvreqResponseInstructions::SendStaticInvoice {
-					recipient_id: local_recipient_id_nonref,
-					invoice_slot: invoice_slot_nonref,
-					invoice_request: *unsafe { Box::from_raw(invoice_request_nonref.take_inner()) },
-				}
-			},
-		}
-	}
-	#[allow(unused)]
 	pub(crate) fn into_native(self) -> nativeInvreqResponseInstructions {
 		match self {
 			InvreqResponseInstructions::SendInvoice (mut a, ) => {
 				nativeInvreqResponseInstructions::SendInvoice (
-					*unsafe { Box::from_raw(a.take_inner()) },
+					a.into_native(),
 				)
 			},
 			InvreqResponseInstructions::SendStaticInvoice {mut recipient_id, mut invoice_slot, mut invoice_request, } => {
@@ -230,34 +207,11 @@ impl InvreqResponseInstructions {
 		}
 	}
 	#[allow(unused)]
-	pub(crate) fn from_native(native: &InvreqResponseInstructionsImport) -> Self {
-		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeInvreqResponseInstructions) };
-		match native {
-			nativeInvreqResponseInstructions::SendInvoice (ref a, ) => {
-				let mut a_nonref = Clone::clone(a);
-				InvreqResponseInstructions::SendInvoice (
-					crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
-				)
-			},
-			nativeInvreqResponseInstructions::SendStaticInvoice {ref recipient_id, ref invoice_slot, ref invoice_request, } => {
-				let mut recipient_id_nonref = Clone::clone(recipient_id);
-				let mut local_recipient_id_nonref = Vec::new(); for mut item in recipient_id_nonref.drain(..) { local_recipient_id_nonref.push( { item }); };
-				let mut invoice_slot_nonref = Clone::clone(invoice_slot);
-				let mut invoice_request_nonref = Clone::clone(invoice_request);
-				InvreqResponseInstructions::SendStaticInvoice {
-					recipient_id: local_recipient_id_nonref.into(),
-					invoice_slot: invoice_slot_nonref,
-					invoice_request: crate::lightning::offers::invoice_request::InvoiceRequest { inner: ObjOps::heap_alloc(invoice_request_nonref), is_owned: true },
-				}
-			},
-		}
-	}
-	#[allow(unused)]
 	pub(crate) fn native_into(native: nativeInvreqResponseInstructions) -> Self {
 		match native {
 			nativeInvreqResponseInstructions::SendInvoice (mut a, ) => {
 				InvreqResponseInstructions::SendInvoice (
-					crate::lightning::offers::invoice_request::VerifiedInvoiceRequest { inner: ObjOps::heap_alloc(a), is_owned: true },
+					crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::native_into(a),
 				)
 			},
 			nativeInvreqResponseInstructions::SendStaticInvoice {mut recipient_id, mut invoice_slot, mut invoice_request, } => {
@@ -274,16 +228,6 @@ impl InvreqResponseInstructions {
 /// Frees any resources used by the InvreqResponseInstructions
 #[no_mangle]
 pub extern "C" fn InvreqResponseInstructions_free(this_ptr: InvreqResponseInstructions) { }
-/// Creates a copy of the InvreqResponseInstructions
-#[no_mangle]
-pub extern "C" fn InvreqResponseInstructions_clone(orig: &InvreqResponseInstructions) -> InvreqResponseInstructions {
-	orig.clone()
-}
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn InvreqResponseInstructions_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(unsafe { (*(this_ptr as *const InvreqResponseInstructions)).clone() })) as *mut c_void
-}
 #[allow(unused)]
 /// Used only if an object of this type is returned as a trait impl by a method
 pub(crate) extern "C" fn InvreqResponseInstructions_free_void(this_ptr: *mut c_void) {
@@ -291,7 +235,7 @@ pub(crate) extern "C" fn InvreqResponseInstructions_free_void(this_ptr: *mut c_v
 }
 #[no_mangle]
 /// Utility method to constructs a new SendInvoice-variant InvreqResponseInstructions
-pub extern "C" fn InvreqResponseInstructions_send_invoice(a: crate::lightning::offers::invoice_request::VerifiedInvoiceRequest) -> InvreqResponseInstructions {
+pub extern "C" fn InvreqResponseInstructions_send_invoice(a: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> InvreqResponseInstructions {
 	InvreqResponseInstructions::SendInvoice(a, )
 }
 #[no_mangle]
@@ -458,18 +402,19 @@ pub extern "C" fn OffersMessageFlow_verify_invoice_request(this_arg: &crate::lig
 	local_ret
 }
 
-/// Verifies a [`Bolt12Invoice`] using the provided [`OffersContext`] or the invoice's payer metadata,
-/// returning the corresponding [`PaymentId`] if successful.
+/// Verifies a [`Bolt12Invoice`] using the invoice's payer metadata, returning the
+/// corresponding [`PaymentId`] if successful.
 ///
-/// - If an [`OffersContext::OutboundPayment`] with a `nonce` is provided, verification is performed
-///   using this to form the payer metadata.
-/// - If no context is provided and the invoice corresponds to a [`Refund`] without blinded paths,
-///   verification is performed using the [`Bolt12Invoice::payer_metadata`].
+/// - If an [`OffersContext::OutboundPaymentForOffer`] or
+///   [`OffersContext::OutboundPaymentForRefund`] is provided, the extracted [`PaymentId`] must
+///   also match the context's `payment_id`.
+/// - If no context is provided, the invoice must correspond to a [`Refund`] without blinded
+///   paths.
 /// - If neither condition is met, verification fails.
 #[must_use]
 #[no_mangle]
 pub extern "C" fn OffersMessageFlow_verify_bolt12_invoice(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, invoice: &crate::lightning::offers::invoice::Bolt12Invoice, mut context: crate::c_types::derived::COption_OffersContextZ) -> crate::c_types::derived::CResult_ThirtyTwoBytesNoneZ {
-	let mut local_context_base = { /*context*/ let context_opt = context; if context_opt.is_none() { None } else { Some({ { { context_opt.take() }.into_native() }})} }; let mut local_context = local_context_base.as_ref();
+	let mut local_context = { /*context*/ let context_opt = context; if context_opt.is_none() { None } else { Some({ { { context_opt.take() }.into_native() }})} };
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.verify_bolt12_invoice(invoice.get_native_ref(), local_context);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::ThirtyTwoBytes { data: o.0 } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
@@ -492,23 +437,6 @@ pub extern "C" fn OffersMessageFlow_verify_inbound_async_payment_context(this_ar
 	local_ret
 }
 
-/// Creates a response for the provided [`VerifiedInvoiceRequest`].
-///
-/// A response can be either an [`OffersMessage::Invoice`] with additional [`MessageContext`],
-/// or an [`OffersMessage::InvoiceError`], depending on the [`InvoiceRequest`].
-///
-/// An [`OffersMessage::InvoiceError`] will be generated if:
-/// - We fail to generate valid payment paths to include in the [`Bolt12Invoice`].
-/// - We fail to generate a valid signed [`Bolt12Invoice`] for the [`InvoiceRequest`].
-#[must_use]
-#[no_mangle]
-pub extern "C" fn OffersMessageFlow_create_response_for_invoice_request(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, signer: &crate::lightning::sign::NodeSigner, router: &crate::lightning::routing::router::Router, mut entropy_source: crate::lightning::sign::EntropySource, mut invoice_request: crate::lightning::offers::invoice_request::VerifiedInvoiceRequest, mut amount_msats: u64, mut payment_hash: crate::c_types::ThirtyTwoBytes, mut payment_secret: crate::c_types::ThirtyTwoBytes, mut usable_channels: crate::c_types::derived::CVec_ChannelDetailsZ) -> crate::c_types::derived::C2Tuple_OffersMessageCOption_MessageContextZZ {
-	let mut local_usable_channels = Vec::new(); for mut item in usable_channels.into_rust().drain(..) { local_usable_channels.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_response_for_invoice_request(signer, router, entropy_source, *unsafe { Box::from_raw(invoice_request.take_inner()) }, amount_msats, ::lightning::types::payment::PaymentHash(payment_hash.data), ::lightning::types::payment::PaymentSecret(payment_secret.data), local_usable_channels);
-	let (mut orig_ret_0, mut orig_ret_1) = ret; let mut local_orig_ret_1 = if orig_ret_1.is_none() { crate::c_types::derived::COption_MessageContextZ::None } else { crate::c_types::derived::COption_MessageContextZ::Some( { crate::lightning::blinded_path::message::MessageContext::native_into(orig_ret_1.unwrap()) }) }; let mut local_ret = (crate::lightning::onion_message::offers::OffersMessage::native_into(orig_ret_0), local_orig_ret_1).into();
-	local_ret
-}
-
 /// Enqueues the created [`InvoiceRequest`] to be sent to the counterparty.
 ///
 /// # Payment
@@ -518,13 +446,6 @@ pub extern "C" fn OffersMessageFlow_create_response_for_invoice_request(this_arg
 /// over those blinded paths, which can be verified against the intended outbound payment,
 /// ensuring the invoice corresponds to a payment we actually want to make.
 ///
-/// # Nonce
-/// The nonce is used to create a unique [`MessageContext`] for the reply paths.
-/// These will be used to verify the corresponding [`Bolt12Invoice`] when it is received.
-///
-/// Note: The provided [`Nonce`] MUST be the same as the [`Nonce`] used for creating the
-/// [`InvoiceRequest`] to ensure correct verification of the corresponding [`Bolt12Invoice`].
-///
 /// See [`OffersMessageFlow::create_invoice_request_builder`] for more details.
 ///
 /// # Peers
@@ -533,12 +454,13 @@ pub extern "C" fn OffersMessageFlow_create_response_for_invoice_request(this_arg
 /// valid reply paths for the counterparty to send back the corresponding [`Bolt12Invoice`]
 /// or [`InvoiceError`].
 ///
+/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
 /// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OffersMessageFlow_enqueue_invoice_request(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, mut invoice_request: crate::lightning::offers::invoice_request::InvoiceRequest, mut payment_id: crate::c_types::ThirtyTwoBytes, mut nonce: crate::lightning::offers::nonce::Nonce, mut peers: crate::c_types::derived::CVec_MessageForwardNodeZ) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
+pub extern "C" fn OffersMessageFlow_enqueue_invoice_request(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, mut invoice_request: crate::lightning::offers::invoice_request::InvoiceRequest, mut payment_id: crate::c_types::ThirtyTwoBytes, mut peers: crate::c_types::derived::CVec_MessageForwardNodeZ) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
 	let mut local_peers = Vec::new(); for mut item in peers.into_rust().drain(..) { local_peers.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.enqueue_invoice_request(*unsafe { Box::from_raw(invoice_request.take_inner()) }, ::lightning::ln::channelmanager::PaymentId(payment_id.data), *unsafe { Box::from_raw(nonce.take_inner()) }, local_peers);
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.enqueue_invoice_request(*unsafe { Box::from_raw(invoice_request.take_inner()) }, ::lightning::ln::channelmanager::PaymentId(payment_id.data), local_peers);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -552,6 +474,7 @@ pub extern "C" fn OffersMessageFlow_enqueue_invoice_request(this_arg: &crate::li
 /// reply paths for the counterparty to send back the corresponding [`InvoiceError`] if we fail
 /// to create blinded reply paths
 ///
+/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
 /// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 #[must_use]
 #[no_mangle]
@@ -613,25 +536,6 @@ pub extern "C" fn OffersMessageFlow_path_for_release_held_htlc(this_arg: &crate:
 	crate::lightning::blinded_path::message::BlindedMessagePath { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
-/// Enqueues the created [`DNSSECQuery`] to be sent to the counterparty.
-///
-/// # Peers
-///
-/// The user must provide a list of [`MessageForwardNode`] that will be used to generate
-/// valid reply paths for the counterparty to send back the corresponding response for
-/// the [`DNSSECQuery`] message.
-///
-/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
-#[must_use]
-#[no_mangle]
-pub extern "C" fn OffersMessageFlow_enqueue_dns_onion_message(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, mut message: crate::lightning::onion_message::dns_resolution::DNSSECQuery, mut context: crate::lightning::blinded_path::message::DNSResolverContext, mut dns_resolvers: crate::c_types::derived::CVec_DestinationZ, mut peers: crate::c_types::derived::CVec_MessageForwardNodeZ) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
-	let mut local_dns_resolvers = Vec::new(); for mut item in dns_resolvers.into_rust().drain(..) { local_dns_resolvers.push( { item.into_native() }); };
-	let mut local_peers = Vec::new(); for mut item in peers.into_rust().drain(..) { local_peers.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.enqueue_dns_onion_message(*unsafe { Box::from_raw(message.take_inner()) }, *unsafe { Box::from_raw(context.take_inner()) }, local_dns_resolvers, local_peers);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
-	local_ret
-}
-
 /// Gets the enqueued [`OffersMessage`] with their corresponding [`MessageSendInstructions`].
 #[must_use]
 #[no_mangle]
@@ -647,15 +551,6 @@ pub extern "C" fn OffersMessageFlow_release_pending_offers_messages(this_arg: &c
 pub extern "C" fn OffersMessageFlow_release_pending_async_messages(this_arg: &crate::lightning::offers::flow::OffersMessageFlow) -> crate::c_types::derived::CVec_C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZZ {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.release_pending_async_messages();
 	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = item; let mut local_ret_0 = (crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::native_into(orig_ret_0_0), crate::lightning::onion_message::messenger::MessageSendInstructions::native_into(orig_ret_0_1)).into(); local_ret_0 }); };
-	local_ret.into()
-}
-
-/// Gets the enqueued [`DNSResolverMessage`] with their corresponding [`MessageSendInstructions`].
-#[must_use]
-#[no_mangle]
-pub extern "C" fn OffersMessageFlow_release_pending_dns_messages(this_arg: &crate::lightning::offers::flow::OffersMessageFlow) -> crate::c_types::derived::CVec_C2Tuple_DNSResolverMessageMessageSendInstructionsZZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.release_pending_dns_messages();
-	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = item; let mut local_ret_0 = (crate::lightning::onion_message::dns_resolution::DNSResolverMessage::native_into(orig_ret_0_0), crate::lightning::onion_message::messenger::MessageSendInstructions::native_into(orig_ret_0_1)).into(); local_ret_0 }); };
 	local_ret.into()
 }
 
@@ -686,10 +581,10 @@ pub extern "C" fn OffersMessageFlow_get_async_receive_offer(this_arg: &crate::li
 /// Errors if we failed to create blinded reply paths when sending an [`OfferPathsRequest`] message.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OffersMessageFlow_check_refresh_async_receive_offer_cache(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, mut peers: crate::c_types::derived::CVec_MessageForwardNodeZ, mut usable_channels: crate::c_types::derived::CVec_ChannelDetailsZ, mut entropy: crate::lightning::sign::EntropySource, mut router: crate::lightning::routing::router::Router, mut timer_tick_occurred: bool) -> crate::c_types::derived::CResult_NoneNoneZ {
+pub extern "C" fn OffersMessageFlow_check_refresh_async_receive_offer_cache(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, mut peers: crate::c_types::derived::CVec_MessageForwardNodeZ, mut usable_channels: crate::c_types::derived::CVec_ChannelDetailsZ, mut router: crate::lightning::routing::router::Router, mut timer_tick_occurred: bool) -> crate::c_types::derived::CResult_NoneNoneZ {
 	let mut local_peers = Vec::new(); for mut item in peers.into_rust().drain(..) { local_peers.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
 	let mut local_usable_channels = Vec::new(); for mut item in usable_channels.into_rust().drain(..) { local_usable_channels.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.check_refresh_async_receive_offer_cache(local_peers, local_usable_channels, entropy, router, timer_tick_occurred);
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.check_refresh_async_receive_offer_cache(local_peers, local_usable_channels, router, timer_tick_occurred);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }

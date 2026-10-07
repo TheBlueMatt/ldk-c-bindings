@@ -48,8 +48,10 @@ use alloc::{vec::Vec, boxed::Box};
 ///    the background with [`ChainMonitor::list_pending_monitor_updates`] and
 ///    [`ChainMonitor::get_monitor`].
 ///
-///    Once a full [`ChannelMonitor`] has been persisted, all pending updates for that channel can
-///    be marked as complete via [`ChainMonitor::channel_monitor_updated`].
+///    Each pending update must be individually marked as complete by calling
+///    [`ChainMonitor::channel_monitor_updated`] with the corresponding update ID. Note that
+///    persisting a full [`ChannelMonitor`] covers all prior updates, but each update ID still
+///    needs to be marked complete separately.
 ///
 ///    If at some point no further progress can be made towards persisting the pending updates, the
 ///    node should simply shut down.
@@ -406,14 +408,24 @@ impl ChainMonitor {
 /// is obtained by the [`ChannelManager`] through [`NodeSigner`] to decrypt peer backups.
 /// Using an inconsistent or incorrect key will result in the inability to decrypt previously encrypted backups.
 ///
+/// When `deferred` is `true`, [`chain::Watch::watch_channel`] and
+/// [`chain::Watch::update_channel`] calls are not executed immediately. Instead, they are
+/// queued internally and must be flushed by the caller via [`Self::flush`]. Use
+/// [`Self::pending_operation_count`] to check how many operations are queued, then call
+/// [`Self::flush`] to process them. This allows the caller to ensure that the
+/// [`ChannelManager`] is persisted before its associated monitors, avoiding the risk of
+/// force closures from a crash between monitor and channel manager persistence.
+///
+/// When `deferred` is `false`, monitor operations are executed inline as usual.
+///
 /// [`NodeSigner`]: crate::sign::NodeSigner
 /// [`NodeSigner::get_peer_storage_key`]: crate::sign::NodeSigner::get_peer_storage_key
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChainMonitor_new(mut chain_source: crate::c_types::derived::COption_FilterZ, mut broadcaster: crate::lightning::chain::chaininterface::BroadcasterInterface, mut logger: crate::lightning::util::logger::Logger, mut feeest: crate::lightning::chain::chaininterface::FeeEstimator, mut persister: crate::lightning::chain::chainmonitor::Persist, mut _entropy_source: crate::lightning::sign::EntropySource, mut _our_peerstorage_encryption_key: crate::lightning::sign::PeerStorageKey) -> crate::lightning::chain::chainmonitor::ChainMonitor {
+pub extern "C" fn ChainMonitor_new(mut chain_source: crate::c_types::derived::COption_FilterZ, mut broadcaster: crate::lightning::chain::chaininterface::BroadcasterInterface, mut logger: crate::lightning::util::logger::Logger, mut feeest: crate::lightning::chain::chaininterface::FeeEstimator, mut persister: crate::lightning::chain::chainmonitor::Persist, mut _entropy_source: crate::lightning::sign::EntropySource, mut _our_peerstorage_encryption_key: crate::lightning::sign::PeerStorageKey, mut deferred: bool) -> crate::lightning::chain::chainmonitor::ChainMonitor {
 	let mut local_chain_source = { /*chain_source*/ let chain_source_opt = chain_source; if chain_source_opt.is_none() { None } else { Some({ { { chain_source_opt.take() } }})} };
-	let mut ret = lightning::chain::chainmonitor::ChainMonitor::new(local_chain_source, broadcaster, logger, feeest, persister, _entropy_source, *unsafe { Box::from_raw(_our_peerstorage_encryption_key.take_inner()) });
+	let mut ret = lightning::chain::chainmonitor::ChainMonitor::new(local_chain_source, broadcaster, logger, feeest, persister, _entropy_source, *unsafe { Box::from_raw(_our_peerstorage_encryption_key.take_inner()) }, deferred);
 	crate::lightning::chain::chainmonitor::ChainMonitor { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -434,7 +446,7 @@ pub extern "C" fn ChainMonitor_get_claimable_balances(this_arg: &crate::lightnin
 	local_ret.into()
 }
 
-/// Gets the [`LockedChannelMonitor`] for a given funding outpoint, returning an `Err` if no
+/// Gets the [`LockedChannelMonitor`] for a given channel ID, returning an `Err` if no
 /// such [`ChannelMonitor`] is currently being monitored for.
 ///
 /// Note that the result holds a mutex over our monitor set, and should not be held
@@ -447,7 +459,7 @@ pub extern "C" fn ChainMonitor_get_monitor(this_arg: &crate::lightning::chain::c
 	local_ret
 }
 
-/// Lists the funding outpoint and channel ID of each [`ChannelMonitor`] being monitored.
+/// Lists the channel ID of each [`ChannelMonitor`] being monitored.
 ///
 /// Note that [`ChannelMonitor`]s are not removed when a channel is closed as they are always
 /// monitoring for on-chain state resolutions.
@@ -489,7 +501,7 @@ pub extern "C" fn ChainMonitor_list_pending_monitor_updates(this_arg: &crate::li
 /// Note that we don't care about calls to [`Persist::update_persisted_channel`] where no
 /// [`ChannelMonitorUpdate`] was provided.
 ///
-/// Returns an [`APIError::APIMisuseError`] if `funding_txo` does not match any currently
+/// Returns an [`APIError::APIMisuseError`] if `channel_id` does not match any currently
 /// registered [`ChannelMonitor`]s.
 #[must_use]
 #[no_mangle]
@@ -574,6 +586,32 @@ pub extern "C" fn ChainMonitor_load_existing_monitor(this_arg: &crate::lightning
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.load_existing_monitor(*unsafe { Box::from_raw(channel_id.take_inner()) }, *unsafe { Box::from_raw(monitor.take_inner()) });
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::chain::ChannelMonitorUpdateStatus::native_into(o) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
+}
+
+/// Returns the number of pending monitor operations queued for later execution.
+///
+/// When the `ChainMonitor` is constructed with `deferred` set to `true`,
+/// [`chain::Watch::watch_channel`] and [`chain::Watch::update_channel`] calls are queued
+/// instead of being executed immediately. Call this method to determine how many operations
+/// are waiting, then pass the result to [`Self::flush`] to process them.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChainMonitor_pending_operation_count(this_arg: &crate::lightning::chain::chainmonitor::ChainMonitor) -> usize {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.pending_operation_count();
+	ret
+}
+
+/// Flushes the first `count` pending monitor operations that were queued while the
+/// `ChainMonitor` operates in deferred mode. `count` must not exceed the number of
+/// pending operations returned by [`Self::pending_operation_count`].
+///
+/// A typical usage pattern is to call [`Self::pending_operation_count`], persist the
+/// [`ChannelManager`], then pass the count to this method to flush the queued operations.
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+#[no_mangle]
+pub extern "C" fn ChainMonitor_flush(this_arg: &crate::lightning::chain::chainmonitor::ChainMonitor, mut count: usize, logger: &crate::lightning::util::logger::Logger) {
+	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.flush(count, logger)
 }
 
 impl From<nativeChainMonitor> for crate::lightning::ln::msgs::BaseMessageHandler {
@@ -687,7 +725,7 @@ extern "C" fn ChainMonitor_Listen_filtered_block_connected(this_arg: *const c_vo
 extern "C" fn ChainMonitor_Listen_block_connected(this_arg: *const c_void, mut block: crate::c_types::u8slice, mut height: u32) {
 	<nativeChainMonitor as lightning::chain::Listen>::block_connected(unsafe { &mut *(this_arg as *mut nativeChainMonitor) }, &::bitcoin::consensus::encode::deserialize(block.to_slice()).unwrap(), height)
 }
-extern "C" fn ChainMonitor_Listen_blocks_disconnected(this_arg: *const c_void, mut fork_point_block: crate::lightning::chain::BestBlock) {
+extern "C" fn ChainMonitor_Listen_blocks_disconnected(this_arg: *const c_void, mut fork_point_block: crate::lightning::chain::BlockLocator) {
 	<nativeChainMonitor as lightning::chain::Listen>::blocks_disconnected(unsafe { &mut *(this_arg as *mut nativeChainMonitor) }, *unsafe { Box::from_raw(fork_point_block.take_inner()) })
 }
 

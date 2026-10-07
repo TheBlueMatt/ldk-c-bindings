@@ -1228,6 +1228,8 @@ pub enum Currency {
 	/// Bitcoin mainnet
 	Bitcoin,
 	/// Bitcoin testnet
+	///
+	/// Note this will also be used for invoices on [`Network::Testnet4`].
 	BitcoinTestnet,
 	/// Bitcoin regtest
 	Regtest,
@@ -2286,8 +2288,8 @@ pub extern "C" fn PrivateRoute_eq(a: &PrivateRoute, b: &PrivateRoute) -> bool {
 ///  3. signature
 #[must_use]
 #[no_mangle]
-pub extern "C" fn SignedRawBolt11Invoice_into_parts(mut this_arg: crate::lightning_invoice::SignedRawBolt11Invoice) -> crate::c_types::derived::C3Tuple_RawBolt11Invoice_u832Bolt11InvoiceSignatureZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).into_parts();
+pub extern "C" fn SignedRawBolt11Invoice_into_parts(this_arg: &crate::lightning_invoice::SignedRawBolt11Invoice) -> crate::c_types::derived::C3Tuple_RawBolt11Invoice_u832Bolt11InvoiceSignatureZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().into_parts();
 	let (mut orig_ret_0, mut orig_ret_1, mut orig_ret_2) = ret; let mut local_ret = (crate::lightning_invoice::RawBolt11Invoice { inner: ObjOps::heap_alloc(orig_ret_0), is_owned: true }, crate::c_types::ThirtyTwoBytes { data: orig_ret_1 }, crate::lightning_invoice::Bolt11InvoiceSignature { inner: ObjOps::heap_alloc(orig_ret_2), is_owned: true }).into();
 	local_ret
 }
@@ -2342,13 +2344,11 @@ pub extern "C" fn RawBolt11Invoice_signable_hash(this_arg: &crate::lightning_inv
 	crate::c_types::ThirtyTwoBytes { data: ret }
 }
 
-///
-/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RawBolt11Invoice_payment_hash(this_arg: &crate::lightning_invoice::RawBolt11Invoice) -> crate::lightning_invoice::Sha256 {
+pub extern "C" fn RawBolt11Invoice_payment_hash(this_arg: &crate::lightning_invoice::RawBolt11Invoice) -> crate::c_types::derived::COption_ThirtyTwoBytesZ {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.payment_hash();
-	let mut local_ret = crate::lightning_invoice::Sha256 { inner: unsafe { (if ret.is_none() { core::ptr::null() } else { ObjOps::nonnull_ptr_to_inner( { (ret.unwrap()) }) } as *const lightning_invoice::Sha256<>) as *mut _ }, is_owned: false };
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_ThirtyTwoBytesZ::None } else { crate::c_types::derived::COption_ThirtyTwoBytesZ::Some(/* WARNING: CLONING CONVERSION HERE! &Option<Enum> is otherwise un-expressable. */ { crate::c_types::ThirtyTwoBytes { data: (*ret.as_ref().unwrap()).clone().0 } }) };
 	local_ret
 }
 
@@ -2526,8 +2526,8 @@ pub extern "C" fn Bolt11Invoice_signable_hash(this_arg: &crate::lightning_invoic
 /// Transform the `Bolt11Invoice` into its unchecked version.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Bolt11Invoice_into_signed_raw(mut this_arg: crate::lightning_invoice::Bolt11Invoice) -> crate::lightning_invoice::SignedRawBolt11Invoice {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).into_signed_raw();
+pub extern "C" fn Bolt11Invoice_into_signed_raw(this_arg: &crate::lightning_invoice::Bolt11Invoice) -> crate::lightning_invoice::SignedRawBolt11Invoice {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().into_signed_raw();
 	crate::lightning_invoice::SignedRawBolt11Invoice { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -2587,9 +2587,9 @@ pub extern "C" fn Bolt11Invoice_duration_since_epoch(this_arg: &crate::lightning
 /// Returns the hash to which we will receive the preimage on completion of the payment
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Bolt11Invoice_payment_hash(this_arg: &crate::lightning_invoice::Bolt11Invoice) -> *const [u8; 32] {
+pub extern "C" fn Bolt11Invoice_payment_hash(this_arg: &crate::lightning_invoice::Bolt11Invoice) -> crate::c_types::ThirtyTwoBytes {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.payment_hash();
-	ret.as_ref()
+	crate::c_types::ThirtyTwoBytes { data: ret.0 }
 }
 
 /// Get the payee's public key if one was included in the invoice
@@ -2790,8 +2790,8 @@ pub extern "C" fn Description_empty() -> crate::lightning_invoice::Description {
 /// Returns the underlying description [`UntrustedString`]
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Description_into_inner(mut this_arg: crate::lightning_invoice::Description) -> crate::lightning_types::string::UntrustedString {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).into_inner();
+pub extern "C" fn Description_into_inner(this_arg: &crate::lightning_invoice::Description) -> crate::lightning_types::string::UntrustedString {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().into_inner();
 	crate::lightning_types::string::UntrustedString { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -2858,8 +2858,8 @@ pub extern "C" fn PrivateRoute_new(mut hops: crate::lightning_types::routing::Ro
 /// Returns the underlying list of hops
 #[must_use]
 #[no_mangle]
-pub extern "C" fn PrivateRoute_into_inner(mut this_arg: crate::lightning_invoice::PrivateRoute) -> crate::lightning_types::routing::RouteHint {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).into_inner();
+pub extern "C" fn PrivateRoute_into_inner(this_arg: &crate::lightning_invoice::PrivateRoute) -> crate::lightning_types::routing::RouteHint {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().into_inner();
 	crate::lightning_types::routing::RouteHint { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 

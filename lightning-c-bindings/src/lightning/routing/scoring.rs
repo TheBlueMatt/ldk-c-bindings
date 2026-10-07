@@ -1433,7 +1433,7 @@ impl ProbabilisticScoringFeeParameters {
 /// (implying scaling all estimated probabilities down by a factor of ~79%) resulted in the
 /// most accurate total success probabilities.
 ///
-/// Default value: 1,024 msat (i.e. we're willing to pay 1 sat to avoid each additional hop).
+/// Default value: 5,120 msat (i.e. we're willing to pay 5.12 sats to avoid each additional hop).
 ///
 /// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
 #[no_mangle]
@@ -1447,7 +1447,7 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_get_base_penalty_msat(this_p
 /// (implying scaling all estimated probabilities down by a factor of ~79%) resulted in the
 /// most accurate total success probabilities.
 ///
-/// Default value: 1,024 msat (i.e. we're willing to pay 1 sat to avoid each additional hop).
+/// Default value: 5,120 msat (i.e. we're willing to pay 5.12 sats to avoid each additional hop).
 ///
 /// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
 #[no_mangle]
@@ -1468,8 +1468,8 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_set_base_penalty_msat(this_p
 /// probabilities down by a factor of ~79%) resulted in the most accurate total success
 /// probabilities.
 ///
-/// Default value: 131,072 msat (i.e. we're willing to pay 0.125bps to avoid each additional
-///                              hop).
+/// Default value: 655,360 msat (i.e. we're willing to pay roughly 6.1 basis points to avoid
+///                              each additional hop).
 ///
 /// [`base_penalty_msat`]: Self::base_penalty_msat
 /// [`historical_liquidity_penalty_amount_multiplier_msat`]: Self::historical_liquidity_penalty_amount_multiplier_msat
@@ -1492,8 +1492,8 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_get_base_penalty_amount_mult
 /// probabilities down by a factor of ~79%) resulted in the most accurate total success
 /// probabilities.
 ///
-/// Default value: 131,072 msat (i.e. we're willing to pay 0.125bps to avoid each additional
-///                              hop).
+/// Default value: 655,360 msat (i.e. we're willing to pay roughly 6.1 basis points to avoid
+///                              each additional hop).
 ///
 /// [`base_penalty_msat`]: Self::base_penalty_msat
 /// [`historical_liquidity_penalty_amount_multiplier_msat`]: Self::historical_liquidity_penalty_amount_multiplier_msat
@@ -1620,8 +1620,8 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_set_liquidity_penalty_amount
 /// track which of several buckets those bounds fall into, exponentially decaying the
 /// probability of each bucket as new samples are added.
 ///
-/// Default value: 10,000 msat (i.e. willing to pay 1 sat to avoid an 80% probability channel,
-///                            or 6 sats to avoid a 25% probability channel).
+/// Default value: 50,000 msat (i.e. willing to pay 5 sats to avoid an 80% probability channel,
+///                            or 30 sats to avoid a 25% probability channel).
 ///
 /// [`liquidity_penalty_multiplier_msat`]: Self::liquidity_penalty_multiplier_msat
 #[no_mangle]
@@ -1640,8 +1640,8 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_get_historical_liquidity_pen
 /// track which of several buckets those bounds fall into, exponentially decaying the
 /// probability of each bucket as new samples are added.
 ///
-/// Default value: 10,000 msat (i.e. willing to pay 1 sat to avoid an 80% probability channel,
-///                            or 6 sats to avoid a 25% probability channel).
+/// Default value: 50,000 msat (i.e. willing to pay 5 sats to avoid an 80% probability channel,
+///                            or 30 sats to avoid a 25% probability channel).
 ///
 /// [`liquidity_penalty_multiplier_msat`]: Self::liquidity_penalty_multiplier_msat
 #[no_mangle]
@@ -1664,8 +1664,8 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_set_historical_liquidity_pen
 /// channel, we track which of several buckets those bounds fall into, exponentially decaying
 /// the probability of each bucket as new samples are added.
 ///
-/// Default value: 1,250 msat (i.e. willing to pay about 0.125 bps per hop to avoid 78%
-///                            probability channels, or 0.5bps to avoid a 38% probability
+/// Default value: 6,250 msat (i.e. willing to pay about 6.4 bps per hop to avoid 78%
+///                            probability channels, or 25bps to avoid a 38% probability
 ///                            channel).
 ///
 /// [`liquidity_penalty_amount_multiplier_msat`]: Self::liquidity_penalty_amount_multiplier_msat
@@ -1690,8 +1690,8 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_get_historical_liquidity_pen
 /// channel, we track which of several buckets those bounds fall into, exponentially decaying
 /// the probability of each bucket as new samples are added.
 ///
-/// Default value: 1,250 msat (i.e. willing to pay about 0.125 bps per hop to avoid 78%
-///                            probability channels, or 0.5bps to avoid a 38% probability
+/// Default value: 6,250 msat (i.e. willing to pay about 6.4 bps per hop to avoid 78%
+///                            probability channels, or 25bps to avoid a 38% probability
 ///                            channel).
 ///
 /// [`liquidity_penalty_amount_multiplier_msat`]: Self::liquidity_penalty_amount_multiplier_msat
@@ -1705,7 +1705,7 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_set_historical_liquidity_pen
 /// as this makes balance discovery attacks harder to execute, thereby creating an incentive
 /// to restrict `htlc_maximum_msat` and improve privacy.
 ///
-/// Default value: 250 msat
+/// Default value: 1,250 msat
 #[no_mangle]
 pub extern "C" fn ProbabilisticScoringFeeParameters_get_anti_probing_penalty_msat(this_ptr: &ProbabilisticScoringFeeParameters) -> u64 {
 	let mut inner_val = &mut ProbabilisticScoringFeeParameters::get_native_mut_ref(this_ptr).anti_probing_penalty_msat;
@@ -1717,7 +1717,7 @@ pub extern "C" fn ProbabilisticScoringFeeParameters_get_anti_probing_penalty_msa
 /// as this makes balance discovery attacks harder to execute, thereby creating an incentive
 /// to restrict `htlc_maximum_msat` and improve privacy.
 ///
-/// Default value: 250 msat
+/// Default value: 1,250 msat
 #[no_mangle]
 pub extern "C" fn ProbabilisticScoringFeeParameters_set_anti_probing_penalty_msat(this_ptr: &mut ProbabilisticScoringFeeParameters, mut val: u64) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.anti_probing_penalty_msat = val;
@@ -2179,6 +2179,9 @@ pub extern "C" fn ProbabilisticScorer_historical_estimated_channel_liquidity_pro
 /// with `scid` towards the given `target` node, based on the historical estimated liquidity
 /// bounds.
 ///
+/// Note that probabilities for paths which are highly unlikely to succeed, but not impossible
+/// are capped to a lower-bound of [`PROB_LOWER_BOUND`].
+///
 /// Returns `None` if:
 ///  - the given channel is not in the network graph, the provided `target` is not a party to
 ///    the channel, or we don't have forwarding parameters for either direction in the channel.
@@ -2198,6 +2201,9 @@ pub extern "C" fn ProbabilisticScorer_historical_estimated_payment_success_proba
 
 /// Query the probability of payment success sending the given `amount_msat` over the channel
 /// with `scid` towards the given `target` node, based on the live estimated liquidity bounds.
+///
+/// Note that probabilities for paths which are highly unlikely to succeed, but not impossible
+/// are capped to a lower-bound of [`PROB_LOWER_BOUND`].
 ///
 /// This will return `Some` for any channel which is present in the [`NetworkGraph`], including
 /// if we have no bound information beside the channel's capacity.
@@ -2223,6 +2229,15 @@ pub extern "C" fn ProbabilisticScorer_scores(this_arg: &crate::lightning::routin
 	crate::lightning::routing::scoring::ChannelLiquidities { inner: unsafe { ObjOps::nonnull_ptr_to_inner((ret as *const lightning::routing::scoring::ChannelLiquidities<>) as *mut _) }, is_owned: false }
 }
 
+/// The minimum probability we will use when scoring a channel where we believe success may be
+/// possible, even if its unlikely.
+///
+/// Allowing the probability to go arbitrarily low results in penalties which grow unnecessarily
+/// huge for small changes in probability (as penalties are based on the `log10` of the
+/// probability).
+
+#[no_mangle]
+pub static PROB_LOWER_BOUND: f64 = lightning::routing::scoring::PROB_LOWER_BOUND;
 impl From<nativeProbabilisticScorer> for crate::lightning::routing::scoring::ScoreLookUp {
 	fn from(obj: nativeProbabilisticScorer) -> Self {
 		let rust_obj = crate::lightning::routing::scoring::ProbabilisticScorer { inner: ObjOps::heap_alloc(obj), is_owned: true };
@@ -2379,6 +2394,25 @@ pub extern "C" fn CombinedScorer_merge(this_arg: &mut crate::lightning::routing:
 #[no_mangle]
 pub extern "C" fn CombinedScorer_set_scores(this_arg: &mut crate::lightning::routing::scoring::CombinedScorer, mut external_scores: crate::lightning::routing::scoring::ChannelLiquidities) {
 	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::routing::scoring::nativeCombinedScorer)) }.set_scores(*unsafe { Box::from_raw(external_scores.take_inner()) })
+}
+
+/// Returns a reference to the merged [`ProbabilisticScorer`] used for routing decisions,
+/// which combines locally acquired data with any externally supplied scores.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn CombinedScorer_scorer(this_arg: &crate::lightning::routing::scoring::CombinedScorer) -> crate::lightning::routing::scoring::ProbabilisticScorer {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.scorer();
+	crate::lightning::routing::scoring::ProbabilisticScorer { inner: unsafe { ObjOps::nonnull_ptr_to_inner((ret as *const lightning::routing::scoring::ProbabilisticScorer<_, _, >) as *mut _) }, is_owned: false }
+}
+
+/// Returns a reference to the [`ProbabilisticScorer`] tracking only locally acquired data
+/// (i.e. excluding any externally supplied scores merged via [`Self::merge`] or
+/// [`Self::set_scores`]).
+#[must_use]
+#[no_mangle]
+pub extern "C" fn CombinedScorer_local_only_scorer(this_arg: &crate::lightning::routing::scoring::CombinedScorer) -> crate::lightning::routing::scoring::ProbabilisticScorer {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.local_only_scorer();
+	crate::lightning::routing::scoring::ProbabilisticScorer { inner: unsafe { ObjOps::nonnull_ptr_to_inner((ret as *const lightning::routing::scoring::ProbabilisticScorer<_, _, >) as *mut _) }, is_owned: false }
 }
 
 impl From<nativeCombinedScorer> for crate::lightning::routing::scoring::ScoreLookUp {

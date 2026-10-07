@@ -53,11 +53,12 @@ pub enum PendingHTLCRouting {
 	},
 	/// An HTLC which should be forwarded on to another Trampoline node.
 	TrampolineForward {
-		/// The onion shared secret we build with the sender (or the preceding Trampoline node) used
-		/// to decrypt the onion.
+		/// The onion shared secret we build with the node that forwarded us this trampoline
+		/// forward (either the original sender, or a preceding Trampoline node), used to decrypt
+		/// the inner trampoline onion.
 		///
 		/// This is later used to encrypt failure packets in the event that the HTLC is failed.
-		incoming_shared_secret: crate::c_types::ThirtyTwoBytes,
+		trampoline_shared_secret: crate::c_types::ThirtyTwoBytes,
 		/// The onion which should be included in the forwarded HTLC, telling the next hop what to
 		/// do with the HTLC.
 		onion_packet: crate::lightning::ln::msgs::TrampolineOnionPacket,
@@ -100,6 +101,11 @@ pub enum PendingHTLCRouting {
 		///
 		/// Note that this (or a relevant inner pointer) may be NULL or all-0s to represent None
 		phantom_shared_secret: crate::c_types::ThirtyTwoBytes,
+		/// If the onion had trampoline forwarding instruction to our node.
+		/// This will provice the onion shared secret to encrypt error packets to the sender.
+		///
+		/// Note that this (or a relevant inner pointer) may be NULL or all-0s to represent None
+		trampoline_shared_secret: crate::c_types::ThirtyTwoBytes,
 		/// Custom TLVs which were set by the sender.
 		///
 		/// For HTLCs received by LDK, this will ultimately be exposed in
@@ -179,22 +185,22 @@ impl PendingHTLCRouting {
 					hold_htlc: local_hold_htlc_nonref,
 				}
 			},
-			PendingHTLCRouting::TrampolineForward {ref incoming_shared_secret, ref onion_packet, ref node_id, ref blinded, ref incoming_cltv_expiry, } => {
-				let mut incoming_shared_secret_nonref = Clone::clone(incoming_shared_secret);
+			PendingHTLCRouting::TrampolineForward {ref trampoline_shared_secret, ref onion_packet, ref node_id, ref blinded, ref incoming_cltv_expiry, } => {
+				let mut trampoline_shared_secret_nonref = Clone::clone(trampoline_shared_secret);
 				let mut onion_packet_nonref = Clone::clone(onion_packet);
 				let mut node_id_nonref = Clone::clone(node_id);
 				let mut blinded_nonref = Clone::clone(blinded);
 				let mut local_blinded_nonref = if blinded_nonref.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(blinded_nonref.take_inner()) } }) };
 				let mut incoming_cltv_expiry_nonref = Clone::clone(incoming_cltv_expiry);
 				nativePendingHTLCRouting::TrampolineForward {
-					incoming_shared_secret: incoming_shared_secret_nonref.data,
+					trampoline_shared_secret: trampoline_shared_secret_nonref.data,
 					onion_packet: *unsafe { Box::from_raw(onion_packet_nonref.take_inner()) },
 					node_id: node_id_nonref.into_rust(),
 					blinded: local_blinded_nonref,
 					incoming_cltv_expiry: incoming_cltv_expiry_nonref,
 				}
 			},
-			PendingHTLCRouting::Receive {ref payment_data, ref payment_metadata, ref payment_context, ref incoming_cltv_expiry, ref phantom_shared_secret, ref custom_tlvs, ref requires_blinded_error, } => {
+			PendingHTLCRouting::Receive {ref payment_data, ref payment_metadata, ref payment_context, ref incoming_cltv_expiry, ref phantom_shared_secret, ref trampoline_shared_secret, ref custom_tlvs, ref requires_blinded_error, } => {
 				let mut payment_data_nonref = Clone::clone(payment_data);
 				let mut payment_metadata_nonref = Clone::clone(payment_metadata);
 				let mut local_payment_metadata_nonref = { /*payment_metadata_nonref*/ let payment_metadata_nonref_opt = payment_metadata_nonref; if payment_metadata_nonref_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_nonref_0 = Vec::new(); for mut item in { payment_metadata_nonref_opt.take() }.into_rust().drain(..) { local_payment_metadata_nonref_0.push( { item }); }; local_payment_metadata_nonref_0 }})} };
@@ -203,6 +209,8 @@ impl PendingHTLCRouting {
 				let mut incoming_cltv_expiry_nonref = Clone::clone(incoming_cltv_expiry);
 				let mut phantom_shared_secret_nonref = Clone::clone(phantom_shared_secret);
 				let mut local_phantom_shared_secret_nonref = if phantom_shared_secret_nonref.data == [0; 32] { None } else { Some( { phantom_shared_secret_nonref.data }) };
+				let mut trampoline_shared_secret_nonref = Clone::clone(trampoline_shared_secret);
+				let mut local_trampoline_shared_secret_nonref = if trampoline_shared_secret_nonref.data == [0; 32] { None } else { Some( { trampoline_shared_secret_nonref.data }) };
 				let mut custom_tlvs_nonref = Clone::clone(custom_tlvs);
 				let mut local_custom_tlvs_nonref = Vec::new(); for mut item in custom_tlvs_nonref.into_rust().drain(..) { local_custom_tlvs_nonref.push( { let (mut orig_custom_tlvs_nonref_0_0, mut orig_custom_tlvs_nonref_0_1) = item.to_rust(); let mut local_orig_custom_tlvs_nonref_0_1 = Vec::new(); for mut item in orig_custom_tlvs_nonref_0_1.into_rust().drain(..) { local_orig_custom_tlvs_nonref_0_1.push( { item }); }; let mut local_custom_tlvs_nonref_0 = (orig_custom_tlvs_nonref_0_0, local_orig_custom_tlvs_nonref_0_1); local_custom_tlvs_nonref_0 }); };
 				let mut requires_blinded_error_nonref = Clone::clone(requires_blinded_error);
@@ -212,6 +220,7 @@ impl PendingHTLCRouting {
 					payment_context: local_payment_context_nonref,
 					incoming_cltv_expiry: incoming_cltv_expiry_nonref,
 					phantom_shared_secret: local_phantom_shared_secret_nonref,
+					trampoline_shared_secret: local_trampoline_shared_secret_nonref,
 					custom_tlvs: local_custom_tlvs_nonref,
 					requires_blinded_error: requires_blinded_error_nonref,
 				}
@@ -260,20 +269,21 @@ impl PendingHTLCRouting {
 					hold_htlc: local_hold_htlc,
 				}
 			},
-			PendingHTLCRouting::TrampolineForward {mut incoming_shared_secret, mut onion_packet, mut node_id, mut blinded, mut incoming_cltv_expiry, } => {
+			PendingHTLCRouting::TrampolineForward {mut trampoline_shared_secret, mut onion_packet, mut node_id, mut blinded, mut incoming_cltv_expiry, } => {
 				let mut local_blinded = if blinded.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(blinded.take_inner()) } }) };
 				nativePendingHTLCRouting::TrampolineForward {
-					incoming_shared_secret: incoming_shared_secret.data,
+					trampoline_shared_secret: trampoline_shared_secret.data,
 					onion_packet: *unsafe { Box::from_raw(onion_packet.take_inner()) },
 					node_id: node_id.into_rust(),
 					blinded: local_blinded,
 					incoming_cltv_expiry: incoming_cltv_expiry,
 				}
 			},
-			PendingHTLCRouting::Receive {mut payment_data, mut payment_metadata, mut payment_context, mut incoming_cltv_expiry, mut phantom_shared_secret, mut custom_tlvs, mut requires_blinded_error, } => {
+			PendingHTLCRouting::Receive {mut payment_data, mut payment_metadata, mut payment_context, mut incoming_cltv_expiry, mut phantom_shared_secret, mut trampoline_shared_secret, mut custom_tlvs, mut requires_blinded_error, } => {
 				let mut local_payment_metadata = { /*payment_metadata*/ let payment_metadata_opt = payment_metadata; if payment_metadata_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_0 = Vec::new(); for mut item in { payment_metadata_opt.take() }.into_rust().drain(..) { local_payment_metadata_0.push( { item }); }; local_payment_metadata_0 }})} };
 				let mut local_payment_context = { /*payment_context*/ let payment_context_opt = payment_context; if payment_context_opt.is_none() { None } else { Some({ { { payment_context_opt.take() }.into_native() }})} };
 				let mut local_phantom_shared_secret = if phantom_shared_secret.data == [0; 32] { None } else { Some( { phantom_shared_secret.data }) };
+				let mut local_trampoline_shared_secret = if trampoline_shared_secret.data == [0; 32] { None } else { Some( { trampoline_shared_secret.data }) };
 				let mut local_custom_tlvs = Vec::new(); for mut item in custom_tlvs.into_rust().drain(..) { local_custom_tlvs.push( { let (mut orig_custom_tlvs_0_0, mut orig_custom_tlvs_0_1) = item.to_rust(); let mut local_orig_custom_tlvs_0_1 = Vec::new(); for mut item in orig_custom_tlvs_0_1.into_rust().drain(..) { local_orig_custom_tlvs_0_1.push( { item }); }; let mut local_custom_tlvs_0 = (orig_custom_tlvs_0_0, local_orig_custom_tlvs_0_1); local_custom_tlvs_0 }); };
 				nativePendingHTLCRouting::Receive {
 					payment_data: *unsafe { Box::from_raw(payment_data.take_inner()) },
@@ -281,6 +291,7 @@ impl PendingHTLCRouting {
 					payment_context: local_payment_context,
 					incoming_cltv_expiry: incoming_cltv_expiry,
 					phantom_shared_secret: local_phantom_shared_secret,
+					trampoline_shared_secret: local_trampoline_shared_secret,
 					custom_tlvs: local_custom_tlvs,
 					requires_blinded_error: requires_blinded_error,
 				}
@@ -326,22 +337,22 @@ impl PendingHTLCRouting {
 					hold_htlc: local_hold_htlc_nonref,
 				}
 			},
-			nativePendingHTLCRouting::TrampolineForward {ref incoming_shared_secret, ref onion_packet, ref node_id, ref blinded, ref incoming_cltv_expiry, } => {
-				let mut incoming_shared_secret_nonref = Clone::clone(incoming_shared_secret);
+			nativePendingHTLCRouting::TrampolineForward {ref trampoline_shared_secret, ref onion_packet, ref node_id, ref blinded, ref incoming_cltv_expiry, } => {
+				let mut trampoline_shared_secret_nonref = Clone::clone(trampoline_shared_secret);
 				let mut onion_packet_nonref = Clone::clone(onion_packet);
 				let mut node_id_nonref = Clone::clone(node_id);
 				let mut blinded_nonref = Clone::clone(blinded);
 				let mut local_blinded_nonref = crate::lightning::ln::channelmanager::BlindedForward { inner: if blinded_nonref.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((blinded_nonref.unwrap())) } }, is_owned: true };
 				let mut incoming_cltv_expiry_nonref = Clone::clone(incoming_cltv_expiry);
 				PendingHTLCRouting::TrampolineForward {
-					incoming_shared_secret: crate::c_types::ThirtyTwoBytes { data: incoming_shared_secret_nonref },
+					trampoline_shared_secret: crate::c_types::ThirtyTwoBytes { data: trampoline_shared_secret_nonref },
 					onion_packet: crate::lightning::ln::msgs::TrampolineOnionPacket { inner: ObjOps::heap_alloc(onion_packet_nonref), is_owned: true },
 					node_id: crate::c_types::PublicKey::from_rust(&node_id_nonref),
 					blinded: local_blinded_nonref,
 					incoming_cltv_expiry: incoming_cltv_expiry_nonref,
 				}
 			},
-			nativePendingHTLCRouting::Receive {ref payment_data, ref payment_metadata, ref payment_context, ref incoming_cltv_expiry, ref phantom_shared_secret, ref custom_tlvs, ref requires_blinded_error, } => {
+			nativePendingHTLCRouting::Receive {ref payment_data, ref payment_metadata, ref payment_context, ref incoming_cltv_expiry, ref phantom_shared_secret, ref trampoline_shared_secret, ref custom_tlvs, ref requires_blinded_error, } => {
 				let mut payment_data_nonref = Clone::clone(payment_data);
 				let mut payment_metadata_nonref = Clone::clone(payment_metadata);
 				let mut local_payment_metadata_nonref = if payment_metadata_nonref.is_none() { crate::c_types::derived::COption_CVec_u8ZZ::None } else { crate::c_types::derived::COption_CVec_u8ZZ::Some( { let mut local_payment_metadata_nonref_0 = Vec::new(); for mut item in payment_metadata_nonref.unwrap().drain(..) { local_payment_metadata_nonref_0.push( { item }); }; local_payment_metadata_nonref_0.into() }) };
@@ -350,6 +361,8 @@ impl PendingHTLCRouting {
 				let mut incoming_cltv_expiry_nonref = Clone::clone(incoming_cltv_expiry);
 				let mut phantom_shared_secret_nonref = Clone::clone(phantom_shared_secret);
 				let mut local_phantom_shared_secret_nonref = if phantom_shared_secret_nonref.is_none() { crate::c_types::ThirtyTwoBytes { data: [0; 32] } } else {  { crate::c_types::ThirtyTwoBytes { data: (phantom_shared_secret_nonref.unwrap()) } } };
+				let mut trampoline_shared_secret_nonref = Clone::clone(trampoline_shared_secret);
+				let mut local_trampoline_shared_secret_nonref = if trampoline_shared_secret_nonref.is_none() { crate::c_types::ThirtyTwoBytes { data: [0; 32] } } else {  { crate::c_types::ThirtyTwoBytes { data: (trampoline_shared_secret_nonref.unwrap()) } } };
 				let mut custom_tlvs_nonref = Clone::clone(custom_tlvs);
 				let mut local_custom_tlvs_nonref = Vec::new(); for mut item in custom_tlvs_nonref.drain(..) { local_custom_tlvs_nonref.push( { let (mut orig_custom_tlvs_nonref_0_0, mut orig_custom_tlvs_nonref_0_1) = item; let mut local_orig_custom_tlvs_nonref_0_1 = Vec::new(); for mut item in orig_custom_tlvs_nonref_0_1.drain(..) { local_orig_custom_tlvs_nonref_0_1.push( { item }); }; let mut local_custom_tlvs_nonref_0 = (orig_custom_tlvs_nonref_0_0, local_orig_custom_tlvs_nonref_0_1.into()).into(); local_custom_tlvs_nonref_0 }); };
 				let mut requires_blinded_error_nonref = Clone::clone(requires_blinded_error);
@@ -359,6 +372,7 @@ impl PendingHTLCRouting {
 					payment_context: local_payment_context_nonref,
 					incoming_cltv_expiry: incoming_cltv_expiry_nonref,
 					phantom_shared_secret: local_phantom_shared_secret_nonref,
+					trampoline_shared_secret: local_trampoline_shared_secret_nonref,
 					custom_tlvs: local_custom_tlvs_nonref.into(),
 					requires_blinded_error: requires_blinded_error_nonref,
 				}
@@ -407,20 +421,21 @@ impl PendingHTLCRouting {
 					hold_htlc: local_hold_htlc,
 				}
 			},
-			nativePendingHTLCRouting::TrampolineForward {mut incoming_shared_secret, mut onion_packet, mut node_id, mut blinded, mut incoming_cltv_expiry, } => {
+			nativePendingHTLCRouting::TrampolineForward {mut trampoline_shared_secret, mut onion_packet, mut node_id, mut blinded, mut incoming_cltv_expiry, } => {
 				let mut local_blinded = crate::lightning::ln::channelmanager::BlindedForward { inner: if blinded.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((blinded.unwrap())) } }, is_owned: true };
 				PendingHTLCRouting::TrampolineForward {
-					incoming_shared_secret: crate::c_types::ThirtyTwoBytes { data: incoming_shared_secret },
+					trampoline_shared_secret: crate::c_types::ThirtyTwoBytes { data: trampoline_shared_secret },
 					onion_packet: crate::lightning::ln::msgs::TrampolineOnionPacket { inner: ObjOps::heap_alloc(onion_packet), is_owned: true },
 					node_id: crate::c_types::PublicKey::from_rust(&node_id),
 					blinded: local_blinded,
 					incoming_cltv_expiry: incoming_cltv_expiry,
 				}
 			},
-			nativePendingHTLCRouting::Receive {mut payment_data, mut payment_metadata, mut payment_context, mut incoming_cltv_expiry, mut phantom_shared_secret, mut custom_tlvs, mut requires_blinded_error, } => {
+			nativePendingHTLCRouting::Receive {mut payment_data, mut payment_metadata, mut payment_context, mut incoming_cltv_expiry, mut phantom_shared_secret, mut trampoline_shared_secret, mut custom_tlvs, mut requires_blinded_error, } => {
 				let mut local_payment_metadata = if payment_metadata.is_none() { crate::c_types::derived::COption_CVec_u8ZZ::None } else { crate::c_types::derived::COption_CVec_u8ZZ::Some( { let mut local_payment_metadata_0 = Vec::new(); for mut item in payment_metadata.unwrap().drain(..) { local_payment_metadata_0.push( { item }); }; local_payment_metadata_0.into() }) };
 				let mut local_payment_context = if payment_context.is_none() { crate::c_types::derived::COption_PaymentContextZ::None } else { crate::c_types::derived::COption_PaymentContextZ::Some( { crate::lightning::blinded_path::payment::PaymentContext::native_into(payment_context.unwrap()) }) };
 				let mut local_phantom_shared_secret = if phantom_shared_secret.is_none() { crate::c_types::ThirtyTwoBytes { data: [0; 32] } } else {  { crate::c_types::ThirtyTwoBytes { data: (phantom_shared_secret.unwrap()) } } };
+				let mut local_trampoline_shared_secret = if trampoline_shared_secret.is_none() { crate::c_types::ThirtyTwoBytes { data: [0; 32] } } else {  { crate::c_types::ThirtyTwoBytes { data: (trampoline_shared_secret.unwrap()) } } };
 				let mut local_custom_tlvs = Vec::new(); for mut item in custom_tlvs.drain(..) { local_custom_tlvs.push( { let (mut orig_custom_tlvs_0_0, mut orig_custom_tlvs_0_1) = item; let mut local_orig_custom_tlvs_0_1 = Vec::new(); for mut item in orig_custom_tlvs_0_1.drain(..) { local_orig_custom_tlvs_0_1.push( { item }); }; let mut local_custom_tlvs_0 = (orig_custom_tlvs_0_0, local_orig_custom_tlvs_0_1.into()).into(); local_custom_tlvs_0 }); };
 				PendingHTLCRouting::Receive {
 					payment_data: crate::lightning::ln::msgs::FinalOnionHopData { inner: ObjOps::heap_alloc(payment_data), is_owned: true },
@@ -428,6 +443,7 @@ impl PendingHTLCRouting {
 					payment_context: local_payment_context,
 					incoming_cltv_expiry: incoming_cltv_expiry,
 					phantom_shared_secret: local_phantom_shared_secret,
+					trampoline_shared_secret: local_trampoline_shared_secret,
 					custom_tlvs: local_custom_tlvs.into(),
 					requires_blinded_error: requires_blinded_error,
 				}
@@ -484,9 +500,9 @@ pub extern "C" fn PendingHTLCRouting_forward(onion_packet: crate::lightning::ln:
 }
 #[no_mangle]
 /// Utility method to constructs a new TrampolineForward-variant PendingHTLCRouting
-pub extern "C" fn PendingHTLCRouting_trampoline_forward(incoming_shared_secret: crate::c_types::ThirtyTwoBytes, onion_packet: crate::lightning::ln::msgs::TrampolineOnionPacket, node_id: crate::c_types::PublicKey, blinded: crate::lightning::ln::channelmanager::BlindedForward, incoming_cltv_expiry: u32) -> PendingHTLCRouting {
+pub extern "C" fn PendingHTLCRouting_trampoline_forward(trampoline_shared_secret: crate::c_types::ThirtyTwoBytes, onion_packet: crate::lightning::ln::msgs::TrampolineOnionPacket, node_id: crate::c_types::PublicKey, blinded: crate::lightning::ln::channelmanager::BlindedForward, incoming_cltv_expiry: u32) -> PendingHTLCRouting {
 	PendingHTLCRouting::TrampolineForward {
-		incoming_shared_secret,
+		trampoline_shared_secret,
 		onion_packet,
 		node_id,
 		blinded,
@@ -495,13 +511,14 @@ pub extern "C" fn PendingHTLCRouting_trampoline_forward(incoming_shared_secret: 
 }
 #[no_mangle]
 /// Utility method to constructs a new Receive-variant PendingHTLCRouting
-pub extern "C" fn PendingHTLCRouting_receive(payment_data: crate::lightning::ln::msgs::FinalOnionHopData, payment_metadata: crate::c_types::derived::COption_CVec_u8ZZ, payment_context: crate::c_types::derived::COption_PaymentContextZ, incoming_cltv_expiry: u32, phantom_shared_secret: crate::c_types::ThirtyTwoBytes, custom_tlvs: crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ, requires_blinded_error: bool) -> PendingHTLCRouting {
+pub extern "C" fn PendingHTLCRouting_receive(payment_data: crate::lightning::ln::msgs::FinalOnionHopData, payment_metadata: crate::c_types::derived::COption_CVec_u8ZZ, payment_context: crate::c_types::derived::COption_PaymentContextZ, incoming_cltv_expiry: u32, phantom_shared_secret: crate::c_types::ThirtyTwoBytes, trampoline_shared_secret: crate::c_types::ThirtyTwoBytes, custom_tlvs: crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ, requires_blinded_error: bool) -> PendingHTLCRouting {
 	PendingHTLCRouting::Receive {
 		payment_data,
 		payment_metadata,
 		payment_context,
 		incoming_cltv_expiry,
 		phantom_shared_secret,
+		trampoline_shared_secret,
 		custom_tlvs,
 		requires_blinded_error,
 	}
@@ -878,10 +895,23 @@ pub extern "C" fn PendingHTLCInfo_set_skimmed_fee_msat(this_ptr: &mut PendingHTL
 	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.skimmed_fee_msat = local_val;
 }
+/// An experimental field indicating whether our node's reputation would be held accountable
+/// for the timely resolution of the received HTLC.
+#[no_mangle]
+pub extern "C" fn PendingHTLCInfo_get_incoming_accountable(this_ptr: &PendingHTLCInfo) -> bool {
+	let mut inner_val = &mut PendingHTLCInfo::get_native_mut_ref(this_ptr).incoming_accountable;
+	*inner_val
+}
+/// An experimental field indicating whether our node's reputation would be held accountable
+/// for the timely resolution of the received HTLC.
+#[no_mangle]
+pub extern "C" fn PendingHTLCInfo_set_incoming_accountable(this_ptr: &mut PendingHTLCInfo, mut val: bool) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.incoming_accountable = val;
+}
 /// Constructs a new PendingHTLCInfo given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn PendingHTLCInfo_new(mut routing_arg: crate::lightning::ln::channelmanager::PendingHTLCRouting, mut incoming_shared_secret_arg: crate::c_types::ThirtyTwoBytes, mut payment_hash_arg: crate::c_types::ThirtyTwoBytes, mut incoming_amt_msat_arg: crate::c_types::derived::COption_u64Z, mut outgoing_amt_msat_arg: u64, mut outgoing_cltv_value_arg: u32, mut skimmed_fee_msat_arg: crate::c_types::derived::COption_u64Z) -> PendingHTLCInfo {
+pub extern "C" fn PendingHTLCInfo_new(mut routing_arg: crate::lightning::ln::channelmanager::PendingHTLCRouting, mut incoming_shared_secret_arg: crate::c_types::ThirtyTwoBytes, mut payment_hash_arg: crate::c_types::ThirtyTwoBytes, mut incoming_amt_msat_arg: crate::c_types::derived::COption_u64Z, mut outgoing_amt_msat_arg: u64, mut outgoing_cltv_value_arg: u32, mut skimmed_fee_msat_arg: crate::c_types::derived::COption_u64Z, mut incoming_accountable_arg: bool) -> PendingHTLCInfo {
 	let mut local_incoming_amt_msat_arg = if incoming_amt_msat_arg.is_some() { Some( { incoming_amt_msat_arg.take() }) } else { None };
 	let mut local_skimmed_fee_msat_arg = if skimmed_fee_msat_arg.is_some() { Some( { skimmed_fee_msat_arg.take() }) } else { None };
 	PendingHTLCInfo { inner: ObjOps::heap_alloc(nativePendingHTLCInfo {
@@ -892,6 +922,7 @@ pub extern "C" fn PendingHTLCInfo_new(mut routing_arg: crate::lightning::ln::cha
 		outgoing_amt_msat: outgoing_amt_msat_arg,
 		outgoing_cltv_value: outgoing_cltv_value_arg,
 		skimmed_fee_msat: local_skimmed_fee_msat_arg,
+		incoming_accountable: incoming_accountable_arg,
 	}), is_owned: true }
 }
 impl Clone for PendingHTLCInfo {
@@ -1002,123 +1033,171 @@ pub extern "C" fn BlindedFailure_hash(o: &BlindedFailure) -> u64 {
 pub extern "C" fn BlindedFailure_eq(a: &BlindedFailure, b: &BlindedFailure) -> bool {
 	if &a.to_native() == &b.to_native() { true } else { false }
 }
-/// A trait defining behavior for creating and verifing the HMAC for authenticating a given data.
+
+use lightning::ln::channelmanager::OptionalBolt11PaymentParams as nativeOptionalBolt11PaymentParamsImport;
+pub(crate) type nativeOptionalBolt11PaymentParams = nativeOptionalBolt11PaymentParamsImport;
+
+/// Optional arguments to [`ChannelManager::pay_for_bolt11_invoice`]
+///
+/// These fields will often not need to be set, and the provided [`Self::default`] can be used.
+#[must_use]
 #[repr(C)]
-pub struct Verification {
-	/// An opaque pointer which is passed to your function implementations as an argument.
-	/// This has no meaning in the LDK, and can be NULL or any other value.
-	pub this_arg: *mut c_void,
-	/// Constructs an HMAC to include in [`OffersContext`] for the data along with the given
-	/// [`Nonce`].
-	pub hmac_for_offer_payment: extern "C" fn (this_arg: *const c_void, nonce: crate::lightning::offers::nonce::Nonce, expanded_key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::ThirtyTwoBytes,
-	/// Authenticates the data using an HMAC and a [`Nonce`] taken from an [`OffersContext`].
-	pub verify_for_offer_payment: extern "C" fn (this_arg: *const c_void, hmac: crate::c_types::ThirtyTwoBytes, nonce: crate::lightning::offers::nonce::Nonce, expanded_key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_NoneNoneZ,
-	/// Frees any resources associated with this object given its this_arg pointer.
-	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
-}
-unsafe impl Send for Verification {}
-unsafe impl Sync for Verification {}
-#[allow(unused)]
-pub(crate) fn Verification_clone_fields(orig: &Verification) -> Verification {
-	Verification {
-		this_arg: orig.this_arg,
-		hmac_for_offer_payment: Clone::clone(&orig.hmac_for_offer_payment),
-		verify_for_offer_payment: Clone::clone(&orig.verify_for_offer_payment),
-		free: Clone::clone(&orig.free),
-	}
+pub struct OptionalBolt11PaymentParams {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativeOptionalBolt11PaymentParams,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
 }
 
-use lightning::ln::channelmanager::Verification as rustVerification;
-impl rustVerification for Verification {
-	fn hmac_for_offer_payment(&self, mut nonce: lightning::offers::nonce::Nonce, mut expanded_key: &lightning::ln::inbound_payment::ExpandedKey) -> [u8; 32] {
-		let mut ret = (self.hmac_for_offer_payment)(self.this_arg, crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce), is_owned: true }, &crate::lightning::ln::inbound_payment::ExpandedKey { inner: unsafe { ObjOps::nonnull_ptr_to_inner((expanded_key as *const lightning::ln::inbound_payment::ExpandedKey<>) as *mut _) }, is_owned: false });
-		ret.data
-	}
-	fn verify_for_offer_payment(&self, mut hmac: [u8; 32], mut nonce: lightning::offers::nonce::Nonce, mut expanded_key: &lightning::ln::inbound_payment::ExpandedKey) -> Result<(), ()> {
-		let mut ret = (self.verify_for_offer_payment)(self.this_arg, crate::c_types::ThirtyTwoBytes { data: hmac }, crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce), is_owned: true }, &crate::lightning::ln::inbound_payment::ExpandedKey { inner: unsafe { ObjOps::nonnull_ptr_to_inner((expanded_key as *const lightning::ln::inbound_payment::ExpandedKey<>) as *mut _) }, is_owned: false });
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
+impl core::ops::Deref for OptionalBolt11PaymentParams {
+	type Target = nativeOptionalBolt11PaymentParams;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
 }
-
-pub struct VerificationRef(Verification);
-impl rustVerification for VerificationRef {
-	fn hmac_for_offer_payment(&self, mut nonce: lightning::offers::nonce::Nonce, mut expanded_key: &lightning::ln::inbound_payment::ExpandedKey) -> [u8; 32] {
-		let mut ret = (self.0.hmac_for_offer_payment)(self.0.this_arg, crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce), is_owned: true }, &crate::lightning::ln::inbound_payment::ExpandedKey { inner: unsafe { ObjOps::nonnull_ptr_to_inner((expanded_key as *const lightning::ln::inbound_payment::ExpandedKey<>) as *mut _) }, is_owned: false });
-		ret.data
-	}
-	fn verify_for_offer_payment(&self, mut hmac: [u8; 32], mut nonce: lightning::offers::nonce::Nonce, mut expanded_key: &lightning::ln::inbound_payment::ExpandedKey) -> Result<(), ()> {
-		let mut ret = (self.0.verify_for_offer_payment)(self.0.this_arg, crate::c_types::ThirtyTwoBytes { data: hmac }, crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce), is_owned: true }, &crate::lightning::ln::inbound_payment::ExpandedKey { inner: unsafe { ObjOps::nonnull_ptr_to_inner((expanded_key as *const lightning::ln::inbound_payment::ExpandedKey<>) as *mut _) }, is_owned: false });
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
-
-// We're essentially a pointer already, or at least a set of pointers, so allow us to be used
-// directly as a Deref trait in higher-level structs:
-impl core::ops::Deref for Verification {
-	type Target = VerificationRef;
-	fn deref(&self) -> &Self::Target {
-		unsafe { &*(self as *const _ as *const VerificationRef) }
-	}
-}
-impl core::ops::DerefMut for Verification {
-	fn deref_mut(&mut self) -> &mut VerificationRef {
-		unsafe { &mut *(self as *mut _ as *mut VerificationRef) }
-	}
-}
-/// Calls the free function if one is set
-#[no_mangle]
-pub extern "C" fn Verification_free(this_ptr: Verification) { }
-impl Drop for Verification {
+unsafe impl core::marker::Send for OptionalBolt11PaymentParams { }
+unsafe impl core::marker::Sync for OptionalBolt11PaymentParams { }
+impl Drop for OptionalBolt11PaymentParams {
 	fn drop(&mut self) {
-		if let Some(f) = self.free {
-			f(self.this_arg);
+		if self.is_owned && !<*mut nativeOptionalBolt11PaymentParams>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
 		}
 	}
 }
-impl From<nativeUnauthenticatedReceiveTlvs> for crate::lightning::ln::channelmanager::Verification {
-	fn from(obj: nativeUnauthenticatedReceiveTlvs) -> Self {
-		let rust_obj = crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs { inner: ObjOps::heap_alloc(obj), is_owned: true };
-		let mut ret = UnauthenticatedReceiveTlvs_as_Verification(&rust_obj);
-		// We want to free rust_obj when ret gets drop()'d, not rust_obj, so forget it and set ret's free() fn
-		core::mem::forget(rust_obj);
-		ret.free = Some(UnauthenticatedReceiveTlvs_free_void);
+/// Frees any resources used by the OptionalBolt11PaymentParams, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_free(this_obj: OptionalBolt11PaymentParams) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn OptionalBolt11PaymentParams_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeOptionalBolt11PaymentParams) };
+}
+#[allow(unused)]
+impl OptionalBolt11PaymentParams {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeOptionalBolt11PaymentParams {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeOptionalBolt11PaymentParams {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativeOptionalBolt11PaymentParams {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
 		ret
 	}
-}
-/// Constructs a new Verification which calls the relevant methods on this_arg.
-/// This copies the `inner` pointer in this_arg and thus the returned Verification must be freed before this_arg is
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_as_Verification(this_arg: &UnauthenticatedReceiveTlvs) -> crate::lightning::ln::channelmanager::Verification {
-	crate::lightning::ln::channelmanager::Verification {
-		this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
-		free: None,
-		hmac_for_offer_payment: UnauthenticatedReceiveTlvs_Verification_hmac_for_offer_payment,
-		verify_for_offer_payment: UnauthenticatedReceiveTlvs_Verification_verify_for_offer_payment,
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
 	}
 }
-
-#[must_use]
-extern "C" fn UnauthenticatedReceiveTlvs_Verification_hmac_for_offer_payment(this_arg: *const c_void, mut nonce: crate::lightning::offers::nonce::Nonce, expanded_key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::ThirtyTwoBytes {
-	let mut ret = <nativeUnauthenticatedReceiveTlvs as lightning::ln::channelmanager::Verification>::hmac_for_offer_payment(unsafe { &mut *(this_arg as *mut nativeUnauthenticatedReceiveTlvs) }, *unsafe { Box::from_raw(nonce.take_inner()) }, expanded_key.get_native_ref());
-	crate::c_types::ThirtyTwoBytes { data: ret }
+/// A set of custom tlvs, user can send along the payment.
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_get_custom_tlvs(this_ptr: &OptionalBolt11PaymentParams) -> crate::lightning::ln::outbound_payment::RecipientCustomTlvs {
+	let mut inner_val = &mut OptionalBolt11PaymentParams::get_native_mut_ref(this_ptr).custom_tlvs;
+	crate::lightning::ln::outbound_payment::RecipientCustomTlvs { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::ln::outbound_payment::RecipientCustomTlvs<>) as *mut _) }, is_owned: false }
 }
-#[must_use]
-extern "C" fn UnauthenticatedReceiveTlvs_Verification_verify_for_offer_payment(this_arg: *const c_void, mut hmac: crate::c_types::ThirtyTwoBytes, mut nonce: crate::lightning::offers::nonce::Nonce, expanded_key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::c_types::derived::CResult_NoneNoneZ {
-	let mut ret = <nativeUnauthenticatedReceiveTlvs as lightning::ln::channelmanager::Verification>::verify_for_offer_payment(unsafe { &mut *(this_arg as *mut nativeUnauthenticatedReceiveTlvs) }, hmac.data, *unsafe { Box::from_raw(nonce.take_inner()) }, expanded_key.get_native_ref());
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
-	local_ret
+/// A set of custom tlvs, user can send along the payment.
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_set_custom_tlvs(this_ptr: &mut OptionalBolt11PaymentParams, mut val: crate::lightning::ln::outbound_payment::RecipientCustomTlvs) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.custom_tlvs = *unsafe { Box::from_raw(val.take_inner()) };
 }
-
+/// Pathfinding options which tweak how the path is constructed to the recipient.
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_get_route_params_config(this_ptr: &OptionalBolt11PaymentParams) -> crate::lightning::routing::router::RouteParametersConfig {
+	let mut inner_val = &mut OptionalBolt11PaymentParams::get_native_mut_ref(this_ptr).route_params_config;
+	crate::lightning::routing::router::RouteParametersConfig { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::routing::router::RouteParametersConfig<>) as *mut _) }, is_owned: false }
+}
+/// Pathfinding options which tweak how the path is constructed to the recipient.
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_set_route_params_config(this_ptr: &mut OptionalBolt11PaymentParams, mut val: crate::lightning::routing::router::RouteParametersConfig) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.route_params_config = *unsafe { Box::from_raw(val.take_inner()) };
+}
+/// The number of tries or time during which we'll retry this payment if some paths to the
+/// recipient fail.
+///
+/// Once the retry limit is reached, further path failures will not be retried and the payment
+/// will ultimately fail once all pending paths have failed (generating an
+/// [`Event::PaymentFailed`]).
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_get_retry_strategy(this_ptr: &OptionalBolt11PaymentParams) -> crate::lightning::ln::outbound_payment::Retry {
+	let mut inner_val = &mut OptionalBolt11PaymentParams::get_native_mut_ref(this_ptr).retry_strategy;
+	crate::lightning::ln::outbound_payment::Retry::from_native(inner_val)
+}
+/// The number of tries or time during which we'll retry this payment if some paths to the
+/// recipient fail.
+///
+/// Once the retry limit is reached, further path failures will not be retried and the payment
+/// will ultimately fail once all pending paths have failed (generating an
+/// [`Event::PaymentFailed`]).
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_set_retry_strategy(this_ptr: &mut OptionalBolt11PaymentParams, mut val: crate::lightning::ln::outbound_payment::Retry) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.retry_strategy = val.into_native();
+}
+/// If the payment being made from this node is part of a larger MPP payment from multiple
+/// nodes (i.e. because a single payment is being made from multiple wallets), you can specify
+/// the total amount being paid here.
+///
+/// If this is set, it must be at least the [`Bolt11Invoice::amount_milli_satoshis`] for the
+/// invoice provided to [`ChannelManager::pay_for_bolt11_invoice`]. Further, if this is set,
+/// the `amount_msats` provided to [`ChannelManager::pay_for_bolt11_invoice`] is allowed to be
+/// lower than [`Bolt11Invoice::amount_milli_satoshis`] (as the payment we're making may be a
+/// small part of the amount needed to meet the invoice's minimum).
+///
+/// If this is lower than the `amount_msats` passed to
+/// [`ChannelManager::pay_for_bolt11_invoice`] the call will fail with
+/// [`Bolt11PaymentError::InvalidAmount`].
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_get_declared_total_mpp_value_msat_override(this_ptr: &OptionalBolt11PaymentParams) -> crate::c_types::derived::COption_u64Z {
+	let mut inner_val = &mut OptionalBolt11PaymentParams::get_native_mut_ref(this_ptr).declared_total_mpp_value_msat_override;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { inner_val.unwrap() }) };
+	local_inner_val
+}
+/// If the payment being made from this node is part of a larger MPP payment from multiple
+/// nodes (i.e. because a single payment is being made from multiple wallets), you can specify
+/// the total amount being paid here.
+///
+/// If this is set, it must be at least the [`Bolt11Invoice::amount_milli_satoshis`] for the
+/// invoice provided to [`ChannelManager::pay_for_bolt11_invoice`]. Further, if this is set,
+/// the `amount_msats` provided to [`ChannelManager::pay_for_bolt11_invoice`] is allowed to be
+/// lower than [`Bolt11Invoice::amount_milli_satoshis`] (as the payment we're making may be a
+/// small part of the amount needed to meet the invoice's minimum).
+///
+/// If this is lower than the `amount_msats` passed to
+/// [`ChannelManager::pay_for_bolt11_invoice`] the call will fail with
+/// [`Bolt11PaymentError::InvalidAmount`].
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_set_declared_total_mpp_value_msat_override(this_ptr: &mut OptionalBolt11PaymentParams, mut val: crate::c_types::derived::COption_u64Z) {
+	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.declared_total_mpp_value_msat_override = local_val;
+}
+/// Constructs a new OptionalBolt11PaymentParams given each field
+#[must_use]
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_new(mut custom_tlvs_arg: crate::lightning::ln::outbound_payment::RecipientCustomTlvs, mut route_params_config_arg: crate::lightning::routing::router::RouteParametersConfig, mut retry_strategy_arg: crate::lightning::ln::outbound_payment::Retry, mut declared_total_mpp_value_msat_override_arg: crate::c_types::derived::COption_u64Z) -> OptionalBolt11PaymentParams {
+	let mut local_declared_total_mpp_value_msat_override_arg = if declared_total_mpp_value_msat_override_arg.is_some() { Some( { declared_total_mpp_value_msat_override_arg.take() }) } else { None };
+	OptionalBolt11PaymentParams { inner: ObjOps::heap_alloc(nativeOptionalBolt11PaymentParams {
+		custom_tlvs: *unsafe { Box::from_raw(custom_tlvs_arg.take_inner()) },
+		route_params_config: *unsafe { Box::from_raw(route_params_config_arg.take_inner()) },
+		retry_strategy: retry_strategy_arg.into_native(),
+		declared_total_mpp_value_msat_override: local_declared_total_mpp_value_msat_override_arg,
+	}), is_owned: true }
+}
+/// Creates a "default" OptionalBolt11PaymentParams. See struct and individual field documentaiton for details on which values are used.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn OptionalBolt11PaymentParams_default() -> OptionalBolt11PaymentParams {
+	OptionalBolt11PaymentParams { inner: ObjOps::heap_alloc(Default::default()), is_owned: true }
+}
 
 use lightning::ln::channelmanager::OptionalOfferPaymentParams as nativeOptionalOfferPaymentParamsImport;
 pub(crate) type nativeOptionalOfferPaymentParams = nativeOptionalOfferPaymentParamsImport;
 
-/// Optional arguments to [`ChannelManager::pay_for_offer`]
-///and [`ChannelManager::pay_for_offer_from_human_readable_name`]
-/// .
+/// Optional arguments to [`ChannelManager::pay_for_offer`].
 ///
 /// These fields will often not need to be set, and the provided [`Self::default`] can be used.
 #[must_use]
@@ -1434,9 +1513,8 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 /// detailed in the [`ChannelManagerReadArgs`] documentation.
 ///
 /// ```
-/// use bitcoin::BlockHash;
 /// use bitcoin::network::Network;
-/// use lightning::chain::BestBlock;
+/// use lightning::chain::BlockLocator;
 /// # use lightning::chain::channelmonitor::ChannelMonitor;
 /// use lightning::ln::channelmanager::{ChainParameters, ChannelManager, ChannelManagerReadArgs};
 /// # use lightning::routing::gossip::NetworkGraph;
@@ -1462,7 +1540,7 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 /// #     entropy_source: &ES,
 /// #     node_signer: &dyn lightning::sign::NodeSigner,
 /// #     signer_provider: &lightning::sign::DynSignerProvider,
-/// #     best_block: lightning::chain::BestBlock,
+/// #     best_block: lightning::chain::BlockLocator,
 /// #     current_timestamp: u32,
 /// #     mut reader: R,
 /// # ) -> Result<(), lightning::ln::msgs::DecodeError> {
@@ -1483,8 +1561,8 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 ///     entropy_source, node_signer, signer_provider, fee_estimator, chain_monitor, tx_broadcaster,
 ///     router, message_router, logger, config, channel_monitors.iter().collect(),
 /// );
-/// let (block_hash, channel_manager) =
-///     <(BlockHash, ChannelManager<_, _, _, _, _, _, _, _, _>)>::read(&mut reader, args)?;
+/// let (best_block, channel_manager) =
+///     <(BlockLocator, ChannelManager<_, _, _, _, _, _, _, _, _>)>::read(&mut reader, args)?;
 ///
 /// // Update the ChannelManager and ChannelMonitors with the latest chain data
 /// // ...
@@ -1545,7 +1623,7 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 ///
 /// ## Opening Channels
 ///
-/// To an open a channel with a peer, call [`create_channel`]. This will initiate the process of
+/// To open a channel with a peer, call [`create_channel`]. This will initiate the process of
 /// opening an outbound channel, which requires self-funding when handling
 /// [`Event::FundingGenerationReady`].
 ///
@@ -1609,9 +1687,8 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 ///
 /// ## Accepting Channels
 ///
-/// Inbound channels are initiated by peers and are automatically accepted unless [`ChannelManager`]
-/// has [`UserConfig::manually_accept_inbound_channels`] set. In that case, the channel may be
-/// either accepted or rejected when handling [`Event::OpenChannelRequest`].
+/// Inbound channels are initiated by peers and must be manually accepted or rejected when
+/// handling [`Event::OpenChannelRequest`].
 ///
 /// ```
 /// # use bitcoin::secp256k1::PublicKey;
@@ -1744,7 +1821,7 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 ///     match event {
 ///         Event::PaymentClaimable { payment_hash, purpose, .. } => match purpose {
 ///             PaymentPurpose::Bolt11InvoicePayment { payment_preimage: Some(payment_preimage), .. } => {
-///                 assert_eq!(payment_hash.0, invoice.payment_hash().as_ref());
+///                 assert_eq!(payment_hash, invoice.payment_hash());
 ///                 println!(\"Claiming payment {}\", payment_hash);
 ///                 channel_manager.claim_funds(payment_preimage);
 ///             },
@@ -1752,7 +1829,7 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 ///                 println!(\"Unknown payment hash: {}\", payment_hash);
 ///             },
 ///             PaymentPurpose::SpontaneousPayment(payment_preimage) => {
-///                 assert_ne!(payment_hash.0, invoice.payment_hash().as_ref());
+///                 assert_ne!(payment_hash, invoice.payment_hash());
 ///                 println!(\"Claiming spontaneous payment {}\", payment_hash);
 ///                 channel_manager.claim_funds(payment_preimage);
 ///             },
@@ -1760,7 +1837,7 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 /// #           _ => {},
 ///         },
 ///         Event::PaymentClaimed { payment_hash, amount_msat, .. } => {
-///             assert_eq!(payment_hash.0, invoice.payment_hash().as_ref());
+///             assert_eq!(payment_hash, invoice.payment_hash());
 ///             println!(\"Claimed {} msats\", amount_msat);
 ///         },
 ///         // ...
@@ -1775,20 +1852,20 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 /// # use bitcoin::hashes::Hash;
 /// # use lightning::events::{Event, EventsProvider};
 /// # use lightning::types::payment::PaymentHash;
-/// # use lightning::ln::channelmanager::{AChannelManager, PaymentId, RecentPaymentDetails};
+/// # use lightning::ln::channelmanager::{AChannelManager, OptionalBolt11PaymentParams, PaymentId, RecentPaymentDetails};
 /// # use lightning::ln::outbound_payment::Retry;
-/// # use lightning::routing::router::RouteParametersConfig;
 /// # use lightning_invoice::Bolt11Invoice;
 /// #
 /// # fn example<T: AChannelManager>(
-/// #     channel_manager: T, invoice: &Bolt11Invoice, route_params_config: RouteParametersConfig,
+/// #     channel_manager: T, invoice: &Bolt11Invoice, optional_params: OptionalBolt11PaymentParams,
 /// #     retry: Retry
 /// # ) {
 /// # let channel_manager = channel_manager.get_cm();
 /// # let payment_id = PaymentId([42; 32]);
-/// # let payment_hash = PaymentHash((*invoice.payment_hash()).to_byte_array());
+/// # let payment_hash = invoice.payment_hash();
+///
 /// match channel_manager.pay_for_bolt11_invoice(
-///     invoice, payment_id, None, route_params_config, retry
+///     invoice, payment_id, None, optional_params
 /// ) {
 ///     Ok(()) => println!(\"Sending payment with hash {}\", payment_hash),
 ///     Err(e) => println!(\"Failed sending payment with hash {}: {:?}\", payment_hash, e),
@@ -2052,9 +2129,10 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 /// [`read`], those channels will be force-closed based on the `ChannelMonitor` state and no funds
 /// will be lost (modulo on-chain transaction fees).
 ///
-/// Note that the deserializer is only implemented for `(`[`BlockHash`]`, `[`ChannelManager`]`)`, which
-/// tells you the last block hash which was connected. You should get the best block tip before using the manager.
-/// See [`chain::Listen`] and [`chain::Confirm`] for more details.
+/// Note that the deserializer is only implemented for `(`[`BlockLocator`]`, `[`ChannelManager`]`)`,
+/// which provides a locator for the best chain as of the last write. You should sync to the
+/// current best chain tip before using the manager. See [`chain::Listen`] and [`chain::Confirm`]
+/// for more details.
 ///
 /// # `ChannelUpdate` Messages
 ///
@@ -2119,7 +2197,6 @@ pub(crate) type nativeChannelManager = nativeChannelManagerImport<crate::lightni
 /// [`peer_disconnected`]: msgs::BaseMessageHandler::peer_disconnected
 /// [`funding_created`]: msgs::FundingCreated
 /// [`funding_transaction_generated`]: Self::funding_transaction_generated
-/// [`BlockHash`]: bitcoin::hash_types::BlockHash
 /// [`update_channel`]: chain::Watch::update_channel
 /// [`ChannelUpdate`]: msgs::ChannelUpdate
 /// [`read`]: ReadableArgs::read
@@ -2257,21 +2334,21 @@ pub extern "C" fn ChainParameters_set_network(this_ptr: &mut ChainParameters, mu
 ///
 /// Used to track on-chain channel funding outputs and send payments with reliable timelocks.
 #[no_mangle]
-pub extern "C" fn ChainParameters_get_best_block(this_ptr: &ChainParameters) -> crate::lightning::chain::BestBlock {
+pub extern "C" fn ChainParameters_get_best_block(this_ptr: &ChainParameters) -> crate::lightning::chain::BlockLocator {
 	let mut inner_val = &mut ChainParameters::get_native_mut_ref(this_ptr).best_block;
-	crate::lightning::chain::BestBlock { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::chain::BestBlock<>) as *mut _) }, is_owned: false }
+	crate::lightning::chain::BlockLocator { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::chain::BlockLocator<>) as *mut _) }, is_owned: false }
 }
 /// The hash and height of the latest block successfully connected.
 ///
 /// Used to track on-chain channel funding outputs and send payments with reliable timelocks.
 #[no_mangle]
-pub extern "C" fn ChainParameters_set_best_block(this_ptr: &mut ChainParameters, mut val: crate::lightning::chain::BestBlock) {
+pub extern "C" fn ChainParameters_set_best_block(this_ptr: &mut ChainParameters, mut val: crate::lightning::chain::BlockLocator) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.best_block = *unsafe { Box::from_raw(val.take_inner()) };
 }
 /// Constructs a new ChainParameters given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChainParameters_new(mut network_arg: crate::bitcoin::network::Network, mut best_block_arg: crate::lightning::chain::BestBlock) -> ChainParameters {
+pub extern "C" fn ChainParameters_new(mut network_arg: crate::bitcoin::network::Network, mut best_block_arg: crate::lightning::chain::BlockLocator) -> ChainParameters {
 	ChainParameters { inner: ObjOps::heap_alloc(nativeChainParameters {
 		network: network_arg.into_bitcoin(),
 		best_block: *unsafe { Box::from_raw(best_block_arg.take_inner()) },
@@ -2343,9 +2420,15 @@ pub enum RecentPaymentDetails {
 		/// Hash of the payment that is currently being sent but has yet to be fulfilled or
 		/// abandoned.
 		payment_hash: crate::c_types::ThirtyTwoBytes,
-		/// Total amount (in msat, excluding fees) across all paths for this payment,
+		/// Total amount (excluding fees) across all paths for this payment,
 		/// not just the amount currently inflight.
 		total_msat: u64,
+		/// Total routing fees of the HTLCs currently in-flight for this payment.
+		///
+		/// `None` for payments serialized by LDK versions prior to 0.0.103.
+		pending_fee_msat: crate::c_types::derived::COption_u64Z,
+		/// Whether this payment is a liquidity probe.
+		is_probe: bool,
 	},
 	/// When a pending payment is fulfilled, we continue tracking it until all pending HTLCs have
 	/// been resolved. Upon receiving [`Event::PaymentSent`], we delay for a few minutes before the
@@ -2360,6 +2443,13 @@ pub enum RecentPaymentDetails {
 		/// Hash of the payment that was claimed. `None` for serializations of [`ChannelManager`]
 		/// made before LDK version 0.0.104.
 		payment_hash: crate::c_types::derived::COption_ThirtyTwoBytesZ,
+		/// Total routing fees paid for this payment, as also reported via the `fee_paid_msat`
+		/// field of [`Event::PaymentSent`].
+		///
+		/// `None` for payments serialized by LDK versions prior to 0.3.0.
+		///
+		/// [`Event::PaymentSent`]: events::Event::PaymentSent
+		fee_paid_msat: crate::c_types::derived::COption_u64Z,
 	},
 	/// After a payment's retries are exhausted per the provided [`Retry`], or it is explicitly
 	/// abandoned via [`ChannelManager::abandon_payment`], it is marked as abandoned until all
@@ -2373,6 +2463,8 @@ pub enum RecentPaymentDetails {
 		payment_id: crate::c_types::ThirtyTwoBytes,
 		/// Hash of the payment that we have given up trying to send.
 		payment_hash: crate::c_types::ThirtyTwoBytes,
+		/// Whether this payment is a liquidity probe.
+		is_probe: bool,
 	},
 }
 use lightning::ln::channelmanager::RecentPaymentDetails as RecentPaymentDetailsImport;
@@ -2388,31 +2480,41 @@ impl RecentPaymentDetails {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id_nonref.data),
 				}
 			},
-			RecentPaymentDetails::Pending {ref payment_id, ref payment_hash, ref total_msat, } => {
+			RecentPaymentDetails::Pending {ref payment_id, ref payment_hash, ref total_msat, ref pending_fee_msat, ref is_probe, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
 				let mut payment_hash_nonref = Clone::clone(payment_hash);
 				let mut total_msat_nonref = Clone::clone(total_msat);
+				let mut pending_fee_msat_nonref = Clone::clone(pending_fee_msat);
+				let mut local_pending_fee_msat_nonref = if pending_fee_msat_nonref.is_some() { Some( { pending_fee_msat_nonref.take() }) } else { None };
+				let mut is_probe_nonref = Clone::clone(is_probe);
 				nativeRecentPaymentDetails::Pending {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id_nonref.data),
 					payment_hash: ::lightning::types::payment::PaymentHash(payment_hash_nonref.data),
 					total_msat: total_msat_nonref,
+					pending_fee_msat: local_pending_fee_msat_nonref,
+					is_probe: is_probe_nonref,
 				}
 			},
-			RecentPaymentDetails::Fulfilled {ref payment_id, ref payment_hash, } => {
+			RecentPaymentDetails::Fulfilled {ref payment_id, ref payment_hash, ref fee_paid_msat, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
 				let mut payment_hash_nonref = Clone::clone(payment_hash);
 				let mut local_payment_hash_nonref = { /*payment_hash_nonref*/ let payment_hash_nonref_opt = payment_hash_nonref; if payment_hash_nonref_opt.is_none() { None } else { Some({ { ::lightning::types::payment::PaymentHash({ payment_hash_nonref_opt.take() }.data) }})} };
+				let mut fee_paid_msat_nonref = Clone::clone(fee_paid_msat);
+				let mut local_fee_paid_msat_nonref = if fee_paid_msat_nonref.is_some() { Some( { fee_paid_msat_nonref.take() }) } else { None };
 				nativeRecentPaymentDetails::Fulfilled {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id_nonref.data),
 					payment_hash: local_payment_hash_nonref,
+					fee_paid_msat: local_fee_paid_msat_nonref,
 				}
 			},
-			RecentPaymentDetails::Abandoned {ref payment_id, ref payment_hash, } => {
+			RecentPaymentDetails::Abandoned {ref payment_id, ref payment_hash, ref is_probe, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
 				let mut payment_hash_nonref = Clone::clone(payment_hash);
+				let mut is_probe_nonref = Clone::clone(is_probe);
 				nativeRecentPaymentDetails::Abandoned {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id_nonref.data),
 					payment_hash: ::lightning::types::payment::PaymentHash(payment_hash_nonref.data),
+					is_probe: is_probe_nonref,
 				}
 			},
 		}
@@ -2425,24 +2527,30 @@ impl RecentPaymentDetails {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id.data),
 				}
 			},
-			RecentPaymentDetails::Pending {mut payment_id, mut payment_hash, mut total_msat, } => {
+			RecentPaymentDetails::Pending {mut payment_id, mut payment_hash, mut total_msat, mut pending_fee_msat, mut is_probe, } => {
+				let mut local_pending_fee_msat = if pending_fee_msat.is_some() { Some( { pending_fee_msat.take() }) } else { None };
 				nativeRecentPaymentDetails::Pending {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id.data),
 					payment_hash: ::lightning::types::payment::PaymentHash(payment_hash.data),
 					total_msat: total_msat,
+					pending_fee_msat: local_pending_fee_msat,
+					is_probe: is_probe,
 				}
 			},
-			RecentPaymentDetails::Fulfilled {mut payment_id, mut payment_hash, } => {
+			RecentPaymentDetails::Fulfilled {mut payment_id, mut payment_hash, mut fee_paid_msat, } => {
 				let mut local_payment_hash = { /*payment_hash*/ let payment_hash_opt = payment_hash; if payment_hash_opt.is_none() { None } else { Some({ { ::lightning::types::payment::PaymentHash({ payment_hash_opt.take() }.data) }})} };
+				let mut local_fee_paid_msat = if fee_paid_msat.is_some() { Some( { fee_paid_msat.take() }) } else { None };
 				nativeRecentPaymentDetails::Fulfilled {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id.data),
 					payment_hash: local_payment_hash,
+					fee_paid_msat: local_fee_paid_msat,
 				}
 			},
-			RecentPaymentDetails::Abandoned {mut payment_id, mut payment_hash, } => {
+			RecentPaymentDetails::Abandoned {mut payment_id, mut payment_hash, mut is_probe, } => {
 				nativeRecentPaymentDetails::Abandoned {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id.data),
 					payment_hash: ::lightning::types::payment::PaymentHash(payment_hash.data),
+					is_probe: is_probe,
 				}
 			},
 		}
@@ -2457,31 +2565,41 @@ impl RecentPaymentDetails {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id_nonref.0 },
 				}
 			},
-			nativeRecentPaymentDetails::Pending {ref payment_id, ref payment_hash, ref total_msat, } => {
+			nativeRecentPaymentDetails::Pending {ref payment_id, ref payment_hash, ref total_msat, ref pending_fee_msat, ref is_probe, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
 				let mut payment_hash_nonref = Clone::clone(payment_hash);
 				let mut total_msat_nonref = Clone::clone(total_msat);
+				let mut pending_fee_msat_nonref = Clone::clone(pending_fee_msat);
+				let mut local_pending_fee_msat_nonref = if pending_fee_msat_nonref.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { pending_fee_msat_nonref.unwrap() }) };
+				let mut is_probe_nonref = Clone::clone(is_probe);
 				RecentPaymentDetails::Pending {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id_nonref.0 },
 					payment_hash: crate::c_types::ThirtyTwoBytes { data: payment_hash_nonref.0 },
 					total_msat: total_msat_nonref,
+					pending_fee_msat: local_pending_fee_msat_nonref,
+					is_probe: is_probe_nonref,
 				}
 			},
-			nativeRecentPaymentDetails::Fulfilled {ref payment_id, ref payment_hash, } => {
+			nativeRecentPaymentDetails::Fulfilled {ref payment_id, ref payment_hash, ref fee_paid_msat, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
 				let mut payment_hash_nonref = Clone::clone(payment_hash);
 				let mut local_payment_hash_nonref = if payment_hash_nonref.is_none() { crate::c_types::derived::COption_ThirtyTwoBytesZ::None } else { crate::c_types::derived::COption_ThirtyTwoBytesZ::Some( { crate::c_types::ThirtyTwoBytes { data: payment_hash_nonref.unwrap().0 } }) };
+				let mut fee_paid_msat_nonref = Clone::clone(fee_paid_msat);
+				let mut local_fee_paid_msat_nonref = if fee_paid_msat_nonref.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { fee_paid_msat_nonref.unwrap() }) };
 				RecentPaymentDetails::Fulfilled {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id_nonref.0 },
 					payment_hash: local_payment_hash_nonref,
+					fee_paid_msat: local_fee_paid_msat_nonref,
 				}
 			},
-			nativeRecentPaymentDetails::Abandoned {ref payment_id, ref payment_hash, } => {
+			nativeRecentPaymentDetails::Abandoned {ref payment_id, ref payment_hash, ref is_probe, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
 				let mut payment_hash_nonref = Clone::clone(payment_hash);
+				let mut is_probe_nonref = Clone::clone(is_probe);
 				RecentPaymentDetails::Abandoned {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id_nonref.0 },
 					payment_hash: crate::c_types::ThirtyTwoBytes { data: payment_hash_nonref.0 },
+					is_probe: is_probe_nonref,
 				}
 			},
 		}
@@ -2494,24 +2612,30 @@ impl RecentPaymentDetails {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id.0 },
 				}
 			},
-			nativeRecentPaymentDetails::Pending {mut payment_id, mut payment_hash, mut total_msat, } => {
+			nativeRecentPaymentDetails::Pending {mut payment_id, mut payment_hash, mut total_msat, mut pending_fee_msat, mut is_probe, } => {
+				let mut local_pending_fee_msat = if pending_fee_msat.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { pending_fee_msat.unwrap() }) };
 				RecentPaymentDetails::Pending {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id.0 },
 					payment_hash: crate::c_types::ThirtyTwoBytes { data: payment_hash.0 },
 					total_msat: total_msat,
+					pending_fee_msat: local_pending_fee_msat,
+					is_probe: is_probe,
 				}
 			},
-			nativeRecentPaymentDetails::Fulfilled {mut payment_id, mut payment_hash, } => {
+			nativeRecentPaymentDetails::Fulfilled {mut payment_id, mut payment_hash, mut fee_paid_msat, } => {
 				let mut local_payment_hash = if payment_hash.is_none() { crate::c_types::derived::COption_ThirtyTwoBytesZ::None } else { crate::c_types::derived::COption_ThirtyTwoBytesZ::Some( { crate::c_types::ThirtyTwoBytes { data: payment_hash.unwrap().0 } }) };
+				let mut local_fee_paid_msat = if fee_paid_msat.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { fee_paid_msat.unwrap() }) };
 				RecentPaymentDetails::Fulfilled {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id.0 },
 					payment_hash: local_payment_hash,
+					fee_paid_msat: local_fee_paid_msat,
 				}
 			},
-			nativeRecentPaymentDetails::Abandoned {mut payment_id, mut payment_hash, } => {
+			nativeRecentPaymentDetails::Abandoned {mut payment_id, mut payment_hash, mut is_probe, } => {
 				RecentPaymentDetails::Abandoned {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id.0 },
 					payment_hash: crate::c_types::ThirtyTwoBytes { data: payment_hash.0 },
+					is_probe: is_probe,
 				}
 			},
 		}
@@ -2544,27 +2668,31 @@ pub extern "C" fn RecentPaymentDetails_awaiting_invoice(payment_id: crate::c_typ
 }
 #[no_mangle]
 /// Utility method to constructs a new Pending-variant RecentPaymentDetails
-pub extern "C" fn RecentPaymentDetails_pending(payment_id: crate::c_types::ThirtyTwoBytes, payment_hash: crate::c_types::ThirtyTwoBytes, total_msat: u64) -> RecentPaymentDetails {
+pub extern "C" fn RecentPaymentDetails_pending(payment_id: crate::c_types::ThirtyTwoBytes, payment_hash: crate::c_types::ThirtyTwoBytes, total_msat: u64, pending_fee_msat: crate::c_types::derived::COption_u64Z, is_probe: bool) -> RecentPaymentDetails {
 	RecentPaymentDetails::Pending {
 		payment_id,
 		payment_hash,
 		total_msat,
+		pending_fee_msat,
+		is_probe,
 	}
 }
 #[no_mangle]
 /// Utility method to constructs a new Fulfilled-variant RecentPaymentDetails
-pub extern "C" fn RecentPaymentDetails_fulfilled(payment_id: crate::c_types::ThirtyTwoBytes, payment_hash: crate::c_types::derived::COption_ThirtyTwoBytesZ) -> RecentPaymentDetails {
+pub extern "C" fn RecentPaymentDetails_fulfilled(payment_id: crate::c_types::ThirtyTwoBytes, payment_hash: crate::c_types::derived::COption_ThirtyTwoBytesZ, fee_paid_msat: crate::c_types::derived::COption_u64Z) -> RecentPaymentDetails {
 	RecentPaymentDetails::Fulfilled {
 		payment_id,
 		payment_hash,
+		fee_paid_msat,
 	}
 }
 #[no_mangle]
 /// Utility method to constructs a new Abandoned-variant RecentPaymentDetails
-pub extern "C" fn RecentPaymentDetails_abandoned(payment_id: crate::c_types::ThirtyTwoBytes, payment_hash: crate::c_types::ThirtyTwoBytes) -> RecentPaymentDetails {
+pub extern "C" fn RecentPaymentDetails_abandoned(payment_id: crate::c_types::ThirtyTwoBytes, payment_hash: crate::c_types::ThirtyTwoBytes, is_probe: bool) -> RecentPaymentDetails {
 	RecentPaymentDetails::Abandoned {
 		payment_id,
 		payment_hash,
+		is_probe,
 	}
 }
 /// Get a string which allows debug introspection of a RecentPaymentDetails object
@@ -2699,6 +2827,246 @@ pub(crate) extern "C" fn PhantomRouteHints_clone_void(this_ptr: *const c_void) -
 pub extern "C" fn PhantomRouteHints_clone(orig: &PhantomRouteHints) -> PhantomRouteHints {
 	Clone::clone(orig)
 }
+/// Error returned by [`ChannelManager::funding_contributed`] when it refuses a
+/// [`FundingContribution`].
+///
+/// Whatever the variant, the inputs and outputs the contribution reserved for itself,
+/// [`FundingContribution::reserved_inputs`] and [`FundingContribution::reserved_outputs`], are
+/// released through an [`Event::DiscardFunding`]: everything it holds other than what it inherited
+/// from a splice attempt that remains pending, which stays reserved by that attempt. No
+/// [`Event::SpliceNegotiationFailed`] is emitted.
+#[derive(Clone)]
+#[must_use]
+#[repr(C)]
+pub enum SpliceContributionError {
+	/// No funded channel with the given `channel_id` exists with the given `counterparty_node_id`:
+	/// the channel was closed or never funded, or the ids are wrong. Nothing remains to splice.
+	ChannelUnavailable,
+	/// A contribution of ours is already queued or under negotiation on the channel. Wait for that
+	/// attempt to resolve, or cancel it with [`ChannelManager::cancel_funding_contributed`], before
+	/// obtaining a fresh [`FundingTemplate`].
+	ContributionPending,
+	/// The channel refused the contribution, ending the splice attempt before negotiation began.
+	/// The reason takes the place of the [`Event::SpliceNegotiationFailed`] emitted for attempts
+	/// that fail later; use [`NegotiationFailureReason::is_retriable`] to decide whether to build
+	/// a new contribution from a fresh [`FundingTemplate`].
+	///
+	/// [`NegotiationFailureReason::is_retriable`]: events::NegotiationFailureReason::is_retriable
+	NegotiationFailed {
+		/// Why the contribution was refused.
+		reason: crate::lightning::events::NegotiationFailureReason,
+	},
+}
+use lightning::ln::channelmanager::SpliceContributionError as SpliceContributionErrorImport;
+pub(crate) type nativeSpliceContributionError = SpliceContributionErrorImport;
+
+impl SpliceContributionError {
+	#[allow(unused)]
+	pub(crate) fn to_native(&self) -> nativeSpliceContributionError {
+		match self {
+			SpliceContributionError::ChannelUnavailable => nativeSpliceContributionError::ChannelUnavailable,
+			SpliceContributionError::ContributionPending => nativeSpliceContributionError::ContributionPending,
+			SpliceContributionError::NegotiationFailed {ref reason, } => {
+				let mut reason_nonref = Clone::clone(reason);
+				nativeSpliceContributionError::NegotiationFailed {
+					reason: reason_nonref.into_native(),
+				}
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> nativeSpliceContributionError {
+		match self {
+			SpliceContributionError::ChannelUnavailable => nativeSpliceContributionError::ChannelUnavailable,
+			SpliceContributionError::ContributionPending => nativeSpliceContributionError::ContributionPending,
+			SpliceContributionError::NegotiationFailed {mut reason, } => {
+				nativeSpliceContributionError::NegotiationFailed {
+					reason: reason.into_native(),
+				}
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &SpliceContributionErrorImport) -> Self {
+		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeSpliceContributionError) };
+		match native {
+			nativeSpliceContributionError::ChannelUnavailable => SpliceContributionError::ChannelUnavailable,
+			nativeSpliceContributionError::ContributionPending => SpliceContributionError::ContributionPending,
+			nativeSpliceContributionError::NegotiationFailed {ref reason, } => {
+				let mut reason_nonref = Clone::clone(reason);
+				SpliceContributionError::NegotiationFailed {
+					reason: crate::lightning::events::NegotiationFailureReason::native_into(reason_nonref),
+				}
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn native_into(native: nativeSpliceContributionError) -> Self {
+		match native {
+			nativeSpliceContributionError::ChannelUnavailable => SpliceContributionError::ChannelUnavailable,
+			nativeSpliceContributionError::ContributionPending => SpliceContributionError::ContributionPending,
+			nativeSpliceContributionError::NegotiationFailed {mut reason, } => {
+				SpliceContributionError::NegotiationFailed {
+					reason: crate::lightning::events::NegotiationFailureReason::native_into(reason),
+				}
+			},
+		}
+	}
+}
+/// Frees any resources used by the SpliceContributionError
+#[no_mangle]
+pub extern "C" fn SpliceContributionError_free(this_ptr: SpliceContributionError) { }
+/// Creates a copy of the SpliceContributionError
+#[no_mangle]
+pub extern "C" fn SpliceContributionError_clone(orig: &SpliceContributionError) -> SpliceContributionError {
+	orig.clone()
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceContributionError_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(unsafe { (*(this_ptr as *const SpliceContributionError)).clone() })) as *mut c_void
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceContributionError_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut SpliceContributionError) };
+}
+#[no_mangle]
+/// Utility method to constructs a new ChannelUnavailable-variant SpliceContributionError
+pub extern "C" fn SpliceContributionError_channel_unavailable() -> SpliceContributionError {
+	SpliceContributionError::ChannelUnavailable}
+#[no_mangle]
+/// Utility method to constructs a new ContributionPending-variant SpliceContributionError
+pub extern "C" fn SpliceContributionError_contribution_pending() -> SpliceContributionError {
+	SpliceContributionError::ContributionPending}
+#[no_mangle]
+/// Utility method to constructs a new NegotiationFailed-variant SpliceContributionError
+pub extern "C" fn SpliceContributionError_negotiation_failed(reason: crate::lightning::events::NegotiationFailureReason) -> SpliceContributionError {
+	SpliceContributionError::NegotiationFailed {
+		reason,
+	}
+}
+/// Get a string which allows debug introspection of a SpliceContributionError object
+pub extern "C" fn SpliceContributionError_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::ln::channelmanager::SpliceContributionError }).into()}
+/// Checks if two SpliceContributionErrors contain equal inner contents.
+/// This ignores pointers and is_owned flags and looks at the values in fields.
+#[no_mangle]
+pub extern "C" fn SpliceContributionError_eq(a: &SpliceContributionError, b: &SpliceContributionError) -> bool {
+	if &a.to_native() == &b.to_native() { true } else { false }
+}
+#[no_mangle]
+/// Get the string representation of a SpliceContributionError object
+pub extern "C" fn SpliceContributionError_to_str(o: &crate::lightning::ln::channelmanager::SpliceContributionError) -> Str {
+	alloc::format!("{}", &o.to_native()).into()
+}
+/// Sets the features of the accepted channel in [`ChannelManager::accept_inbound_channel_from_trusted_peer`]
+#[derive(Clone)]
+#[must_use]
+#[repr(C)]
+pub enum TrustedChannelFeatures {
+	/// Accepts the incoming channel and (if the counterparty agrees), enables forwarding of payments immediately.
+	///
+	/// This fully trusts that the counterparty has honestly and correctly constructed the funding transaction and
+	/// blindly assumes that it will eventually confirm.
+	///
+	/// If it does not confirm before we decide to close the channel, or if the funding transaction
+	/// does not pay to the correct script the correct amount, *you will lose funds*.
+	ZeroConf,
+	/// Accepts the incoming channel and sets the reserve the counterparty must keep at all times in the channel to
+	/// zero.
+	///
+	/// This allows the counterparty to spend their entire channel balance, and attempt to force-close the channel
+	/// with a revoked commitment transaction *for free*.
+	///
+	/// Note that there is no guarantee that the counterparty accepts such a channel themselves.
+	///
+	/// The zero-reserve feature is not allowed on legacy / anchorless channels.
+	ZeroReserve,
+	/// Sets the combination of [`TrustedChannelFeatures::ZeroConf`] and [`TrustedChannelFeatures::ZeroReserve`]
+	ZeroConfZeroReserve,
+}
+use lightning::ln::channelmanager::TrustedChannelFeatures as TrustedChannelFeaturesImport;
+pub(crate) type nativeTrustedChannelFeatures = TrustedChannelFeaturesImport;
+
+impl TrustedChannelFeatures {
+	#[allow(unused)]
+	pub(crate) fn to_native(&self) -> nativeTrustedChannelFeatures {
+		match self {
+			TrustedChannelFeatures::ZeroConf => nativeTrustedChannelFeatures::ZeroConf,
+			TrustedChannelFeatures::ZeroReserve => nativeTrustedChannelFeatures::ZeroReserve,
+			TrustedChannelFeatures::ZeroConfZeroReserve => nativeTrustedChannelFeatures::ZeroConfZeroReserve,
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> nativeTrustedChannelFeatures {
+		match self {
+			TrustedChannelFeatures::ZeroConf => nativeTrustedChannelFeatures::ZeroConf,
+			TrustedChannelFeatures::ZeroReserve => nativeTrustedChannelFeatures::ZeroReserve,
+			TrustedChannelFeatures::ZeroConfZeroReserve => nativeTrustedChannelFeatures::ZeroConfZeroReserve,
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &TrustedChannelFeaturesImport) -> Self {
+		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeTrustedChannelFeatures) };
+		match native {
+			nativeTrustedChannelFeatures::ZeroConf => TrustedChannelFeatures::ZeroConf,
+			nativeTrustedChannelFeatures::ZeroReserve => TrustedChannelFeatures::ZeroReserve,
+			nativeTrustedChannelFeatures::ZeroConfZeroReserve => TrustedChannelFeatures::ZeroConfZeroReserve,
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn native_into(native: nativeTrustedChannelFeatures) -> Self {
+		match native {
+			nativeTrustedChannelFeatures::ZeroConf => TrustedChannelFeatures::ZeroConf,
+			nativeTrustedChannelFeatures::ZeroReserve => TrustedChannelFeatures::ZeroReserve,
+			nativeTrustedChannelFeatures::ZeroConfZeroReserve => TrustedChannelFeatures::ZeroConfZeroReserve,
+		}
+	}
+}
+/// Creates a copy of the TrustedChannelFeatures
+#[no_mangle]
+pub extern "C" fn TrustedChannelFeatures_clone(orig: &TrustedChannelFeatures) -> TrustedChannelFeatures {
+	orig.clone()
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn TrustedChannelFeatures_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(unsafe { (*(this_ptr as *const TrustedChannelFeatures)).clone() })) as *mut c_void
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn TrustedChannelFeatures_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut TrustedChannelFeatures) };
+}
+#[no_mangle]
+/// Utility method to constructs a new ZeroConf-variant TrustedChannelFeatures
+pub extern "C" fn TrustedChannelFeatures_zero_conf() -> TrustedChannelFeatures {
+	TrustedChannelFeatures::ZeroConf}
+#[no_mangle]
+/// Utility method to constructs a new ZeroReserve-variant TrustedChannelFeatures
+pub extern "C" fn TrustedChannelFeatures_zero_reserve() -> TrustedChannelFeatures {
+	TrustedChannelFeatures::ZeroReserve}
+#[no_mangle]
+/// Utility method to constructs a new ZeroConfZeroReserve-variant TrustedChannelFeatures
+pub extern "C" fn TrustedChannelFeatures_zero_conf_zero_reserve() -> TrustedChannelFeatures {
+	TrustedChannelFeatures::ZeroConfZeroReserve}
+/// True if and only if `ZeroConf` is set
+#[must_use]
+#[no_mangle]
+pub extern "C" fn TrustedChannelFeatures_is_0conf(this_arg: &crate::lightning::ln::channelmanager::TrustedChannelFeatures) -> bool {
+	let mut ret = this_arg.to_native().is_0conf();
+	ret
+}
+
+/// True if and only if `ZeroReserve` is set
+#[must_use]
+#[no_mangle]
+pub extern "C" fn TrustedChannelFeatures_is_0reserve(this_arg: &crate::lightning::ln::channelmanager::TrustedChannelFeatures) -> bool {
+	let mut ret = this_arg.to_native().is_0reserve();
+	ret
+}
+
 /// Constructs a new `ChannelManager` to hold several channels and route between them.
 ///
 /// The current time or latest block header time can be provided as the `current_timestamp`.
@@ -2715,7 +3083,7 @@ pub extern "C" fn PhantomRouteHints_clone(orig: &PhantomRouteHints) -> PhantomRo
 ///
 /// [`block_connected`]: chain::Listen::block_connected
 /// [`blocks_disconnected`]: chain::Listen::blocks_disconnected
-/// [`params.best_block.block_hash`]: chain::BestBlock::block_hash
+/// [`params.best_block.block_hash`]: chain::BlockLocator::block_hash
 #[must_use]
 #[no_mangle]
 pub extern "C" fn ChannelManager_new(mut fee_est: crate::lightning::chain::chaininterface::FeeEstimator, mut chain_monitor: crate::lightning::chain::Watch, mut tx_broadcaster: crate::lightning::chain::chaininterface::BroadcasterInterface, mut router: crate::lightning::routing::router::Router, mut message_router: crate::lightning::onion_message::messenger::MessageRouter, mut logger: crate::lightning::util::logger::Logger, mut entropy_source: crate::lightning::sign::EntropySource, mut node_signer: crate::lightning::sign::NodeSigner, mut signer_provider: crate::lightning::sign::SignerProvider, mut config: crate::lightning::util::config::UserConfig, mut params: crate::lightning::ln::channelmanager::ChainParameters, mut current_timestamp: u32) -> crate::lightning::ln::channelmanager::ChannelManager {
@@ -2780,6 +3148,29 @@ pub extern "C" fn ChannelManager_create_channel(this_arg: &crate::lightning::ln:
 	let mut local_temporary_channel_id = if temporary_channel_id.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(temporary_channel_id.take_inner()) } }) };
 	let mut local_override_config = if override_config.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(override_config.take_inner()) } }) };
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_channel(their_network_key.into_rust(), channel_value_satoshis, push_msat, user_channel_id.into(), local_temporary_channel_id, local_override_config);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::types::ChannelId { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::util::errors::APIError::native_into(e) }).into() };
+	local_ret
+}
+
+/// Creates a new outbound channel to the given remote node and with the given value.
+///
+/// The only difference between this method and [`ChannelManager::create_channel`] is that this method sets
+/// the reserve the counterparty must keep at all times in the channel to zero. This allows the counterparty to
+/// spend their entire channel balance, and attempt to force-close the channel with a revoked commitment
+/// transaction *for free*.
+///
+/// Note that there is no guarantee that the counterparty accepts such a channel.
+///
+/// The zero-reserve feature is not allowed on legacy / anchorless channels.
+///
+/// Note that temporary_channel_id (or a relevant inner pointer) may be NULL or all-0s to represent None
+/// Note that override_config (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelManager_create_channel_to_trusted_peer_0reserve(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut their_network_key: crate::c_types::PublicKey, mut channel_value_satoshis: u64, mut push_msat: u64, mut user_channel_id: crate::c_types::U128, mut temporary_channel_id: crate::lightning::ln::types::ChannelId, mut override_config: crate::lightning::util::config::UserConfig) -> crate::c_types::derived::CResult_ChannelIdAPIErrorZ {
+	let mut local_temporary_channel_id = if temporary_channel_id.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(temporary_channel_id.take_inner()) } }) };
+	let mut local_override_config = if override_config.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(override_config.take_inner()) } }) };
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_channel_to_trusted_peer_0reserve(their_network_key.into_rust(), channel_value_satoshis, push_msat, user_channel_id.into(), local_temporary_channel_id, local_override_config);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::types::ChannelId { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::util::errors::APIError::native_into(e) }).into() };
 	local_ret
 }
@@ -2933,8 +3324,7 @@ pub extern "C" fn ChannelManager_force_close_all_channels_broadcasting_latest_tx
 }
 
 /// Initiate a splice in order to add value to (splice-in) or remove value from (splice-out)
-/// the channel. This will spend the channel's funding transaction output, effectively replacing
-/// it with a new one.
+/// the channel, or to RBF a pending splice transaction.
 ///
 /// # Required Feature Flags
 ///
@@ -2942,37 +3332,49 @@ pub extern "C" fn ChannelManager_force_close_all_channels_broadcasting_latest_tx
 /// channel (no matter the type) can be spliced, as long as the counterparty is currently
 /// connected.
 ///
-/// # Arguments
+/// # Return Value
 ///
-/// Provide a `contribution` to determine if value is spliced in or out. The splice initiator is
-/// responsible for paying fees for common fields, shared inputs, and shared outputs along with
-/// any contributed inputs and outputs. Fees are determined using `funding_feerate_per_kw` and
-/// must be covered by the supplied inputs for splice-in or the channel balance for splice-out.
+/// Returns a [`FundingTemplate`] which should be used to obtain a [`FundingContribution`]
+/// to pass to [`ChannelManager::funding_contributed`]. If an unconfirmed splice has been
+/// negotiated but not yet locked, it can be replaced with a higher feerate transaction to speed
+/// up confirmation via Replace By Fee (RBF). See [`FundingTemplate`] for details on building
+/// a fresh contribution or reusing a prior one for RBF. Once a candidate confirms it can no
+/// longer be replaced, and the returned template instead builds a fresh splice to be queued
+/// behind it.
 ///
-/// An optional `locktime` for the funding transaction may be specified. If not given, the
-/// current best block height is used.
-///
-/// # Events
-///
-/// Once the funding transaction has been constructed, an [`Event::SplicePending`] will be
-/// emitted. At this point, any inputs contributed to the splice can only be re-spent if an
-/// [`Event::DiscardFunding`] is seen.
-///
-/// After initial signatures have been exchanged, [`Event::FundingTransactionReadyForSigning`]
-/// will be generated and [`ChannelManager::funding_transaction_signed`] should be called.
-///
-/// If any failures occur while negotiating the funding transaction, an [`Event::SpliceFailed`]
-/// will be emitted. Any contributed inputs no longer used will be included here and thus can
-/// be re-spent.
-///
-/// Once the splice has been locked by both counterparties, an [`Event::ChannelReady`] will be
-/// emitted with the new funding output. At this point, a new splice can be negotiated by
-/// calling `splice_channel` again on this channel.
+/// A template obtained while a splice attempt is pending starts from that attempt's
+/// contribution and is tied to it: once the attempt is no longer pending, a contribution built
+/// from the template is rejected by [`ChannelManager::funding_contributed`] as stale, even if
+/// it kept none of the attempt's inputs and outputs, and a fresh template must be obtained.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelManager_splice_channel(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, channel_id: &crate::lightning::ln::types::ChannelId, mut counterparty_node_id: crate::c_types::PublicKey, mut contribution: crate::lightning::ln::funding::SpliceContribution, mut funding_feerate_per_kw: u32, mut locktime: crate::c_types::derived::COption_u32Z) -> crate::c_types::derived::CResult_NoneAPIErrorZ {
-	let mut local_locktime = if locktime.is_some() { Some( { locktime.take() }) } else { None };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.splice_channel(channel_id.get_native_ref(), &counterparty_node_id.into_rust(), contribution.into_native(), funding_feerate_per_kw, local_locktime);
+pub extern "C" fn ChannelManager_splice_channel(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, channel_id: &crate::lightning::ln::types::ChannelId, mut counterparty_node_id: crate::c_types::PublicKey) -> crate::c_types::derived::CResult_FundingTemplateAPIErrorZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.splice_channel(channel_id.get_native_ref(), &counterparty_node_id.into_rust());
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::funding::FundingTemplate { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::util::errors::APIError::native_into(e) }).into() };
+	local_ret
+}
+
+/// Cancels an in-flight [`FundingContribution`].
+///
+/// This is primarily useful after receiving an [`Event::FundingTransactionReadyForSigning`] for
+/// a [`FundingContribution`] you no longer wish to proceed with. This may be called for any
+/// pending [`FundingContribution`] after its corresponding
+/// [`ChannelManager::funding_contributed`] call up until
+/// [`ChannelManager::funding_transaction_signed`].
+///
+/// Returns [`ChannelUnavailable`] when a channel is not found or an incorrect
+/// `counterparty_node_id` is provided, or [`APIMisuseError`] otherwise with the error details.
+/// As with [`ChannelManager::funding_transaction_signed`], either error may be returned simply
+/// because the funding negotiation failed while its
+/// [`Event::FundingTransactionReadyForSigning`] was being handled.
+///
+/// [`Event::FundingTransactionReadyForSigning`]: events::Event::FundingTransactionReadyForSigning
+/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
+/// [`APIMisuseError`]: APIError::APIMisuseError
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelManager_cancel_funding_contributed(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, channel_id: &crate::lightning::ln::types::ChannelId, mut counterparty_node_id: crate::c_types::PublicKey) -> crate::c_types::derived::CResult_NoneAPIErrorZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.cancel_funding_contributed(channel_id.get_native_ref(), &counterparty_node_id.into_rust());
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::util::errors::APIError::native_into(e) }).into() };
 	local_ret
 }
@@ -3017,7 +3419,7 @@ pub extern "C" fn ChannelManager_send_payment_with_route(this_arg: &crate::light
 /// using [`ChannelMonitorUpdateStatus::InProgress`]), the payment may be lost on restart. See
 /// [`ChannelManager::list_recent_payments`] for more information.
 ///
-/// Routes are automatically found using the [`Router] provided on startup. To fix a route for a
+/// Routes are automatically found using the [`Router`] provided on startup. To fix a route for a
 /// particular payment, use [`Self::send_payment_with_route`] or match the [`PaymentId`] passed to
 /// [`Router::find_route_with_id`].
 ///
@@ -3040,21 +3442,36 @@ pub extern "C" fn ChannelManager_send_payment(this_arg: &crate::lightning::ln::c
 /// The invoice's `payment_hash().0` serves as a reliable choice for the `payment_id`.
 ///
 /// # Handling Invoice Amounts
-/// Some invoices include a specific amount, while others require you to specify one.
-/// - If the invoice **includes** an amount, user may provide an amount greater or equal to it
-/// to allow for overpayments.
-/// - If the invoice **doesn't include** an amount, you'll need to specify `amount_msats`.
+/// Some invoices require a specific minimum amount (which can be fetched with
+/// [`Bolt11Invoice::amount_milli_satoshis`]) while others allow you to pay any amount.
+///
+/// - If the invoice **includes** an amount, `amount_msats` may be `None` to pay exactly
+///   [`Bolt11Invoice::amount_milli_satoshis`] or may be `Some` with a value greater than or
+///   equal to the [`Bolt11Invoice::amount_milli_satoshis`] to allow for deliberate overpayment
+///   (e.g. for \"tips\").
+/// - If the invoice **doesn't include** an amount, `amount_msats` must be `Some`.
+///
+/// In the special case that
+/// [`OptionalBolt11PaymentParams::declared_total_mpp_value_msat_override`] is set,
+/// `amount_msats` may be `Some` and lower than [`Bolt11Invoice::amount_milli_satoshis`]. See
+/// the parameter for more details.
 ///
 /// If these conditions aren’t met, the function will return [`Bolt11PaymentError::InvalidAmount`].
 ///
 /// # Custom Routing Parameters
 /// Users can customize routing parameters via [`RouteParametersConfig`].
 /// To use default settings, call the function with [`RouteParametersConfig::default`].
+///
+/// In general, you should use the
+/// [`bitcoin-payment-instructions` crate](https://docs.rs/bitcoin-payment-instructions/) to
+/// resolve payment instructions strings (e.g. from QR codes, link opens, pasted instructions,
+/// or typed instructions) into payment instructions and use this when the instructions resolve
+/// to a BOLT 11 invoice.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelManager_pay_for_bolt11_invoice(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, invoice: &crate::lightning_invoice::Bolt11Invoice, mut payment_id: crate::c_types::ThirtyTwoBytes, mut amount_msats: crate::c_types::derived::COption_u64Z, mut route_params_config: crate::lightning::routing::router::RouteParametersConfig, mut retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> crate::c_types::derived::CResult_NoneBolt11PaymentErrorZ {
+pub extern "C" fn ChannelManager_pay_for_bolt11_invoice(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, invoice: &crate::lightning_invoice::Bolt11Invoice, mut payment_id: crate::c_types::ThirtyTwoBytes, mut amount_msats: crate::c_types::derived::COption_u64Z, mut optional_params: crate::lightning::ln::channelmanager::OptionalBolt11PaymentParams) -> crate::c_types::derived::CResult_NoneBolt11PaymentErrorZ {
 	let mut local_amount_msats = if amount_msats.is_some() { Some( { amount_msats.take() }) } else { None };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.pay_for_bolt11_invoice(invoice.get_native_ref(), ::lightning::ln::channelmanager::PaymentId(payment_id.data), local_amount_msats, *unsafe { Box::from_raw(route_params_config.take_inner()) }, retry_strategy.into_native());
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.pay_for_bolt11_invoice(invoice.get_native_ref(), ::lightning::ln::channelmanager::PaymentId(payment_id.data), local_amount_msats, *unsafe { Box::from_raw(optional_params.take_inner()) });
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::outbound_payment::Bolt11PaymentError::native_into(e) }).into() };
 	local_ret
 }
@@ -3336,6 +3753,142 @@ pub extern "C" fn ChannelManager_batch_funding_transaction_generated(this_arg: &
 	local_ret
 }
 
+/// Adds or removes funds from the given channel as specified by a [`FundingContribution`].
+///
+/// Used after [`ChannelManager::splice_channel`] by constructing a [`FundingContribution`]
+/// from the returned [`FundingTemplate`] and passing it here.
+///
+/// # Arguments
+///
+/// An optional `locktime` for the funding transaction may be specified. If not given, the
+/// current best block height is used.
+///
+/// # Inputs and Outputs
+///
+/// When submitted, the contribution's inputs and outputs must be reserved for it alone: none
+/// may be in use by another splice attempt on the channel, whether a negotiated candidate
+/// that may still confirm or a contribution of ours queued or under negotiation, except those
+/// inherited from the prior contribution of the [`FundingTemplate`] it was built from, which
+/// the pending attempt that contribution belongs to still holds. Building on that
+/// contribution is how an RBF attempt reuses the attempt's funding.
+///
+/// A failure releases what the contribution reserved itself through an
+/// [`Event::DiscardFunding`] preceding the [`Event::SpliceNegotiationFailed`] that carries the
+/// contribution. Retrying with that contribution therefore requires reserving its released
+/// inputs and outputs again first, confirming they are still free; otherwise, build a new
+/// contribution from a fresh template.
+///
+/// Removing an inherited input or output does not release it: the attempt it was inherited
+/// from still holds it, and it is released when that attempt fails or is replaced by one that
+/// confirms. Adding it back in a later contribution reserves it for that contribution
+/// alone, so a failure releases it even if the attempt it was inherited from has confirmed.
+/// Expect an [`Event::DiscardFunding`] for such an input even though the confirmed splice
+/// transaction spent it.
+///
+/// # Fee Estimation
+///
+/// The splice initiator is responsible for paying fees for common fields, shared inputs, and
+/// shared outputs along with any contributed inputs and outputs. When building a
+/// [`FundingContribution`], fees are estimated at `min_feerate` assuming initiator
+/// responsibility. Contributions fall into two cases:
+/// - **input-backed contributions**: when wallet inputs are selected, those inputs pay for both
+///   the requested value added to the channel and any explicit withdrawal outputs. For
+///   example, a 60,000 sat input might add 50,000 sat to the channel, pay a 2,000 sat fee,
+///   and return 8,000 sat as change. A later RBF first tries to preserve that 50,000 sat
+///   value added and cover any higher fee or newly requested withdrawal from the original
+///   10,000 sat fee buffer (2,000 sat fee + 8,000 sat change). If that buffer is not enough,
+///   the prior contribution cannot be reused without selecting new wallet inputs.
+/// - **input-less contributions**: when no wallet inputs are selected, fees and explicit
+///   withdrawal outputs are paid from the channel balance. For example, a pure splice-out that
+///   withdraws 20,000 sat from a 100,000 sat holder balance leaves up to 80,000 sat available
+///   for fees. A later RBF keeps the 20,000 sat withdrawal only while that remaining balance
+///   can still cover the re-estimated fee.
+///
+/// If the counterparty also initiates a splice and wins the tie-break, they become the
+/// initiator and choose the feerate. The fee is then re-estimated at the counterparty's
+/// feerate for only our contributed inputs and outputs, which may be higher or lower than the
+/// original estimate. The contribution is dropped and the splice proceeds without it when:
+/// - the counterparty's feerate is below `min_feerate`
+/// - the counterparty's feerate is above `max_feerate` and the re-estimated fee exceeds the
+///   original fee estimate
+/// - the re-estimated fee exceeds the *fee buffer* regardless of `max_feerate`
+///
+/// The fee buffer is the maximum fee that can be accommodated:
+/// - **input-backed contributions**: the original fee plus any change output value
+/// - **input-less contributions**: the channel balance minus the withdrawal outputs
+///
+/// # Events
+///
+/// Calling this method will commence the process of creating a new funding transaction for the
+/// channel. Once the funding transaction has been constructed, an [`Event::SpliceNegotiated`]
+/// will be emitted if the negotiated transaction includes local inputs or outputs. At this
+/// point, any inputs contributed to the splice can only be re-spent if an
+/// [`Event::DiscardFunding`] is seen.
+///
+/// If any failures occur after this method has returned success, an
+/// [`Event::SpliceNegotiationFailed`] will be emitted. Any contributed inputs no longer used
+/// will be included in an [`Event::DiscardFunding`] and thus can be re-spent. If a
+/// [`FundingTemplate`] was obtained while a previous splice was still being negotiated, its
+/// [`min_rbf_feerate`][FundingTemplate::min_rbf_feerate] may be stale after the failure.
+/// Call [`ChannelManager::splice_channel`] again to get a fresh template.
+///
+/// After initial signatures have been exchanged, [`Event::FundingTransactionReadyForSigning`]
+/// will be generated and [`ChannelManager::funding_transaction_signed`] should be called.
+///
+/// Once the splice has been locked by both counterparties, an [`Event::ChannelReady`] will be
+/// emitted with the new funding output. At this point, a new (non-RBF) splice can be negotiated by
+/// calling [`ChannelManager::splice_channel`] again on this channel.
+///
+/// # Errors
+///
+/// Returns [`ChannelUnavailable`] when no funded channel with the given `channel_id` exists
+/// with the given `counterparty_node_id`, e.g., because the channel was closed after the
+/// [`FundingTemplate`] was obtained.
+///
+/// Returns [`ContributionPending`] when a contribution of ours is already queued or under
+/// negotiation on the channel.
+///
+/// Returns [`NegotiationFailed`] when the channel refuses the contribution, carrying the
+/// [`NegotiationFailureReason`] that would otherwise have been reported through
+/// [`Event::SpliceNegotiationFailed`]: [`ContributionInvalid`] for a stale [`FundingTemplate`]
+/// or a splice-out above the channel's maximum, [`FeeRateTooLow`] for an RBF attempt below the
+/// minimum feerate, [`CannotInitiateRbf`] when a pending splice can no longer be replaced, and
+/// [`ChannelClosing`] when the channel is shutting down.
+///
+/// When an error is returned, the contribution has been rejected without emitting an
+/// [`Event::SpliceNegotiationFailed`], as the failure is already reported through the error.
+/// Any contributed inputs and outputs will be included in an [`Event::DiscardFunding`] and
+/// thus can be re-spent, except those the contribution inherited from the prior contribution
+/// of its [`FundingTemplate`] (e.g., a fee bump reusing a pending splice's inputs), which are
+/// withheld as that attempt's transaction may still confirm -- even if the channel is no
+/// longer known (e.g., it was closed after the contribution was built). Everything else the
+/// contribution holds is reported, as it was required to be reserved for the contribution
+/// alone.
+///
+/// A contribution built from a [`FundingTemplate`] with a prior contribution is tied to the
+/// pending splice attempt that contribution belongs to. It is rejected as stale, with
+/// [`ContributionInvalid`], once that attempt has been resolved, whether it failed, releasing
+/// its funding, or locked, spending it -- even if the contribution kept none of the attempt's
+/// inputs and outputs. The channel's splice state has changed since the template was
+/// obtained, so build a new contribution from a fresh template in that case.
+///
+/// [`ChannelUnavailable`]: SpliceContributionError::ChannelUnavailable
+/// [`ContributionPending`]: SpliceContributionError::ContributionPending
+/// [`NegotiationFailed`]: SpliceContributionError::NegotiationFailed
+/// [`NegotiationFailureReason`]: events::NegotiationFailureReason
+/// [`ContributionInvalid`]: events::NegotiationFailureReason::ContributionInvalid
+/// [`FeeRateTooLow`]: events::NegotiationFailureReason::FeeRateTooLow
+/// [`CannotInitiateRbf`]: events::NegotiationFailureReason::CannotInitiateRbf
+/// [`ChannelClosing`]: events::NegotiationFailureReason::ChannelClosing
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelManager_funding_contributed(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, channel_id: &crate::lightning::ln::types::ChannelId, mut counterparty_node_id: crate::c_types::PublicKey, mut contribution: crate::lightning::ln::funding::FundingContribution, mut locktime: crate::c_types::derived::COption_u32Z) -> crate::c_types::derived::CResult_NoneSpliceContributionErrorZ {
+	let mut local_locktime = if locktime.is_some() { Some( { locktime.take() }) } else { None };
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.funding_contributed(channel_id.get_native_ref(), &counterparty_node_id.into_rust(), *unsafe { Box::from_raw(contribution.take_inner()) }, local_locktime);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::channelmanager::SpliceContributionError::native_into(e) }).into() };
+	local_ret
+}
+
 /// Handles a signed funding transaction generated by interactive transaction construction and
 /// provided by the client. Should only be called in response to a [`FundingTransactionReadyForSigning`]
 /// event.
@@ -3370,6 +3923,9 @@ pub extern "C" fn ChannelManager_batch_funding_transaction_generated(this_arg: &
 ///
 /// Returns [`APIMisuseError`] when a channel is not in a state where it is expecting funding
 /// signatures or if any of the checks described above fail.
+///
+/// Note that either error may be returned simply because the funding negotiation failed while
+/// its [`FundingTransactionReadyForSigning`] event was being handled.
 ///
 /// [`FundingTransactionReadyForSigning`]: events::Event::FundingTransactionReadyForSigning
 /// [`ChannelUnavailable`]: APIError::ChannelUnavailable
@@ -3450,11 +4006,8 @@ pub extern "C" fn ChannelManager_update_channel_config(this_arg: &crate::lightni
 /// Intercepted HTLCs can be useful for Lightning Service Providers (LSPs) to open a just-in-time
 /// channel to a receiving node if the node lacks sufficient inbound liquidity.
 ///
-/// To make use of intercepted HTLCs, set [`UserConfig::accept_intercept_htlcs`] and use
-/// [`ChannelManager::get_intercept_scid`] to generate short channel id(s) to put in the
-/// receiver's invoice route hints. These route hints will signal to LDK to generate an
-/// [`HTLCIntercepted`] event when it receives the forwarded HTLC, and this method or
-/// [`ChannelManager::fail_intercepted_htlc`] MUST be called in response to the event.
+/// To make use of intercepted HTLCs, set [`UserConfig::htlc_interception_flags`] must have a
+/// non-0 value.
 ///
 /// Note that LDK does not enforce fee requirements in `amt_to_forward_msat`, and will not stop
 /// you from forwarding more than you received. See
@@ -3464,7 +4017,7 @@ pub extern "C" fn ChannelManager_update_channel_config(this_arg: &crate::lightni
 /// Errors if the event was not handled in time, in which case the HTLC was automatically failed
 /// backwards.
 ///
-/// [`UserConfig::accept_intercept_htlcs`]: crate::util::config::UserConfig::accept_intercept_htlcs
+/// [`UserConfig::htlc_interception_flags`]: crate::util::config::UserConfig::htlc_interception_flags
 /// [`HTLCIntercepted`]: events::Event::HTLCIntercepted
 /// [`HTLCIntercepted::expected_outbound_amount_msat`]: events::Event::HTLCIntercepted::expected_outbound_amount_msat
 #[must_use]
@@ -3519,6 +4072,7 @@ pub extern "C" fn ChannelManager_process_pending_htlc_forwards(this_arg: &crate:
 ///    the channel.
 ///  * Expiring a channel's previous [`ChannelConfig`] if necessary to only allow forwarding HTLCs
 ///    with the current [`ChannelConfig`].
+///  * Sending pending `splice_locked` messages after funding negotiations complete.
 ///  * Removing peers which have disconnected but and no longer have any channels.
 ///  * Force-closing and removing channels which have not completed establishment in a timely manner.
 ///  * Forgetting about stale outbound payments, either those that have already been fulfilled
@@ -3622,10 +4176,10 @@ pub extern "C" fn ChannelManager_get_our_node_id(this_arg: &crate::lightning::ln
 ///
 /// The `user_channel_id` parameter will be provided back in
 /// [`Event::ChannelClosed::user_channel_id`] to allow tracking of which events correspond
-/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer_0conf` call.
+/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer` call.
 ///
 /// Note that this method will return an error and reject the channel, if it requires support
-/// for zero confirmations. Instead, `accept_inbound_channel_from_trusted_peer_0conf` must be
+/// for zero confirmations. Instead, `accept_inbound_channel_from_trusted_peer` must be
 /// used to accept such channels.
 ///
 /// NOTE: LDK makes no attempt to prevent the counterparty from using non-standard inputs which
@@ -3645,21 +4199,14 @@ pub extern "C" fn ChannelManager_accept_inbound_channel(this_arg: &crate::lightn
 	local_ret
 }
 
-/// Accepts a request to open a channel after a [`events::Event::OpenChannelRequest`], treating
-/// it as confirmed immediately.
+/// Accepts a request to open a channel after a [`Event::OpenChannelRequest`]. Unlike
+/// [`ChannelManager::accept_inbound_channel`], this method allows some combination of the
+/// zero-conf and zero-reserve features to be set for the channel, see a description of these
+/// features in [`TrustedChannelFeatures`].
 ///
 /// The `user_channel_id` parameter will be provided back in
 /// [`Event::ChannelClosed::user_channel_id`] to allow tracking of which events correspond
-/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer_0conf` call.
-///
-/// Unlike [`ChannelManager::accept_inbound_channel`], this method accepts the incoming channel
-/// and (if the counterparty agrees), enables forwarding of payments immediately.
-///
-/// This fully trusts that the counterparty has honestly and correctly constructed the funding
-/// transaction and blindly assumes that it will eventually confirm.
-///
-/// If it does not confirm before we decide to close the channel, or if the funding transaction
-/// does not pay to the correct script the correct amount, *you will lose funds*.
+/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer` call.
 ///
 /// [`Event::OpenChannelRequest`]: events::Event::OpenChannelRequest
 /// [`Event::ChannelClosed::user_channel_id`]: events::Event::ChannelClosed::user_channel_id
@@ -3667,9 +4214,9 @@ pub extern "C" fn ChannelManager_accept_inbound_channel(this_arg: &crate::lightn
 /// Note that config_overrides (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelManager_accept_inbound_channel_from_trusted_peer_0conf(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, temporary_channel_id: &crate::lightning::ln::types::ChannelId, mut counterparty_node_id: crate::c_types::PublicKey, mut user_channel_id: crate::c_types::U128, mut config_overrides: crate::lightning::util::config::ChannelConfigOverrides) -> crate::c_types::derived::CResult_NoneAPIErrorZ {
+pub extern "C" fn ChannelManager_accept_inbound_channel_from_trusted_peer(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, temporary_channel_id: &crate::lightning::ln::types::ChannelId, mut counterparty_node_id: crate::c_types::PublicKey, mut user_channel_id: crate::c_types::U128, mut trusted_channel_features: crate::lightning::ln::channelmanager::TrustedChannelFeatures, mut config_overrides: crate::lightning::util::config::ChannelConfigOverrides) -> crate::c_types::derived::CResult_NoneAPIErrorZ {
 	let mut local_config_overrides = if config_overrides.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(config_overrides.take_inner()) } }) };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.accept_inbound_channel_from_trusted_peer_0conf(temporary_channel_id.get_native_ref(), &counterparty_node_id.into_rust(), user_channel_id.into(), local_config_overrides);
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.accept_inbound_channel_from_trusted_peer(temporary_channel_id.get_native_ref(), &counterparty_node_id.into_rust(), user_channel_id.into(), trusted_channel_features.into_native(), local_config_overrides);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::util::errors::APIError::native_into(e) }).into() };
 	local_ret
 }
@@ -3852,20 +4399,45 @@ pub extern "C" fn Bolt11InvoiceParameters_set_payment_hash(this_ptr: &mut Bolt11
 	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { ::lightning::types::payment::PaymentHash({ val_opt.take() }.data) }})} };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_hash = local_val;
 }
+/// The `payment_metadata` to include in the invoice. This is provided back to us in the payment
+/// onion by the sender, available as [`RecipientOnionFields::payment_metadata`] via
+/// [`Event::PaymentClaimable::onion_fields`].
+///
+/// The metadata itself is encrypted and HMAC'd before being stored in the BOLT 11 invoice.
+///
+/// Returns a copy of the field.
+#[no_mangle]
+pub extern "C" fn Bolt11InvoiceParameters_get_payment_metadata(this_ptr: &Bolt11InvoiceParameters) -> crate::c_types::derived::COption_CVec_u8ZZ {
+	let mut inner_val = Bolt11InvoiceParameters::get_native_mut_ref(this_ptr).payment_metadata.clone();
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_CVec_u8ZZ::None } else { crate::c_types::derived::COption_CVec_u8ZZ::Some( { let mut local_inner_val_0 = Vec::new(); for mut item in inner_val.unwrap().drain(..) { local_inner_val_0.push( { item }); }; local_inner_val_0.into() }) };
+	local_inner_val
+}
+/// The `payment_metadata` to include in the invoice. This is provided back to us in the payment
+/// onion by the sender, available as [`RecipientOnionFields::payment_metadata`] via
+/// [`Event::PaymentClaimable::onion_fields`].
+///
+/// The metadata itself is encrypted and HMAC'd before being stored in the BOLT 11 invoice.
+#[no_mangle]
+pub extern "C" fn Bolt11InvoiceParameters_set_payment_metadata(this_ptr: &mut Bolt11InvoiceParameters, mut val: crate::c_types::derived::COption_CVec_u8ZZ) {
+	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { let mut local_val_0 = Vec::new(); for mut item in { val_opt.take() }.into_rust().drain(..) { local_val_0.push( { item }); }; local_val_0 }})} };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_metadata = local_val;
+}
 /// Constructs a new Bolt11InvoiceParameters given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Bolt11InvoiceParameters_new(mut amount_msats_arg: crate::c_types::derived::COption_u64Z, mut description_arg: crate::lightning_invoice::Bolt11InvoiceDescription, mut invoice_expiry_delta_secs_arg: crate::c_types::derived::COption_u32Z, mut min_final_cltv_expiry_delta_arg: crate::c_types::derived::COption_u16Z, mut payment_hash_arg: crate::c_types::derived::COption_ThirtyTwoBytesZ) -> Bolt11InvoiceParameters {
+pub extern "C" fn Bolt11InvoiceParameters_new(mut amount_msats_arg: crate::c_types::derived::COption_u64Z, mut description_arg: crate::lightning_invoice::Bolt11InvoiceDescription, mut invoice_expiry_delta_secs_arg: crate::c_types::derived::COption_u32Z, mut min_final_cltv_expiry_delta_arg: crate::c_types::derived::COption_u16Z, mut payment_hash_arg: crate::c_types::derived::COption_ThirtyTwoBytesZ, mut payment_metadata_arg: crate::c_types::derived::COption_CVec_u8ZZ) -> Bolt11InvoiceParameters {
 	let mut local_amount_msats_arg = if amount_msats_arg.is_some() { Some( { amount_msats_arg.take() }) } else { None };
 	let mut local_invoice_expiry_delta_secs_arg = if invoice_expiry_delta_secs_arg.is_some() { Some( { invoice_expiry_delta_secs_arg.take() }) } else { None };
 	let mut local_min_final_cltv_expiry_delta_arg = if min_final_cltv_expiry_delta_arg.is_some() { Some( { min_final_cltv_expiry_delta_arg.take() }) } else { None };
 	let mut local_payment_hash_arg = { /*payment_hash_arg*/ let payment_hash_arg_opt = payment_hash_arg; if payment_hash_arg_opt.is_none() { None } else { Some({ { ::lightning::types::payment::PaymentHash({ payment_hash_arg_opt.take() }.data) }})} };
+	let mut local_payment_metadata_arg = { /*payment_metadata_arg*/ let payment_metadata_arg_opt = payment_metadata_arg; if payment_metadata_arg_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_arg_0 = Vec::new(); for mut item in { payment_metadata_arg_opt.take() }.into_rust().drain(..) { local_payment_metadata_arg_0.push( { item }); }; local_payment_metadata_arg_0 }})} };
 	Bolt11InvoiceParameters { inner: ObjOps::heap_alloc(nativeBolt11InvoiceParameters {
 		amount_msats: local_amount_msats_arg,
 		description: description_arg.into_native(),
 		invoice_expiry_delta_secs: local_invoice_expiry_delta_secs_arg,
 		min_final_cltv_expiry_delta: local_min_final_cltv_expiry_delta_arg,
 		payment_hash: local_payment_hash_arg,
+		payment_metadata: local_payment_metadata_arg,
 	}), is_owned: true }
 }
 /// Creates a "default" Bolt11InvoiceParameters. See struct and individual field documentaiton for details on which values are used.
@@ -3920,6 +4492,37 @@ pub extern "C" fn ChannelManager_create_offer_builder(this_arg: &crate::lightnin
 #[no_mangle]
 pub extern "C" fn ChannelManager_create_offer_builder_using_router(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut router: crate::lightning::onion_message::messenger::MessageRouter) -> crate::c_types::derived::CResult_OfferWithDerivedMetadataBuilderBolt12SemanticErrorZ {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_offer_builder_using_router(router);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
+	local_ret
+}
+
+/// Creates an [`OfferBuilder`] such that the [`Offer`] it builds is recognized by any
+/// [`ChannelManager`] (or [`OffersMessageFlow`]) using the same [`ExpandedKey`] (as returned
+/// from [`NodeSigner::get_expanded_key`]). This allows any nodes participating in a BOLT 11
+/// \"phantom node\" cluster to also receive BOLT 12 payments.
+///
+/// Note that, unlike with BOLT 11 invoices, BOLT 12 \"phantom\" offers do not in fact have any
+/// \"phantom node\" appended to receiving paths. Instead, multiple blinded paths are simply
+/// included which terminate at different final nodes.
+///
+/// `other_nodes_channels` must be set to a list of each participating node's `node_id` (from
+/// [`NodeSigner::get_node_id`] with a [`Recipient::Node`]) and its channels.
+///
+/// `path_count_limit` is used to limit the number of blinded paths included in the resulting
+/// [`Offer`]. Note that if this is less than the number of participating nodes (i.e.
+/// `other_nodes_channels.len() + 1`) not all nodes will participate in receiving funds.
+/// Because the parameterized [`MessageRouter`] will only get a chance to limit the number of
+/// paths *per-node*, it is important to set this for offers that will be included in a QR
+/// code.
+///
+/// See [`Self::create_offer_builder`] for more details on the blinded path construction.
+///
+/// [`ExpandedKey`]: inbound_payment::ExpandedKey
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelManager_create_phantom_offer_builder(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut other_nodes_channels: crate::c_types::derived::CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ, mut path_count_limit: usize) -> crate::c_types::derived::CResult_OfferWithDerivedMetadataBuilderBolt12SemanticErrorZ {
+	let mut local_other_nodes_channels = Vec::new(); for mut item in other_nodes_channels.into_rust().drain(..) { local_other_nodes_channels.push( { let (mut orig_other_nodes_channels_0_0, mut orig_other_nodes_channels_0_1) = item.to_rust(); let mut local_orig_other_nodes_channels_0_1 = Vec::new(); for mut item in orig_other_nodes_channels_0_1.into_rust().drain(..) { local_orig_other_nodes_channels_0_1.push( { *unsafe { Box::from_raw(item.take_inner()) } }); }; let mut local_other_nodes_channels_0 = (orig_other_nodes_channels_0_0.into_rust(), local_orig_other_nodes_channels_0_1); local_other_nodes_channels_0 }); };
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_phantom_offer_builder(local_other_nodes_channels, path_count_limit);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -4054,15 +4657,6 @@ pub extern "C" fn ChannelManager_set_paths_to_static_invoice_server(this_arg: &c
 /// For payer privacy, uses a derived payer id and uses [`MessageRouter::create_blinded_paths`]
 /// to construct a [`BlindedMessagePath`] for the reply path.
 ///
-/// # Note
-///
-/// If the offer resolves to an async payment, and the HTLC is neither claimed nor failed by
-/// our next-hop peer, we will not force-close the channel to resolve the payment for 4
-/// weeks. This avoids an issue for often-offline nodes where channels are force-closed on
-/// startup during chain sync prior to connecting to peers. If you want to resolve such a
-/// timed-out payment more urgently, you can manually force-close the channel which will,
-/// after some transaction confirmation(s), result in an [`Event::PaymentFailed`].
-///
 /// # Errors
 ///
 /// Errors if:
@@ -4071,6 +4665,13 @@ pub extern "C" fn ChannelManager_set_paths_to_static_invoice_server(this_arg: &c
 /// - the offer is for an unsupported chain, or
 /// - the parameterized [`Router`] is unable to create a blinded reply path for the invoice
 ///   request.
+///
+/// In general, you should use the
+/// [`bitcoin-payment-instructions` crate](https://docs.rs/bitcoin-payment-instructions/) to
+/// resolve payment instructions strings (e.g. from QR codes, link opens, pasted instructions,
+/// or typed instructions) into payment instructions and use this when the instructions resolve
+/// to a BOLT 12 offer or [`Self::pay_for_offer_from_hrn`] when they resolve to a BOLT 12 offer
+/// via a human-readable name.
 ///
 /// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 /// [`InvoiceRequestBuilder`]: crate::offers::invoice_request::InvoiceRequestBuilder
@@ -4152,54 +4753,8 @@ pub extern "C" fn ChannelManager_request_refund_payment(this_arg: &crate::lightn
 	local_ret
 }
 
-/// Pays for an [`Offer`] looked up using [BIP 353] Human Readable Names resolved by the DNS
-/// resolver(s) at `dns_resolvers` which resolve names according to [bLIP 32].
-///
-/// Because most wallets support on-chain or other payment schemes beyond only offers, this is
-/// deprecated in favor of the [`bitcoin-payment-instructions`] crate, which can be used to
-/// build an [`OfferFromHrn`] and call [`Self::pay_for_offer_from_hrn`]. Thus, this method is
-/// deprecated.
-///
-/// # Payment
-///
-/// The provided `payment_id` is used to ensure that only one invoice is paid for the request
-/// when received. See [Avoiding Duplicate Payments] for other requirements once the payment has
-/// been sent.
-///
-/// To revoke the request, use [`ChannelManager::abandon_payment`] prior to receiving the
-/// invoice. If abandoned, or an invoice isn't received in a reasonable amount of time, the
-/// payment will fail with an [`PaymentFailureReason::UserAbandoned`] or
-/// [`PaymentFailureReason::InvoiceRequestExpired`], respectively.
-///
-/// # Privacy
-///
-/// For payer privacy, uses a derived payer id and uses [`MessageRouter::create_blinded_paths`]
-/// to construct a [`BlindedMessagePath`] for the reply path.
-///
-/// # Errors
-///
-/// Errors if a duplicate `payment_id` is provided given the caveats in the aforementioned link.
-///
-/// [BIP 353]: https://github.com/bitcoin/bips/blob/master/bip-0353.mediawiki
-/// [bLIP 32]: https://github.com/lightning/blips/blob/master/blip-0032.md
-/// [`OMNameResolver::resolve_name`]: crate::onion_message::dns_resolution::OMNameResolver::resolve_name
-/// [`OMNameResolver::handle_dnssec_proof_for_uri`]: crate::onion_message::dns_resolution::OMNameResolver::handle_dnssec_proof_for_uri
-/// [`bitcoin-payment-instructions`]: https://docs.rs/bitcoin-payment-instructions/
-/// [Avoiding Duplicate Payments]: #avoiding-duplicate-payments
-/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
-/// [`PaymentFailureReason::UserAbandoned`]: crate::events::PaymentFailureReason::UserAbandoned
-/// [`PaymentFailureReason::InvoiceRequestRejected`]: crate::events::PaymentFailureReason::InvoiceRequestRejected
-#[must_use]
-#[no_mangle]
-pub extern "C" fn ChannelManager_pay_for_offer_from_human_readable_name(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut name: crate::lightning::onion_message::dns_resolution::HumanReadableName, mut amount_msats: u64, mut payment_id: crate::c_types::ThirtyTwoBytes, mut optional_params: crate::lightning::ln::channelmanager::OptionalOfferPaymentParams, mut dns_resolvers: crate::c_types::derived::CVec_DestinationZ) -> crate::c_types::derived::CResult_NoneNoneZ {
-	let mut local_dns_resolvers = Vec::new(); for mut item in dns_resolvers.into_rust().drain(..) { local_dns_resolvers.push( { item.into_native() }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.pay_for_offer_from_human_readable_name(*unsafe { Box::from_raw(name.take_inner()) }, amount_msats, ::lightning::ln::channelmanager::PaymentId(payment_id.data), *unsafe { Box::from_raw(optional_params.take_inner()) }, local_dns_resolvers);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
-	local_ret
-}
-
-/// Gets a payment secret and payment hash for use in an invoice given to a third party wishing
-/// to pay us.
+/// Gets a payment secret, payment hash, and encrypts the `payment_metadata` for use in an
+/// invoice given to a third party wishing to pay us.
 ///
 /// This differs from [`create_inbound_payment_for_hash`] only in that it generates the
 /// [`PaymentHash`] and [`PaymentPreimage`] for you.
@@ -4230,16 +4785,17 @@ pub extern "C" fn ChannelManager_pay_for_offer_from_human_readable_name(this_arg
 /// [`create_inbound_payment_for_hash`]: Self::create_inbound_payment_for_hash
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelManager_create_inbound_payment(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut min_value_msat: crate::c_types::derived::COption_u64Z, mut invoice_expiry_delta_secs: u32, mut min_final_cltv_expiry_delta: crate::c_types::derived::COption_u16Z) -> crate::c_types::derived::CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
+pub extern "C" fn ChannelManager_create_inbound_payment(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut min_value_msat: crate::c_types::derived::COption_u64Z, mut invoice_expiry_delta_secs: u32, mut min_final_cltv_expiry_delta: crate::c_types::derived::COption_u16Z, mut payment_metadata: crate::c_types::derived::COption_CVec_u8ZZ) -> crate::c_types::derived::CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
 	let mut local_min_value_msat = if min_value_msat.is_some() { Some( { min_value_msat.take() }) } else { None };
 	let mut local_min_final_cltv_expiry_delta = if min_final_cltv_expiry_delta.is_some() { Some( { min_final_cltv_expiry_delta.take() }) } else { None };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_inbound_payment(local_min_value_msat, invoice_expiry_delta_secs, local_min_final_cltv_expiry_delta);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_ret_0_0, mut orig_ret_0_1) = o; let mut local_ret_0 = (crate::c_types::ThirtyTwoBytes { data: orig_ret_0_0.0 }, crate::c_types::ThirtyTwoBytes { data: orig_ret_0_1.0 }).into(); local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
+	let mut local_payment_metadata = { /*payment_metadata*/ let payment_metadata_opt = payment_metadata; if payment_metadata_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_0 = Vec::new(); for mut item in { payment_metadata_opt.take() }.into_rust().drain(..) { local_payment_metadata_0.push( { item }); }; local_payment_metadata_0 }})} };
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_inbound_payment(local_min_value_msat, invoice_expiry_delta_secs, local_min_final_cltv_expiry_delta, local_payment_metadata);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_ret_0_0, mut orig_ret_0_1, mut orig_ret_0_2) = o; let mut local_orig_ret_0_2 = if orig_ret_0_2.is_none() { crate::c_types::derived::COption_CVec_u8ZZ::None } else { crate::c_types::derived::COption_CVec_u8ZZ::Some( { let mut local_orig_ret_0_2_0 = Vec::new(); for mut item in orig_ret_0_2.unwrap().drain(..) { local_orig_ret_0_2_0.push( { item }); }; local_orig_ret_0_2_0.into() }) }; let mut local_ret_0 = (crate::c_types::ThirtyTwoBytes { data: orig_ret_0_0.0 }, crate::c_types::ThirtyTwoBytes { data: orig_ret_0_1.0 }, local_orig_ret_0_2).into(); local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
 
-/// Gets a [`PaymentSecret`] for a given [`PaymentHash`], for which the payment preimage is
-/// stored external to LDK.
+/// Gets a [`PaymentSecret`] for a given [`PaymentHash`] (for which the payment preimage is
+/// stored external to LDK) and encrypts the `payment_metadata`.
 ///
 /// A [`PaymentClaimable`] event will only be generated if the [`PaymentSecret`] matches a
 /// payment secret fetched via this method or [`create_inbound_payment`], and which is at least
@@ -4253,6 +4809,9 @@ pub extern "C" fn ChannelManager_create_inbound_payment(this_arg: &crate::lightn
 /// received for the returned [`PaymentHash`] will be required to be at least `min_value_msat`
 /// before a [`PaymentClaimable`] event will be generated, ensuring that we do not provide the
 /// sender \"proof-of-payment\" unless they have paid the required amount.
+///
+/// The returned secret commits to the `payment_metadata` and thus the invoice's metadata must
+/// match what is provided here.
 ///
 /// `invoice_expiry_delta_secs` describes the number of seconds that the invoice is valid for
 /// in excess of the current time. This should roughly match the expiry time set in the invoice.
@@ -4272,36 +4831,32 @@ pub extern "C" fn ChannelManager_create_inbound_payment(this_arg: &crate::lightn
 /// Note that a malicious eavesdropper can intuit whether an inbound payment was created by
 /// `create_inbound_payment` or `create_inbound_payment_for_hash` based on runtime.
 ///
-/// # Note
-///
-/// If you register an inbound payment with this method, then serialize the `ChannelManager`, then
-/// deserialize it with a node running 0.0.103 and earlier, the payment will fail to be received.
-///
 /// Errors if `min_value_msat` is greater than total bitcoin supply.
-///
-/// If `min_final_cltv_expiry_delta` is set to some value, then the payment will not be receivable
-/// on versions of LDK prior to 0.0.114.
 ///
 /// [`create_inbound_payment`]: Self::create_inbound_payment
 /// [`PaymentClaimable`]: events::Event::PaymentClaimable
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelManager_create_inbound_payment_for_hash(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut payment_hash: crate::c_types::ThirtyTwoBytes, mut min_value_msat: crate::c_types::derived::COption_u64Z, mut invoice_expiry_delta_secs: u32, mut min_final_cltv_expiry: crate::c_types::derived::COption_u16Z) -> crate::c_types::derived::CResult_ThirtyTwoBytesNoneZ {
+pub extern "C" fn ChannelManager_create_inbound_payment_for_hash(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut payment_hash: crate::c_types::ThirtyTwoBytes, mut min_value_msat: crate::c_types::derived::COption_u64Z, mut invoice_expiry_delta_secs: u32, mut min_final_cltv_expiry: crate::c_types::derived::COption_u16Z, mut payment_metadata: crate::c_types::derived::COption_CVec_u8ZZ) -> crate::c_types::derived::CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
 	let mut local_min_value_msat = if min_value_msat.is_some() { Some( { min_value_msat.take() }) } else { None };
 	let mut local_min_final_cltv_expiry = if min_final_cltv_expiry.is_some() { Some( { min_final_cltv_expiry.take() }) } else { None };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_inbound_payment_for_hash(::lightning::types::payment::PaymentHash(payment_hash.data), local_min_value_msat, invoice_expiry_delta_secs, local_min_final_cltv_expiry);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::ThirtyTwoBytes { data: o.0 } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
+	let mut local_payment_metadata = { /*payment_metadata*/ let payment_metadata_opt = payment_metadata; if payment_metadata_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_0 = Vec::new(); for mut item in { payment_metadata_opt.take() }.into_rust().drain(..) { local_payment_metadata_0.push( { item }); }; local_payment_metadata_0 }})} };
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.create_inbound_payment_for_hash(::lightning::types::payment::PaymentHash(payment_hash.data), local_min_value_msat, invoice_expiry_delta_secs, local_min_final_cltv_expiry, local_payment_metadata);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_ret_0_0, mut orig_ret_0_1) = o; let mut local_orig_ret_0_1 = if orig_ret_0_1.is_none() { crate::c_types::derived::COption_CVec_u8ZZ::None } else { crate::c_types::derived::COption_CVec_u8ZZ::Some( { let mut local_orig_ret_0_1_0 = Vec::new(); for mut item in orig_ret_0_1.unwrap().drain(..) { local_orig_ret_0_1_0.push( { item }); }; local_orig_ret_0_1_0.into() }) }; let mut local_ret_0 = (crate::c_types::ThirtyTwoBytes { data: orig_ret_0_0.0 }, local_orig_ret_0_1).into(); local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
 
-/// Gets an LDK-generated payment preimage from a payment hash and payment secret that were
-/// previously returned from [`create_inbound_payment`].
+/// Gets an LDK-generated payment preimage from a payment hash and secret and decrypts the
+/// metadata (if any) that were previously returned from [`create_inbound_payment`].
 ///
 /// [`create_inbound_payment`]: Self::create_inbound_payment
+///
+/// Note that payment_metadata (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelManager_get_payment_preimage(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut payment_hash: crate::c_types::ThirtyTwoBytes, mut payment_secret: crate::c_types::ThirtyTwoBytes) -> crate::c_types::derived::CResult_ThirtyTwoBytesAPIErrorZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.get_payment_preimage(::lightning::types::payment::PaymentHash(payment_hash.data), ::lightning::types::payment::PaymentSecret(payment_secret.data));
+pub extern "C" fn ChannelManager_get_payment_preimage_decrypt_metadata(this_arg: &crate::lightning::ln::channelmanager::ChannelManager, mut payment_hash: crate::c_types::ThirtyTwoBytes, mut payment_secret: crate::c_types::ThirtyTwoBytes, mut payment_metadata: crate::c_types::u8slice_mut) -> crate::c_types::derived::CResult_ThirtyTwoBytesAPIErrorZ {
+	let mut local_payment_metadata = if payment_metadata.data.is_null() { None } else { Some( { payment_metadata.to_slice_mut() }) };
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.get_payment_preimage_decrypt_metadata(::lightning::types::payment::PaymentHash(payment_hash.data), ::lightning::types::payment::PaymentSecret(payment_secret.data), local_payment_metadata);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::ThirtyTwoBytes { data: o.0 } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::util::errors::APIError::native_into(e) }).into() };
 	local_ret
 }
@@ -4485,7 +5040,7 @@ extern "C" fn ChannelManager_Listen_filtered_block_connected(this_arg: *const c_
 extern "C" fn ChannelManager_Listen_block_connected(this_arg: *const c_void, mut block: crate::c_types::u8slice, mut height: u32) {
 	<nativeChannelManager as lightning::chain::Listen>::block_connected(unsafe { &mut *(this_arg as *mut nativeChannelManager) }, &::bitcoin::consensus::encode::deserialize(block.to_slice()).unwrap(), height)
 }
-extern "C" fn ChannelManager_Listen_blocks_disconnected(this_arg: *const c_void, mut fork_point_block: crate::lightning::chain::BestBlock) {
+extern "C" fn ChannelManager_Listen_blocks_disconnected(this_arg: *const c_void, mut fork_point_block: crate::lightning::chain::BlockLocator) {
 	<nativeChannelManager as lightning::chain::Listen>::blocks_disconnected(unsafe { &mut *(this_arg as *mut nativeChannelManager) }, *unsafe { Box::from_raw(fork_point_block.take_inner()) })
 }
 
@@ -4560,9 +5115,9 @@ pub extern "C" fn ChannelManager_get_and_clear_needs_persistence(this_arg: &crat
 /// [`chain::Confirm`] interfaces.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelManager_current_best_block(this_arg: &crate::lightning::ln::channelmanager::ChannelManager) -> crate::lightning::chain::BestBlock {
+pub extern "C" fn ChannelManager_current_best_block(this_arg: &crate::lightning::ln::channelmanager::ChannelManager) -> crate::lightning::chain::BlockLocator {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.current_best_block();
-	crate::lightning::chain::BestBlock { inner: ObjOps::heap_alloc(ret), is_owned: true }
+	crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 /// Fetches the set of [`NodeFeatures`] flags that are provided by or required by
@@ -4889,52 +5444,6 @@ extern "C" fn ChannelManager_AsyncPaymentsMessageHandler_release_pending_message
 	local_ret.into()
 }
 
-impl From<nativeChannelManager> for crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler {
-	fn from(obj: nativeChannelManager) -> Self {
-		let rust_obj = crate::lightning::ln::channelmanager::ChannelManager { inner: ObjOps::heap_alloc(obj), is_owned: true };
-		let mut ret = ChannelManager_as_DNSResolverMessageHandler(&rust_obj);
-		// We want to free rust_obj when ret gets drop()'d, not rust_obj, so forget it and set ret's free() fn
-		core::mem::forget(rust_obj);
-		ret.free = Some(ChannelManager_free_void);
-		ret
-	}
-}
-/// Constructs a new DNSResolverMessageHandler which calls the relevant methods on this_arg.
-/// This copies the `inner` pointer in this_arg and thus the returned DNSResolverMessageHandler must be freed before this_arg is
-#[no_mangle]
-pub extern "C" fn ChannelManager_as_DNSResolverMessageHandler(this_arg: &ChannelManager) -> crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler {
-	crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler {
-		this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
-		free: None,
-		handle_dnssec_query: ChannelManager_DNSResolverMessageHandler_handle_dnssec_query,
-		handle_dnssec_proof: ChannelManager_DNSResolverMessageHandler_handle_dnssec_proof,
-		provided_node_features: ChannelManager_DNSResolverMessageHandler_provided_node_features,
-		release_pending_messages: ChannelManager_DNSResolverMessageHandler_release_pending_messages,
-	}
-}
-
-#[must_use]
-extern "C" fn ChannelManager_DNSResolverMessageHandler_handle_dnssec_query(this_arg: *const c_void, mut message: crate::lightning::onion_message::dns_resolution::DNSSECQuery, mut responder: crate::lightning::onion_message::messenger::Responder) -> crate::c_types::derived::COption_C2Tuple_DNSResolverMessageResponseInstructionZZ {
-	let mut local_responder = if responder.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(responder.take_inner()) } }) };
-	let mut ret = <nativeChannelManager as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::handle_dnssec_query(unsafe { &mut *(this_arg as *mut nativeChannelManager) }, *unsafe { Box::from_raw(message.take_inner()) }, local_responder);
-	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_C2Tuple_DNSResolverMessageResponseInstructionZZ::None } else { crate::c_types::derived::COption_C2Tuple_DNSResolverMessageResponseInstructionZZ::Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = (ret.unwrap()); let mut local_ret_0 = (crate::lightning::onion_message::dns_resolution::DNSResolverMessage::native_into(orig_ret_0_0), crate::lightning::onion_message::messenger::ResponseInstruction { inner: ObjOps::heap_alloc(orig_ret_0_1), is_owned: true }).into(); local_ret_0 }) };
-	local_ret
-}
-extern "C" fn ChannelManager_DNSResolverMessageHandler_handle_dnssec_proof(this_arg: *const c_void, mut message: crate::lightning::onion_message::dns_resolution::DNSSECProof, mut context: crate::lightning::blinded_path::message::DNSResolverContext) {
-	<nativeChannelManager as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::handle_dnssec_proof(unsafe { &mut *(this_arg as *mut nativeChannelManager) }, *unsafe { Box::from_raw(message.take_inner()) }, *unsafe { Box::from_raw(context.take_inner()) })
-}
-#[must_use]
-extern "C" fn ChannelManager_DNSResolverMessageHandler_provided_node_features(this_arg: *const c_void) -> crate::lightning_types::features::NodeFeatures {
-	let mut ret = <nativeChannelManager as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::provided_node_features(unsafe { &mut *(this_arg as *mut nativeChannelManager) }, );
-	crate::lightning_types::features::NodeFeatures { inner: ObjOps::heap_alloc(ret), is_owned: true }
-}
-#[must_use]
-extern "C" fn ChannelManager_DNSResolverMessageHandler_release_pending_messages(this_arg: *const c_void) -> crate::c_types::derived::CVec_C2Tuple_DNSResolverMessageMessageSendInstructionsZZ {
-	let mut ret = <nativeChannelManager as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::release_pending_messages(unsafe { &mut *(this_arg as *mut nativeChannelManager) }, );
-	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = item; let mut local_ret_0 = (crate::lightning::onion_message::dns_resolution::DNSResolverMessage::native_into(orig_ret_0_0), crate::lightning::onion_message::messenger::MessageSendInstructions::native_into(orig_ret_0_1)).into(); local_ret_0 }); };
-	local_ret.into()
-}
-
 impl From<nativeChannelManager> for crate::lightning::blinded_path::NodeIdLookUp {
 	fn from(obj: nativeChannelManager) -> Self {
 		let rust_obj = crate::lightning::ln::channelmanager::ChannelManager { inner: ObjOps::heap_alloc(obj), is_owned: true };
@@ -5070,7 +5579,7 @@ pub(crate) type nativeChannelManagerReadArgs = nativeChannelManagerReadArgsImpor
 /// is:
 /// 1) Deserialize all stored [`ChannelMonitor`]s.
 /// 2) Deserialize the [`ChannelManager`] by filling in this struct and calling:
-///    `<(BlockHash, ChannelManager)>::read(reader, args)`
+///    `<(BlockLocator, ChannelManager)>::read(reader, args)`
 ///    This may result in closing some channels if the [`ChannelMonitor`] is newer than the stored
 ///    [`ChannelManager`] state to ensure no loss of funds. Thus, transactions may be broadcasted.
 /// 3) If you are not fetching full blocks, register all relevant [`ChannelMonitor`] outpoints the
@@ -5317,13 +5826,10 @@ pub extern "C" fn ChannelManagerReadArgs_new(mut entropy_source: crate::lightnin
 }
 
 #[no_mangle]
-/// Read a C2Tuple_ThirtyTwoBytesChannelManagerZ from a byte array, created by C2Tuple_ThirtyTwoBytesChannelManagerZ_write
-pub extern "C" fn C2Tuple_ThirtyTwoBytesChannelManagerZ_read(ser: crate::c_types::u8slice, arg: crate::lightning::ln::channelmanager::ChannelManagerReadArgs) -> crate::c_types::derived::CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
+/// Read a C2Tuple_BlockLocatorChannelManagerZ from a byte array, created by C2Tuple_BlockLocatorChannelManagerZ_write
+pub extern "C" fn C2Tuple_BlockLocatorChannelManagerZ_read(ser: crate::c_types::u8slice, arg: crate::lightning::ln::channelmanager::ChannelManagerReadArgs) -> crate::c_types::derived::CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
 	let arg_conv = *unsafe { Box::from_raw(arg.take_inner()) };
-	let res: Result<(bitcoin::hash_types::BlockHash, lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::Watch, crate::lightning::chain::chaininterface::BroadcasterInterface, crate::lightning::sign::EntropySource, crate::lightning::sign::NodeSigner, crate::lightning::sign::SignerProvider, crate::lightning::chain::chaininterface::FeeEstimator, crate::lightning::routing::router::Router, crate::lightning::onion_message::messenger::MessageRouter, crate::lightning::util::logger::Logger>), lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj_arg(ser, arg_conv);
-	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_res_0_0, mut orig_res_0_1) = o; let mut local_res_0 = (crate::c_types::ThirtyTwoBytes { data: *orig_res_0_0.as_ref() }, crate::lightning::ln::channelmanager::ChannelManager { inner: ObjOps::heap_alloc(orig_res_0_1), is_owned: true }).into(); local_res_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	let res: Result<(lightning::chain::BlockLocator, lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::Watch, crate::lightning::chain::chaininterface::BroadcasterInterface, crate::lightning::sign::EntropySource, crate::lightning::sign::NodeSigner, crate::lightning::sign::SignerProvider, crate::lightning::chain::chaininterface::FeeEstimator, crate::lightning::routing::router::Router, crate::lightning::onion_message::messenger::MessageRouter, crate::lightning::util::logger::Logger>), lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj_arg(ser, arg_conv);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_res_0_0, mut orig_res_0_1) = o; let mut local_res_0 = (crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(orig_res_0_0), is_owned: true }, crate::lightning::ln::channelmanager::ChannelManager { inner: ObjOps::heap_alloc(orig_res_0_1), is_owned: true }).into(); local_res_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }
-use crate::lightning::blinded_path::payment::nativeUnauthenticatedReceiveTlvs as nativeUnauthenticatedReceiveTlvs;
-use crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs;
-use crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs_free_void;

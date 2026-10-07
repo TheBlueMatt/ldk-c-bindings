@@ -618,6 +618,186 @@ impl Clone for CResult_RetryDecodeErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_RetryDecodeErrorZ_clone(orig: &CResult_RetryDecodeErrorZ) -> CResult_RetryDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
+/// A tuple of 2 elements. See the individual fields for the types contained.
+pub struct C2Tuple_u64CVec_u8ZZ {
+	/// The element at position 0
+	pub a: u64,
+	/// The element at position 1
+	pub b: crate::c_types::derived::CVec_u8Z,
+}
+impl From<(u64, crate::c_types::derived::CVec_u8Z)> for C2Tuple_u64CVec_u8ZZ {
+	fn from (tup: (u64, crate::c_types::derived::CVec_u8Z)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+		}
+	}
+}
+impl C2Tuple_u64CVec_u8ZZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (u64, crate::c_types::derived::CVec_u8Z) {
+		(self.a, self.b)
+	}
+}
+impl Clone for C2Tuple_u64CVec_u8ZZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C2Tuple_u64CVec_u8ZZ_clone(orig: &C2Tuple_u64CVec_u8ZZ) -> C2Tuple_u64CVec_u8ZZ { Clone::clone(&orig) }
+/// Creates a new C2Tuple_u64CVec_u8ZZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C2Tuple_u64CVec_u8ZZ_new(a: u64, b: crate::c_types::derived::CVec_u8Z) -> C2Tuple_u64CVec_u8ZZ {
+	C2Tuple_u64CVec_u8ZZ { a, b, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C2Tuple_u64CVec_u8ZZ.
+pub extern "C" fn C2Tuple_u64CVec_u8ZZ_free(_res: C2Tuple_u64CVec_u8ZZ) { }
+#[repr(C)]
+/// A dynamically-allocated array of crate::c_types::derived::C2Tuple_u64CVec_u8ZZs of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_C2Tuple_u64CVec_u8ZZZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::c_types::derived::C2Tuple_u64CVec_u8ZZ,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_C2Tuple_u64CVec_u8ZZZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C2Tuple_u64CVec_u8ZZ> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C2Tuple_u64CVec_u8ZZ] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::c_types::derived::C2Tuple_u64CVec_u8ZZ>> for CVec_C2Tuple_u64CVec_u8ZZZ {
+	fn from(v: Vec<crate::c_types::derived::C2Tuple_u64CVec_u8ZZ>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_C2Tuple_u64CVec_u8ZZZ_free(_res: CVec_C2Tuple_u64CVec_u8ZZZ) { }
+impl Drop for CVec_C2Tuple_u64CVec_u8ZZZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_C2Tuple_u64CVec_u8ZZZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// The contents of CResult_RecipientCustomTlvsNoneZ
+pub union CResult_RecipientCustomTlvsNoneZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::outbound_payment::RecipientCustomTlvs,
+	/// Note that this value is always NULL, as there are no contents in the Err variant
+	pub err: *mut core::ffi::c_void,
+}
+#[repr(C)]
+/// A CResult_RecipientCustomTlvsNoneZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::outbound_payment::RecipientCustomTlvs on success and a () on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_RecipientCustomTlvsNoneZ {
+	/// The contents of this CResult_RecipientCustomTlvsNoneZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_RecipientCustomTlvsNoneZPtr,
+	/// Whether this CResult_RecipientCustomTlvsNoneZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_RecipientCustomTlvsNoneZ in the success state.
+pub extern "C" fn CResult_RecipientCustomTlvsNoneZ_ok(o: crate::lightning::ln::outbound_payment::RecipientCustomTlvs) -> CResult_RecipientCustomTlvsNoneZ {
+	CResult_RecipientCustomTlvsNoneZ {
+		contents: CResult_RecipientCustomTlvsNoneZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_RecipientCustomTlvsNoneZ in the error state.
+pub extern "C" fn CResult_RecipientCustomTlvsNoneZ_err() -> CResult_RecipientCustomTlvsNoneZ {
+	CResult_RecipientCustomTlvsNoneZ {
+		contents: CResult_RecipientCustomTlvsNoneZPtr {
+			err: core::ptr::null_mut(),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_RecipientCustomTlvsNoneZ_is_ok(o: &CResult_RecipientCustomTlvsNoneZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_RecipientCustomTlvsNoneZ.
+pub extern "C" fn CResult_RecipientCustomTlvsNoneZ_free(_res: CResult_RecipientCustomTlvsNoneZ) { }
+impl Drop for CResult_RecipientCustomTlvsNoneZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::outbound_payment::RecipientCustomTlvs, ()>> for CResult_RecipientCustomTlvsNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::outbound_payment::RecipientCustomTlvs, ()>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_RecipientCustomTlvsNoneZPtr { result }
+		} else {
+			let _ = unsafe { Box::from_raw(o.contents.err) };
+			o.contents.err = core::ptr::null_mut();
+			CResult_RecipientCustomTlvsNoneZPtr { err: core::ptr::null_mut() }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_RecipientCustomTlvsNoneZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_RecipientCustomTlvsNoneZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::ln::outbound_payment::RecipientCustomTlvs>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_RecipientCustomTlvsNoneZPtr {
+				err: core::ptr::null_mut()
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_RecipientCustomTlvsNoneZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_RecipientCustomTlvsNoneZ_clone(orig: &CResult_RecipientCustomTlvsNoneZ) -> CResult_RecipientCustomTlvsNoneZ { Clone::clone(&orig) }
+#[repr(C)]
 #[derive(Clone)]
 /// An enum which can either contain a crate::c_types::ThirtyTwoBytes or not
 pub enum COption_ThirtyTwoBytesZ {
@@ -787,186 +967,6 @@ impl Clone for CResult_RecipientOnionFieldsDecodeErrorZ {
 /// Creates a new CResult_RecipientOnionFieldsDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_RecipientOnionFieldsDecodeErrorZ_clone(orig: &CResult_RecipientOnionFieldsDecodeErrorZ) -> CResult_RecipientOnionFieldsDecodeErrorZ { Clone::clone(&orig) }
-#[repr(C)]
-/// A tuple of 2 elements. See the individual fields for the types contained.
-pub struct C2Tuple_u64CVec_u8ZZ {
-	/// The element at position 0
-	pub a: u64,
-	/// The element at position 1
-	pub b: crate::c_types::derived::CVec_u8Z,
-}
-impl From<(u64, crate::c_types::derived::CVec_u8Z)> for C2Tuple_u64CVec_u8ZZ {
-	fn from (tup: (u64, crate::c_types::derived::CVec_u8Z)) -> Self {
-		Self {
-			a: tup.0,
-			b: tup.1,
-		}
-	}
-}
-impl C2Tuple_u64CVec_u8ZZ {
-	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (u64, crate::c_types::derived::CVec_u8Z) {
-		(self.a, self.b)
-	}
-}
-impl Clone for C2Tuple_u64CVec_u8ZZ {
-	fn clone(&self) -> Self {
-		Self {
-			a: Clone::clone(&self.a),
-			b: Clone::clone(&self.b),
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new tuple which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn C2Tuple_u64CVec_u8ZZ_clone(orig: &C2Tuple_u64CVec_u8ZZ) -> C2Tuple_u64CVec_u8ZZ { Clone::clone(&orig) }
-/// Creates a new C2Tuple_u64CVec_u8ZZ from the contained elements.
-#[no_mangle]
-pub extern "C" fn C2Tuple_u64CVec_u8ZZ_new(a: u64, b: crate::c_types::derived::CVec_u8Z) -> C2Tuple_u64CVec_u8ZZ {
-	C2Tuple_u64CVec_u8ZZ { a, b, }
-}
-
-#[no_mangle]
-/// Frees any resources used by the C2Tuple_u64CVec_u8ZZ.
-pub extern "C" fn C2Tuple_u64CVec_u8ZZ_free(_res: C2Tuple_u64CVec_u8ZZ) { }
-#[repr(C)]
-/// A dynamically-allocated array of crate::c_types::derived::C2Tuple_u64CVec_u8ZZs of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_C2Tuple_u64CVec_u8ZZZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::c_types::derived::C2Tuple_u64CVec_u8ZZ,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
-}
-impl CVec_C2Tuple_u64CVec_u8ZZZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C2Tuple_u64CVec_u8ZZ> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C2Tuple_u64CVec_u8ZZ] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
-	}
-}
-impl From<Vec<crate::c_types::derived::C2Tuple_u64CVec_u8ZZ>> for CVec_C2Tuple_u64CVec_u8ZZZ {
-	fn from(v: Vec<crate::c_types::derived::C2Tuple_u64CVec_u8ZZ>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
-	}
-}
-#[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_C2Tuple_u64CVec_u8ZZZ_free(_res: CVec_C2Tuple_u64CVec_u8ZZZ) { }
-impl Drop for CVec_C2Tuple_u64CVec_u8ZZZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_C2Tuple_u64CVec_u8ZZZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
-#[repr(C)]
-/// The contents of CResult_RecipientOnionFieldsNoneZ
-pub union CResult_RecipientOnionFieldsNoneZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::ln::outbound_payment::RecipientOnionFields,
-	/// Note that this value is always NULL, as there are no contents in the Err variant
-	pub err: *mut core::ffi::c_void,
-}
-#[repr(C)]
-/// A CResult_RecipientOnionFieldsNoneZ represents the result of a fallible operation,
-/// containing a crate::lightning::ln::outbound_payment::RecipientOnionFields on success and a () on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_RecipientOnionFieldsNoneZ {
-	/// The contents of this CResult_RecipientOnionFieldsNoneZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_RecipientOnionFieldsNoneZPtr,
-	/// Whether this CResult_RecipientOnionFieldsNoneZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_RecipientOnionFieldsNoneZ in the success state.
-pub extern "C" fn CResult_RecipientOnionFieldsNoneZ_ok(o: crate::lightning::ln::outbound_payment::RecipientOnionFields) -> CResult_RecipientOnionFieldsNoneZ {
-	CResult_RecipientOnionFieldsNoneZ {
-		contents: CResult_RecipientOnionFieldsNoneZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_RecipientOnionFieldsNoneZ in the error state.
-pub extern "C" fn CResult_RecipientOnionFieldsNoneZ_err() -> CResult_RecipientOnionFieldsNoneZ {
-	CResult_RecipientOnionFieldsNoneZ {
-		contents: CResult_RecipientOnionFieldsNoneZPtr {
-			err: core::ptr::null_mut(),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_RecipientOnionFieldsNoneZ_is_ok(o: &CResult_RecipientOnionFieldsNoneZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_RecipientOnionFieldsNoneZ.
-pub extern "C" fn CResult_RecipientOnionFieldsNoneZ_free(_res: CResult_RecipientOnionFieldsNoneZ) { }
-impl Drop for CResult_RecipientOnionFieldsNoneZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::lightning::ln::outbound_payment::RecipientOnionFields, ()>> for CResult_RecipientOnionFieldsNoneZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::outbound_payment::RecipientOnionFields, ()>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_RecipientOnionFieldsNoneZPtr { result }
-		} else {
-			let _ = unsafe { Box::from_raw(o.contents.err) };
-			o.contents.err = core::ptr::null_mut();
-			CResult_RecipientOnionFieldsNoneZPtr { err: core::ptr::null_mut() }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_RecipientOnionFieldsNoneZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_RecipientOnionFieldsNoneZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::ln::outbound_payment::RecipientOnionFields>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_RecipientOnionFieldsNoneZPtr {
-				err: core::ptr::null_mut()
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_RecipientOnionFieldsNoneZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_RecipientOnionFieldsNoneZ_clone(orig: &CResult_RecipientOnionFieldsNoneZ) -> CResult_RecipientOnionFieldsNoneZ { Clone::clone(&orig) }
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
 pub struct C2Tuple_DNSResolverMessageResponseInstructionZ {
@@ -2415,6 +2415,98 @@ impl Clone for CResult_ThirtyTwoBytesNoneZ {
 /// Creates a new CResult_ThirtyTwoBytesNoneZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_ThirtyTwoBytesNoneZ_clone(orig: &CResult_ThirtyTwoBytesNoneZ) -> CResult_ThirtyTwoBytesNoneZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_SecretKeyNoneZ
+pub union CResult_SecretKeyNoneZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::SecretKey,
+	/// Note that this value is always NULL, as there are no contents in the Err variant
+	pub err: *mut core::ffi::c_void,
+}
+#[repr(C)]
+/// A CResult_SecretKeyNoneZ represents the result of a fallible operation,
+/// containing a crate::c_types::SecretKey on success and a () on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_SecretKeyNoneZ {
+	/// The contents of this CResult_SecretKeyNoneZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_SecretKeyNoneZPtr,
+	/// Whether this CResult_SecretKeyNoneZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_SecretKeyNoneZ in the success state.
+pub extern "C" fn CResult_SecretKeyNoneZ_ok(o: crate::c_types::SecretKey) -> CResult_SecretKeyNoneZ {
+	CResult_SecretKeyNoneZ {
+		contents: CResult_SecretKeyNoneZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SecretKeyNoneZ in the error state.
+pub extern "C" fn CResult_SecretKeyNoneZ_err() -> CResult_SecretKeyNoneZ {
+	CResult_SecretKeyNoneZ {
+		contents: CResult_SecretKeyNoneZPtr {
+			err: core::ptr::null_mut(),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_SecretKeyNoneZ_is_ok(o: &CResult_SecretKeyNoneZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_SecretKeyNoneZ.
+pub extern "C" fn CResult_SecretKeyNoneZ_free(_res: CResult_SecretKeyNoneZ) { }
+impl Drop for CResult_SecretKeyNoneZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::SecretKey, ()>> for CResult_SecretKeyNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::SecretKey, ()>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_SecretKeyNoneZPtr { result }
+		} else {
+			let _ = unsafe { Box::from_raw(o.contents.err) };
+			o.contents.err = core::ptr::null_mut();
+			CResult_SecretKeyNoneZPtr { err: core::ptr::null_mut() }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_SecretKeyNoneZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_SecretKeyNoneZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::SecretKey>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_SecretKeyNoneZPtr {
+				err: core::ptr::null_mut()
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SecretKeyNoneZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_SecretKeyNoneZ_clone(orig: &CResult_SecretKeyNoneZ) -> CResult_SecretKeyNoneZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_Bolt12InvoiceDecodeErrorZ
 pub union CResult_Bolt12InvoiceDecodeErrorZPtr {
@@ -4792,102 +4884,6 @@ impl Clone for CResult_CVec_BlindedPaymentPathZNoneZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_CVec_BlindedPaymentPathZNoneZ_clone(orig: &CResult_CVec_BlindedPaymentPathZNoneZ) -> CResult_CVec_BlindedPaymentPathZNoneZ { Clone::clone(&orig) }
 #[repr(C)]
-/// The contents of CResult_InFlightHtlcsDecodeErrorZ
-pub union CResult_InFlightHtlcsDecodeErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::routing::router::InFlightHtlcs,
-	/// A pointer to the contents in the error state.
-	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::lightning::ln::msgs::DecodeError,
-}
-#[repr(C)]
-/// A CResult_InFlightHtlcsDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::lightning::routing::router::InFlightHtlcs on success and a crate::lightning::ln::msgs::DecodeError on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_InFlightHtlcsDecodeErrorZ {
-	/// The contents of this CResult_InFlightHtlcsDecodeErrorZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_InFlightHtlcsDecodeErrorZPtr,
-	/// Whether this CResult_InFlightHtlcsDecodeErrorZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_InFlightHtlcsDecodeErrorZ in the success state.
-pub extern "C" fn CResult_InFlightHtlcsDecodeErrorZ_ok(o: crate::lightning::routing::router::InFlightHtlcs) -> CResult_InFlightHtlcsDecodeErrorZ {
-	CResult_InFlightHtlcsDecodeErrorZ {
-		contents: CResult_InFlightHtlcsDecodeErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_InFlightHtlcsDecodeErrorZ in the error state.
-pub extern "C" fn CResult_InFlightHtlcsDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_InFlightHtlcsDecodeErrorZ {
-	CResult_InFlightHtlcsDecodeErrorZ {
-		contents: CResult_InFlightHtlcsDecodeErrorZPtr {
-			err: Box::into_raw(Box::new(e)),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_InFlightHtlcsDecodeErrorZ_is_ok(o: &CResult_InFlightHtlcsDecodeErrorZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_InFlightHtlcsDecodeErrorZ.
-pub extern "C" fn CResult_InFlightHtlcsDecodeErrorZ_free(_res: CResult_InFlightHtlcsDecodeErrorZ) { }
-impl Drop for CResult_InFlightHtlcsDecodeErrorZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-			if unsafe { !(self.contents.err as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.err) };
-			}
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::lightning::routing::router::InFlightHtlcs, crate::lightning::ln::msgs::DecodeError>> for CResult_InFlightHtlcsDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::routing::router::InFlightHtlcs, crate::lightning::ln::msgs::DecodeError>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_InFlightHtlcsDecodeErrorZPtr { result }
-		} else {
-			let err = unsafe { o.contents.err };
-			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_InFlightHtlcsDecodeErrorZPtr { err }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_InFlightHtlcsDecodeErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_InFlightHtlcsDecodeErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::routing::router::InFlightHtlcs>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_InFlightHtlcsDecodeErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_InFlightHtlcsDecodeErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_InFlightHtlcsDecodeErrorZ_clone(orig: &CResult_InFlightHtlcsDecodeErrorZ) -> CResult_InFlightHtlcsDecodeErrorZ { Clone::clone(&orig) }
-#[repr(C)]
 /// The contents of CResult_RouteHopDecodeErrorZ
 pub union CResult_RouteHopDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
@@ -5313,6 +5309,102 @@ impl Clone for CVec_RouteHopZ {
 		Self::from(res)
 	}
 }
+#[repr(C)]
+/// The contents of CResult_PathDecodeErrorZ
+pub union CResult_PathDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::routing::router::Path,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_PathDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::routing::router::Path on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_PathDecodeErrorZ {
+	/// The contents of this CResult_PathDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_PathDecodeErrorZPtr,
+	/// Whether this CResult_PathDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_PathDecodeErrorZ in the success state.
+pub extern "C" fn CResult_PathDecodeErrorZ_ok(o: crate::lightning::routing::router::Path) -> CResult_PathDecodeErrorZ {
+	CResult_PathDecodeErrorZ {
+		contents: CResult_PathDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_PathDecodeErrorZ in the error state.
+pub extern "C" fn CResult_PathDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_PathDecodeErrorZ {
+	CResult_PathDecodeErrorZ {
+		contents: CResult_PathDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_PathDecodeErrorZ_is_ok(o: &CResult_PathDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_PathDecodeErrorZ.
+pub extern "C" fn CResult_PathDecodeErrorZ_free(_res: CResult_PathDecodeErrorZ) { }
+impl Drop for CResult_PathDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::routing::router::Path, crate::lightning::ln::msgs::DecodeError>> for CResult_PathDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::routing::router::Path, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_PathDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_PathDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_PathDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_PathDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::routing::router::Path>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_PathDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_PathDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_PathDecodeErrorZ_clone(orig: &CResult_PathDecodeErrorZ) -> CResult_PathDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// A dynamically-allocated array of crate::lightning::routing::router::Paths of arbitrary size.
 /// This corresponds to std::vector in C++
@@ -6599,41 +6691,120 @@ impl From<crate::c_types::CResultTempl<crate::lightning::routing::scoring::Proba
 	}
 }
 #[repr(C)]
-/// The contents of CResult_BestBlockDecodeErrorZ
-pub union CResult_BestBlockDecodeErrorZPtr {
+/// A tuple of 2 elements. See the individual fields for the types contained.
+pub struct C2Tuple_ThirtyTwoBytesu32Z {
+	/// The element at position 0
+	pub a: crate::c_types::ThirtyTwoBytes,
+	/// The element at position 1
+	pub b: u32,
+}
+impl From<(crate::c_types::ThirtyTwoBytes, u32)> for C2Tuple_ThirtyTwoBytesu32Z {
+	fn from (tup: (crate::c_types::ThirtyTwoBytes, u32)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+		}
+	}
+}
+impl C2Tuple_ThirtyTwoBytesu32Z {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::ThirtyTwoBytes, u32) {
+		(self.a, self.b)
+	}
+}
+impl Clone for C2Tuple_ThirtyTwoBytesu32Z {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C2Tuple_ThirtyTwoBytesu32Z_clone(orig: &C2Tuple_ThirtyTwoBytesu32Z) -> C2Tuple_ThirtyTwoBytesu32Z { Clone::clone(&orig) }
+/// Creates a new C2Tuple_ThirtyTwoBytesu32Z from the contained elements.
+#[no_mangle]
+pub extern "C" fn C2Tuple_ThirtyTwoBytesu32Z_new(a: crate::c_types::ThirtyTwoBytes, b: u32) -> C2Tuple_ThirtyTwoBytesu32Z {
+	C2Tuple_ThirtyTwoBytesu32Z { a, b, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C2Tuple_ThirtyTwoBytesu32Z.
+pub extern "C" fn C2Tuple_ThirtyTwoBytesu32Z_free(_res: C2Tuple_ThirtyTwoBytesu32Z) { }
+#[repr(C)]
+#[derive(Clone)]
+/// An enum which can either contain a crate::c_types::derived::C2Tuple_ThirtyTwoBytesu32Z or not
+pub enum COption_C2Tuple_ThirtyTwoBytesu32ZZ {
+	/// When we're in this state, this COption_C2Tuple_ThirtyTwoBytesu32ZZ contains a crate::c_types::derived::C2Tuple_ThirtyTwoBytesu32Z
+	Some(crate::c_types::derived::C2Tuple_ThirtyTwoBytesu32Z),
+	/// When we're in this state, this COption_C2Tuple_ThirtyTwoBytesu32ZZ contains nothing
+	None
+}
+impl COption_C2Tuple_ThirtyTwoBytesu32ZZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::derived::C2Tuple_ThirtyTwoBytesu32Z {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_C2Tuple_ThirtyTwoBytesu32ZZ containing a crate::c_types::derived::C2Tuple_ThirtyTwoBytesu32Z
+pub extern "C" fn COption_C2Tuple_ThirtyTwoBytesu32ZZ_some(o: crate::c_types::derived::C2Tuple_ThirtyTwoBytesu32Z) -> COption_C2Tuple_ThirtyTwoBytesu32ZZ {
+	COption_C2Tuple_ThirtyTwoBytesu32ZZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_C2Tuple_ThirtyTwoBytesu32ZZ containing nothing
+pub extern "C" fn COption_C2Tuple_ThirtyTwoBytesu32ZZ_none() -> COption_C2Tuple_ThirtyTwoBytesu32ZZ {
+	COption_C2Tuple_ThirtyTwoBytesu32ZZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::c_types::derived::C2Tuple_ThirtyTwoBytesu32Z, if we are in the Some state
+pub extern "C" fn COption_C2Tuple_ThirtyTwoBytesu32ZZ_free(_res: COption_C2Tuple_ThirtyTwoBytesu32ZZ) { }
+#[no_mangle]
+/// Creates a new COption_C2Tuple_ThirtyTwoBytesu32ZZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn COption_C2Tuple_ThirtyTwoBytesu32ZZ_clone(orig: &COption_C2Tuple_ThirtyTwoBytesu32ZZ) -> COption_C2Tuple_ThirtyTwoBytesu32ZZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_BlockLocatorDecodeErrorZ
+pub union CResult_BlockLocatorDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::chain::BestBlock,
+	pub result: *mut crate::lightning::chain::BlockLocator,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
 	pub err: *mut crate::lightning::ln::msgs::DecodeError,
 }
 #[repr(C)]
-/// A CResult_BestBlockDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::lightning::chain::BestBlock on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// A CResult_BlockLocatorDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::chain::BlockLocator on success and a crate::lightning::ln::msgs::DecodeError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_BestBlockDecodeErrorZ {
-	/// The contents of this CResult_BestBlockDecodeErrorZ, accessible via either
+pub struct CResult_BlockLocatorDecodeErrorZ {
+	/// The contents of this CResult_BlockLocatorDecodeErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_BestBlockDecodeErrorZPtr,
-	/// Whether this CResult_BestBlockDecodeErrorZ represents a success state.
+	pub contents: CResult_BlockLocatorDecodeErrorZPtr,
+	/// Whether this CResult_BlockLocatorDecodeErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_BestBlockDecodeErrorZ in the success state.
-pub extern "C" fn CResult_BestBlockDecodeErrorZ_ok(o: crate::lightning::chain::BestBlock) -> CResult_BestBlockDecodeErrorZ {
-	CResult_BestBlockDecodeErrorZ {
-		contents: CResult_BestBlockDecodeErrorZPtr {
+/// Creates a new CResult_BlockLocatorDecodeErrorZ in the success state.
+pub extern "C" fn CResult_BlockLocatorDecodeErrorZ_ok(o: crate::lightning::chain::BlockLocator) -> CResult_BlockLocatorDecodeErrorZ {
+	CResult_BlockLocatorDecodeErrorZ {
+		contents: CResult_BlockLocatorDecodeErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_BestBlockDecodeErrorZ in the error state.
-pub extern "C" fn CResult_BestBlockDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_BestBlockDecodeErrorZ {
-	CResult_BestBlockDecodeErrorZ {
-		contents: CResult_BestBlockDecodeErrorZPtr {
+/// Creates a new CResult_BlockLocatorDecodeErrorZ in the error state.
+pub extern "C" fn CResult_BlockLocatorDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_BlockLocatorDecodeErrorZ {
+	CResult_BlockLocatorDecodeErrorZ {
+		contents: CResult_BlockLocatorDecodeErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -6641,13 +6812,13 @@ pub extern "C" fn CResult_BestBlockDecodeErrorZ_err(e: crate::lightning::ln::msg
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_BestBlockDecodeErrorZ_is_ok(o: &CResult_BestBlockDecodeErrorZ) -> bool {
+pub extern "C" fn CResult_BlockLocatorDecodeErrorZ_is_ok(o: &CResult_BlockLocatorDecodeErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_BestBlockDecodeErrorZ.
-pub extern "C" fn CResult_BestBlockDecodeErrorZ_free(_res: CResult_BestBlockDecodeErrorZ) { }
-impl Drop for CResult_BestBlockDecodeErrorZ {
+/// Frees any resources used by the CResult_BlockLocatorDecodeErrorZ.
+pub extern "C" fn CResult_BlockLocatorDecodeErrorZ_free(_res: CResult_BlockLocatorDecodeErrorZ) { }
+impl Drop for CResult_BlockLocatorDecodeErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -6660,16 +6831,16 @@ impl Drop for CResult_BestBlockDecodeErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::lightning::chain::BestBlock, crate::lightning::ln::msgs::DecodeError>> for CResult_BestBlockDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::chain::BestBlock, crate::lightning::ln::msgs::DecodeError>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::lightning::chain::BlockLocator, crate::lightning::ln::msgs::DecodeError>> for CResult_BlockLocatorDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::chain::BlockLocator, crate::lightning::ln::msgs::DecodeError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_BestBlockDecodeErrorZPtr { result }
+			CResult_BlockLocatorDecodeErrorZPtr { result }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_BestBlockDecodeErrorZPtr { err }
+			CResult_BlockLocatorDecodeErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -6677,23 +6848,23 @@ impl From<crate::c_types::CResultTempl<crate::lightning::chain::BestBlock, crate
 		}
 	}
 }
-impl Clone for CResult_BestBlockDecodeErrorZ {
+impl Clone for CResult_BlockLocatorDecodeErrorZ {
 	fn clone(&self) -> Self {
 		if self.result_ok {
-			Self { result_ok: true, contents: CResult_BestBlockDecodeErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::chain::BestBlock>::clone(unsafe { &*self.contents.result })))
+			Self { result_ok: true, contents: CResult_BlockLocatorDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::chain::BlockLocator>::clone(unsafe { &*self.contents.result })))
 			} }
 		} else {
-			Self { result_ok: false, contents: CResult_BestBlockDecodeErrorZPtr {
+			Self { result_ok: false, contents: CResult_BlockLocatorDecodeErrorZPtr {
 				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
 			} }
 		}
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_BestBlockDecodeErrorZ which has the same data as `orig`
+/// Creates a new CResult_BlockLocatorDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_BestBlockDecodeErrorZ_clone(orig: &CResult_BestBlockDecodeErrorZ) -> CResult_BestBlockDecodeErrorZ { Clone::clone(&orig) }
+pub extern "C" fn CResult_BlockLocatorDecodeErrorZ_clone(orig: &CResult_BlockLocatorDecodeErrorZ) -> CResult_BlockLocatorDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
 pub struct C2Tuple_usizeTransactionZ {
@@ -7108,6 +7279,607 @@ impl Clone for CVec_C4Tuple_OutPointChannelIdCVec_MonitorEventZPublicKeyZZ {
 		Self::from(res)
 	}
 }
+#[repr(C)]
+/// The contents of CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ
+pub union CResult_FilesystemStoreV2FilesystemStoreV2ErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning_persister::fs_store::v2::FilesystemStoreV2,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error,
+}
+#[repr(C)]
+/// A CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning_persister::fs_store::v2::FilesystemStoreV2 on success and a crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ {
+	/// The contents of this CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_FilesystemStoreV2FilesystemStoreV2ErrorZPtr,
+	/// Whether this CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ in the success state.
+pub extern "C" fn CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ_ok(o: crate::lightning_persister::fs_store::v2::FilesystemStoreV2) -> CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ {
+	CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ {
+		contents: CResult_FilesystemStoreV2FilesystemStoreV2ErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ in the error state.
+pub extern "C" fn CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ_err(e: crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error) -> CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ {
+	CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ {
+		contents: CResult_FilesystemStoreV2FilesystemStoreV2ErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ_is_ok(o: &CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ.
+pub extern "C" fn CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ_free(_res: CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ) { }
+impl Drop for CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning_persister::fs_store::v2::FilesystemStoreV2, crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error>> for CResult_FilesystemStoreV2FilesystemStoreV2ErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning_persister::fs_store::v2::FilesystemStoreV2, crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_FilesystemStoreV2FilesystemStoreV2ErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_FilesystemStoreV2FilesystemStoreV2ErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+#[repr(C)]
+/// The contents of CResult_CVec_u8ZIOErrorZ
+pub union CResult_CVec_u8ZIOErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::derived::CVec_u8Z,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::c_types::IOError,
+}
+#[repr(C)]
+/// A CResult_CVec_u8ZIOErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::CVec_u8Z on success and a crate::c_types::IOError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_CVec_u8ZIOErrorZ {
+	/// The contents of this CResult_CVec_u8ZIOErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_CVec_u8ZIOErrorZPtr,
+	/// Whether this CResult_CVec_u8ZIOErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_u8ZIOErrorZ in the success state.
+pub extern "C" fn CResult_CVec_u8ZIOErrorZ_ok(o: crate::c_types::derived::CVec_u8Z) -> CResult_CVec_u8ZIOErrorZ {
+	CResult_CVec_u8ZIOErrorZ {
+		contents: CResult_CVec_u8ZIOErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_u8ZIOErrorZ in the error state.
+pub extern "C" fn CResult_CVec_u8ZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_u8ZIOErrorZ {
+	CResult_CVec_u8ZIOErrorZ {
+		contents: CResult_CVec_u8ZIOErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_CVec_u8ZIOErrorZ_is_ok(o: &CResult_CVec_u8ZIOErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_CVec_u8ZIOErrorZ.
+pub extern "C" fn CResult_CVec_u8ZIOErrorZ_free(_res: CResult_CVec_u8ZIOErrorZ) { }
+impl Drop for CResult_CVec_u8ZIOErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_u8Z, crate::c_types::IOError>> for CResult_CVec_u8ZIOErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_u8Z, crate::c_types::IOError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_CVec_u8ZIOErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_CVec_u8ZIOErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_CVec_u8ZIOErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_CVec_u8ZIOErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_u8Z>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_CVec_u8ZIOErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_u8ZIOErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_CVec_u8ZIOErrorZ_clone(orig: &CResult_CVec_u8ZIOErrorZ) -> CResult_CVec_u8ZIOErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A dynamically-allocated array of crate::c_types::Strs of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_StrZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::c_types::Str,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_StrZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::Str> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::Str] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::c_types::Str>> for CVec_StrZ {
+	fn from(v: Vec<crate::c_types::Str>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_StrZ_free(_res: CVec_StrZ) { }
+impl Drop for CVec_StrZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_StrZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// The contents of CResult_CVec_StrZIOErrorZ
+pub union CResult_CVec_StrZIOErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::derived::CVec_StrZ,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::c_types::IOError,
+}
+#[repr(C)]
+/// A CResult_CVec_StrZIOErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::CVec_StrZ on success and a crate::c_types::IOError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_CVec_StrZIOErrorZ {
+	/// The contents of this CResult_CVec_StrZIOErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_CVec_StrZIOErrorZPtr,
+	/// Whether this CResult_CVec_StrZIOErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_StrZIOErrorZ in the success state.
+pub extern "C" fn CResult_CVec_StrZIOErrorZ_ok(o: crate::c_types::derived::CVec_StrZ) -> CResult_CVec_StrZIOErrorZ {
+	CResult_CVec_StrZIOErrorZ {
+		contents: CResult_CVec_StrZIOErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_StrZIOErrorZ in the error state.
+pub extern "C" fn CResult_CVec_StrZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_StrZIOErrorZ {
+	CResult_CVec_StrZIOErrorZ {
+		contents: CResult_CVec_StrZIOErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_CVec_StrZIOErrorZ_is_ok(o: &CResult_CVec_StrZIOErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_CVec_StrZIOErrorZ.
+pub extern "C" fn CResult_CVec_StrZIOErrorZ_free(_res: CResult_CVec_StrZIOErrorZ) { }
+impl Drop for CResult_CVec_StrZIOErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_StrZ, crate::c_types::IOError>> for CResult_CVec_StrZIOErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_StrZ, crate::c_types::IOError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_CVec_StrZIOErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_CVec_StrZIOErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_CVec_StrZIOErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_CVec_StrZIOErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_StrZ>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_CVec_StrZIOErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_StrZIOErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_CVec_StrZIOErrorZ_clone(orig: &CResult_CVec_StrZIOErrorZ) -> CResult_CVec_StrZIOErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_PaginatedListResponseIOErrorZ
+pub union CResult_PaginatedListResponseIOErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::util::persist::PaginatedListResponse,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::c_types::IOError,
+}
+#[repr(C)]
+/// A CResult_PaginatedListResponseIOErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::util::persist::PaginatedListResponse on success and a crate::c_types::IOError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_PaginatedListResponseIOErrorZ {
+	/// The contents of this CResult_PaginatedListResponseIOErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_PaginatedListResponseIOErrorZPtr,
+	/// Whether this CResult_PaginatedListResponseIOErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_PaginatedListResponseIOErrorZ in the success state.
+pub extern "C" fn CResult_PaginatedListResponseIOErrorZ_ok(o: crate::lightning::util::persist::PaginatedListResponse) -> CResult_PaginatedListResponseIOErrorZ {
+	CResult_PaginatedListResponseIOErrorZ {
+		contents: CResult_PaginatedListResponseIOErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_PaginatedListResponseIOErrorZ in the error state.
+pub extern "C" fn CResult_PaginatedListResponseIOErrorZ_err(e: crate::c_types::IOError) -> CResult_PaginatedListResponseIOErrorZ {
+	CResult_PaginatedListResponseIOErrorZ {
+		contents: CResult_PaginatedListResponseIOErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_PaginatedListResponseIOErrorZ_is_ok(o: &CResult_PaginatedListResponseIOErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_PaginatedListResponseIOErrorZ.
+pub extern "C" fn CResult_PaginatedListResponseIOErrorZ_free(_res: CResult_PaginatedListResponseIOErrorZ) { }
+impl Drop for CResult_PaginatedListResponseIOErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::util::persist::PaginatedListResponse, crate::c_types::IOError>> for CResult_PaginatedListResponseIOErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::util::persist::PaginatedListResponse, crate::c_types::IOError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_PaginatedListResponseIOErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_PaginatedListResponseIOErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_PaginatedListResponseIOErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_PaginatedListResponseIOErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::util::persist::PaginatedListResponse>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_PaginatedListResponseIOErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_PaginatedListResponseIOErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_PaginatedListResponseIOErrorZ_clone(orig: &CResult_PaginatedListResponseIOErrorZ) -> CResult_PaginatedListResponseIOErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A tuple of 3 elements. See the individual fields for the types contained.
+pub struct C3Tuple_StrStrStrZ {
+	/// The element at position 0
+	pub a: crate::c_types::Str,
+	/// The element at position 1
+	pub b: crate::c_types::Str,
+	/// The element at position 2
+	pub c: crate::c_types::Str,
+}
+impl From<(crate::c_types::Str, crate::c_types::Str, crate::c_types::Str)> for C3Tuple_StrStrStrZ {
+	fn from (tup: (crate::c_types::Str, crate::c_types::Str, crate::c_types::Str)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+			c: tup.2,
+		}
+	}
+}
+impl C3Tuple_StrStrStrZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::Str, crate::c_types::Str, crate::c_types::Str) {
+		(self.a, self.b, self.c)
+	}
+}
+impl Clone for C3Tuple_StrStrStrZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+			c: Clone::clone(&self.c),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C3Tuple_StrStrStrZ_clone(orig: &C3Tuple_StrStrStrZ) -> C3Tuple_StrStrStrZ { Clone::clone(&orig) }
+/// Creates a new C3Tuple_StrStrStrZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C3Tuple_StrStrStrZ_new(a: crate::c_types::Str, b: crate::c_types::Str, c: crate::c_types::Str) -> C3Tuple_StrStrStrZ {
+	C3Tuple_StrStrStrZ { a, b, c, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C3Tuple_StrStrStrZ.
+pub extern "C" fn C3Tuple_StrStrStrZ_free(_res: C3Tuple_StrStrStrZ) { }
+#[repr(C)]
+/// A dynamically-allocated array of crate::c_types::derived::C3Tuple_StrStrStrZs of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_C3Tuple_StrStrStrZZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::c_types::derived::C3Tuple_StrStrStrZ,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_C3Tuple_StrStrStrZZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C3Tuple_StrStrStrZ> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C3Tuple_StrStrStrZ] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::c_types::derived::C3Tuple_StrStrStrZ>> for CVec_C3Tuple_StrStrStrZZ {
+	fn from(v: Vec<crate::c_types::derived::C3Tuple_StrStrStrZ>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_C3Tuple_StrStrStrZZ_free(_res: CVec_C3Tuple_StrStrStrZZ) { }
+impl Drop for CVec_C3Tuple_StrStrStrZZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_C3Tuple_StrStrStrZZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// The contents of CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ
+pub union CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::c_types::IOError,
+}
+#[repr(C)]
+/// A CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ on success and a crate::c_types::IOError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+	/// The contents of this CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr,
+	/// Whether this CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ in the success state.
+pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_ok(o: crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ) -> CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+	CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+		contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ in the error state.
+pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+	CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+		contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_is_ok(o: &CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ.
+pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_free(_res: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ) { }
+impl Drop for CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ, crate::c_types::IOError>> for CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ, crate::c_types::IOError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_clone(orig: &CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ) -> CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_OfferIdDecodeErrorZ
 pub union CResult_OfferIdDecodeErrorZPtr {
@@ -7852,185 +8624,6 @@ impl Clone for CVec_HTLCDescriptorZ {
 	}
 }
 #[repr(C)]
-/// The contents of CResult_UtxoDecodeErrorZ
-pub union CResult_UtxoDecodeErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::events::bump_transaction::Utxo,
-	/// A pointer to the contents in the error state.
-	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::lightning::ln::msgs::DecodeError,
-}
-#[repr(C)]
-/// A CResult_UtxoDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::lightning::events::bump_transaction::Utxo on success and a crate::lightning::ln::msgs::DecodeError on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_UtxoDecodeErrorZ {
-	/// The contents of this CResult_UtxoDecodeErrorZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_UtxoDecodeErrorZPtr,
-	/// Whether this CResult_UtxoDecodeErrorZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_UtxoDecodeErrorZ in the success state.
-pub extern "C" fn CResult_UtxoDecodeErrorZ_ok(o: crate::lightning::events::bump_transaction::Utxo) -> CResult_UtxoDecodeErrorZ {
-	CResult_UtxoDecodeErrorZ {
-		contents: CResult_UtxoDecodeErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_UtxoDecodeErrorZ in the error state.
-pub extern "C" fn CResult_UtxoDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_UtxoDecodeErrorZ {
-	CResult_UtxoDecodeErrorZ {
-		contents: CResult_UtxoDecodeErrorZPtr {
-			err: Box::into_raw(Box::new(e)),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_UtxoDecodeErrorZ_is_ok(o: &CResult_UtxoDecodeErrorZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_UtxoDecodeErrorZ.
-pub extern "C" fn CResult_UtxoDecodeErrorZ_free(_res: CResult_UtxoDecodeErrorZ) { }
-impl Drop for CResult_UtxoDecodeErrorZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-			if unsafe { !(self.contents.err as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.err) };
-			}
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::lightning::events::bump_transaction::Utxo, crate::lightning::ln::msgs::DecodeError>> for CResult_UtxoDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::events::bump_transaction::Utxo, crate::lightning::ln::msgs::DecodeError>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_UtxoDecodeErrorZPtr { result }
-		} else {
-			let err = unsafe { o.contents.err };
-			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_UtxoDecodeErrorZPtr { err }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_UtxoDecodeErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_UtxoDecodeErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::events::bump_transaction::Utxo>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_UtxoDecodeErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_UtxoDecodeErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_UtxoDecodeErrorZ_clone(orig: &CResult_UtxoDecodeErrorZ) -> CResult_UtxoDecodeErrorZ { Clone::clone(&orig) }
-#[repr(C)]
-/// A dynamically-allocated array of crate::lightning::events::bump_transaction::Utxos of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_UtxoZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::lightning::events::bump_transaction::Utxo,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
-}
-impl CVec_UtxoZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::events::bump_transaction::Utxo> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::events::bump_transaction::Utxo] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
-	}
-}
-impl From<Vec<crate::lightning::events::bump_transaction::Utxo>> for CVec_UtxoZ {
-	fn from(v: Vec<crate::lightning::events::bump_transaction::Utxo>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
-	}
-}
-#[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_UtxoZ_free(_res: CVec_UtxoZ) { }
-impl Drop for CVec_UtxoZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_UtxoZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
-#[repr(C)]
-#[derive(Clone)]
-/// An enum which can either contain a crate::c_types::TxOut or not
-pub enum COption_TxOutZ {
-	/// When we're in this state, this COption_TxOutZ contains a crate::c_types::TxOut
-	Some(crate::c_types::TxOut),
-	/// When we're in this state, this COption_TxOutZ contains nothing
-	None
-}
-impl COption_TxOutZ {
-	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
-		if let Self::None = self { false } else { true }
-	}
-	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
-		!self.is_some()
-	}
-	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::TxOut {
-		if let Self::Some(v) = self { v } else { unreachable!() }
-	}
-}
-#[no_mangle]
-/// Constructs a new COption_TxOutZ containing a crate::c_types::TxOut
-pub extern "C" fn COption_TxOutZ_some(o: crate::c_types::TxOut) -> COption_TxOutZ {
-	COption_TxOutZ::Some(o)
-}
-#[no_mangle]
-/// Constructs a new COption_TxOutZ containing nothing
-pub extern "C" fn COption_TxOutZ_none() -> COption_TxOutZ {
-	COption_TxOutZ::None
-}
-#[no_mangle]
-/// Frees any resources associated with the crate::c_types::TxOut, if we are in the Some state
-pub extern "C" fn COption_TxOutZ_free(_res: COption_TxOutZ) { }
-#[no_mangle]
-/// Creates a new COption_TxOutZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn COption_TxOutZ_clone(orig: &COption_TxOutZ) -> COption_TxOutZ { Clone::clone(&orig) }
-#[repr(C)]
 /// The contents of CResult_u64ShortChannelIdErrorZ
 pub union CResult_u64ShortChannelIdErrorZPtr {
 	/// A pointer to the contents in the success state.
@@ -8205,236 +8798,6 @@ impl Clone for CResult_PendingHTLCInfoInboundHTLCErrZ {
 /// Creates a new CResult_PendingHTLCInfoInboundHTLCErrZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_PendingHTLCInfoInboundHTLCErrZ_clone(orig: &CResult_PendingHTLCInfoInboundHTLCErrZ) -> CResult_PendingHTLCInfoInboundHTLCErrZ { Clone::clone(&orig) }
-#[repr(C)]
-/// The contents of CResult_CVec_UtxoZNoneZ
-pub union CResult_CVec_UtxoZNoneZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::CVec_UtxoZ,
-	/// Note that this value is always NULL, as there are no contents in the Err variant
-	pub err: *mut core::ffi::c_void,
-}
-#[repr(C)]
-/// A CResult_CVec_UtxoZNoneZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::CVec_UtxoZ on success and a () on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_CVec_UtxoZNoneZ {
-	/// The contents of this CResult_CVec_UtxoZNoneZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_CVec_UtxoZNoneZPtr,
-	/// Whether this CResult_CVec_UtxoZNoneZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_UtxoZNoneZ in the success state.
-pub extern "C" fn CResult_CVec_UtxoZNoneZ_ok(o: crate::c_types::derived::CVec_UtxoZ) -> CResult_CVec_UtxoZNoneZ {
-	CResult_CVec_UtxoZNoneZ {
-		contents: CResult_CVec_UtxoZNoneZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_UtxoZNoneZ in the error state.
-pub extern "C" fn CResult_CVec_UtxoZNoneZ_err() -> CResult_CVec_UtxoZNoneZ {
-	CResult_CVec_UtxoZNoneZ {
-		contents: CResult_CVec_UtxoZNoneZPtr {
-			err: core::ptr::null_mut(),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_CVec_UtxoZNoneZ_is_ok(o: &CResult_CVec_UtxoZNoneZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_CVec_UtxoZNoneZ.
-pub extern "C" fn CResult_CVec_UtxoZNoneZ_free(_res: CResult_CVec_UtxoZNoneZ) { }
-impl Drop for CResult_CVec_UtxoZNoneZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_UtxoZ, ()>> for CResult_CVec_UtxoZNoneZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_UtxoZ, ()>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_CVec_UtxoZNoneZPtr { result }
-		} else {
-			let _ = unsafe { Box::from_raw(o.contents.err) };
-			o.contents.err = core::ptr::null_mut();
-			CResult_CVec_UtxoZNoneZPtr { err: core::ptr::null_mut() }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_CVec_UtxoZNoneZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_CVec_UtxoZNoneZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_UtxoZ>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_CVec_UtxoZNoneZPtr {
-				err: core::ptr::null_mut()
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_UtxoZNoneZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_CVec_UtxoZNoneZ_clone(orig: &CResult_CVec_UtxoZNoneZ) -> CResult_CVec_UtxoZNoneZ { Clone::clone(&orig) }
-#[repr(C)]
-/// A dynamically-allocated array of crate::lightning::events::bump_transaction::Inputs of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_InputZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::lightning::events::bump_transaction::Input,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
-}
-impl CVec_InputZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::events::bump_transaction::Input> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::events::bump_transaction::Input] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
-	}
-}
-impl From<Vec<crate::lightning::events::bump_transaction::Input>> for CVec_InputZ {
-	fn from(v: Vec<crate::lightning::events::bump_transaction::Input>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
-	}
-}
-#[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_InputZ_free(_res: CVec_InputZ) { }
-impl Drop for CVec_InputZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_InputZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
-#[repr(C)]
-/// The contents of CResult_CoinSelectionNoneZ
-pub union CResult_CoinSelectionNoneZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::events::bump_transaction::CoinSelection,
-	/// Note that this value is always NULL, as there are no contents in the Err variant
-	pub err: *mut core::ffi::c_void,
-}
-#[repr(C)]
-/// A CResult_CoinSelectionNoneZ represents the result of a fallible operation,
-/// containing a crate::lightning::events::bump_transaction::CoinSelection on success and a () on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_CoinSelectionNoneZ {
-	/// The contents of this CResult_CoinSelectionNoneZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_CoinSelectionNoneZPtr,
-	/// Whether this CResult_CoinSelectionNoneZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_CoinSelectionNoneZ in the success state.
-pub extern "C" fn CResult_CoinSelectionNoneZ_ok(o: crate::lightning::events::bump_transaction::CoinSelection) -> CResult_CoinSelectionNoneZ {
-	CResult_CoinSelectionNoneZ {
-		contents: CResult_CoinSelectionNoneZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CoinSelectionNoneZ in the error state.
-pub extern "C" fn CResult_CoinSelectionNoneZ_err() -> CResult_CoinSelectionNoneZ {
-	CResult_CoinSelectionNoneZ {
-		contents: CResult_CoinSelectionNoneZPtr {
-			err: core::ptr::null_mut(),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_CoinSelectionNoneZ_is_ok(o: &CResult_CoinSelectionNoneZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_CoinSelectionNoneZ.
-pub extern "C" fn CResult_CoinSelectionNoneZ_free(_res: CResult_CoinSelectionNoneZ) { }
-impl Drop for CResult_CoinSelectionNoneZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::lightning::events::bump_transaction::CoinSelection, ()>> for CResult_CoinSelectionNoneZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::events::bump_transaction::CoinSelection, ()>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_CoinSelectionNoneZPtr { result }
-		} else {
-			let _ = unsafe { Box::from_raw(o.contents.err) };
-			o.contents.err = core::ptr::null_mut();
-			CResult_CoinSelectionNoneZPtr { err: core::ptr::null_mut() }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_CoinSelectionNoneZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_CoinSelectionNoneZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::events::bump_transaction::CoinSelection>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_CoinSelectionNoneZPtr {
-				err: core::ptr::null_mut()
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CoinSelectionNoneZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_CoinSelectionNoneZ_clone(orig: &CResult_CoinSelectionNoneZ) -> CResult_CoinSelectionNoneZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_NodeIdDecodeErrorZ
 pub union CResult_NodeIdDecodeErrorZPtr {
@@ -8980,6 +9343,181 @@ impl Clone for CResult_boolLightningErrorZ {
 /// Creates a new CResult_boolLightningErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_boolLightningErrorZ_clone(orig: &CResult_boolLightningErrorZ) -> CResult_boolLightningErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A tuple of 2 elements. See the individual fields for the types contained.
+pub struct C2Tuple_NodeIdNodeIdZ {
+	/// The element at position 0
+	pub a: crate::lightning::routing::gossip::NodeId,
+	/// The element at position 1
+	pub b: crate::lightning::routing::gossip::NodeId,
+}
+impl From<(crate::lightning::routing::gossip::NodeId, crate::lightning::routing::gossip::NodeId)> for C2Tuple_NodeIdNodeIdZ {
+	fn from (tup: (crate::lightning::routing::gossip::NodeId, crate::lightning::routing::gossip::NodeId)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+		}
+	}
+}
+impl C2Tuple_NodeIdNodeIdZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::lightning::routing::gossip::NodeId, crate::lightning::routing::gossip::NodeId) {
+		(self.a, self.b)
+	}
+}
+impl Clone for C2Tuple_NodeIdNodeIdZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C2Tuple_NodeIdNodeIdZ_clone(orig: &C2Tuple_NodeIdNodeIdZ) -> C2Tuple_NodeIdNodeIdZ { Clone::clone(&orig) }
+/// Creates a new C2Tuple_NodeIdNodeIdZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C2Tuple_NodeIdNodeIdZ_new(a: crate::lightning::routing::gossip::NodeId, b: crate::lightning::routing::gossip::NodeId) -> C2Tuple_NodeIdNodeIdZ {
+	C2Tuple_NodeIdNodeIdZ { a, b, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C2Tuple_NodeIdNodeIdZ.
+pub extern "C" fn C2Tuple_NodeIdNodeIdZ_free(_res: C2Tuple_NodeIdNodeIdZ) { }
+#[repr(C)]
+#[derive(Clone)]
+/// An enum which can either contain a crate::c_types::derived::C2Tuple_NodeIdNodeIdZ or not
+pub enum COption_C2Tuple_NodeIdNodeIdZZ {
+	/// When we're in this state, this COption_C2Tuple_NodeIdNodeIdZZ contains a crate::c_types::derived::C2Tuple_NodeIdNodeIdZ
+	Some(crate::c_types::derived::C2Tuple_NodeIdNodeIdZ),
+	/// When we're in this state, this COption_C2Tuple_NodeIdNodeIdZZ contains nothing
+	None
+}
+impl COption_C2Tuple_NodeIdNodeIdZZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::derived::C2Tuple_NodeIdNodeIdZ {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_C2Tuple_NodeIdNodeIdZZ containing a crate::c_types::derived::C2Tuple_NodeIdNodeIdZ
+pub extern "C" fn COption_C2Tuple_NodeIdNodeIdZZ_some(o: crate::c_types::derived::C2Tuple_NodeIdNodeIdZ) -> COption_C2Tuple_NodeIdNodeIdZZ {
+	COption_C2Tuple_NodeIdNodeIdZZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_C2Tuple_NodeIdNodeIdZZ containing nothing
+pub extern "C" fn COption_C2Tuple_NodeIdNodeIdZZ_none() -> COption_C2Tuple_NodeIdNodeIdZZ {
+	COption_C2Tuple_NodeIdNodeIdZZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::c_types::derived::C2Tuple_NodeIdNodeIdZ, if we are in the Some state
+pub extern "C" fn COption_C2Tuple_NodeIdNodeIdZZ_free(_res: COption_C2Tuple_NodeIdNodeIdZZ) { }
+#[no_mangle]
+/// Creates a new COption_C2Tuple_NodeIdNodeIdZZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn COption_C2Tuple_NodeIdNodeIdZZ_clone(orig: &COption_C2Tuple_NodeIdNodeIdZZ) -> COption_C2Tuple_NodeIdNodeIdZZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ
+pub union CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::LightningError,
+}
+#[repr(C)]
+/// A CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ on success and a crate::lightning::ln::msgs::LightningError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+	/// The contents of this CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr,
+	/// Whether this CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ in the success state.
+pub extern "C" fn CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ_ok(o: crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ) -> CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+	CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+		contents: CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ in the error state.
+pub extern "C" fn CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ_err(e: crate::lightning::ln::msgs::LightningError) -> CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+	CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+		contents: CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ_is_ok(o: &CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ.
+pub extern "C" fn CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ_free(_res: CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ) { }
+impl Drop for CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ, crate::lightning::ln::msgs::LightningError>> for CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ, crate::lightning::ln::msgs::LightningError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::LightningError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ_clone(orig: &CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ) -> CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// A tuple of 3 elements. See the individual fields for the types contained.
 pub struct C3Tuple_ChannelAnnouncementChannelUpdateChannelUpdateZ {
@@ -10298,6 +10836,102 @@ impl Clone for CResult_NoneAPIErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_NoneAPIErrorZ_clone(orig: &CResult_NoneAPIErrorZ) -> CResult_NoneAPIErrorZ { Clone::clone(&orig) }
 #[repr(C)]
+/// The contents of CResult_FundingTemplateAPIErrorZ
+pub union CResult_FundingTemplateAPIErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::funding::FundingTemplate,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::util::errors::APIError,
+}
+#[repr(C)]
+/// A CResult_FundingTemplateAPIErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::funding::FundingTemplate on success and a crate::lightning::util::errors::APIError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_FundingTemplateAPIErrorZ {
+	/// The contents of this CResult_FundingTemplateAPIErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_FundingTemplateAPIErrorZPtr,
+	/// Whether this CResult_FundingTemplateAPIErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_FundingTemplateAPIErrorZ in the success state.
+pub extern "C" fn CResult_FundingTemplateAPIErrorZ_ok(o: crate::lightning::ln::funding::FundingTemplate) -> CResult_FundingTemplateAPIErrorZ {
+	CResult_FundingTemplateAPIErrorZ {
+		contents: CResult_FundingTemplateAPIErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FundingTemplateAPIErrorZ in the error state.
+pub extern "C" fn CResult_FundingTemplateAPIErrorZ_err(e: crate::lightning::util::errors::APIError) -> CResult_FundingTemplateAPIErrorZ {
+	CResult_FundingTemplateAPIErrorZ {
+		contents: CResult_FundingTemplateAPIErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_FundingTemplateAPIErrorZ_is_ok(o: &CResult_FundingTemplateAPIErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_FundingTemplateAPIErrorZ.
+pub extern "C" fn CResult_FundingTemplateAPIErrorZ_free(_res: CResult_FundingTemplateAPIErrorZ) { }
+impl Drop for CResult_FundingTemplateAPIErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTemplate, crate::lightning::util::errors::APIError>> for CResult_FundingTemplateAPIErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTemplate, crate::lightning::util::errors::APIError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_FundingTemplateAPIErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_FundingTemplateAPIErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_FundingTemplateAPIErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_FundingTemplateAPIErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::ln::funding::FundingTemplate>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_FundingTemplateAPIErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::util::errors::APIError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FundingTemplateAPIErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_FundingTemplateAPIErrorZ_clone(orig: &CResult_FundingTemplateAPIErrorZ) -> CResult_FundingTemplateAPIErrorZ { Clone::clone(&orig) }
+#[repr(C)]
 /// The contents of CResult_NoneRetryableSendFailureZ
 pub union CResult_NoneRetryableSendFailureZPtr {
 	/// Note that this value is always NULL, as there are no contents in the OK variant
@@ -11058,6 +11692,98 @@ impl Clone for CVec_C2Tuple_ChannelIdPublicKeyZZ {
 	}
 }
 #[repr(C)]
+/// The contents of CResult_NoneSpliceContributionErrorZ
+pub union CResult_NoneSpliceContributionErrorZPtr {
+	/// Note that this value is always NULL, as there are no contents in the OK variant
+	pub result: *mut core::ffi::c_void,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::channelmanager::SpliceContributionError,
+}
+#[repr(C)]
+/// A CResult_NoneSpliceContributionErrorZ represents the result of a fallible operation,
+/// containing a () on success and a crate::lightning::ln::channelmanager::SpliceContributionError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_NoneSpliceContributionErrorZ {
+	/// The contents of this CResult_NoneSpliceContributionErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_NoneSpliceContributionErrorZPtr,
+	/// Whether this CResult_NoneSpliceContributionErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_NoneSpliceContributionErrorZ in the success state.
+pub extern "C" fn CResult_NoneSpliceContributionErrorZ_ok() -> CResult_NoneSpliceContributionErrorZ {
+	CResult_NoneSpliceContributionErrorZ {
+		contents: CResult_NoneSpliceContributionErrorZPtr {
+			result: core::ptr::null_mut(),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_NoneSpliceContributionErrorZ in the error state.
+pub extern "C" fn CResult_NoneSpliceContributionErrorZ_err(e: crate::lightning::ln::channelmanager::SpliceContributionError) -> CResult_NoneSpliceContributionErrorZ {
+	CResult_NoneSpliceContributionErrorZ {
+		contents: CResult_NoneSpliceContributionErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_NoneSpliceContributionErrorZ_is_ok(o: &CResult_NoneSpliceContributionErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_NoneSpliceContributionErrorZ.
+pub extern "C" fn CResult_NoneSpliceContributionErrorZ_free(_res: CResult_NoneSpliceContributionErrorZ) { }
+impl Drop for CResult_NoneSpliceContributionErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<(), crate::lightning::ln::channelmanager::SpliceContributionError>> for CResult_NoneSpliceContributionErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<(), crate::lightning::ln::channelmanager::SpliceContributionError>) -> Self {
+		let contents = if o.result_ok {
+			let _ = unsafe { Box::from_raw(o.contents.result) };
+			o.contents.result = core::ptr::null_mut();
+			CResult_NoneSpliceContributionErrorZPtr { result: core::ptr::null_mut() }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_NoneSpliceContributionErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_NoneSpliceContributionErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_NoneSpliceContributionErrorZPtr {
+				result: core::ptr::null_mut()
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_NoneSpliceContributionErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::channelmanager::SpliceContributionError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_NoneSpliceContributionErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_NoneSpliceContributionErrorZ_clone(orig: &CResult_NoneSpliceContributionErrorZ) -> CResult_NoneSpliceContributionErrorZ { Clone::clone(&orig) }
+#[repr(C)]
 /// A dynamically-allocated array of crate::lightning::ln::types::ChannelIds of arbitrary size.
 /// This corresponds to std::vector in C++
 pub struct CVec_ChannelIdZ {
@@ -11412,6 +12138,94 @@ impl Clone for CResult_OfferWithDerivedMetadataBuilderBolt12SemanticErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_OfferWithDerivedMetadataBuilderBolt12SemanticErrorZ_clone(orig: &CResult_OfferWithDerivedMetadataBuilderBolt12SemanticErrorZ) -> CResult_OfferWithDerivedMetadataBuilderBolt12SemanticErrorZ { Clone::clone(&orig) }
 #[repr(C)]
+/// A tuple of 2 elements. See the individual fields for the types contained.
+pub struct C2Tuple_PublicKeyCVec_ChannelDetailsZZ {
+	/// The element at position 0
+	pub a: crate::c_types::PublicKey,
+	/// The element at position 1
+	pub b: crate::c_types::derived::CVec_ChannelDetailsZ,
+}
+impl From<(crate::c_types::PublicKey, crate::c_types::derived::CVec_ChannelDetailsZ)> for C2Tuple_PublicKeyCVec_ChannelDetailsZZ {
+	fn from (tup: (crate::c_types::PublicKey, crate::c_types::derived::CVec_ChannelDetailsZ)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+		}
+	}
+}
+impl C2Tuple_PublicKeyCVec_ChannelDetailsZZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::PublicKey, crate::c_types::derived::CVec_ChannelDetailsZ) {
+		(self.a, self.b)
+	}
+}
+impl Clone for C2Tuple_PublicKeyCVec_ChannelDetailsZZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C2Tuple_PublicKeyCVec_ChannelDetailsZZ_clone(orig: &C2Tuple_PublicKeyCVec_ChannelDetailsZZ) -> C2Tuple_PublicKeyCVec_ChannelDetailsZZ { Clone::clone(&orig) }
+/// Creates a new C2Tuple_PublicKeyCVec_ChannelDetailsZZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C2Tuple_PublicKeyCVec_ChannelDetailsZZ_new(a: crate::c_types::PublicKey, b: crate::c_types::derived::CVec_ChannelDetailsZ) -> C2Tuple_PublicKeyCVec_ChannelDetailsZZ {
+	C2Tuple_PublicKeyCVec_ChannelDetailsZZ { a, b, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C2Tuple_PublicKeyCVec_ChannelDetailsZZ.
+pub extern "C" fn C2Tuple_PublicKeyCVec_ChannelDetailsZZ_free(_res: C2Tuple_PublicKeyCVec_ChannelDetailsZZ) { }
+#[repr(C)]
+/// A dynamically-allocated array of crate::c_types::derived::C2Tuple_PublicKeyCVec_ChannelDetailsZZs of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::c_types::derived::C2Tuple_PublicKeyCVec_ChannelDetailsZZ,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C2Tuple_PublicKeyCVec_ChannelDetailsZZ> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C2Tuple_PublicKeyCVec_ChannelDetailsZZ] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::c_types::derived::C2Tuple_PublicKeyCVec_ChannelDetailsZZ>> for CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ {
+	fn from(v: Vec<crate::c_types::derived::C2Tuple_PublicKeyCVec_ChannelDetailsZZ>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ_free(_res: CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ) { }
+impl Drop for CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_C2Tuple_PublicKeyCVec_ChannelDetailsZZZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
 /// The contents of CResult_OfferNoneZ
 pub union CResult_OfferNoneZPtr {
 	/// A pointer to the contents in the success state.
@@ -11504,86 +12318,86 @@ impl Clone for CResult_OfferNoneZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_OfferNoneZ_clone(orig: &CResult_OfferNoneZ) -> CResult_OfferNoneZ { Clone::clone(&orig) }
 #[repr(C)]
-/// A dynamically-allocated array of crate::lightning::onion_message::messenger::Destinations of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_DestinationZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::lightning::onion_message::messenger::Destination,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
+/// A tuple of 3 elements. See the individual fields for the types contained.
+pub struct C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ {
+	/// The element at position 0
+	pub a: crate::c_types::ThirtyTwoBytes,
+	/// The element at position 1
+	pub b: crate::c_types::ThirtyTwoBytes,
+	/// The element at position 2
+	pub c: crate::c_types::derived::COption_CVec_u8ZZ,
 }
-impl CVec_DestinationZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::onion_message::messenger::Destination> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::onion_message::messenger::Destination] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+impl From<(crate::c_types::ThirtyTwoBytes, crate::c_types::ThirtyTwoBytes, crate::c_types::derived::COption_CVec_u8ZZ)> for C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ {
+	fn from (tup: (crate::c_types::ThirtyTwoBytes, crate::c_types::ThirtyTwoBytes, crate::c_types::derived::COption_CVec_u8ZZ)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+			c: tup.2,
+		}
 	}
 }
-impl From<Vec<crate::lightning::onion_message::messenger::Destination>> for CVec_DestinationZ {
-	fn from(v: Vec<crate::lightning::onion_message::messenger::Destination>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+impl C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::ThirtyTwoBytes, crate::c_types::ThirtyTwoBytes, crate::c_types::derived::COption_CVec_u8ZZ) {
+		(self.a, self.b, self.c)
+	}
+}
+impl Clone for C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+			c: Clone::clone(&self.c),
+		}
 	}
 }
 #[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_DestinationZ_free(_res: CVec_DestinationZ) { }
-impl Drop for CVec_DestinationZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ_clone(orig: &C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ) -> C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ { Clone::clone(&orig) }
+/// Creates a new C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ_new(a: crate::c_types::ThirtyTwoBytes, b: crate::c_types::ThirtyTwoBytes, c: crate::c_types::derived::COption_CVec_u8ZZ) -> C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ {
+	C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ { a, b, c, }
 }
-impl Clone for CVec_DestinationZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
+
+#[no_mangle]
+/// Frees any resources used by the C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ.
+pub extern "C" fn C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ_free(_res: C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ) { }
 #[repr(C)]
-/// The contents of CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ
-pub union CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr {
+/// The contents of CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ
+pub union CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::C2Tuple_ThirtyTwoBytesThirtyTwoBytesZ,
+	pub result: *mut crate::c_types::derived::C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ,
 	/// Note that this value is always NULL, as there are no contents in the Err variant
 	pub err: *mut core::ffi::c_void,
 }
 #[repr(C)]
-/// A CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::C2Tuple_ThirtyTwoBytesThirtyTwoBytesZ on success and a () on failure.
+/// A CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ on success and a () on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
-	/// The contents of this CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ, accessible via either
+pub struct CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	/// The contents of this CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr,
-	/// Whether this CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ represents a success state.
+	pub contents: CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr,
+	/// Whether this CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ in the success state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ_ok(o: crate::c_types::derived::C2Tuple_ThirtyTwoBytesThirtyTwoBytesZ) -> CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
-	CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr {
+/// Creates a new CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ in the success state.
+pub extern "C" fn CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_ok(o: crate::c_types::derived::C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ) -> CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+		contents: CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ in the error state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ_err() -> CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
-	CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr {
+/// Creates a new CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ in the error state.
+pub extern "C" fn CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_err() -> CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+		contents: CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
 			err: core::ptr::null_mut(),
 		},
 		result_ok: false,
@@ -11591,13 +12405,13 @@ pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ_err() -> CR
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ_is_ok(o: &CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ) -> bool {
+pub extern "C" fn CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_is_ok(o: &CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ_free(_res: CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ) { }
-impl Drop for CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
+/// Frees any resources used by the CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ.
+pub extern "C" fn CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_free(_res: CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ) { }
+impl Drop for CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -11607,16 +12421,16 @@ impl Drop for CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesThirtyTwoBytesZ, ()>> for CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesThirtyTwoBytesZ, ()>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ, ()>> for CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ, ()>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr { result }
+			CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr { result }
 		} else {
 			let _ = unsafe { Box::from_raw(o.contents.err) };
 			o.contents.err = core::ptr::null_mut();
-			CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr { err: core::ptr::null_mut() }
+			CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr { err: core::ptr::null_mut() }
 		};
 		Self {
 			contents,
@@ -11624,23 +12438,157 @@ impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTw
 		}
 	}
 }
-impl Clone for CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ {
+impl Clone for CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
 	fn clone(&self) -> Self {
 		if self.result_ok {
-			Self { result_ok: true, contents: CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::C2Tuple_ThirtyTwoBytesThirtyTwoBytesZ>::clone(unsafe { &*self.contents.result })))
+			Self { result_ok: true, contents: CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZ>::clone(unsafe { &*self.contents.result })))
 			} }
 		} else {
-			Self { result_ok: false, contents: CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZPtr {
+			Self { result_ok: false, contents: CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
 				err: core::ptr::null_mut()
 			} }
 		}
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ which has the same data as `orig`
+/// Creates a new CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ_clone(orig: &CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ) -> CResult_C2Tuple_ThirtyTwoBytesThirtyTwoBytesZNoneZ { Clone::clone(&orig) }
+pub extern "C" fn CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_clone(orig: &CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ) -> CResult_C3Tuple_ThirtyTwoBytesThirtyTwoBytesCOption_CVec_u8ZZZNoneZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A tuple of 2 elements. See the individual fields for the types contained.
+pub struct C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ {
+	/// The element at position 0
+	pub a: crate::c_types::ThirtyTwoBytes,
+	/// The element at position 1
+	pub b: crate::c_types::derived::COption_CVec_u8ZZ,
+}
+impl From<(crate::c_types::ThirtyTwoBytes, crate::c_types::derived::COption_CVec_u8ZZ)> for C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ {
+	fn from (tup: (crate::c_types::ThirtyTwoBytes, crate::c_types::derived::COption_CVec_u8ZZ)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+		}
+	}
+}
+impl C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::ThirtyTwoBytes, crate::c_types::derived::COption_CVec_u8ZZ) {
+		(self.a, self.b)
+	}
+}
+impl Clone for C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ_clone(orig: &C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ) -> C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ { Clone::clone(&orig) }
+/// Creates a new C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ_new(a: crate::c_types::ThirtyTwoBytes, b: crate::c_types::derived::COption_CVec_u8ZZ) -> C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ {
+	C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ { a, b, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ.
+pub extern "C" fn C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ_free(_res: C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ) { }
+#[repr(C)]
+/// The contents of CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ
+pub union CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::derived::C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ,
+	/// Note that this value is always NULL, as there are no contents in the Err variant
+	pub err: *mut core::ffi::c_void,
+}
+#[repr(C)]
+/// A CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ on success and a () on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	/// The contents of this CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr,
+	/// Whether this CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ in the success state.
+pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_ok(o: crate::c_types::derived::C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ) -> CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+		contents: CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ in the error state.
+pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_err() -> CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+		contents: CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
+			err: core::ptr::null_mut(),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_is_ok(o: &CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ.
+pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_free(_res: CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ) { }
+impl Drop for CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ, ()>> for CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ, ()>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr { result }
+		} else {
+			let _ = unsafe { Box::from_raw(o.contents.err) };
+			o.contents.err = core::ptr::null_mut();
+			CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr { err: core::ptr::null_mut() }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZ>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZPtr {
+				err: core::ptr::null_mut()
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ_clone(orig: &CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ) -> CResult_C2Tuple_ThirtyTwoBytesCOption_CVec_u8ZZZNoneZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_ThirtyTwoBytesAPIErrorZ
 pub union CResult_ThirtyTwoBytesAPIErrorZPtr {
@@ -12895,70 +13843,70 @@ impl Clone for CVec_ChannelMonitorZ {
 }
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
-pub struct C2Tuple_ThirtyTwoBytesChannelManagerZ {
+pub struct C2Tuple_BlockLocatorChannelManagerZ {
 	/// The element at position 0
-	pub a: crate::c_types::ThirtyTwoBytes,
+	pub a: crate::lightning::chain::BlockLocator,
 	/// The element at position 1
 	pub b: crate::lightning::ln::channelmanager::ChannelManager,
 }
-impl From<(crate::c_types::ThirtyTwoBytes, crate::lightning::ln::channelmanager::ChannelManager)> for C2Tuple_ThirtyTwoBytesChannelManagerZ {
-	fn from (tup: (crate::c_types::ThirtyTwoBytes, crate::lightning::ln::channelmanager::ChannelManager)) -> Self {
+impl From<(crate::lightning::chain::BlockLocator, crate::lightning::ln::channelmanager::ChannelManager)> for C2Tuple_BlockLocatorChannelManagerZ {
+	fn from (tup: (crate::lightning::chain::BlockLocator, crate::lightning::ln::channelmanager::ChannelManager)) -> Self {
 		Self {
 			a: tup.0,
 			b: tup.1,
 		}
 	}
 }
-impl C2Tuple_ThirtyTwoBytesChannelManagerZ {
-	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::ThirtyTwoBytes, crate::lightning::ln::channelmanager::ChannelManager) {
+impl C2Tuple_BlockLocatorChannelManagerZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::lightning::chain::BlockLocator, crate::lightning::ln::channelmanager::ChannelManager) {
 		(self.a, self.b)
 	}
 }
-/// Creates a new C2Tuple_ThirtyTwoBytesChannelManagerZ from the contained elements.
+/// Creates a new C2Tuple_BlockLocatorChannelManagerZ from the contained elements.
 #[no_mangle]
-pub extern "C" fn C2Tuple_ThirtyTwoBytesChannelManagerZ_new(a: crate::c_types::ThirtyTwoBytes, b: crate::lightning::ln::channelmanager::ChannelManager) -> C2Tuple_ThirtyTwoBytesChannelManagerZ {
-	C2Tuple_ThirtyTwoBytesChannelManagerZ { a, b, }
+pub extern "C" fn C2Tuple_BlockLocatorChannelManagerZ_new(a: crate::lightning::chain::BlockLocator, b: crate::lightning::ln::channelmanager::ChannelManager) -> C2Tuple_BlockLocatorChannelManagerZ {
+	C2Tuple_BlockLocatorChannelManagerZ { a, b, }
 }
 
 #[no_mangle]
-/// Frees any resources used by the C2Tuple_ThirtyTwoBytesChannelManagerZ.
-pub extern "C" fn C2Tuple_ThirtyTwoBytesChannelManagerZ_free(_res: C2Tuple_ThirtyTwoBytesChannelManagerZ) { }
+/// Frees any resources used by the C2Tuple_BlockLocatorChannelManagerZ.
+pub extern "C" fn C2Tuple_BlockLocatorChannelManagerZ_free(_res: C2Tuple_BlockLocatorChannelManagerZ) { }
 #[repr(C)]
-/// The contents of CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ
-pub union CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZPtr {
+/// The contents of CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ
+pub union CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelManagerZ,
+	pub result: *mut crate::c_types::derived::C2Tuple_BlockLocatorChannelManagerZ,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
 	pub err: *mut crate::lightning::ln::msgs::DecodeError,
 }
 #[repr(C)]
-/// A CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelManagerZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// A CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::C2Tuple_BlockLocatorChannelManagerZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
-	/// The contents of this CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ, accessible via either
+pub struct CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
+	/// The contents of this CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZPtr,
-	/// Whether this CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ represents a success state.
+	pub contents: CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZPtr,
+	/// Whether this CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ in the success state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ_ok(o: crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelManagerZ) -> CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
-	CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ in the success state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ_ok(o: crate::c_types::derived::C2Tuple_BlockLocatorChannelManagerZ) -> CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
+	CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ in the error state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
-	CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ in the error state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
+	CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -12966,13 +13914,13 @@ pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ_err(
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ_is_ok(o: &CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ) -> bool {
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ_is_ok(o: &CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ_free(_res: CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ) { }
-impl Drop for CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
+/// Frees any resources used by the CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ_free(_res: CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ) { }
+impl Drop for CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -12985,16 +13933,16 @@ impl Drop for CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelManagerZ, crate::lightning::ln::msgs::DecodeError>> for CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelManagerZ, crate::lightning::ln::msgs::DecodeError>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorChannelManagerZ, crate::lightning::ln::msgs::DecodeError>> for CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorChannelManagerZ, crate::lightning::ln::msgs::DecodeError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZPtr { result }
+			CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZPtr { result }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_C2Tuple_ThirtyTwoBytesChannelManagerZDecodeErrorZPtr { err }
+			CResult_C2Tuple_BlockLocatorChannelManagerZDecodeErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -13802,85 +14750,6 @@ impl From<crate::c_types::CResultTempl<crate::lightning::offers::flow::InvreqRes
 	}
 }
 #[repr(C)]
-#[derive(Clone)]
-/// An enum which can either contain a crate::lightning::blinded_path::message::MessageContext or not
-pub enum COption_MessageContextZ {
-	/// When we're in this state, this COption_MessageContextZ contains a crate::lightning::blinded_path::message::MessageContext
-	Some(crate::lightning::blinded_path::message::MessageContext),
-	/// When we're in this state, this COption_MessageContextZ contains nothing
-	None
-}
-impl COption_MessageContextZ {
-	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
-		if let Self::None = self { false } else { true }
-	}
-	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
-		!self.is_some()
-	}
-	#[allow(unused)] pub(crate) fn take(mut self) -> crate::lightning::blinded_path::message::MessageContext {
-		if let Self::Some(v) = self { v } else { unreachable!() }
-	}
-}
-#[no_mangle]
-/// Constructs a new COption_MessageContextZ containing a crate::lightning::blinded_path::message::MessageContext
-pub extern "C" fn COption_MessageContextZ_some(o: crate::lightning::blinded_path::message::MessageContext) -> COption_MessageContextZ {
-	COption_MessageContextZ::Some(o)
-}
-#[no_mangle]
-/// Constructs a new COption_MessageContextZ containing nothing
-pub extern "C" fn COption_MessageContextZ_none() -> COption_MessageContextZ {
-	COption_MessageContextZ::None
-}
-#[no_mangle]
-/// Frees any resources associated with the crate::lightning::blinded_path::message::MessageContext, if we are in the Some state
-pub extern "C" fn COption_MessageContextZ_free(_res: COption_MessageContextZ) { }
-#[no_mangle]
-/// Creates a new COption_MessageContextZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn COption_MessageContextZ_clone(orig: &COption_MessageContextZ) -> COption_MessageContextZ { Clone::clone(&orig) }
-#[repr(C)]
-/// A tuple of 2 elements. See the individual fields for the types contained.
-pub struct C2Tuple_OffersMessageCOption_MessageContextZZ {
-	/// The element at position 0
-	pub a: crate::lightning::onion_message::offers::OffersMessage,
-	/// The element at position 1
-	pub b: crate::c_types::derived::COption_MessageContextZ,
-}
-impl From<(crate::lightning::onion_message::offers::OffersMessage, crate::c_types::derived::COption_MessageContextZ)> for C2Tuple_OffersMessageCOption_MessageContextZZ {
-	fn from (tup: (crate::lightning::onion_message::offers::OffersMessage, crate::c_types::derived::COption_MessageContextZ)) -> Self {
-		Self {
-			a: tup.0,
-			b: tup.1,
-		}
-	}
-}
-impl C2Tuple_OffersMessageCOption_MessageContextZZ {
-	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::lightning::onion_message::offers::OffersMessage, crate::c_types::derived::COption_MessageContextZ) {
-		(self.a, self.b)
-	}
-}
-impl Clone for C2Tuple_OffersMessageCOption_MessageContextZZ {
-	fn clone(&self) -> Self {
-		Self {
-			a: Clone::clone(&self.a),
-			b: Clone::clone(&self.b),
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new tuple which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn C2Tuple_OffersMessageCOption_MessageContextZZ_clone(orig: &C2Tuple_OffersMessageCOption_MessageContextZZ) -> C2Tuple_OffersMessageCOption_MessageContextZZ { Clone::clone(&orig) }
-/// Creates a new C2Tuple_OffersMessageCOption_MessageContextZZ from the contained elements.
-#[no_mangle]
-pub extern "C" fn C2Tuple_OffersMessageCOption_MessageContextZZ_new(a: crate::lightning::onion_message::offers::OffersMessage, b: crate::c_types::derived::COption_MessageContextZ) -> C2Tuple_OffersMessageCOption_MessageContextZZ {
-	C2Tuple_OffersMessageCOption_MessageContextZZ { a, b, }
-}
-
-#[no_mangle]
-/// Frees any resources used by the C2Tuple_OffersMessageCOption_MessageContextZZ.
-pub extern "C" fn C2Tuple_OffersMessageCOption_MessageContextZZ_free(_res: C2Tuple_OffersMessageCOption_MessageContextZZ) { }
-#[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
 pub struct C2Tuple_OfferboolZ {
 	/// The element at position 0
@@ -14306,6 +15175,181 @@ impl Clone for CResult_C2Tuple_CVec_u8Zu16ZNoneZ {
 /// Creates a new CResult_C2Tuple_CVec_u8Zu16ZNoneZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_C2Tuple_CVec_u8Zu16ZNoneZ_clone(orig: &CResult_C2Tuple_CVec_u8Zu16ZNoneZ) -> CResult_C2Tuple_CVec_u8Zu16ZNoneZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_PaidBolt12InvoiceDecodeErrorZ
+pub union CResult_PaidBolt12InvoiceDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::offers::payer_proof::PaidBolt12Invoice,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_PaidBolt12InvoiceDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::offers::payer_proof::PaidBolt12Invoice on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_PaidBolt12InvoiceDecodeErrorZ {
+	/// The contents of this CResult_PaidBolt12InvoiceDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr,
+	/// Whether this CResult_PaidBolt12InvoiceDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_PaidBolt12InvoiceDecodeErrorZ in the success state.
+pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_ok(o: crate::lightning::offers::payer_proof::PaidBolt12Invoice) -> CResult_PaidBolt12InvoiceDecodeErrorZ {
+	CResult_PaidBolt12InvoiceDecodeErrorZ {
+		contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_PaidBolt12InvoiceDecodeErrorZ in the error state.
+pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_PaidBolt12InvoiceDecodeErrorZ {
+	CResult_PaidBolt12InvoiceDecodeErrorZ {
+		contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_is_ok(o: &CResult_PaidBolt12InvoiceDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_PaidBolt12InvoiceDecodeErrorZ.
+pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_free(_res: CResult_PaidBolt12InvoiceDecodeErrorZ) { }
+impl Drop for CResult_PaidBolt12InvoiceDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::offers::payer_proof::PaidBolt12Invoice, crate::lightning::ln::msgs::DecodeError>> for CResult_PaidBolt12InvoiceDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::offers::payer_proof::PaidBolt12Invoice, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_PaidBolt12InvoiceDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_PaidBolt12InvoiceDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_PaidBolt12InvoiceDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::offers::payer_proof::PaidBolt12Invoice>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_PaidBolt12InvoiceDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_clone(orig: &CResult_PaidBolt12InvoiceDecodeErrorZ) -> CResult_PaidBolt12InvoiceDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_PayerProofSignErrorZ
+pub union CResult_PayerProofSignErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::offers::payer_proof::PayerProof,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::offers::merkle::SignError,
+}
+#[repr(C)]
+/// A CResult_PayerProofSignErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::offers::payer_proof::PayerProof on success and a crate::lightning::offers::merkle::SignError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_PayerProofSignErrorZ {
+	/// The contents of this CResult_PayerProofSignErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_PayerProofSignErrorZPtr,
+	/// Whether this CResult_PayerProofSignErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_PayerProofSignErrorZ in the success state.
+pub extern "C" fn CResult_PayerProofSignErrorZ_ok(o: crate::lightning::offers::payer_proof::PayerProof) -> CResult_PayerProofSignErrorZ {
+	CResult_PayerProofSignErrorZ {
+		contents: CResult_PayerProofSignErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_PayerProofSignErrorZ in the error state.
+pub extern "C" fn CResult_PayerProofSignErrorZ_err(e: crate::lightning::offers::merkle::SignError) -> CResult_PayerProofSignErrorZ {
+	CResult_PayerProofSignErrorZ {
+		contents: CResult_PayerProofSignErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_PayerProofSignErrorZ_is_ok(o: &CResult_PayerProofSignErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_PayerProofSignErrorZ.
+pub extern "C" fn CResult_PayerProofSignErrorZ_free(_res: CResult_PayerProofSignErrorZ) { }
+impl Drop for CResult_PayerProofSignErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::offers::payer_proof::PayerProof, crate::lightning::offers::merkle::SignError>> for CResult_PayerProofSignErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::offers::payer_proof::PayerProof, crate::lightning::offers::merkle::SignError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_PayerProofSignErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_PayerProofSignErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
 pub struct C2Tuple_OutPointCVec_u8ZZ {
@@ -15345,26 +16389,26 @@ impl Clone for CVec_BalanceZ {
 }
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
-pub struct C2Tuple_ThirtyTwoBytesChannelMonitorZ {
+pub struct C2Tuple_BlockLocatorChannelMonitorZ {
 	/// The element at position 0
-	pub a: crate::c_types::ThirtyTwoBytes,
+	pub a: crate::lightning::chain::BlockLocator,
 	/// The element at position 1
 	pub b: crate::lightning::chain::channelmonitor::ChannelMonitor,
 }
-impl From<(crate::c_types::ThirtyTwoBytes, crate::lightning::chain::channelmonitor::ChannelMonitor)> for C2Tuple_ThirtyTwoBytesChannelMonitorZ {
-	fn from (tup: (crate::c_types::ThirtyTwoBytes, crate::lightning::chain::channelmonitor::ChannelMonitor)) -> Self {
+impl From<(crate::lightning::chain::BlockLocator, crate::lightning::chain::channelmonitor::ChannelMonitor)> for C2Tuple_BlockLocatorChannelMonitorZ {
+	fn from (tup: (crate::lightning::chain::BlockLocator, crate::lightning::chain::channelmonitor::ChannelMonitor)) -> Self {
 		Self {
 			a: tup.0,
 			b: tup.1,
 		}
 	}
 }
-impl C2Tuple_ThirtyTwoBytesChannelMonitorZ {
-	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::ThirtyTwoBytes, crate::lightning::chain::channelmonitor::ChannelMonitor) {
+impl C2Tuple_BlockLocatorChannelMonitorZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::lightning::chain::BlockLocator, crate::lightning::chain::channelmonitor::ChannelMonitor) {
 		(self.a, self.b)
 	}
 }
-impl Clone for C2Tuple_ThirtyTwoBytesChannelMonitorZ {
+impl Clone for C2Tuple_BlockLocatorChannelMonitorZ {
 	fn clone(&self) -> Self {
 		Self {
 			a: Clone::clone(&self.a),
@@ -15375,52 +16419,52 @@ impl Clone for C2Tuple_ThirtyTwoBytesChannelMonitorZ {
 #[no_mangle]
 /// Creates a new tuple which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn C2Tuple_ThirtyTwoBytesChannelMonitorZ_clone(orig: &C2Tuple_ThirtyTwoBytesChannelMonitorZ) -> C2Tuple_ThirtyTwoBytesChannelMonitorZ { Clone::clone(&orig) }
-/// Creates a new C2Tuple_ThirtyTwoBytesChannelMonitorZ from the contained elements.
+pub extern "C" fn C2Tuple_BlockLocatorChannelMonitorZ_clone(orig: &C2Tuple_BlockLocatorChannelMonitorZ) -> C2Tuple_BlockLocatorChannelMonitorZ { Clone::clone(&orig) }
+/// Creates a new C2Tuple_BlockLocatorChannelMonitorZ from the contained elements.
 #[no_mangle]
-pub extern "C" fn C2Tuple_ThirtyTwoBytesChannelMonitorZ_new(a: crate::c_types::ThirtyTwoBytes, b: crate::lightning::chain::channelmonitor::ChannelMonitor) -> C2Tuple_ThirtyTwoBytesChannelMonitorZ {
-	C2Tuple_ThirtyTwoBytesChannelMonitorZ { a, b, }
+pub extern "C" fn C2Tuple_BlockLocatorChannelMonitorZ_new(a: crate::lightning::chain::BlockLocator, b: crate::lightning::chain::channelmonitor::ChannelMonitor) -> C2Tuple_BlockLocatorChannelMonitorZ {
+	C2Tuple_BlockLocatorChannelMonitorZ { a, b, }
 }
 
 #[no_mangle]
-/// Frees any resources used by the C2Tuple_ThirtyTwoBytesChannelMonitorZ.
-pub extern "C" fn C2Tuple_ThirtyTwoBytesChannelMonitorZ_free(_res: C2Tuple_ThirtyTwoBytesChannelMonitorZ) { }
+/// Frees any resources used by the C2Tuple_BlockLocatorChannelMonitorZ.
+pub extern "C" fn C2Tuple_BlockLocatorChannelMonitorZ_free(_res: C2Tuple_BlockLocatorChannelMonitorZ) { }
 #[repr(C)]
-/// The contents of CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ
-pub union CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr {
+/// The contents of CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ
+pub union CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ,
+	pub result: *mut crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
 	pub err: *mut crate::lightning::ln::msgs::DecodeError,
 }
 #[repr(C)]
-/// A CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// A CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
-	/// The contents of this CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ, accessible via either
+pub struct CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
+	/// The contents of this CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr,
-	/// Whether this CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ represents a success state.
+	pub contents: CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr,
+	/// Whether this CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ in the success state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ_ok(o: crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ) -> CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
-	CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ in the success state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ_ok(o: crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ) -> CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
+	CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ in the error state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
-	CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ in the error state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
+	CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -15428,13 +16472,13 @@ pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ_err(
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ_is_ok(o: &CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ) -> bool {
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ_is_ok(o: &CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ_free(_res: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ) { }
-impl Drop for CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
+/// Frees any resources used by the CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ_free(_res: CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ) { }
+impl Drop for CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -15447,16 +16491,16 @@ impl Drop for CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ, crate::lightning::ln::msgs::DecodeError>> for CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ, crate::lightning::ln::msgs::DecodeError>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ, crate::lightning::ln::msgs::DecodeError>> for CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ, crate::lightning::ln::msgs::DecodeError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr { result }
+			CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr { result }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr { err }
+			CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -15464,23 +16508,23 @@ impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTw
 		}
 	}
 }
-impl Clone for CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ {
+impl Clone for CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ {
 	fn clone(&self) -> Self {
 		if self.result_ok {
-			Self { result_ok: true, contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ>::clone(unsafe { &*self.contents.result })))
+			Self { result_ok: true, contents: CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ>::clone(unsafe { &*self.contents.result })))
 			} }
 		} else {
-			Self { result_ok: false, contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZPtr {
+			Self { result_ok: false, contents: CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZPtr {
 				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
 			} }
 		}
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ which has the same data as `orig`
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ_clone(orig: &CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ) -> CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZDecodeErrorZ { Clone::clone(&orig) }
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ_clone(orig: &CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ) -> CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
 pub struct C2Tuple_PublicKeyTypeZ {
@@ -16520,6 +17564,43 @@ impl Clone for CResult_InvoiceRequestBolt12SemanticErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_InvoiceRequestBolt12SemanticErrorZ_clone(orig: &CResult_InvoiceRequestBolt12SemanticErrorZ) -> CResult_InvoiceRequestBolt12SemanticErrorZ { Clone::clone(&orig) }
 #[repr(C)]
+#[derive(Clone)]
+/// An enum which can either contain a crate::c_types::SecretKey or not
+pub enum COption_SecretKeyZ {
+	/// When we're in this state, this COption_SecretKeyZ contains a crate::c_types::SecretKey
+	Some(crate::c_types::SecretKey),
+	/// When we're in this state, this COption_SecretKeyZ contains nothing
+	None
+}
+impl COption_SecretKeyZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::SecretKey {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_SecretKeyZ containing a crate::c_types::SecretKey
+pub extern "C" fn COption_SecretKeyZ_some(o: crate::c_types::SecretKey) -> COption_SecretKeyZ {
+	COption_SecretKeyZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_SecretKeyZ containing nothing
+pub extern "C" fn COption_SecretKeyZ_none() -> COption_SecretKeyZ {
+	COption_SecretKeyZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::c_types::SecretKey, if we are in the Some state
+pub extern "C" fn COption_SecretKeyZ_free(_res: COption_SecretKeyZ) { }
+#[no_mangle]
+/// Creates a new COption_SecretKeyZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn COption_SecretKeyZ_clone(orig: &COption_SecretKeyZ) -> COption_SecretKeyZ { Clone::clone(&orig) }
+#[repr(C)]
 /// The contents of CResult_InvoiceWithExplicitSigningPubkeyBuilderBolt12SemanticErrorZ
 pub union CResult_InvoiceWithExplicitSigningPubkeyBuilderBolt12SemanticErrorZPtr {
 	/// A pointer to the contents in the success state.
@@ -16599,40 +17680,40 @@ impl From<crate::c_types::CResultTempl<crate::lightning::offers::invoice::Invoic
 	}
 }
 #[repr(C)]
-/// The contents of CResult_VerifiedInvoiceRequestNoneZ
-pub union CResult_VerifiedInvoiceRequestNoneZPtr {
+/// The contents of CResult_InvoiceRequestVerifiedFromOfferNoneZ
+pub union CResult_InvoiceRequestVerifiedFromOfferNoneZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::offers::invoice_request::VerifiedInvoiceRequest,
+	pub result: *mut crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer,
 	/// Note that this value is always NULL, as there are no contents in the Err variant
 	pub err: *mut core::ffi::c_void,
 }
 #[repr(C)]
-/// A CResult_VerifiedInvoiceRequestNoneZ represents the result of a fallible operation,
-/// containing a crate::lightning::offers::invoice_request::VerifiedInvoiceRequest on success and a () on failure.
+/// A CResult_InvoiceRequestVerifiedFromOfferNoneZ represents the result of a fallible operation,
+/// containing a crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer on success and a () on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_VerifiedInvoiceRequestNoneZ {
-	/// The contents of this CResult_VerifiedInvoiceRequestNoneZ, accessible via either
+pub struct CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+	/// The contents of this CResult_InvoiceRequestVerifiedFromOfferNoneZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_VerifiedInvoiceRequestNoneZPtr,
-	/// Whether this CResult_VerifiedInvoiceRequestNoneZ represents a success state.
+	pub contents: CResult_InvoiceRequestVerifiedFromOfferNoneZPtr,
+	/// Whether this CResult_InvoiceRequestVerifiedFromOfferNoneZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_VerifiedInvoiceRequestNoneZ in the success state.
-pub extern "C" fn CResult_VerifiedInvoiceRequestNoneZ_ok(o: crate::lightning::offers::invoice_request::VerifiedInvoiceRequest) -> CResult_VerifiedInvoiceRequestNoneZ {
-	CResult_VerifiedInvoiceRequestNoneZ {
-		contents: CResult_VerifiedInvoiceRequestNoneZPtr {
+/// Creates a new CResult_InvoiceRequestVerifiedFromOfferNoneZ in the success state.
+pub extern "C" fn CResult_InvoiceRequestVerifiedFromOfferNoneZ_ok(o: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+	CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+		contents: CResult_InvoiceRequestVerifiedFromOfferNoneZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_VerifiedInvoiceRequestNoneZ in the error state.
-pub extern "C" fn CResult_VerifiedInvoiceRequestNoneZ_err() -> CResult_VerifiedInvoiceRequestNoneZ {
-	CResult_VerifiedInvoiceRequestNoneZ {
-		contents: CResult_VerifiedInvoiceRequestNoneZPtr {
+/// Creates a new CResult_InvoiceRequestVerifiedFromOfferNoneZ in the error state.
+pub extern "C" fn CResult_InvoiceRequestVerifiedFromOfferNoneZ_err() -> CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+	CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+		contents: CResult_InvoiceRequestVerifiedFromOfferNoneZPtr {
 			err: core::ptr::null_mut(),
 		},
 		result_ok: false,
@@ -16640,13 +17721,13 @@ pub extern "C" fn CResult_VerifiedInvoiceRequestNoneZ_err() -> CResult_VerifiedI
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_VerifiedInvoiceRequestNoneZ_is_ok(o: &CResult_VerifiedInvoiceRequestNoneZ) -> bool {
+pub extern "C" fn CResult_InvoiceRequestVerifiedFromOfferNoneZ_is_ok(o: &CResult_InvoiceRequestVerifiedFromOfferNoneZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_VerifiedInvoiceRequestNoneZ.
-pub extern "C" fn CResult_VerifiedInvoiceRequestNoneZ_free(_res: CResult_VerifiedInvoiceRequestNoneZ) { }
-impl Drop for CResult_VerifiedInvoiceRequestNoneZ {
+/// Frees any resources used by the CResult_InvoiceRequestVerifiedFromOfferNoneZ.
+pub extern "C" fn CResult_InvoiceRequestVerifiedFromOfferNoneZ_free(_res: CResult_InvoiceRequestVerifiedFromOfferNoneZ) { }
+impl Drop for CResult_InvoiceRequestVerifiedFromOfferNoneZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -16656,16 +17737,16 @@ impl Drop for CResult_VerifiedInvoiceRequestNoneZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::lightning::offers::invoice_request::VerifiedInvoiceRequest, ()>> for CResult_VerifiedInvoiceRequestNoneZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::offers::invoice_request::VerifiedInvoiceRequest, ()>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer, ()>> for CResult_InvoiceRequestVerifiedFromOfferNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer, ()>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_VerifiedInvoiceRequestNoneZPtr { result }
+			CResult_InvoiceRequestVerifiedFromOfferNoneZPtr { result }
 		} else {
 			let _ = unsafe { Box::from_raw(o.contents.err) };
 			o.contents.err = core::ptr::null_mut();
-			CResult_VerifiedInvoiceRequestNoneZPtr { err: core::ptr::null_mut() }
+			CResult_InvoiceRequestVerifiedFromOfferNoneZPtr { err: core::ptr::null_mut() }
 		};
 		Self {
 			contents,
@@ -16673,23 +17754,6 @@ impl From<crate::c_types::CResultTempl<crate::lightning::offers::invoice_request
 		}
 	}
 }
-impl Clone for CResult_VerifiedInvoiceRequestNoneZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_VerifiedInvoiceRequestNoneZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::offers::invoice_request::VerifiedInvoiceRequest>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_VerifiedInvoiceRequestNoneZPtr {
-				err: core::ptr::null_mut()
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_VerifiedInvoiceRequestNoneZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_VerifiedInvoiceRequestNoneZ_clone(orig: &CResult_VerifiedInvoiceRequestNoneZ) -> CResult_VerifiedInvoiceRequestNoneZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_InvoiceWithDerivedSigningPubkeyBuilderBolt12SemanticErrorZ
 pub union CResult_InvoiceWithDerivedSigningPubkeyBuilderBolt12SemanticErrorZPtr {
@@ -16962,125 +18026,29 @@ impl Clone for CResult_InvoiceRequestFieldsDecodeErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_InvoiceRequestFieldsDecodeErrorZ_clone(orig: &CResult_InvoiceRequestFieldsDecodeErrorZ) -> CResult_InvoiceRequestFieldsDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
-/// The contents of CResult_CVec_u8ZIOErrorZ
-pub union CResult_CVec_u8ZIOErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::CVec_u8Z,
-	/// A pointer to the contents in the error state.
-	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::c_types::IOError,
-}
-#[repr(C)]
-/// A CResult_CVec_u8ZIOErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::CVec_u8Z on success and a crate::c_types::IOError on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_CVec_u8ZIOErrorZ {
-	/// The contents of this CResult_CVec_u8ZIOErrorZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_CVec_u8ZIOErrorZPtr,
-	/// Whether this CResult_CVec_u8ZIOErrorZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_u8ZIOErrorZ in the success state.
-pub extern "C" fn CResult_CVec_u8ZIOErrorZ_ok(o: crate::c_types::derived::CVec_u8Z) -> CResult_CVec_u8ZIOErrorZ {
-	CResult_CVec_u8ZIOErrorZ {
-		contents: CResult_CVec_u8ZIOErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_u8ZIOErrorZ in the error state.
-pub extern "C" fn CResult_CVec_u8ZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_u8ZIOErrorZ {
-	CResult_CVec_u8ZIOErrorZ {
-		contents: CResult_CVec_u8ZIOErrorZPtr {
-			err: Box::into_raw(Box::new(e)),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_CVec_u8ZIOErrorZ_is_ok(o: &CResult_CVec_u8ZIOErrorZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_CVec_u8ZIOErrorZ.
-pub extern "C" fn CResult_CVec_u8ZIOErrorZ_free(_res: CResult_CVec_u8ZIOErrorZ) { }
-impl Drop for CResult_CVec_u8ZIOErrorZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-			if unsafe { !(self.contents.err as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.err) };
-			}
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_u8Z, crate::c_types::IOError>> for CResult_CVec_u8ZIOErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_u8Z, crate::c_types::IOError>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_CVec_u8ZIOErrorZPtr { result }
-		} else {
-			let err = unsafe { o.contents.err };
-			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_CVec_u8ZIOErrorZPtr { err }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_CVec_u8ZIOErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_CVec_u8ZIOErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_u8Z>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_CVec_u8ZIOErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_u8ZIOErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_CVec_u8ZIOErrorZ_clone(orig: &CResult_CVec_u8ZIOErrorZ) -> CResult_CVec_u8ZIOErrorZ { Clone::clone(&orig) }
-#[repr(C)]
-/// A dynamically-allocated array of crate::c_types::Strs of arbitrary size.
+/// A dynamically-allocated array of crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZs of arbitrary size.
 /// This corresponds to std::vector in C++
-pub struct CVec_StrZ {
+pub struct CVec_C2Tuple_BlockLocatorChannelMonitorZZ {
 	/// The elements in the array.
 	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::c_types::Str,
+	pub data: *mut crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ,
 	/// The number of elements pointed to by `data`.
 	pub datalen: usize
 }
-impl CVec_StrZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::Str> {
+impl CVec_C2Tuple_BlockLocatorChannelMonitorZZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ> {
 		if self.datalen == 0 { return Vec::new(); }
 		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
 		self.data = core::ptr::null_mut();
 		self.datalen = 0;
 		ret
 	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::Str] {
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ] {
 		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
 	}
 }
-impl From<Vec<crate::c_types::Str>> for CVec_StrZ {
-	fn from(v: Vec<crate::c_types::Str>) -> Self {
+impl From<Vec<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ>> for CVec_C2Tuple_BlockLocatorChannelMonitorZZ {
+	fn from(v: Vec<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ>) -> Self {
 		let datalen = v.len();
 		let data = Box::into_raw(v.into_boxed_slice());
 		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
@@ -17088,14 +18056,14 @@ impl From<Vec<crate::c_types::Str>> for CVec_StrZ {
 }
 #[no_mangle]
 /// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_StrZ_free(_res: CVec_StrZ) { }
-impl Drop for CVec_StrZ {
+pub extern "C" fn CVec_C2Tuple_BlockLocatorChannelMonitorZZ_free(_res: CVec_C2Tuple_BlockLocatorChannelMonitorZZ) { }
+impl Drop for CVec_C2Tuple_BlockLocatorChannelMonitorZZ {
 	fn drop(&mut self) {
 		if self.datalen == 0 { return; }
 		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
 	}
 }
-impl Clone for CVec_StrZ {
+impl Clone for CVec_C2Tuple_BlockLocatorChannelMonitorZZ {
 	fn clone(&self) -> Self {
 		let mut res = Vec::new();
 		if self.datalen == 0 { return Self::from(res); }
@@ -17104,41 +18072,41 @@ impl Clone for CVec_StrZ {
 	}
 }
 #[repr(C)]
-/// The contents of CResult_CVec_StrZIOErrorZ
-pub union CResult_CVec_StrZIOErrorZPtr {
+/// The contents of CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ
+pub union CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::CVec_StrZ,
+	pub result: *mut crate::c_types::derived::CVec_C2Tuple_BlockLocatorChannelMonitorZZ,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
 	pub err: *mut crate::c_types::IOError,
 }
 #[repr(C)]
-/// A CResult_CVec_StrZIOErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::CVec_StrZ on success and a crate::c_types::IOError on failure.
+/// A CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::CVec_C2Tuple_BlockLocatorChannelMonitorZZ on success and a crate::c_types::IOError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_CVec_StrZIOErrorZ {
-	/// The contents of this CResult_CVec_StrZIOErrorZ, accessible via either
+pub struct CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
+	/// The contents of this CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_CVec_StrZIOErrorZPtr,
-	/// Whether this CResult_CVec_StrZIOErrorZ represents a success state.
+	pub contents: CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr,
+	/// Whether this CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_CVec_StrZIOErrorZ in the success state.
-pub extern "C" fn CResult_CVec_StrZIOErrorZ_ok(o: crate::c_types::derived::CVec_StrZ) -> CResult_CVec_StrZIOErrorZ {
-	CResult_CVec_StrZIOErrorZ {
-		contents: CResult_CVec_StrZIOErrorZPtr {
+/// Creates a new CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ in the success state.
+pub extern "C" fn CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ_ok(o: crate::c_types::derived::CVec_C2Tuple_BlockLocatorChannelMonitorZZ) -> CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
+	CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
+		contents: CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_CVec_StrZIOErrorZ in the error state.
-pub extern "C" fn CResult_CVec_StrZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_StrZIOErrorZ {
-	CResult_CVec_StrZIOErrorZ {
-		contents: CResult_CVec_StrZIOErrorZPtr {
+/// Creates a new CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ in the error state.
+pub extern "C" fn CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
+	CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
+		contents: CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -17146,13 +18114,13 @@ pub extern "C" fn CResult_CVec_StrZIOErrorZ_err(e: crate::c_types::IOError) -> C
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_CVec_StrZIOErrorZ_is_ok(o: &CResult_CVec_StrZIOErrorZ) -> bool {
+pub extern "C" fn CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ_is_ok(o: &CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_CVec_StrZIOErrorZ.
-pub extern "C" fn CResult_CVec_StrZIOErrorZ_free(_res: CResult_CVec_StrZIOErrorZ) { }
-impl Drop for CResult_CVec_StrZIOErrorZ {
+/// Frees any resources used by the CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ.
+pub extern "C" fn CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ_free(_res: CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ) { }
+impl Drop for CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -17165,16 +18133,16 @@ impl Drop for CResult_CVec_StrZIOErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_StrZ, crate::c_types::IOError>> for CResult_CVec_StrZIOErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_StrZ, crate::c_types::IOError>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_C2Tuple_BlockLocatorChannelMonitorZZ, crate::c_types::IOError>> for CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_C2Tuple_BlockLocatorChannelMonitorZZ, crate::c_types::IOError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_CVec_StrZIOErrorZPtr { result }
+			CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr { result }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_CVec_StrZIOErrorZPtr { err }
+			CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -17182,151 +18150,59 @@ impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_StrZ, crate
 		}
 	}
 }
-impl Clone for CResult_CVec_StrZIOErrorZ {
+impl Clone for CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
 	fn clone(&self) -> Self {
 		if self.result_ok {
-			Self { result_ok: true, contents: CResult_CVec_StrZIOErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_StrZ>::clone(unsafe { &*self.contents.result })))
+			Self { result_ok: true, contents: CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_C2Tuple_BlockLocatorChannelMonitorZZ>::clone(unsafe { &*self.contents.result })))
 			} }
 		} else {
-			Self { result_ok: false, contents: CResult_CVec_StrZIOErrorZPtr {
+			Self { result_ok: false, contents: CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZPtr {
 				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
 			} }
 		}
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_CVec_StrZIOErrorZ which has the same data as `orig`
+/// Creates a new CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_CVec_StrZIOErrorZ_clone(orig: &CResult_CVec_StrZIOErrorZ) -> CResult_CVec_StrZIOErrorZ { Clone::clone(&orig) }
+pub extern "C" fn CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ_clone(orig: &CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ) -> CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ { Clone::clone(&orig) }
 #[repr(C)]
-/// A tuple of 3 elements. See the individual fields for the types contained.
-pub struct C3Tuple_StrStrStrZ {
-	/// The element at position 0
-	pub a: crate::c_types::Str,
-	/// The element at position 1
-	pub b: crate::c_types::Str,
-	/// The element at position 2
-	pub c: crate::c_types::Str,
-}
-impl From<(crate::c_types::Str, crate::c_types::Str, crate::c_types::Str)> for C3Tuple_StrStrStrZ {
-	fn from (tup: (crate::c_types::Str, crate::c_types::Str, crate::c_types::Str)) -> Self {
-		Self {
-			a: tup.0,
-			b: tup.1,
-			c: tup.2,
-		}
-	}
-}
-impl C3Tuple_StrStrStrZ {
-	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::Str, crate::c_types::Str, crate::c_types::Str) {
-		(self.a, self.b, self.c)
-	}
-}
-impl Clone for C3Tuple_StrStrStrZ {
-	fn clone(&self) -> Self {
-		Self {
-			a: Clone::clone(&self.a),
-			b: Clone::clone(&self.b),
-			c: Clone::clone(&self.c),
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new tuple which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn C3Tuple_StrStrStrZ_clone(orig: &C3Tuple_StrStrStrZ) -> C3Tuple_StrStrStrZ { Clone::clone(&orig) }
-/// Creates a new C3Tuple_StrStrStrZ from the contained elements.
-#[no_mangle]
-pub extern "C" fn C3Tuple_StrStrStrZ_new(a: crate::c_types::Str, b: crate::c_types::Str, c: crate::c_types::Str) -> C3Tuple_StrStrStrZ {
-	C3Tuple_StrStrStrZ { a, b, c, }
-}
-
-#[no_mangle]
-/// Frees any resources used by the C3Tuple_StrStrStrZ.
-pub extern "C" fn C3Tuple_StrStrStrZ_free(_res: C3Tuple_StrStrStrZ) { }
-#[repr(C)]
-/// A dynamically-allocated array of crate::c_types::derived::C3Tuple_StrStrStrZs of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_C3Tuple_StrStrStrZZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::c_types::derived::C3Tuple_StrStrStrZ,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
-}
-impl CVec_C3Tuple_StrStrStrZZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C3Tuple_StrStrStrZ> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C3Tuple_StrStrStrZ] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
-	}
-}
-impl From<Vec<crate::c_types::derived::C3Tuple_StrStrStrZ>> for CVec_C3Tuple_StrStrStrZZ {
-	fn from(v: Vec<crate::c_types::derived::C3Tuple_StrStrStrZ>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
-	}
-}
-#[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_C3Tuple_StrStrStrZZ_free(_res: CVec_C3Tuple_StrStrStrZZ) { }
-impl Drop for CVec_C3Tuple_StrStrStrZZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_C3Tuple_StrStrStrZZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
-#[repr(C)]
-/// The contents of CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ
-pub union CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+/// The contents of CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ
+pub union CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ,
+	pub result: *mut crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
 	pub err: *mut crate::c_types::IOError,
 }
 #[repr(C)]
-/// A CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ on success and a crate::c_types::IOError on failure.
+/// A CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ on success and a crate::c_types::IOError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
-	/// The contents of this CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ, accessible via either
+pub struct CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
+	/// The contents of this CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr,
-	/// Whether this CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ represents a success state.
+	pub contents: CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr,
+	/// Whether this CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ in the success state.
-pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_ok(o: crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ) -> CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
-	CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
-		contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ in the success state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ_ok(o: crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ) -> CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
+	CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ in the error state.
-pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
-	CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
-		contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ in the error state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
+	CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -17334,13 +18210,13 @@ pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_err(e: crate::c_types
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_is_ok(o: &CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ) -> bool {
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ_is_ok(o: &CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ.
-pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_free(_res: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ) { }
-impl Drop for CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+/// Frees any resources used by the CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ_free(_res: CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ) { }
+impl Drop for CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -17353,16 +18229,16 @@ impl Drop for CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ, crate::c_types::IOError>> for CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ, crate::c_types::IOError>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ, crate::c_types::IOError>> for CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ, crate::c_types::IOError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr { result }
+			CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr { result }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr { err }
+			CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -17370,261 +18246,23 @@ impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_C3Tuple_Str
 		}
 	}
 }
-impl Clone for CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+impl Clone for CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
 	fn clone(&self) -> Self {
 		if self.result_ok {
-			Self { result_ok: true, contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_C3Tuple_StrStrStrZZ>::clone(unsafe { &*self.contents.result })))
+			Self { result_ok: true, contents: CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::C2Tuple_BlockLocatorChannelMonitorZ>::clone(unsafe { &*self.contents.result })))
 			} }
 		} else {
-			Self { result_ok: false, contents: CResult_CVec_C3Tuple_StrStrStrZZIOErrorZPtr {
+			Self { result_ok: false, contents: CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZPtr {
 				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
 			} }
 		}
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ which has the same data as `orig`
+/// Creates a new CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ_clone(orig: &CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ) -> CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ { Clone::clone(&orig) }
-#[repr(C)]
-/// A dynamically-allocated array of crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZs of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
-}
-impl CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
-	}
-}
-impl From<Vec<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ>> for CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ {
-	fn from(v: Vec<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
-	}
-}
-#[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ_free(_res: CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ) { }
-impl Drop for CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
-#[repr(C)]
-/// The contents of CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ
-pub union CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ,
-	/// A pointer to the contents in the error state.
-	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::c_types::IOError,
-}
-#[repr(C)]
-/// A CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ on success and a crate::c_types::IOError on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-	/// The contents of this CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr,
-	/// Whether this CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ in the success state.
-pub extern "C" fn CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ_ok(o: crate::c_types::derived::CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ) -> CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-	CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-		contents: CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ in the error state.
-pub extern "C" fn CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-	CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-		contents: CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr {
-			err: Box::into_raw(Box::new(e)),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ_is_ok(o: &CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ.
-pub extern "C" fn CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ_free(_res: CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ) { }
-impl Drop for CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-			if unsafe { !(self.contents.err as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.err) };
-			}
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ, crate::c_types::IOError>> for CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ, crate::c_types::IOError>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr { result }
-		} else {
-			let err = unsafe { o.contents.err };
-			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr { err }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZ>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ_clone(orig: &CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ) -> CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ { Clone::clone(&orig) }
-#[repr(C)]
-/// The contents of CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ
-pub union CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ,
-	/// A pointer to the contents in the error state.
-	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::c_types::IOError,
-}
-#[repr(C)]
-/// A CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ on success and a crate::c_types::IOError on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-	/// The contents of this CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr,
-	/// Whether this CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ in the success state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ_ok(o: crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ) -> CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-	CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ in the error state.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ_err(e: crate::c_types::IOError) -> CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-	CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-		contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr {
-			err: Box::into_raw(Box::new(e)),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ_is_ok(o: &CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ_free(_res: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ) { }
-impl Drop for CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-			if unsafe { !(self.contents.err as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.err) };
-			}
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ, crate::c_types::IOError>> for CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ, crate::c_types::IOError>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr { result }
-		} else {
-			let err = unsafe { o.contents.err };
-			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr { err }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::C2Tuple_ThirtyTwoBytesChannelMonitorZ>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::c_types::IOError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ_clone(orig: &CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ) -> CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ { Clone::clone(&orig) }
+pub extern "C" fn CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ_clone(orig: &CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ) -> CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
 pub struct C2Tuple_ChannelIdu64Z {
@@ -24857,6 +25495,43 @@ impl Clone for CVec_OutboundHTLCDetailsZ {
 	}
 }
 #[repr(C)]
+#[derive(Clone)]
+/// An enum which can either contain a crate::c_types::TxOut or not
+pub enum COption_TxOutZ {
+	/// When we're in this state, this COption_TxOutZ contains a crate::c_types::TxOut
+	Some(crate::c_types::TxOut),
+	/// When we're in this state, this COption_TxOutZ contains nothing
+	None
+}
+impl COption_TxOutZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::TxOut {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_TxOutZ containing a crate::c_types::TxOut
+pub extern "C" fn COption_TxOutZ_some(o: crate::c_types::TxOut) -> COption_TxOutZ {
+	COption_TxOutZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_TxOutZ containing nothing
+pub extern "C" fn COption_TxOutZ_none() -> COption_TxOutZ {
+	COption_TxOutZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::c_types::TxOut, if we are in the Some state
+pub extern "C" fn COption_TxOutZ_free(_res: COption_TxOutZ) { }
+#[no_mangle]
+/// Creates a new COption_TxOutZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn COption_TxOutZ_clone(orig: &COption_TxOutZ) -> COption_TxOutZ { Clone::clone(&orig) }
+#[repr(C)]
 /// The contents of CResult_ChannelDetailsDecodeErrorZ
 pub union CResult_ChannelDetailsDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
@@ -24952,6 +25627,436 @@ impl Clone for CResult_ChannelDetailsDecodeErrorZ {
 /// Creates a new CResult_ChannelDetailsDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_ChannelDetailsDecodeErrorZ_clone(orig: &CResult_ChannelDetailsDecodeErrorZ) -> CResult_ChannelDetailsDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::ln::channel_state::SpliceCandidateDetailss of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_SpliceCandidateDetailsZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::ln::channel_state::SpliceCandidateDetails,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_SpliceCandidateDetailsZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::ln::channel_state::SpliceCandidateDetails> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::ln::channel_state::SpliceCandidateDetails] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::ln::channel_state::SpliceCandidateDetails>> for CVec_SpliceCandidateDetailsZ {
+	fn from(v: Vec<crate::lightning::ln::channel_state::SpliceCandidateDetails>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_SpliceCandidateDetailsZ_free(_res: CVec_SpliceCandidateDetailsZ) { }
+impl Drop for CVec_SpliceCandidateDetailsZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_SpliceCandidateDetailsZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// The contents of CResult_SpliceDetailsDecodeErrorZ
+pub union CResult_SpliceDetailsDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::channel_state::SpliceDetails,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_SpliceDetailsDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::channel_state::SpliceDetails on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_SpliceDetailsDecodeErrorZ {
+	/// The contents of this CResult_SpliceDetailsDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_SpliceDetailsDecodeErrorZPtr,
+	/// Whether this CResult_SpliceDetailsDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceDetailsDecodeErrorZ in the success state.
+pub extern "C" fn CResult_SpliceDetailsDecodeErrorZ_ok(o: crate::lightning::ln::channel_state::SpliceDetails) -> CResult_SpliceDetailsDecodeErrorZ {
+	CResult_SpliceDetailsDecodeErrorZ {
+		contents: CResult_SpliceDetailsDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceDetailsDecodeErrorZ in the error state.
+pub extern "C" fn CResult_SpliceDetailsDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_SpliceDetailsDecodeErrorZ {
+	CResult_SpliceDetailsDecodeErrorZ {
+		contents: CResult_SpliceDetailsDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_SpliceDetailsDecodeErrorZ_is_ok(o: &CResult_SpliceDetailsDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_SpliceDetailsDecodeErrorZ.
+pub extern "C" fn CResult_SpliceDetailsDecodeErrorZ_free(_res: CResult_SpliceDetailsDecodeErrorZ) { }
+impl Drop for CResult_SpliceDetailsDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::channel_state::SpliceDetails, crate::lightning::ln::msgs::DecodeError>> for CResult_SpliceDetailsDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::channel_state::SpliceDetails, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_SpliceDetailsDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_SpliceDetailsDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_SpliceDetailsDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_SpliceDetailsDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::ln::channel_state::SpliceDetails>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_SpliceDetailsDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceDetailsDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_SpliceDetailsDecodeErrorZ_clone(orig: &CResult_SpliceDetailsDecodeErrorZ) -> CResult_SpliceDetailsDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_SpliceCandidateDetailsDecodeErrorZ
+pub union CResult_SpliceCandidateDetailsDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::channel_state::SpliceCandidateDetails,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_SpliceCandidateDetailsDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::channel_state::SpliceCandidateDetails on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_SpliceCandidateDetailsDecodeErrorZ {
+	/// The contents of this CResult_SpliceCandidateDetailsDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_SpliceCandidateDetailsDecodeErrorZPtr,
+	/// Whether this CResult_SpliceCandidateDetailsDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceCandidateDetailsDecodeErrorZ in the success state.
+pub extern "C" fn CResult_SpliceCandidateDetailsDecodeErrorZ_ok(o: crate::lightning::ln::channel_state::SpliceCandidateDetails) -> CResult_SpliceCandidateDetailsDecodeErrorZ {
+	CResult_SpliceCandidateDetailsDecodeErrorZ {
+		contents: CResult_SpliceCandidateDetailsDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceCandidateDetailsDecodeErrorZ in the error state.
+pub extern "C" fn CResult_SpliceCandidateDetailsDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_SpliceCandidateDetailsDecodeErrorZ {
+	CResult_SpliceCandidateDetailsDecodeErrorZ {
+		contents: CResult_SpliceCandidateDetailsDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_SpliceCandidateDetailsDecodeErrorZ_is_ok(o: &CResult_SpliceCandidateDetailsDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_SpliceCandidateDetailsDecodeErrorZ.
+pub extern "C" fn CResult_SpliceCandidateDetailsDecodeErrorZ_free(_res: CResult_SpliceCandidateDetailsDecodeErrorZ) { }
+impl Drop for CResult_SpliceCandidateDetailsDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::channel_state::SpliceCandidateDetails, crate::lightning::ln::msgs::DecodeError>> for CResult_SpliceCandidateDetailsDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::channel_state::SpliceCandidateDetails, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_SpliceCandidateDetailsDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_SpliceCandidateDetailsDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_SpliceCandidateDetailsDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_SpliceCandidateDetailsDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::ln::channel_state::SpliceCandidateDetails>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_SpliceCandidateDetailsDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceCandidateDetailsDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_SpliceCandidateDetailsDecodeErrorZ_clone(orig: &CResult_SpliceCandidateDetailsDecodeErrorZ) -> CResult_SpliceCandidateDetailsDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_SpliceCandidateStatusDecodeErrorZ
+pub union CResult_SpliceCandidateStatusDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::channel_state::SpliceCandidateStatus,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_SpliceCandidateStatusDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::channel_state::SpliceCandidateStatus on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_SpliceCandidateStatusDecodeErrorZ {
+	/// The contents of this CResult_SpliceCandidateStatusDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_SpliceCandidateStatusDecodeErrorZPtr,
+	/// Whether this CResult_SpliceCandidateStatusDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceCandidateStatusDecodeErrorZ in the success state.
+pub extern "C" fn CResult_SpliceCandidateStatusDecodeErrorZ_ok(o: crate::lightning::ln::channel_state::SpliceCandidateStatus) -> CResult_SpliceCandidateStatusDecodeErrorZ {
+	CResult_SpliceCandidateStatusDecodeErrorZ {
+		contents: CResult_SpliceCandidateStatusDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceCandidateStatusDecodeErrorZ in the error state.
+pub extern "C" fn CResult_SpliceCandidateStatusDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_SpliceCandidateStatusDecodeErrorZ {
+	CResult_SpliceCandidateStatusDecodeErrorZ {
+		contents: CResult_SpliceCandidateStatusDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_SpliceCandidateStatusDecodeErrorZ_is_ok(o: &CResult_SpliceCandidateStatusDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_SpliceCandidateStatusDecodeErrorZ.
+pub extern "C" fn CResult_SpliceCandidateStatusDecodeErrorZ_free(_res: CResult_SpliceCandidateStatusDecodeErrorZ) { }
+impl Drop for CResult_SpliceCandidateStatusDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::channel_state::SpliceCandidateStatus, crate::lightning::ln::msgs::DecodeError>> for CResult_SpliceCandidateStatusDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::channel_state::SpliceCandidateStatus, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_SpliceCandidateStatusDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_SpliceCandidateStatusDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_SpliceCandidateStatusDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_SpliceCandidateStatusDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::ln::channel_state::SpliceCandidateStatus>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_SpliceCandidateStatusDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SpliceCandidateStatusDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_SpliceCandidateStatusDecodeErrorZ_clone(orig: &CResult_SpliceCandidateStatusDecodeErrorZ) -> CResult_SpliceCandidateStatusDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_ConfirmedSpliceCandidateDecodeErrorZ
+pub union CResult_ConfirmedSpliceCandidateDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::channel_state::ConfirmedSpliceCandidate,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_ConfirmedSpliceCandidateDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::channel_state::ConfirmedSpliceCandidate on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+	/// The contents of this CResult_ConfirmedSpliceCandidateDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_ConfirmedSpliceCandidateDecodeErrorZPtr,
+	/// Whether this CResult_ConfirmedSpliceCandidateDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedSpliceCandidateDecodeErrorZ in the success state.
+pub extern "C" fn CResult_ConfirmedSpliceCandidateDecodeErrorZ_ok(o: crate::lightning::ln::channel_state::ConfirmedSpliceCandidate) -> CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+	CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+		contents: CResult_ConfirmedSpliceCandidateDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedSpliceCandidateDecodeErrorZ in the error state.
+pub extern "C" fn CResult_ConfirmedSpliceCandidateDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+	CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+		contents: CResult_ConfirmedSpliceCandidateDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_ConfirmedSpliceCandidateDecodeErrorZ_is_ok(o: &CResult_ConfirmedSpliceCandidateDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_ConfirmedSpliceCandidateDecodeErrorZ.
+pub extern "C" fn CResult_ConfirmedSpliceCandidateDecodeErrorZ_free(_res: CResult_ConfirmedSpliceCandidateDecodeErrorZ) { }
+impl Drop for CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate, crate::lightning::ln::msgs::DecodeError>> for CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_ConfirmedSpliceCandidateDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_ConfirmedSpliceCandidateDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_ConfirmedSpliceCandidateDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_ConfirmedSpliceCandidateDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedSpliceCandidateDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_ConfirmedSpliceCandidateDecodeErrorZ_clone(orig: &CResult_ConfirmedSpliceCandidateDecodeErrorZ) -> CResult_ConfirmedSpliceCandidateDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_ChannelShutdownStateDecodeErrorZ
 pub union CResult_ChannelShutdownStateDecodeErrorZPtr {
@@ -25933,6 +27038,612 @@ impl Clone for CResult_StaticInvoiceDecodeErrorZ {
 /// Creates a new CResult_StaticInvoiceDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_StaticInvoiceDecodeErrorZ_clone(orig: &CResult_StaticInvoiceDecodeErrorZ) -> CResult_StaticInvoiceDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_UtxoDecodeErrorZ
+pub union CResult_UtxoDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::util::wallet_utils::Utxo,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_UtxoDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::util::wallet_utils::Utxo on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_UtxoDecodeErrorZ {
+	/// The contents of this CResult_UtxoDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_UtxoDecodeErrorZPtr,
+	/// Whether this CResult_UtxoDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_UtxoDecodeErrorZ in the success state.
+pub extern "C" fn CResult_UtxoDecodeErrorZ_ok(o: crate::lightning::util::wallet_utils::Utxo) -> CResult_UtxoDecodeErrorZ {
+	CResult_UtxoDecodeErrorZ {
+		contents: CResult_UtxoDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_UtxoDecodeErrorZ in the error state.
+pub extern "C" fn CResult_UtxoDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_UtxoDecodeErrorZ {
+	CResult_UtxoDecodeErrorZ {
+		contents: CResult_UtxoDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_UtxoDecodeErrorZ_is_ok(o: &CResult_UtxoDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_UtxoDecodeErrorZ.
+pub extern "C" fn CResult_UtxoDecodeErrorZ_free(_res: CResult_UtxoDecodeErrorZ) { }
+impl Drop for CResult_UtxoDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::Utxo, crate::lightning::ln::msgs::DecodeError>> for CResult_UtxoDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::Utxo, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_UtxoDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_UtxoDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_UtxoDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_UtxoDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::util::wallet_utils::Utxo>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_UtxoDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_UtxoDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_UtxoDecodeErrorZ_clone(orig: &CResult_UtxoDecodeErrorZ) -> CResult_UtxoDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_ConfirmedUtxoDecodeErrorZ
+pub union CResult_ConfirmedUtxoDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::util::wallet_utils::ConfirmedUtxo,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_ConfirmedUtxoDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::util::wallet_utils::ConfirmedUtxo on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_ConfirmedUtxoDecodeErrorZ {
+	/// The contents of this CResult_ConfirmedUtxoDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_ConfirmedUtxoDecodeErrorZPtr,
+	/// Whether this CResult_ConfirmedUtxoDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedUtxoDecodeErrorZ in the success state.
+pub extern "C" fn CResult_ConfirmedUtxoDecodeErrorZ_ok(o: crate::lightning::util::wallet_utils::ConfirmedUtxo) -> CResult_ConfirmedUtxoDecodeErrorZ {
+	CResult_ConfirmedUtxoDecodeErrorZ {
+		contents: CResult_ConfirmedUtxoDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedUtxoDecodeErrorZ in the error state.
+pub extern "C" fn CResult_ConfirmedUtxoDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_ConfirmedUtxoDecodeErrorZ {
+	CResult_ConfirmedUtxoDecodeErrorZ {
+		contents: CResult_ConfirmedUtxoDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_ConfirmedUtxoDecodeErrorZ_is_ok(o: &CResult_ConfirmedUtxoDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_ConfirmedUtxoDecodeErrorZ.
+pub extern "C" fn CResult_ConfirmedUtxoDecodeErrorZ_free(_res: CResult_ConfirmedUtxoDecodeErrorZ) { }
+impl Drop for CResult_ConfirmedUtxoDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::ConfirmedUtxo, crate::lightning::ln::msgs::DecodeError>> for CResult_ConfirmedUtxoDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::ConfirmedUtxo, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_ConfirmedUtxoDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_ConfirmedUtxoDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_ConfirmedUtxoDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_ConfirmedUtxoDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::util::wallet_utils::ConfirmedUtxo>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_ConfirmedUtxoDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedUtxoDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_ConfirmedUtxoDecodeErrorZ_clone(orig: &CResult_ConfirmedUtxoDecodeErrorZ) -> CResult_ConfirmedUtxoDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_ConfirmedUtxoNoneZ
+pub union CResult_ConfirmedUtxoNoneZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::util::wallet_utils::ConfirmedUtxo,
+	/// Note that this value is always NULL, as there are no contents in the Err variant
+	pub err: *mut core::ffi::c_void,
+}
+#[repr(C)]
+/// A CResult_ConfirmedUtxoNoneZ represents the result of a fallible operation,
+/// containing a crate::lightning::util::wallet_utils::ConfirmedUtxo on success and a () on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_ConfirmedUtxoNoneZ {
+	/// The contents of this CResult_ConfirmedUtxoNoneZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_ConfirmedUtxoNoneZPtr,
+	/// Whether this CResult_ConfirmedUtxoNoneZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedUtxoNoneZ in the success state.
+pub extern "C" fn CResult_ConfirmedUtxoNoneZ_ok(o: crate::lightning::util::wallet_utils::ConfirmedUtxo) -> CResult_ConfirmedUtxoNoneZ {
+	CResult_ConfirmedUtxoNoneZ {
+		contents: CResult_ConfirmedUtxoNoneZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedUtxoNoneZ in the error state.
+pub extern "C" fn CResult_ConfirmedUtxoNoneZ_err() -> CResult_ConfirmedUtxoNoneZ {
+	CResult_ConfirmedUtxoNoneZ {
+		contents: CResult_ConfirmedUtxoNoneZPtr {
+			err: core::ptr::null_mut(),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_ConfirmedUtxoNoneZ_is_ok(o: &CResult_ConfirmedUtxoNoneZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_ConfirmedUtxoNoneZ.
+pub extern "C" fn CResult_ConfirmedUtxoNoneZ_free(_res: CResult_ConfirmedUtxoNoneZ) { }
+impl Drop for CResult_ConfirmedUtxoNoneZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::ConfirmedUtxo, ()>> for CResult_ConfirmedUtxoNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::ConfirmedUtxo, ()>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_ConfirmedUtxoNoneZPtr { result }
+		} else {
+			let _ = unsafe { Box::from_raw(o.contents.err) };
+			o.contents.err = core::ptr::null_mut();
+			CResult_ConfirmedUtxoNoneZPtr { err: core::ptr::null_mut() }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_ConfirmedUtxoNoneZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_ConfirmedUtxoNoneZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::util::wallet_utils::ConfirmedUtxo>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_ConfirmedUtxoNoneZPtr {
+				err: core::ptr::null_mut()
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ConfirmedUtxoNoneZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_ConfirmedUtxoNoneZ_clone(orig: &CResult_ConfirmedUtxoNoneZ) -> CResult_ConfirmedUtxoNoneZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::util::wallet_utils::ConfirmedUtxos of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_ConfirmedUtxoZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::util::wallet_utils::ConfirmedUtxo,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_ConfirmedUtxoZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::util::wallet_utils::ConfirmedUtxo> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::util::wallet_utils::ConfirmedUtxo] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::util::wallet_utils::ConfirmedUtxo>> for CVec_ConfirmedUtxoZ {
+	fn from(v: Vec<crate::lightning::util::wallet_utils::ConfirmedUtxo>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_ConfirmedUtxoZ_free(_res: CVec_ConfirmedUtxoZ) { }
+impl Drop for CVec_ConfirmedUtxoZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_ConfirmedUtxoZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::util::wallet_utils::Utxos of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_UtxoZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::util::wallet_utils::Utxo,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_UtxoZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::util::wallet_utils::Utxo> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::util::wallet_utils::Utxo] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::util::wallet_utils::Utxo>> for CVec_UtxoZ {
+	fn from(v: Vec<crate::lightning::util::wallet_utils::Utxo>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_UtxoZ_free(_res: CVec_UtxoZ) { }
+impl Drop for CVec_UtxoZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_UtxoZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// The contents of CResult_CVec_UtxoZNoneZ
+pub union CResult_CVec_UtxoZNoneZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::derived::CVec_UtxoZ,
+	/// Note that this value is always NULL, as there are no contents in the Err variant
+	pub err: *mut core::ffi::c_void,
+}
+#[repr(C)]
+/// A CResult_CVec_UtxoZNoneZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::CVec_UtxoZ on success and a () on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_CVec_UtxoZNoneZ {
+	/// The contents of this CResult_CVec_UtxoZNoneZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_CVec_UtxoZNoneZPtr,
+	/// Whether this CResult_CVec_UtxoZNoneZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_UtxoZNoneZ in the success state.
+pub extern "C" fn CResult_CVec_UtxoZNoneZ_ok(o: crate::c_types::derived::CVec_UtxoZ) -> CResult_CVec_UtxoZNoneZ {
+	CResult_CVec_UtxoZNoneZ {
+		contents: CResult_CVec_UtxoZNoneZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_UtxoZNoneZ in the error state.
+pub extern "C" fn CResult_CVec_UtxoZNoneZ_err() -> CResult_CVec_UtxoZNoneZ {
+	CResult_CVec_UtxoZNoneZ {
+		contents: CResult_CVec_UtxoZNoneZPtr {
+			err: core::ptr::null_mut(),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_CVec_UtxoZNoneZ_is_ok(o: &CResult_CVec_UtxoZNoneZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_CVec_UtxoZNoneZ.
+pub extern "C" fn CResult_CVec_UtxoZNoneZ_free(_res: CResult_CVec_UtxoZNoneZ) { }
+impl Drop for CResult_CVec_UtxoZNoneZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::CVec_UtxoZ, ()>> for CResult_CVec_UtxoZNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::CVec_UtxoZ, ()>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_CVec_UtxoZNoneZPtr { result }
+		} else {
+			let _ = unsafe { Box::from_raw(o.contents.err) };
+			o.contents.err = core::ptr::null_mut();
+			CResult_CVec_UtxoZNoneZPtr { err: core::ptr::null_mut() }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_CVec_UtxoZNoneZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_CVec_UtxoZNoneZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::CVec_UtxoZ>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_CVec_UtxoZNoneZPtr {
+				err: core::ptr::null_mut()
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CVec_UtxoZNoneZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_CVec_UtxoZNoneZ_clone(orig: &CResult_CVec_UtxoZNoneZ) -> CResult_CVec_UtxoZNoneZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::util::wallet_utils::Inputs of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_InputZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::util::wallet_utils::Input,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_InputZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::util::wallet_utils::Input> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::util::wallet_utils::Input] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::util::wallet_utils::Input>> for CVec_InputZ {
+	fn from(v: Vec<crate::lightning::util::wallet_utils::Input>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_InputZ_free(_res: CVec_InputZ) { }
+impl Drop for CVec_InputZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_InputZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// The contents of CResult_CoinSelectionNoneZ
+pub union CResult_CoinSelectionNoneZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::util::wallet_utils::CoinSelection,
+	/// Note that this value is always NULL, as there are no contents in the Err variant
+	pub err: *mut core::ffi::c_void,
+}
+#[repr(C)]
+/// A CResult_CoinSelectionNoneZ represents the result of a fallible operation,
+/// containing a crate::lightning::util::wallet_utils::CoinSelection on success and a () on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_CoinSelectionNoneZ {
+	/// The contents of this CResult_CoinSelectionNoneZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_CoinSelectionNoneZPtr,
+	/// Whether this CResult_CoinSelectionNoneZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_CoinSelectionNoneZ in the success state.
+pub extern "C" fn CResult_CoinSelectionNoneZ_ok(o: crate::lightning::util::wallet_utils::CoinSelection) -> CResult_CoinSelectionNoneZ {
+	CResult_CoinSelectionNoneZ {
+		contents: CResult_CoinSelectionNoneZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CoinSelectionNoneZ in the error state.
+pub extern "C" fn CResult_CoinSelectionNoneZ_err() -> CResult_CoinSelectionNoneZ {
+	CResult_CoinSelectionNoneZ {
+		contents: CResult_CoinSelectionNoneZPtr {
+			err: core::ptr::null_mut(),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_CoinSelectionNoneZ_is_ok(o: &CResult_CoinSelectionNoneZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_CoinSelectionNoneZ.
+pub extern "C" fn CResult_CoinSelectionNoneZ_free(_res: CResult_CoinSelectionNoneZ) { }
+impl Drop for CResult_CoinSelectionNoneZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::CoinSelection, ()>> for CResult_CoinSelectionNoneZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::util::wallet_utils::CoinSelection, ()>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_CoinSelectionNoneZPtr { result }
+		} else {
+			let _ = unsafe { Box::from_raw(o.contents.err) };
+			o.contents.err = core::ptr::null_mut();
+			CResult_CoinSelectionNoneZPtr { err: core::ptr::null_mut() }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_CoinSelectionNoneZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_CoinSelectionNoneZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::util::wallet_utils::CoinSelection>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_CoinSelectionNoneZPtr {
+				err: core::ptr::null_mut()
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_CoinSelectionNoneZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_CoinSelectionNoneZ_clone(orig: &CResult_CoinSelectionNoneZ) -> CResult_CoinSelectionNoneZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_OffersMessageDecodeErrorZ
 pub union CResult_OffersMessageDecodeErrorZPtr {
@@ -27397,29 +29108,29 @@ impl Clone for CResult_ShutdownScriptInvalidShutdownScriptZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_ShutdownScriptInvalidShutdownScriptZ_clone(orig: &CResult_ShutdownScriptInvalidShutdownScriptZ) -> CResult_ShutdownScriptInvalidShutdownScriptZ { Clone::clone(&orig) }
 #[repr(C)]
-/// A dynamically-allocated array of crate::c_types::Transactions of arbitrary size.
+/// A dynamically-allocated array of crate::c_types::derived::C2Tuple_PublicKeyChannelIdZs of arbitrary size.
 /// This corresponds to std::vector in C++
-pub struct CVec_TransactionZ {
+pub struct CVec_C2Tuple_PublicKeyChannelIdZZ {
 	/// The elements in the array.
 	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::c_types::Transaction,
+	pub data: *mut crate::c_types::derived::C2Tuple_PublicKeyChannelIdZ,
 	/// The number of elements pointed to by `data`.
 	pub datalen: usize
 }
-impl CVec_TransactionZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::Transaction> {
+impl CVec_C2Tuple_PublicKeyChannelIdZZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C2Tuple_PublicKeyChannelIdZ> {
 		if self.datalen == 0 { return Vec::new(); }
 		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
 		self.data = core::ptr::null_mut();
 		self.datalen = 0;
 		ret
 	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::Transaction] {
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C2Tuple_PublicKeyChannelIdZ] {
 		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
 	}
 }
-impl From<Vec<crate::c_types::Transaction>> for CVec_TransactionZ {
-	fn from(v: Vec<crate::c_types::Transaction>) -> Self {
+impl From<Vec<crate::c_types::derived::C2Tuple_PublicKeyChannelIdZ>> for CVec_C2Tuple_PublicKeyChannelIdZZ {
+	fn from(v: Vec<crate::c_types::derived::C2Tuple_PublicKeyChannelIdZ>) -> Self {
 		let datalen = v.len();
 		let data = Box::into_raw(v.into_boxed_slice());
 		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
@@ -27427,14 +29138,528 @@ impl From<Vec<crate::c_types::Transaction>> for CVec_TransactionZ {
 }
 #[no_mangle]
 /// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_TransactionZ_free(_res: CVec_TransactionZ) { }
-impl Drop for CVec_TransactionZ {
+pub extern "C" fn CVec_C2Tuple_PublicKeyChannelIdZZ_free(_res: CVec_C2Tuple_PublicKeyChannelIdZZ) { }
+impl Drop for CVec_C2Tuple_PublicKeyChannelIdZZ {
 	fn drop(&mut self) {
 		if self.datalen == 0 { return; }
 		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
 	}
 }
-impl Clone for CVec_TransactionZ {
+impl Clone for CVec_C2Tuple_PublicKeyChannelIdZZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::chain::chaininterface::FundingCandidates of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_FundingCandidateZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::chain::chaininterface::FundingCandidate,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_FundingCandidateZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::chain::chaininterface::FundingCandidate> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::chain::chaininterface::FundingCandidate] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::chain::chaininterface::FundingCandidate>> for CVec_FundingCandidateZ {
+	fn from(v: Vec<crate::lightning::chain::chaininterface::FundingCandidate>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_FundingCandidateZ_free(_res: CVec_FundingCandidateZ) { }
+impl Drop for CVec_FundingCandidateZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_FundingCandidateZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::chain::chaininterface::ChannelFundings of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_ChannelFundingZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::chain::chaininterface::ChannelFunding,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_ChannelFundingZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::chain::chaininterface::ChannelFunding> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::chain::chaininterface::ChannelFunding] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::chain::chaininterface::ChannelFunding>> for CVec_ChannelFundingZ {
+	fn from(v: Vec<crate::lightning::chain::chaininterface::ChannelFunding>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_ChannelFundingZ_free(_res: CVec_ChannelFundingZ) { }
+impl Drop for CVec_ChannelFundingZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_ChannelFundingZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// The contents of CResult_FundingCandidateDecodeErrorZ
+pub union CResult_FundingCandidateDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::chain::chaininterface::FundingCandidate,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_FundingCandidateDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::chain::chaininterface::FundingCandidate on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_FundingCandidateDecodeErrorZ {
+	/// The contents of this CResult_FundingCandidateDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_FundingCandidateDecodeErrorZPtr,
+	/// Whether this CResult_FundingCandidateDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_FundingCandidateDecodeErrorZ in the success state.
+pub extern "C" fn CResult_FundingCandidateDecodeErrorZ_ok(o: crate::lightning::chain::chaininterface::FundingCandidate) -> CResult_FundingCandidateDecodeErrorZ {
+	CResult_FundingCandidateDecodeErrorZ {
+		contents: CResult_FundingCandidateDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FundingCandidateDecodeErrorZ in the error state.
+pub extern "C" fn CResult_FundingCandidateDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_FundingCandidateDecodeErrorZ {
+	CResult_FundingCandidateDecodeErrorZ {
+		contents: CResult_FundingCandidateDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_FundingCandidateDecodeErrorZ_is_ok(o: &CResult_FundingCandidateDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_FundingCandidateDecodeErrorZ.
+pub extern "C" fn CResult_FundingCandidateDecodeErrorZ_free(_res: CResult_FundingCandidateDecodeErrorZ) { }
+impl Drop for CResult_FundingCandidateDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::chain::chaininterface::FundingCandidate, crate::lightning::ln::msgs::DecodeError>> for CResult_FundingCandidateDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::chain::chaininterface::FundingCandidate, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_FundingCandidateDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_FundingCandidateDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_FundingCandidateDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_FundingCandidateDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::chain::chaininterface::FundingCandidate>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_FundingCandidateDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FundingCandidateDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_FundingCandidateDecodeErrorZ_clone(orig: &CResult_FundingCandidateDecodeErrorZ) -> CResult_FundingCandidateDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_ChannelFundingDecodeErrorZ
+pub union CResult_ChannelFundingDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::chain::chaininterface::ChannelFunding,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_ChannelFundingDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::chain::chaininterface::ChannelFunding on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_ChannelFundingDecodeErrorZ {
+	/// The contents of this CResult_ChannelFundingDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_ChannelFundingDecodeErrorZPtr,
+	/// Whether this CResult_ChannelFundingDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_ChannelFundingDecodeErrorZ in the success state.
+pub extern "C" fn CResult_ChannelFundingDecodeErrorZ_ok(o: crate::lightning::chain::chaininterface::ChannelFunding) -> CResult_ChannelFundingDecodeErrorZ {
+	CResult_ChannelFundingDecodeErrorZ {
+		contents: CResult_ChannelFundingDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ChannelFundingDecodeErrorZ in the error state.
+pub extern "C" fn CResult_ChannelFundingDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_ChannelFundingDecodeErrorZ {
+	CResult_ChannelFundingDecodeErrorZ {
+		contents: CResult_ChannelFundingDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_ChannelFundingDecodeErrorZ_is_ok(o: &CResult_ChannelFundingDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_ChannelFundingDecodeErrorZ.
+pub extern "C" fn CResult_ChannelFundingDecodeErrorZ_free(_res: CResult_ChannelFundingDecodeErrorZ) { }
+impl Drop for CResult_ChannelFundingDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::chain::chaininterface::ChannelFunding, crate::lightning::ln::msgs::DecodeError>> for CResult_ChannelFundingDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::chain::chaininterface::ChannelFunding, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_ChannelFundingDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_ChannelFundingDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_ChannelFundingDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_ChannelFundingDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::chain::chaininterface::ChannelFunding>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_ChannelFundingDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_ChannelFundingDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_ChannelFundingDecodeErrorZ_clone(orig: &CResult_ChannelFundingDecodeErrorZ) -> CResult_ChannelFundingDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_FundingPurposeDecodeErrorZ
+pub union CResult_FundingPurposeDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::chain::chaininterface::FundingPurpose,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_FundingPurposeDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::chain::chaininterface::FundingPurpose on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_FundingPurposeDecodeErrorZ {
+	/// The contents of this CResult_FundingPurposeDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_FundingPurposeDecodeErrorZPtr,
+	/// Whether this CResult_FundingPurposeDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_FundingPurposeDecodeErrorZ in the success state.
+pub extern "C" fn CResult_FundingPurposeDecodeErrorZ_ok(o: crate::lightning::chain::chaininterface::FundingPurpose) -> CResult_FundingPurposeDecodeErrorZ {
+	CResult_FundingPurposeDecodeErrorZ {
+		contents: CResult_FundingPurposeDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FundingPurposeDecodeErrorZ in the error state.
+pub extern "C" fn CResult_FundingPurposeDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_FundingPurposeDecodeErrorZ {
+	CResult_FundingPurposeDecodeErrorZ {
+		contents: CResult_FundingPurposeDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_FundingPurposeDecodeErrorZ_is_ok(o: &CResult_FundingPurposeDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_FundingPurposeDecodeErrorZ.
+pub extern "C" fn CResult_FundingPurposeDecodeErrorZ_free(_res: CResult_FundingPurposeDecodeErrorZ) { }
+impl Drop for CResult_FundingPurposeDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::chain::chaininterface::FundingPurpose, crate::lightning::ln::msgs::DecodeError>> for CResult_FundingPurposeDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::chain::chaininterface::FundingPurpose, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_FundingPurposeDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_FundingPurposeDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_FundingPurposeDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_FundingPurposeDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::chain::chaininterface::FundingPurpose>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_FundingPurposeDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FundingPurposeDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_FundingPurposeDecodeErrorZ_clone(orig: &CResult_FundingPurposeDecodeErrorZ) -> CResult_FundingPurposeDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A tuple of 2 elements. See the individual fields for the types contained.
+pub struct C2Tuple_TransactionTransactionTypeZ {
+	/// The element at position 0
+	pub a: crate::c_types::Transaction,
+	/// The element at position 1
+	pub b: crate::lightning::chain::chaininterface::TransactionType,
+}
+impl From<(crate::c_types::Transaction, crate::lightning::chain::chaininterface::TransactionType)> for C2Tuple_TransactionTransactionTypeZ {
+	fn from (tup: (crate::c_types::Transaction, crate::lightning::chain::chaininterface::TransactionType)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+		}
+	}
+}
+impl C2Tuple_TransactionTransactionTypeZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::c_types::Transaction, crate::lightning::chain::chaininterface::TransactionType) {
+		(self.a, self.b)
+	}
+}
+impl Clone for C2Tuple_TransactionTransactionTypeZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C2Tuple_TransactionTransactionTypeZ_clone(orig: &C2Tuple_TransactionTransactionTypeZ) -> C2Tuple_TransactionTransactionTypeZ { Clone::clone(&orig) }
+/// Creates a new C2Tuple_TransactionTransactionTypeZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C2Tuple_TransactionTransactionTypeZ_new(a: crate::c_types::Transaction, b: crate::lightning::chain::chaininterface::TransactionType) -> C2Tuple_TransactionTransactionTypeZ {
+	C2Tuple_TransactionTransactionTypeZ { a, b, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C2Tuple_TransactionTransactionTypeZ.
+pub extern "C" fn C2Tuple_TransactionTransactionTypeZ_free(_res: C2Tuple_TransactionTransactionTypeZ) { }
+#[repr(C)]
+/// A dynamically-allocated array of crate::c_types::derived::C2Tuple_TransactionTransactionTypeZs of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_C2Tuple_TransactionTransactionTypeZZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::c_types::derived::C2Tuple_TransactionTransactionTypeZ,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_C2Tuple_TransactionTransactionTypeZZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::c_types::derived::C2Tuple_TransactionTransactionTypeZ> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::c_types::derived::C2Tuple_TransactionTransactionTypeZ] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::c_types::derived::C2Tuple_TransactionTransactionTypeZ>> for CVec_C2Tuple_TransactionTransactionTypeZZ {
+	fn from(v: Vec<crate::c_types::derived::C2Tuple_TransactionTransactionTypeZ>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_C2Tuple_TransactionTransactionTypeZZ_free(_res: CVec_C2Tuple_TransactionTransactionTypeZZ) { }
+impl Drop for CVec_C2Tuple_TransactionTransactionTypeZZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_C2Tuple_TransactionTransactionTypeZZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::chain::transaction::OutPoints of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_OutPointZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::chain::transaction::OutPoint,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_OutPointZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::chain::transaction::OutPoint> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::chain::transaction::OutPoint] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::chain::transaction::OutPoint>> for CVec_OutPointZ {
+	fn from(v: Vec<crate::lightning::chain::transaction::OutPoint>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_OutPointZ_free(_res: CVec_OutPointZ) { }
+impl Drop for CVec_OutPointZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_OutPointZ {
 	fn clone(&self) -> Self {
 		let mut res = Vec::new();
 		if self.datalen == 0 { return Self::from(res); }
@@ -27538,6 +29763,139 @@ impl Clone for CResult_FundingInfoDecodeErrorZ {
 /// Creates a new CResult_FundingInfoDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_FundingInfoDecodeErrorZ_clone(orig: &CResult_FundingInfoDecodeErrorZ) -> CResult_FundingInfoDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+#[derive(Clone)]
+/// An enum which can either contain a crate::lightning::events::NegotiationFailureReason or not
+pub enum COption_NegotiationFailureReasonZ {
+	/// When we're in this state, this COption_NegotiationFailureReasonZ contains a crate::lightning::events::NegotiationFailureReason
+	Some(crate::lightning::events::NegotiationFailureReason),
+	/// When we're in this state, this COption_NegotiationFailureReasonZ contains nothing
+	None
+}
+impl COption_NegotiationFailureReasonZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::lightning::events::NegotiationFailureReason {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_NegotiationFailureReasonZ containing a crate::lightning::events::NegotiationFailureReason
+pub extern "C" fn COption_NegotiationFailureReasonZ_some(o: crate::lightning::events::NegotiationFailureReason) -> COption_NegotiationFailureReasonZ {
+	COption_NegotiationFailureReasonZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_NegotiationFailureReasonZ containing nothing
+pub extern "C" fn COption_NegotiationFailureReasonZ_none() -> COption_NegotiationFailureReasonZ {
+	COption_NegotiationFailureReasonZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::lightning::events::NegotiationFailureReason, if we are in the Some state
+pub extern "C" fn COption_NegotiationFailureReasonZ_free(_res: COption_NegotiationFailureReasonZ) { }
+#[no_mangle]
+/// Creates a new COption_NegotiationFailureReasonZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn COption_NegotiationFailureReasonZ_clone(orig: &COption_NegotiationFailureReasonZ) -> COption_NegotiationFailureReasonZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_COption_NegotiationFailureReasonZDecodeErrorZ
+pub union CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::c_types::derived::COption_NegotiationFailureReasonZ,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_COption_NegotiationFailureReasonZDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::COption_NegotiationFailureReasonZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+	/// The contents of this CResult_COption_NegotiationFailureReasonZDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr,
+	/// Whether this CResult_COption_NegotiationFailureReasonZDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_COption_NegotiationFailureReasonZDecodeErrorZ in the success state.
+pub extern "C" fn CResult_COption_NegotiationFailureReasonZDecodeErrorZ_ok(o: crate::c_types::derived::COption_NegotiationFailureReasonZ) -> CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+	CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+		contents: CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_COption_NegotiationFailureReasonZDecodeErrorZ in the error state.
+pub extern "C" fn CResult_COption_NegotiationFailureReasonZDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+	CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+		contents: CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_COption_NegotiationFailureReasonZDecodeErrorZ_is_ok(o: &CResult_COption_NegotiationFailureReasonZDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_COption_NegotiationFailureReasonZDecodeErrorZ.
+pub extern "C" fn CResult_COption_NegotiationFailureReasonZDecodeErrorZ_free(_res: CResult_COption_NegotiationFailureReasonZDecodeErrorZ) { }
+impl Drop for CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::COption_NegotiationFailureReasonZ, crate::lightning::ln::msgs::DecodeError>> for CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::COption_NegotiationFailureReasonZ, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_COption_NegotiationFailureReasonZDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::c_types::derived::COption_NegotiationFailureReasonZ>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_COption_NegotiationFailureReasonZDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_COption_NegotiationFailureReasonZDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_COption_NegotiationFailureReasonZDecodeErrorZ_clone(orig: &CResult_COption_NegotiationFailureReasonZDecodeErrorZ) -> CResult_COption_NegotiationFailureReasonZDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_PaymentPurposeDecodeErrorZ
 pub union CResult_PaymentPurposeDecodeErrorZPtr {
@@ -28396,6 +30754,198 @@ pub extern "C" fn COption_U128Z_free(_res: COption_U128Z) { }
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn COption_U128Z_clone(orig: &COption_U128Z) -> COption_U128Z { Clone::clone(&orig) }
 #[repr(C)]
+/// The contents of CResult_InboundHTLCLocatorDecodeErrorZ
+pub union CResult_InboundHTLCLocatorDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::events::InboundHTLCLocator,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_InboundHTLCLocatorDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::events::InboundHTLCLocator on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_InboundHTLCLocatorDecodeErrorZ {
+	/// The contents of this CResult_InboundHTLCLocatorDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_InboundHTLCLocatorDecodeErrorZPtr,
+	/// Whether this CResult_InboundHTLCLocatorDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_InboundHTLCLocatorDecodeErrorZ in the success state.
+pub extern "C" fn CResult_InboundHTLCLocatorDecodeErrorZ_ok(o: crate::lightning::events::InboundHTLCLocator) -> CResult_InboundHTLCLocatorDecodeErrorZ {
+	CResult_InboundHTLCLocatorDecodeErrorZ {
+		contents: CResult_InboundHTLCLocatorDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_InboundHTLCLocatorDecodeErrorZ in the error state.
+pub extern "C" fn CResult_InboundHTLCLocatorDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_InboundHTLCLocatorDecodeErrorZ {
+	CResult_InboundHTLCLocatorDecodeErrorZ {
+		contents: CResult_InboundHTLCLocatorDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_InboundHTLCLocatorDecodeErrorZ_is_ok(o: &CResult_InboundHTLCLocatorDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_InboundHTLCLocatorDecodeErrorZ.
+pub extern "C" fn CResult_InboundHTLCLocatorDecodeErrorZ_free(_res: CResult_InboundHTLCLocatorDecodeErrorZ) { }
+impl Drop for CResult_InboundHTLCLocatorDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::events::InboundHTLCLocator, crate::lightning::ln::msgs::DecodeError>> for CResult_InboundHTLCLocatorDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::events::InboundHTLCLocator, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_InboundHTLCLocatorDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_InboundHTLCLocatorDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_InboundHTLCLocatorDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_InboundHTLCLocatorDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::events::InboundHTLCLocator>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_InboundHTLCLocatorDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_InboundHTLCLocatorDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_InboundHTLCLocatorDecodeErrorZ_clone(orig: &CResult_InboundHTLCLocatorDecodeErrorZ) -> CResult_InboundHTLCLocatorDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_OutboundHTLCLocatorDecodeErrorZ
+pub union CResult_OutboundHTLCLocatorDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::events::OutboundHTLCLocator,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_OutboundHTLCLocatorDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::events::OutboundHTLCLocator on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_OutboundHTLCLocatorDecodeErrorZ {
+	/// The contents of this CResult_OutboundHTLCLocatorDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_OutboundHTLCLocatorDecodeErrorZPtr,
+	/// Whether this CResult_OutboundHTLCLocatorDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_OutboundHTLCLocatorDecodeErrorZ in the success state.
+pub extern "C" fn CResult_OutboundHTLCLocatorDecodeErrorZ_ok(o: crate::lightning::events::OutboundHTLCLocator) -> CResult_OutboundHTLCLocatorDecodeErrorZ {
+	CResult_OutboundHTLCLocatorDecodeErrorZ {
+		contents: CResult_OutboundHTLCLocatorDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_OutboundHTLCLocatorDecodeErrorZ in the error state.
+pub extern "C" fn CResult_OutboundHTLCLocatorDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_OutboundHTLCLocatorDecodeErrorZ {
+	CResult_OutboundHTLCLocatorDecodeErrorZ {
+		contents: CResult_OutboundHTLCLocatorDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_OutboundHTLCLocatorDecodeErrorZ_is_ok(o: &CResult_OutboundHTLCLocatorDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_OutboundHTLCLocatorDecodeErrorZ.
+pub extern "C" fn CResult_OutboundHTLCLocatorDecodeErrorZ_free(_res: CResult_OutboundHTLCLocatorDecodeErrorZ) { }
+impl Drop for CResult_OutboundHTLCLocatorDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::events::OutboundHTLCLocator, crate::lightning::ln::msgs::DecodeError>> for CResult_OutboundHTLCLocatorDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::events::OutboundHTLCLocator, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_OutboundHTLCLocatorDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_OutboundHTLCLocatorDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_OutboundHTLCLocatorDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_OutboundHTLCLocatorDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::events::OutboundHTLCLocator>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_OutboundHTLCLocatorDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_OutboundHTLCLocatorDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_OutboundHTLCLocatorDecodeErrorZ_clone(orig: &CResult_OutboundHTLCLocatorDecodeErrorZ) -> CResult_OutboundHTLCLocatorDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
 pub struct C2Tuple_ChannelIdCOption_U128ZZ {
 	/// The element at position 0
@@ -28531,10 +31081,10 @@ impl Clone for CVec_ClaimedHTLCZ {
 }
 #[repr(C)]
 #[derive(Clone)]
-/// An enum which can either contain a crate::lightning::events::PaidBolt12Invoice or not
+/// An enum which can either contain a crate::lightning::offers::payer_proof::PaidBolt12Invoice or not
 pub enum COption_PaidBolt12InvoiceZ {
-	/// When we're in this state, this COption_PaidBolt12InvoiceZ contains a crate::lightning::events::PaidBolt12Invoice
-	Some(crate::lightning::events::PaidBolt12Invoice),
+	/// When we're in this state, this COption_PaidBolt12InvoiceZ contains a crate::lightning::offers::payer_proof::PaidBolt12Invoice
+	Some(crate::lightning::offers::payer_proof::PaidBolt12Invoice),
 	/// When we're in this state, this COption_PaidBolt12InvoiceZ contains nothing
 	None
 }
@@ -28545,13 +31095,13 @@ impl COption_PaidBolt12InvoiceZ {
 	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
 		!self.is_some()
 	}
-	#[allow(unused)] pub(crate) fn take(mut self) -> crate::lightning::events::PaidBolt12Invoice {
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::lightning::offers::payer_proof::PaidBolt12Invoice {
 		if let Self::Some(v) = self { v } else { unreachable!() }
 	}
 }
 #[no_mangle]
-/// Constructs a new COption_PaidBolt12InvoiceZ containing a crate::lightning::events::PaidBolt12Invoice
-pub extern "C" fn COption_PaidBolt12InvoiceZ_some(o: crate::lightning::events::PaidBolt12Invoice) -> COption_PaidBolt12InvoiceZ {
+/// Constructs a new COption_PaidBolt12InvoiceZ containing a crate::lightning::offers::payer_proof::PaidBolt12Invoice
+pub extern "C" fn COption_PaidBolt12InvoiceZ_some(o: crate::lightning::offers::payer_proof::PaidBolt12Invoice) -> COption_PaidBolt12InvoiceZ {
 	COption_PaidBolt12InvoiceZ::Some(o)
 }
 #[no_mangle]
@@ -28560,7 +31110,7 @@ pub extern "C" fn COption_PaidBolt12InvoiceZ_none() -> COption_PaidBolt12Invoice
 	COption_PaidBolt12InvoiceZ::None
 }
 #[no_mangle]
-/// Frees any resources associated with the crate::lightning::events::PaidBolt12Invoice, if we are in the Some state
+/// Frees any resources associated with the crate::lightning::offers::payer_proof::PaidBolt12Invoice, if we are in the Some state
 pub extern "C" fn COption_PaidBolt12InvoiceZ_free(_res: COption_PaidBolt12InvoiceZ) { }
 #[no_mangle]
 /// Creates a new COption_PaidBolt12InvoiceZ which has the same data as `orig`
@@ -28613,6 +31163,98 @@ impl Clone for CVec_u32Z {
 	}
 }
 #[repr(C)]
+/// A dynamically-allocated array of crate::lightning::events::InboundHTLCLocators of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_InboundHTLCLocatorZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::events::InboundHTLCLocator,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_InboundHTLCLocatorZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::events::InboundHTLCLocator> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::events::InboundHTLCLocator] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::events::InboundHTLCLocator>> for CVec_InboundHTLCLocatorZ {
+	fn from(v: Vec<crate::lightning::events::InboundHTLCLocator>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_InboundHTLCLocatorZ_free(_res: CVec_InboundHTLCLocatorZ) { }
+impl Drop for CVec_InboundHTLCLocatorZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_InboundHTLCLocatorZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
+/// A dynamically-allocated array of crate::lightning::events::OutboundHTLCLocators of arbitrary size.
+/// This corresponds to std::vector in C++
+pub struct CVec_OutboundHTLCLocatorZ {
+	/// The elements in the array.
+	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+	pub data: *mut crate::lightning::events::OutboundHTLCLocator,
+	/// The number of elements pointed to by `data`.
+	pub datalen: usize
+}
+impl CVec_OutboundHTLCLocatorZ {
+	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::events::OutboundHTLCLocator> {
+		if self.datalen == 0 { return Vec::new(); }
+		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
+		self.data = core::ptr::null_mut();
+		self.datalen = 0;
+		ret
+	}
+	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::events::OutboundHTLCLocator] {
+		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
+	}
+}
+impl From<Vec<crate::lightning::events::OutboundHTLCLocator>> for CVec_OutboundHTLCLocatorZ {
+	fn from(v: Vec<crate::lightning::events::OutboundHTLCLocator>) -> Self {
+		let datalen = v.len();
+		let data = Box::into_raw(v.into_boxed_slice());
+		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
+	}
+}
+#[no_mangle]
+/// Frees the buffer pointed to by `data` if `datalen` is non-0.
+pub extern "C" fn CVec_OutboundHTLCLocatorZ_free(_res: CVec_OutboundHTLCLocatorZ) { }
+impl Drop for CVec_OutboundHTLCLocatorZ {
+	fn drop(&mut self) {
+		if self.datalen == 0 { return; }
+		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
+	}
+}
+impl Clone for CVec_OutboundHTLCLocatorZ {
+	fn clone(&self) -> Self {
+		let mut res = Vec::new();
+		if self.datalen == 0 { return Self::from(res); }
+		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
+		Self::from(res)
+	}
+}
+#[repr(C)]
 #[derive(Clone)]
 /// An enum which can either contain a crate::lightning::chain::transaction::OutPoint or not
 pub enum COption_OutPointZ {
@@ -28649,52 +31291,6 @@ pub extern "C" fn COption_OutPointZ_free(_res: COption_OutPointZ) { }
 /// Creates a new COption_OutPointZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn COption_OutPointZ_clone(orig: &COption_OutPointZ) -> COption_OutPointZ { Clone::clone(&orig) }
-#[repr(C)]
-/// A dynamically-allocated array of crate::lightning::chain::transaction::OutPoints of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_OutPointZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::lightning::chain::transaction::OutPoint,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
-}
-impl CVec_OutPointZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::chain::transaction::OutPoint> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::chain::transaction::OutPoint] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
-	}
-}
-impl From<Vec<crate::lightning::chain::transaction::OutPoint>> for CVec_OutPointZ {
-	fn from(v: Vec<crate::lightning::chain::transaction::OutPoint>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
-	}
-}
-#[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_OutPointZ_free(_res: CVec_OutPointZ) { }
-impl Drop for CVec_OutPointZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_OutPointZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
 #[repr(C)]
 #[derive(Clone)]
 /// An enum which can either contain a crate::lightning::events::HTLCHandlingFailureReason or not
@@ -28865,102 +31461,6 @@ impl Clone for CResult_COption_EventZDecodeErrorZ {
 /// Creates a new CResult_COption_EventZDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_COption_EventZDecodeErrorZ_clone(orig: &CResult_COption_EventZDecodeErrorZ) -> CResult_COption_EventZDecodeErrorZ { Clone::clone(&orig) }
-#[repr(C)]
-/// The contents of CResult_PaidBolt12InvoiceDecodeErrorZ
-pub union CResult_PaidBolt12InvoiceDecodeErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::events::PaidBolt12Invoice,
-	/// A pointer to the contents in the error state.
-	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::lightning::ln::msgs::DecodeError,
-}
-#[repr(C)]
-/// A CResult_PaidBolt12InvoiceDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::lightning::events::PaidBolt12Invoice on success and a crate::lightning::ln::msgs::DecodeError on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_PaidBolt12InvoiceDecodeErrorZ {
-	/// The contents of this CResult_PaidBolt12InvoiceDecodeErrorZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr,
-	/// Whether this CResult_PaidBolt12InvoiceDecodeErrorZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_PaidBolt12InvoiceDecodeErrorZ in the success state.
-pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_ok(o: crate::lightning::events::PaidBolt12Invoice) -> CResult_PaidBolt12InvoiceDecodeErrorZ {
-	CResult_PaidBolt12InvoiceDecodeErrorZ {
-		contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_PaidBolt12InvoiceDecodeErrorZ in the error state.
-pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_PaidBolt12InvoiceDecodeErrorZ {
-	CResult_PaidBolt12InvoiceDecodeErrorZ {
-		contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
-			err: Box::into_raw(Box::new(e)),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_is_ok(o: &CResult_PaidBolt12InvoiceDecodeErrorZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_PaidBolt12InvoiceDecodeErrorZ.
-pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_free(_res: CResult_PaidBolt12InvoiceDecodeErrorZ) { }
-impl Drop for CResult_PaidBolt12InvoiceDecodeErrorZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-			if unsafe { !(self.contents.err as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.err) };
-			}
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::lightning::events::PaidBolt12Invoice, crate::lightning::ln::msgs::DecodeError>> for CResult_PaidBolt12InvoiceDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::events::PaidBolt12Invoice, crate::lightning::ln::msgs::DecodeError>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_PaidBolt12InvoiceDecodeErrorZPtr { result }
-		} else {
-			let err = unsafe { o.contents.err };
-			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_PaidBolt12InvoiceDecodeErrorZPtr { err }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-impl Clone for CResult_PaidBolt12InvoiceDecodeErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::events::PaidBolt12Invoice>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_PaidBolt12InvoiceDecodeErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_PaidBolt12InvoiceDecodeErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_PaidBolt12InvoiceDecodeErrorZ_clone(orig: &CResult_PaidBolt12InvoiceDecodeErrorZ) -> CResult_PaidBolt12InvoiceDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_PacketDecodeErrorZ
 pub union CResult_PacketDecodeErrorZPtr {
@@ -30551,6 +33051,102 @@ impl Clone for CResult_UntrustedStringDecodeErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_UntrustedStringDecodeErrorZ_clone(orig: &CResult_UntrustedStringDecodeErrorZ) -> CResult_UntrustedStringDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
+/// The contents of CResult_Bolt11InvoiceDecodeErrorZ
+pub union CResult_Bolt11InvoiceDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning_invoice::Bolt11Invoice,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_Bolt11InvoiceDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning_invoice::Bolt11Invoice on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_Bolt11InvoiceDecodeErrorZ {
+	/// The contents of this CResult_Bolt11InvoiceDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_Bolt11InvoiceDecodeErrorZPtr,
+	/// Whether this CResult_Bolt11InvoiceDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_Bolt11InvoiceDecodeErrorZ in the success state.
+pub extern "C" fn CResult_Bolt11InvoiceDecodeErrorZ_ok(o: crate::lightning_invoice::Bolt11Invoice) -> CResult_Bolt11InvoiceDecodeErrorZ {
+	CResult_Bolt11InvoiceDecodeErrorZ {
+		contents: CResult_Bolt11InvoiceDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_Bolt11InvoiceDecodeErrorZ in the error state.
+pub extern "C" fn CResult_Bolt11InvoiceDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_Bolt11InvoiceDecodeErrorZ {
+	CResult_Bolt11InvoiceDecodeErrorZ {
+		contents: CResult_Bolt11InvoiceDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_Bolt11InvoiceDecodeErrorZ_is_ok(o: &CResult_Bolt11InvoiceDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_Bolt11InvoiceDecodeErrorZ.
+pub extern "C" fn CResult_Bolt11InvoiceDecodeErrorZ_free(_res: CResult_Bolt11InvoiceDecodeErrorZ) { }
+impl Drop for CResult_Bolt11InvoiceDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning_invoice::Bolt11Invoice, crate::lightning::ln::msgs::DecodeError>> for CResult_Bolt11InvoiceDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning_invoice::Bolt11Invoice, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_Bolt11InvoiceDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_Bolt11InvoiceDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_Bolt11InvoiceDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_Bolt11InvoiceDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning_invoice::Bolt11Invoice>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_Bolt11InvoiceDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_Bolt11InvoiceDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_Bolt11InvoiceDecodeErrorZ_clone(orig: &CResult_Bolt11InvoiceDecodeErrorZ) -> CResult_Bolt11InvoiceDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
 /// The contents of CResult_HostnameDecodeErrorZ
 pub union CResult_HostnameDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
@@ -30880,6 +33476,43 @@ impl Clone for CVec_PaymentForwardNodeZ {
 		Self::from(res)
 	}
 }
+#[repr(C)]
+#[derive(Clone)]
+/// An enum which can either contain a crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ or not
+pub enum COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	/// When we're in this state, this COption_CVec_C2Tuple_u64CVec_u8ZZZZ contains a crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ
+	Some(crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ),
+	/// When we're in this state, this COption_CVec_C2Tuple_u64CVec_u8ZZZZ contains nothing
+	None
+}
+impl COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_CVec_C2Tuple_u64CVec_u8ZZZZ containing a crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ
+pub extern "C" fn COption_CVec_C2Tuple_u64CVec_u8ZZZZ_some(o: crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ) -> COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_CVec_C2Tuple_u64CVec_u8ZZZZ containing nothing
+pub extern "C" fn COption_CVec_C2Tuple_u64CVec_u8ZZZZ_none() -> COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ, if we are in the Some state
+pub extern "C" fn COption_CVec_C2Tuple_u64CVec_u8ZZZZ_free(_res: COption_CVec_C2Tuple_u64CVec_u8ZZZZ) { }
+#[no_mangle]
+/// Creates a new COption_CVec_C2Tuple_u64CVec_u8ZZZZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn COption_CVec_C2Tuple_u64CVec_u8ZZZZ_clone(orig: &COption_CVec_C2Tuple_u64CVec_u8ZZZZ) -> COption_CVec_C2Tuple_u64CVec_u8ZZZZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_PaymentRelayDecodeErrorZ
 pub union CResult_PaymentRelayDecodeErrorZPtr {
@@ -33115,87 +35748,41 @@ impl Clone for CVec_PhantomRouteHintsZ {
 	}
 }
 #[repr(C)]
-/// A dynamically-allocated array of crate::lightning::ln::funding::FundingTxInputs of arbitrary size.
-/// This corresponds to std::vector in C++
-pub struct CVec_FundingTxInputZ {
-	/// The elements in the array.
-	/// If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-	pub data: *mut crate::lightning::ln::funding::FundingTxInput,
-	/// The number of elements pointed to by `data`.
-	pub datalen: usize
-}
-impl CVec_FundingTxInputZ {
-	#[allow(unused)] pub(crate) fn into_rust(&mut self) -> Vec<crate::lightning::ln::funding::FundingTxInput> {
-		if self.datalen == 0 { return Vec::new(); }
-		let ret = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) }.into();
-		self.data = core::ptr::null_mut();
-		self.datalen = 0;
-		ret
-	}
-	#[allow(unused)] pub(crate) fn as_slice(&self) -> &[crate::lightning::ln::funding::FundingTxInput] {
-		unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) }
-	}
-}
-impl From<Vec<crate::lightning::ln::funding::FundingTxInput>> for CVec_FundingTxInputZ {
-	fn from(v: Vec<crate::lightning::ln::funding::FundingTxInput>) -> Self {
-		let datalen = v.len();
-		let data = Box::into_raw(v.into_boxed_slice());
-		Self { datalen, data: unsafe { (*data).as_mut_ptr() } }
-	}
-}
-#[no_mangle]
-/// Frees the buffer pointed to by `data` if `datalen` is non-0.
-pub extern "C" fn CVec_FundingTxInputZ_free(_res: CVec_FundingTxInputZ) { }
-impl Drop for CVec_FundingTxInputZ {
-	fn drop(&mut self) {
-		if self.datalen == 0 { return; }
-		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_FundingTxInputZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
-	}
-}
-#[repr(C)]
-/// The contents of CResult_FundingTxInputDecodeErrorZ
-pub union CResult_FundingTxInputDecodeErrorZPtr {
+/// The contents of CResult_FundingContributionFundingContributionErrorZ
+pub union CResult_FundingContributionFundingContributionErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::ln::funding::FundingTxInput,
+	pub result: *mut crate::lightning::ln::funding::FundingContribution,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+	pub err: *mut crate::lightning::ln::funding::FundingContributionError,
 }
 #[repr(C)]
-/// A CResult_FundingTxInputDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::lightning::ln::funding::FundingTxInput on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// A CResult_FundingContributionFundingContributionErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::funding::FundingContribution on success and a crate::lightning::ln::funding::FundingContributionError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_FundingTxInputDecodeErrorZ {
-	/// The contents of this CResult_FundingTxInputDecodeErrorZ, accessible via either
+pub struct CResult_FundingContributionFundingContributionErrorZ {
+	/// The contents of this CResult_FundingContributionFundingContributionErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_FundingTxInputDecodeErrorZPtr,
-	/// Whether this CResult_FundingTxInputDecodeErrorZ represents a success state.
+	pub contents: CResult_FundingContributionFundingContributionErrorZPtr,
+	/// Whether this CResult_FundingContributionFundingContributionErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_FundingTxInputDecodeErrorZ in the success state.
-pub extern "C" fn CResult_FundingTxInputDecodeErrorZ_ok(o: crate::lightning::ln::funding::FundingTxInput) -> CResult_FundingTxInputDecodeErrorZ {
-	CResult_FundingTxInputDecodeErrorZ {
-		contents: CResult_FundingTxInputDecodeErrorZPtr {
+/// Creates a new CResult_FundingContributionFundingContributionErrorZ in the success state.
+pub extern "C" fn CResult_FundingContributionFundingContributionErrorZ_ok(o: crate::lightning::ln::funding::FundingContribution) -> CResult_FundingContributionFundingContributionErrorZ {
+	CResult_FundingContributionFundingContributionErrorZ {
+		contents: CResult_FundingContributionFundingContributionErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_FundingTxInputDecodeErrorZ in the error state.
-pub extern "C" fn CResult_FundingTxInputDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_FundingTxInputDecodeErrorZ {
-	CResult_FundingTxInputDecodeErrorZ {
-		contents: CResult_FundingTxInputDecodeErrorZPtr {
+/// Creates a new CResult_FundingContributionFundingContributionErrorZ in the error state.
+pub extern "C" fn CResult_FundingContributionFundingContributionErrorZ_err(e: crate::lightning::ln::funding::FundingContributionError) -> CResult_FundingContributionFundingContributionErrorZ {
+	CResult_FundingContributionFundingContributionErrorZ {
+		contents: CResult_FundingContributionFundingContributionErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -33203,13 +35790,13 @@ pub extern "C" fn CResult_FundingTxInputDecodeErrorZ_err(e: crate::lightning::ln
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_FundingTxInputDecodeErrorZ_is_ok(o: &CResult_FundingTxInputDecodeErrorZ) -> bool {
+pub extern "C" fn CResult_FundingContributionFundingContributionErrorZ_is_ok(o: &CResult_FundingContributionFundingContributionErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_FundingTxInputDecodeErrorZ.
-pub extern "C" fn CResult_FundingTxInputDecodeErrorZ_free(_res: CResult_FundingTxInputDecodeErrorZ) { }
-impl Drop for CResult_FundingTxInputDecodeErrorZ {
+/// Frees any resources used by the CResult_FundingContributionFundingContributionErrorZ.
+pub extern "C" fn CResult_FundingContributionFundingContributionErrorZ_free(_res: CResult_FundingContributionFundingContributionErrorZ) { }
+impl Drop for CResult_FundingContributionFundingContributionErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -33222,16 +35809,16 @@ impl Drop for CResult_FundingTxInputDecodeErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTxInput, crate::lightning::ln::msgs::DecodeError>> for CResult_FundingTxInputDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTxInput, crate::lightning::ln::msgs::DecodeError>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingContribution, crate::lightning::ln::funding::FundingContributionError>> for CResult_FundingContributionFundingContributionErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingContribution, crate::lightning::ln::funding::FundingContributionError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_FundingTxInputDecodeErrorZPtr { result }
+			CResult_FundingContributionFundingContributionErrorZPtr { result }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_FundingTxInputDecodeErrorZPtr { err }
+			CResult_FundingContributionFundingContributionErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -33239,91 +35826,78 @@ impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTxI
 		}
 	}
 }
-impl Clone for CResult_FundingTxInputDecodeErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_FundingTxInputDecodeErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::ln::funding::FundingTxInput>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_FundingTxInputDecodeErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_FundingTxInputDecodeErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_FundingTxInputDecodeErrorZ_clone(orig: &CResult_FundingTxInputDecodeErrorZ) -> CResult_FundingTxInputDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
-/// The contents of CResult_FundingTxInputNoneZ
-pub union CResult_FundingTxInputNoneZPtr {
+/// The contents of CResult_FundingContributionDecodeErrorZ
+pub union CResult_FundingContributionDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::ln::funding::FundingTxInput,
-	/// Note that this value is always NULL, as there are no contents in the Err variant
-	pub err: *mut core::ffi::c_void,
+	pub result: *mut crate::lightning::ln::funding::FundingContribution,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
 }
 #[repr(C)]
-/// A CResult_FundingTxInputNoneZ represents the result of a fallible operation,
-/// containing a crate::lightning::ln::funding::FundingTxInput on success and a () on failure.
+/// A CResult_FundingContributionDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::funding::FundingContribution on success and a crate::lightning::ln::msgs::DecodeError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_FundingTxInputNoneZ {
-	/// The contents of this CResult_FundingTxInputNoneZ, accessible via either
+pub struct CResult_FundingContributionDecodeErrorZ {
+	/// The contents of this CResult_FundingContributionDecodeErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_FundingTxInputNoneZPtr,
-	/// Whether this CResult_FundingTxInputNoneZ represents a success state.
+	pub contents: CResult_FundingContributionDecodeErrorZPtr,
+	/// Whether this CResult_FundingContributionDecodeErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_FundingTxInputNoneZ in the success state.
-pub extern "C" fn CResult_FundingTxInputNoneZ_ok(o: crate::lightning::ln::funding::FundingTxInput) -> CResult_FundingTxInputNoneZ {
-	CResult_FundingTxInputNoneZ {
-		contents: CResult_FundingTxInputNoneZPtr {
+/// Creates a new CResult_FundingContributionDecodeErrorZ in the success state.
+pub extern "C" fn CResult_FundingContributionDecodeErrorZ_ok(o: crate::lightning::ln::funding::FundingContribution) -> CResult_FundingContributionDecodeErrorZ {
+	CResult_FundingContributionDecodeErrorZ {
+		contents: CResult_FundingContributionDecodeErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_FundingTxInputNoneZ in the error state.
-pub extern "C" fn CResult_FundingTxInputNoneZ_err() -> CResult_FundingTxInputNoneZ {
-	CResult_FundingTxInputNoneZ {
-		contents: CResult_FundingTxInputNoneZPtr {
-			err: core::ptr::null_mut(),
+/// Creates a new CResult_FundingContributionDecodeErrorZ in the error state.
+pub extern "C" fn CResult_FundingContributionDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_FundingContributionDecodeErrorZ {
+	CResult_FundingContributionDecodeErrorZ {
+		contents: CResult_FundingContributionDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
 	}
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_FundingTxInputNoneZ_is_ok(o: &CResult_FundingTxInputNoneZ) -> bool {
+pub extern "C" fn CResult_FundingContributionDecodeErrorZ_is_ok(o: &CResult_FundingContributionDecodeErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_FundingTxInputNoneZ.
-pub extern "C" fn CResult_FundingTxInputNoneZ_free(_res: CResult_FundingTxInputNoneZ) { }
-impl Drop for CResult_FundingTxInputNoneZ {
+/// Frees any resources used by the CResult_FundingContributionDecodeErrorZ.
+pub extern "C" fn CResult_FundingContributionDecodeErrorZ_free(_res: CResult_FundingContributionDecodeErrorZ) { }
+impl Drop for CResult_FundingContributionDecodeErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
 				let _ = unsafe { Box::from_raw(self.contents.result) };
 			}
 		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTxInput, ()>> for CResult_FundingTxInputNoneZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTxInput, ()>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingContribution, crate::lightning::ln::msgs::DecodeError>> for CResult_FundingContributionDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingContribution, crate::lightning::ln::msgs::DecodeError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_FundingTxInputNoneZPtr { result }
+			CResult_FundingContributionDecodeErrorZPtr { result }
 		} else {
-			let _ = unsafe { Box::from_raw(o.contents.err) };
-			o.contents.err = core::ptr::null_mut();
-			CResult_FundingTxInputNoneZPtr { err: core::ptr::null_mut() }
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_FundingContributionDecodeErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -33331,23 +35905,181 @@ impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingTxI
 		}
 	}
 }
-impl Clone for CResult_FundingTxInputNoneZ {
+impl Clone for CResult_FundingContributionDecodeErrorZ {
 	fn clone(&self) -> Self {
 		if self.result_ok {
-			Self { result_ok: true, contents: CResult_FundingTxInputNoneZPtr {
-				result: Box::into_raw(Box::new(<crate::lightning::ln::funding::FundingTxInput>::clone(unsafe { &*self.contents.result })))
+			Self { result_ok: true, contents: CResult_FundingContributionDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::ln::funding::FundingContribution>::clone(unsafe { &*self.contents.result })))
 			} }
 		} else {
-			Self { result_ok: false, contents: CResult_FundingTxInputNoneZPtr {
-				err: core::ptr::null_mut()
+			Self { result_ok: false, contents: CResult_FundingContributionDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
 			} }
 		}
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_FundingTxInputNoneZ which has the same data as `orig`
+/// Creates a new CResult_FundingContributionDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_FundingTxInputNoneZ_clone(orig: &CResult_FundingTxInputNoneZ) -> CResult_FundingTxInputNoneZ { Clone::clone(&orig) }
+pub extern "C" fn CResult_FundingContributionDecodeErrorZ_clone(orig: &CResult_FundingContributionDecodeErrorZ) -> CResult_FundingContributionDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_FundingBuilderFundingContributionErrorZ
+pub union CResult_FundingBuilderFundingContributionErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::funding::FundingBuilder,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::funding::FundingContributionError,
+}
+#[repr(C)]
+/// A CResult_FundingBuilderFundingContributionErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::funding::FundingBuilder on success and a crate::lightning::ln::funding::FundingContributionError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_FundingBuilderFundingContributionErrorZ {
+	/// The contents of this CResult_FundingBuilderFundingContributionErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_FundingBuilderFundingContributionErrorZPtr,
+	/// Whether this CResult_FundingBuilderFundingContributionErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_FundingBuilderFundingContributionErrorZ in the success state.
+pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_ok(o: crate::lightning::ln::funding::FundingBuilder) -> CResult_FundingBuilderFundingContributionErrorZ {
+	CResult_FundingBuilderFundingContributionErrorZ {
+		contents: CResult_FundingBuilderFundingContributionErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_FundingBuilderFundingContributionErrorZ in the error state.
+pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_err(e: crate::lightning::ln::funding::FundingContributionError) -> CResult_FundingBuilderFundingContributionErrorZ {
+	CResult_FundingBuilderFundingContributionErrorZ {
+		contents: CResult_FundingBuilderFundingContributionErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_is_ok(o: &CResult_FundingBuilderFundingContributionErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_FundingBuilderFundingContributionErrorZ.
+pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_free(_res: CResult_FundingBuilderFundingContributionErrorZ) { }
+impl Drop for CResult_FundingBuilderFundingContributionErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingBuilder, crate::lightning::ln::funding::FundingContributionError>> for CResult_FundingBuilderFundingContributionErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingBuilder, crate::lightning::ln::funding::FundingContributionError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_FundingBuilderFundingContributionErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_FundingBuilderFundingContributionErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+#[repr(C)]
+/// The contents of CResult_SyncFundingBuilderFundingContributionErrorZ
+pub union CResult_SyncFundingBuilderFundingContributionErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::ln::funding::SyncFundingBuilder,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::funding::FundingContributionError,
+}
+#[repr(C)]
+/// A CResult_SyncFundingBuilderFundingContributionErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::ln::funding::SyncFundingBuilder on success and a crate::lightning::ln::funding::FundingContributionError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_SyncFundingBuilderFundingContributionErrorZ {
+	/// The contents of this CResult_SyncFundingBuilderFundingContributionErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_SyncFundingBuilderFundingContributionErrorZPtr,
+	/// Whether this CResult_SyncFundingBuilderFundingContributionErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_SyncFundingBuilderFundingContributionErrorZ in the success state.
+pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_ok(o: crate::lightning::ln::funding::SyncFundingBuilder) -> CResult_SyncFundingBuilderFundingContributionErrorZ {
+	CResult_SyncFundingBuilderFundingContributionErrorZ {
+		contents: CResult_SyncFundingBuilderFundingContributionErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_SyncFundingBuilderFundingContributionErrorZ in the error state.
+pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_err(e: crate::lightning::ln::funding::FundingContributionError) -> CResult_SyncFundingBuilderFundingContributionErrorZ {
+	CResult_SyncFundingBuilderFundingContributionErrorZ {
+		contents: CResult_SyncFundingBuilderFundingContributionErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_is_ok(o: &CResult_SyncFundingBuilderFundingContributionErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_SyncFundingBuilderFundingContributionErrorZ.
+pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_free(_res: CResult_SyncFundingBuilderFundingContributionErrorZ) { }
+impl Drop for CResult_SyncFundingBuilderFundingContributionErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::SyncFundingBuilder, crate::lightning::ln::funding::FundingContributionError>> for CResult_SyncFundingBuilderFundingContributionErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::SyncFundingBuilder, crate::lightning::ln::funding::FundingContributionError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_SyncFundingBuilderFundingContributionErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_SyncFundingBuilderFundingContributionErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
 #[repr(C)]
 /// The contents of CResult_LocalHTLCFailureReasonDecodeErrorZ
 pub union CResult_LocalHTLCFailureReasonDecodeErrorZPtr {
@@ -34050,70 +36782,70 @@ impl Clone for CVec_TrackedSpendableOutputZ {
 }
 #[repr(C)]
 /// A tuple of 2 elements. See the individual fields for the types contained.
-pub struct C2Tuple_BestBlockOutputSweeperSyncZ {
+pub struct C2Tuple_BlockLocatorOutputSweeperSyncZ {
 	/// The element at position 0
-	pub a: crate::lightning::chain::BestBlock,
+	pub a: crate::lightning::chain::BlockLocator,
 	/// The element at position 1
 	pub b: crate::lightning::util::sweep::OutputSweeperSync,
 }
-impl From<(crate::lightning::chain::BestBlock, crate::lightning::util::sweep::OutputSweeperSync)> for C2Tuple_BestBlockOutputSweeperSyncZ {
-	fn from (tup: (crate::lightning::chain::BestBlock, crate::lightning::util::sweep::OutputSweeperSync)) -> Self {
+impl From<(crate::lightning::chain::BlockLocator, crate::lightning::util::sweep::OutputSweeperSync)> for C2Tuple_BlockLocatorOutputSweeperSyncZ {
+	fn from (tup: (crate::lightning::chain::BlockLocator, crate::lightning::util::sweep::OutputSweeperSync)) -> Self {
 		Self {
 			a: tup.0,
 			b: tup.1,
 		}
 	}
 }
-impl C2Tuple_BestBlockOutputSweeperSyncZ {
-	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::lightning::chain::BestBlock, crate::lightning::util::sweep::OutputSweeperSync) {
+impl C2Tuple_BlockLocatorOutputSweeperSyncZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::lightning::chain::BlockLocator, crate::lightning::util::sweep::OutputSweeperSync) {
 		(self.a, self.b)
 	}
 }
-/// Creates a new C2Tuple_BestBlockOutputSweeperSyncZ from the contained elements.
+/// Creates a new C2Tuple_BlockLocatorOutputSweeperSyncZ from the contained elements.
 #[no_mangle]
-pub extern "C" fn C2Tuple_BestBlockOutputSweeperSyncZ_new(a: crate::lightning::chain::BestBlock, b: crate::lightning::util::sweep::OutputSweeperSync) -> C2Tuple_BestBlockOutputSweeperSyncZ {
-	C2Tuple_BestBlockOutputSweeperSyncZ { a, b, }
+pub extern "C" fn C2Tuple_BlockLocatorOutputSweeperSyncZ_new(a: crate::lightning::chain::BlockLocator, b: crate::lightning::util::sweep::OutputSweeperSync) -> C2Tuple_BlockLocatorOutputSweeperSyncZ {
+	C2Tuple_BlockLocatorOutputSweeperSyncZ { a, b, }
 }
 
 #[no_mangle]
-/// Frees any resources used by the C2Tuple_BestBlockOutputSweeperSyncZ.
-pub extern "C" fn C2Tuple_BestBlockOutputSweeperSyncZ_free(_res: C2Tuple_BestBlockOutputSweeperSyncZ) { }
+/// Frees any resources used by the C2Tuple_BlockLocatorOutputSweeperSyncZ.
+pub extern "C" fn C2Tuple_BlockLocatorOutputSweeperSyncZ_free(_res: C2Tuple_BlockLocatorOutputSweeperSyncZ) { }
 #[repr(C)]
-/// The contents of CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ
-pub union CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZPtr {
+/// The contents of CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ
+pub union CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZPtr {
 	/// A pointer to the contents in the success state.
 	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::c_types::derived::C2Tuple_BestBlockOutputSweeperSyncZ,
+	pub result: *mut crate::c_types::derived::C2Tuple_BlockLocatorOutputSweeperSyncZ,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
 	pub err: *mut crate::lightning::ln::msgs::DecodeError,
 }
 #[repr(C)]
-/// A CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ represents the result of a fallible operation,
-/// containing a crate::c_types::derived::C2Tuple_BestBlockOutputSweeperSyncZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// A CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::c_types::derived::C2Tuple_BlockLocatorOutputSweeperSyncZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
-	/// The contents of this CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ, accessible via either
+pub struct CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
+	/// The contents of this CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZPtr,
-	/// Whether this CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ represents a success state.
+	pub contents: CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZPtr,
+	/// Whether this CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ in the success state.
-pub extern "C" fn CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ_ok(o: crate::c_types::derived::C2Tuple_BestBlockOutputSweeperSyncZ) -> CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
-	CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
-		contents: CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ in the success state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ_ok(o: crate::c_types::derived::C2Tuple_BlockLocatorOutputSweeperSyncZ) -> CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
+	CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZPtr {
 			result: Box::into_raw(Box::new(o)),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ in the error state.
-pub extern "C" fn CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
-	CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
-		contents: CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZPtr {
+/// Creates a new CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ in the error state.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
+	CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
+		contents: CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -34121,13 +36853,13 @@ pub extern "C" fn CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ_err(e:
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ_is_ok(o: &CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ) -> bool {
+pub extern "C" fn CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ_is_ok(o: &CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ.
-pub extern "C" fn CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ_free(_res: CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ) { }
-impl Drop for CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
+/// Frees any resources used by the CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ.
+pub extern "C" fn CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ_free(_res: CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ) { }
+impl Drop for CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
 			if unsafe { !(self.contents.result as *mut ()).is_null() } {
@@ -34140,16 +36872,16 @@ impl Drop for CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BestBlockOutputSweeperSyncZ, crate::lightning::ln::msgs::DecodeError>> for CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BestBlockOutputSweeperSyncZ, crate::lightning::ln::msgs::DecodeError>) -> Self {
+impl From<crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorOutputSweeperSyncZ, crate::lightning::ln::msgs::DecodeError>> for CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::c_types::derived::C2Tuple_BlockLocatorOutputSweeperSyncZ, crate::lightning::ln::msgs::DecodeError>) -> Self {
 		let contents = if o.result_ok {
 			let result = unsafe { o.contents.result };
 			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZPtr { result }
+			CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZPtr { result }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZPtr { err }
+			CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZPtr { err }
 		};
 		Self {
 			contents,
@@ -34992,6 +37724,102 @@ impl Clone for CResult_BlindedMessagePathDecodeErrorZ {
 /// Creates a new CResult_BlindedMessagePathDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_BlindedMessagePathDecodeErrorZ_clone(orig: &CResult_BlindedMessagePathDecodeErrorZ) -> CResult_BlindedMessagePathDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_NextMessageHopDecodeErrorZ
+pub union CResult_NextMessageHopDecodeErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::blinded_path::message::NextMessageHop,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::ln::msgs::DecodeError,
+}
+#[repr(C)]
+/// A CResult_NextMessageHopDecodeErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::blinded_path::message::NextMessageHop on success and a crate::lightning::ln::msgs::DecodeError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_NextMessageHopDecodeErrorZ {
+	/// The contents of this CResult_NextMessageHopDecodeErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_NextMessageHopDecodeErrorZPtr,
+	/// Whether this CResult_NextMessageHopDecodeErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_NextMessageHopDecodeErrorZ in the success state.
+pub extern "C" fn CResult_NextMessageHopDecodeErrorZ_ok(o: crate::lightning::blinded_path::message::NextMessageHop) -> CResult_NextMessageHopDecodeErrorZ {
+	CResult_NextMessageHopDecodeErrorZ {
+		contents: CResult_NextMessageHopDecodeErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_NextMessageHopDecodeErrorZ in the error state.
+pub extern "C" fn CResult_NextMessageHopDecodeErrorZ_err(e: crate::lightning::ln::msgs::DecodeError) -> CResult_NextMessageHopDecodeErrorZ {
+	CResult_NextMessageHopDecodeErrorZ {
+		contents: CResult_NextMessageHopDecodeErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_NextMessageHopDecodeErrorZ_is_ok(o: &CResult_NextMessageHopDecodeErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_NextMessageHopDecodeErrorZ.
+pub extern "C" fn CResult_NextMessageHopDecodeErrorZ_free(_res: CResult_NextMessageHopDecodeErrorZ) { }
+impl Drop for CResult_NextMessageHopDecodeErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::blinded_path::message::NextMessageHop, crate::lightning::ln::msgs::DecodeError>> for CResult_NextMessageHopDecodeErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::blinded_path::message::NextMessageHop, crate::lightning::ln::msgs::DecodeError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_NextMessageHopDecodeErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_NextMessageHopDecodeErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+impl Clone for CResult_NextMessageHopDecodeErrorZ {
+	fn clone(&self) -> Self {
+		if self.result_ok {
+			Self { result_ok: true, contents: CResult_NextMessageHopDecodeErrorZPtr {
+				result: Box::into_raw(Box::new(<crate::lightning::blinded_path::message::NextMessageHop>::clone(unsafe { &*self.contents.result })))
+			} }
+		} else {
+			Self { result_ok: false, contents: CResult_NextMessageHopDecodeErrorZPtr {
+				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
+			} }
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_NextMessageHopDecodeErrorZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn CResult_NextMessageHopDecodeErrorZ_clone(orig: &CResult_NextMessageHopDecodeErrorZ) -> CResult_NextMessageHopDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_MessageContextDecodeErrorZ
 pub union CResult_MessageContextDecodeErrorZPtr {

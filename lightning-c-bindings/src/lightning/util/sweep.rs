@@ -115,6 +115,33 @@ pub extern "C" fn TrackedSpendableOutput_set_channel_id(this_ptr: &mut TrackedSp
 	let mut local_val = if val.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(val.take_inner()) } }) };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.channel_id = local_val;
 }
+/// The `node_id` of the channel counterparty.
+///
+/// Will be `None` if no `counterparty_node_id` was given to
+/// [`OutputSweeper::track_spendable_outputs`].
+///
+/// This will be `None` for outputs tracked with LDK 0.2 and prior.
+///
+/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn TrackedSpendableOutput_get_counterparty_node_id(this_ptr: &TrackedSpendableOutput) -> crate::c_types::PublicKey {
+	let mut inner_val = &mut TrackedSpendableOutput::get_native_mut_ref(this_ptr).counterparty_node_id;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::PublicKey::null() } else {  { crate::c_types::PublicKey::from_rust(&(inner_val.unwrap())) } };
+	local_inner_val
+}
+/// The `node_id` of the channel counterparty.
+///
+/// Will be `None` if no `counterparty_node_id` was given to
+/// [`OutputSweeper::track_spendable_outputs`].
+///
+/// This will be `None` for outputs tracked with LDK 0.2 and prior.
+///
+/// Note that val (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn TrackedSpendableOutput_set_counterparty_node_id(this_ptr: &mut TrackedSpendableOutput, mut val: crate::c_types::PublicKey) {
+	let mut local_val = if val.is_null() { None } else { Some( { val.into_rust() }) };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.counterparty_node_id = local_val;
+}
 /// The current status of the output spend.
 #[no_mangle]
 pub extern "C" fn TrackedSpendableOutput_get_status(this_ptr: &TrackedSpendableOutput) -> crate::lightning::util::sweep::OutputSpendStatus {
@@ -129,13 +156,16 @@ pub extern "C" fn TrackedSpendableOutput_set_status(this_ptr: &mut TrackedSpenda
 /// Constructs a new TrackedSpendableOutput given each field
 ///
 /// Note that channel_id_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
+/// Note that counterparty_node_id_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn TrackedSpendableOutput_new(mut descriptor_arg: crate::lightning::sign::SpendableOutputDescriptor, mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut status_arg: crate::lightning::util::sweep::OutputSpendStatus) -> TrackedSpendableOutput {
+pub extern "C" fn TrackedSpendableOutput_new(mut descriptor_arg: crate::lightning::sign::SpendableOutputDescriptor, mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut counterparty_node_id_arg: crate::c_types::PublicKey, mut status_arg: crate::lightning::util::sweep::OutputSpendStatus) -> TrackedSpendableOutput {
 	let mut local_channel_id_arg = if channel_id_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(channel_id_arg.take_inner()) } }) };
+	let mut local_counterparty_node_id_arg = if counterparty_node_id_arg.is_null() { None } else { Some( { counterparty_node_id_arg.into_rust() }) };
 	TrackedSpendableOutput { inner: ObjOps::heap_alloc(nativeTrackedSpendableOutput {
 		descriptor: descriptor_arg.into_native(),
 		channel_id: local_channel_id_arg,
+		counterparty_node_id: local_counterparty_node_id_arg,
 		status: status_arg.into_native(),
 	}), is_owned: true }
 }
@@ -640,7 +670,7 @@ impl OutputSweeperSync {
 /// need to register their [`Filter`] implementation via the given `chain_data_source`.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OutputSweeperSync_new(mut best_block: crate::lightning::chain::BestBlock, mut broadcaster: crate::lightning::chain::chaininterface::BroadcasterInterface, mut fee_estimator: crate::lightning::chain::chaininterface::FeeEstimator, mut chain_data_source: crate::c_types::derived::COption_FilterZ, mut output_spender: crate::lightning::sign::OutputSpender, mut change_destination_source: crate::lightning::sign::ChangeDestinationSourceSync, mut kv_store: crate::lightning::util::persist::KVStoreSync, mut logger: crate::lightning::util::logger::Logger) -> crate::lightning::util::sweep::OutputSweeperSync {
+pub extern "C" fn OutputSweeperSync_new(mut best_block: crate::lightning::chain::BlockLocator, mut broadcaster: crate::lightning::chain::chaininterface::BroadcasterInterface, mut fee_estimator: crate::lightning::chain::chaininterface::FeeEstimator, mut chain_data_source: crate::c_types::derived::COption_FilterZ, mut output_spender: crate::lightning::sign::OutputSpender, mut change_destination_source: crate::lightning::sign::ChangeDestinationSourceSync, mut kv_store: crate::lightning::util::persist::KVStoreSync, mut logger: crate::lightning::util::logger::Logger) -> crate::lightning::util::sweep::OutputSweeperSync {
 	let mut local_chain_data_source = { /*chain_data_source*/ let chain_data_source_opt = chain_data_source; if chain_data_source_opt.is_none() { None } else { Some({ { { chain_data_source_opt.take() } }})} };
 	let mut ret = lightning::util::sweep::OutputSweeperSync::new(*unsafe { Box::from_raw(best_block.take_inner()) }, broadcaster, fee_estimator, local_chain_data_source, output_spender, change_destination_source, kv_store, logger);
 	crate::lightning::util::sweep::OutputSweeperSync { inner: ObjOps::heap_alloc(ret), is_owned: true }
@@ -663,13 +693,15 @@ pub extern "C" fn OutputSweeperSync_new(mut best_block: crate::lightning::chain:
 /// [`Event::SpendableOutputs`]: crate::events::Event::SpendableOutputs
 ///
 /// Note that channel_id (or a relevant inner pointer) may be NULL or all-0s to represent None
+/// Note that counterparty_node_id (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OutputSweeperSync_track_spendable_outputs(this_arg: &crate::lightning::util::sweep::OutputSweeperSync, mut output_descriptors: crate::c_types::derived::CVec_SpendableOutputDescriptorZ, mut channel_id: crate::lightning::ln::types::ChannelId, mut exclude_static_outputs: bool, mut delay_until_height: crate::c_types::derived::COption_u32Z) -> crate::c_types::derived::CResult_NoneNoneZ {
+pub extern "C" fn OutputSweeperSync_track_spendable_outputs(this_arg: &crate::lightning::util::sweep::OutputSweeperSync, mut output_descriptors: crate::c_types::derived::CVec_SpendableOutputDescriptorZ, mut channel_id: crate::lightning::ln::types::ChannelId, mut counterparty_node_id: crate::c_types::PublicKey, mut exclude_static_outputs: bool, mut delay_until_height: crate::c_types::derived::COption_u32Z) -> crate::c_types::derived::CResult_NoneNoneZ {
 	let mut local_output_descriptors = Vec::new(); for mut item in output_descriptors.into_rust().drain(..) { local_output_descriptors.push( { item.into_native() }); };
 	let mut local_channel_id = if channel_id.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(channel_id.take_inner()) } }) };
+	let mut local_counterparty_node_id = if counterparty_node_id.is_null() { None } else { Some( { counterparty_node_id.into_rust() }) };
 	let mut local_delay_until_height = if delay_until_height.is_some() { Some( { delay_until_height.take() }) } else { None };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.track_spendable_outputs(local_output_descriptors, local_channel_id, exclude_static_outputs, local_delay_until_height);
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.track_spendable_outputs(local_output_descriptors, local_channel_id, local_counterparty_node_id, exclude_static_outputs, local_delay_until_height);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
@@ -689,9 +721,9 @@ pub extern "C" fn OutputSweeperSync_tracked_spendable_outputs(this_arg: &crate::
 /// interfaces.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OutputSweeperSync_current_best_block(this_arg: &crate::lightning::util::sweep::OutputSweeperSync) -> crate::lightning::chain::BestBlock {
+pub extern "C" fn OutputSweeperSync_current_best_block(this_arg: &crate::lightning::util::sweep::OutputSweeperSync) -> crate::lightning::chain::BlockLocator {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.current_best_block();
-	crate::lightning::chain::BestBlock { inner: ObjOps::heap_alloc(ret), is_owned: true }
+	crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 /// Regenerates and broadcasts the spending transaction for any outputs that are pending. This method will be a
@@ -736,7 +768,7 @@ extern "C" fn OutputSweeperSync_Listen_filtered_block_connected(this_arg: *const
 extern "C" fn OutputSweeperSync_Listen_block_connected(this_arg: *const c_void, mut block: crate::c_types::u8slice, mut height: u32) {
 	<nativeOutputSweeperSync as lightning::chain::Listen>::block_connected(unsafe { &mut *(this_arg as *mut nativeOutputSweeperSync) }, &::bitcoin::consensus::encode::deserialize(block.to_slice()).unwrap(), height)
 }
-extern "C" fn OutputSweeperSync_Listen_blocks_disconnected(this_arg: *const c_void, mut fork_point_block: crate::lightning::chain::BestBlock) {
+extern "C" fn OutputSweeperSync_Listen_blocks_disconnected(this_arg: *const c_void, mut fork_point_block: crate::lightning::chain::BlockLocator) {
 	<nativeOutputSweeperSync as lightning::chain::Listen>::blocks_disconnected(unsafe { &mut *(this_arg as *mut nativeOutputSweeperSync) }, *unsafe { Box::from_raw(fork_point_block.take_inner()) })
 }
 
@@ -782,8 +814,8 @@ extern "C" fn OutputSweeperSync_Confirm_get_relevant_txids(this_arg: *const c_vo
 }
 
 #[no_mangle]
-/// Read a C2Tuple_BestBlockOutputSweeperSyncZ from a byte array, created by C2Tuple_BestBlockOutputSweeperSyncZ_write
-pub extern "C" fn C2Tuple_BestBlockOutputSweeperSyncZ_read(ser: crate::c_types::u8slice, arg_a: crate::lightning::chain::chaininterface::BroadcasterInterface, arg_b: crate::lightning::chain::chaininterface::FeeEstimator, arg_c: crate::c_types::derived::COption_FilterZ, arg_d: crate::lightning::sign::OutputSpender, arg_e: crate::lightning::sign::ChangeDestinationSourceSync, arg_f: crate::lightning::util::persist::KVStoreSync, arg_g: crate::lightning::util::logger::Logger) -> crate::c_types::derived::CResult_C2Tuple_BestBlockOutputSweeperSyncZDecodeErrorZ {
+/// Read a C2Tuple_BlockLocatorOutputSweeperSyncZ from a byte array, created by C2Tuple_BlockLocatorOutputSweeperSyncZ_write
+pub extern "C" fn C2Tuple_BlockLocatorOutputSweeperSyncZ_read(ser: crate::c_types::u8slice, arg_a: crate::lightning::chain::chaininterface::BroadcasterInterface, arg_b: crate::lightning::chain::chaininterface::FeeEstimator, arg_c: crate::c_types::derived::COption_FilterZ, arg_d: crate::lightning::sign::OutputSpender, arg_e: crate::lightning::sign::ChangeDestinationSourceSync, arg_f: crate::lightning::util::persist::KVStoreSync, arg_g: crate::lightning::util::logger::Logger) -> crate::c_types::derived::CResult_C2Tuple_BlockLocatorOutputSweeperSyncZDecodeErrorZ {
 	let arg_a_conv = arg_a;
 	let arg_b_conv = arg_b;
 	let mut local_arg_c = { /*arg_c*/ let arg_c_opt = arg_c; if arg_c_opt.is_none() { None } else { Some({ { { arg_c_opt.take() } }})} };
@@ -793,7 +825,7 @@ pub extern "C" fn C2Tuple_BestBlockOutputSweeperSyncZ_read(ser: crate::c_types::
 	let arg_f_conv = arg_f;
 	let arg_g_conv = arg_g;
 	let arg_conv = (arg_a_conv, arg_b_conv, arg_c_conv, arg_d_conv, arg_e_conv, arg_f_conv, arg_g_conv);
-	let res: Result<(lightning::chain::BestBlock, lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::BroadcasterInterface, crate::lightning::sign::ChangeDestinationSourceSync, crate::lightning::chain::chaininterface::FeeEstimator, crate::lightning::chain::Filter, crate::lightning::util::persist::KVStoreSync, crate::lightning::util::logger::Logger, crate::lightning::sign::OutputSpender>), lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj_arg(ser, arg_conv);
-	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_res_0_0, mut orig_res_0_1) = o; let mut local_res_0 = (crate::lightning::chain::BestBlock { inner: ObjOps::heap_alloc(orig_res_0_0), is_owned: true }, crate::lightning::util::sweep::OutputSweeperSync { inner: ObjOps::heap_alloc(orig_res_0_1), is_owned: true }).into(); local_res_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	let res: Result<(lightning::chain::BlockLocator, lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::BroadcasterInterface, crate::lightning::sign::ChangeDestinationSourceSync, crate::lightning::chain::chaininterface::FeeEstimator, crate::lightning::chain::Filter, crate::lightning::util::persist::KVStoreSync, crate::lightning::util::logger::Logger, crate::lightning::sign::OutputSpender>), lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj_arg(ser, arg_conv);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_res_0_0, mut orig_res_0_1) = o; let mut local_res_0 = (crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(orig_res_0_0), is_owned: true }, crate::lightning::util::sweep::OutputSweeperSync { inner: ObjOps::heap_alloc(orig_res_0_1), is_owned: true }).into(); local_res_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }

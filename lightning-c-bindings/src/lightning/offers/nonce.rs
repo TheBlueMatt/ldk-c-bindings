@@ -115,6 +115,16 @@ pub extern "C" fn Nonce_eq(a: &Nonce, b: &Nonce) -> bool {
 	if a.inner.is_null() || b.inner.is_null() { return false; }
 	if a.get_native_ref() == b.get_native_ref() { true } else { false }
 }
+/// Generates a non-cryptographic 64-bit hash of the Nonce.
+#[no_mangle]
+pub extern "C" fn Nonce_hash(o: &Nonce) -> u64 {
+	if o.inner.is_null() { return 0; }
+	// Note that we'd love to use alloc::collections::hash_map::DefaultHasher but it's not in core
+	#[allow(deprecated)]
+	let mut hasher = core::hash::SipHasher::new();
+	core::hash::Hash::hash(o.get_native_ref(), &mut hasher);
+	core::hash::Hasher::finish(&hasher)
+}
 /// Creates a `Nonce` from the given [`EntropySource`].
 #[must_use]
 #[no_mangle]

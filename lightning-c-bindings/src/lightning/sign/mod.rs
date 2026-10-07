@@ -22,18 +22,6 @@ use alloc::{vec::Vec, boxed::Box};
 
 pub mod ecdsa;
 pub mod tx_builder;
-mod type_resolver {
-
-use alloc::str::FromStr;
-use alloc::string::String;
-use core::ffi::c_void;
-use core::convert::Infallible;
-use bitcoin::hashes::Hash;
-use crate::c_types::*;
-#[cfg(feature="no-std")]
-use alloc::{vec::Vec, boxed::Box};
-
-}
 
 use lightning::sign::DelayedPaymentOutputDescriptor as nativeDelayedPaymentOutputDescriptorImport;
 pub(crate) type nativeDelayedPaymentOutputDescriptor = nativeDelayedPaymentOutputDescriptorImport;
@@ -261,6 +249,22 @@ pub extern "C" fn DelayedPaymentOutputDescriptor_eq(a: &DelayedPaymentOutputDesc
 	if a.inner.is_null() || b.inner.is_null() { return false; }
 	if a.get_native_ref() == b.get_native_ref() { true } else { false }
 }
+/// The maximum length a well-formed witness spending one of these should have.
+///
+/// This depends on the descriptor's [`to_self_delay`], whose `OP_CSV` push in the revocable
+/// redeemscript varies in length.
+///
+/// Note: If you have the `grind_signatures` feature enabled, this will be at least 1 byte
+/// shorter.
+///
+/// [`to_self_delay`]: Self::to_self_delay
+#[must_use]
+#[no_mangle]
+pub extern "C" fn DelayedPaymentOutputDescriptor_max_witness_length(this_arg: &crate::lightning::sign::DelayedPaymentOutputDescriptor) -> u64 {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.max_witness_length();
+	ret
+}
+
 #[no_mangle]
 /// Serialize the DelayedPaymentOutputDescriptor object into a byte array which can be read by DelayedPaymentOutputDescriptor_read
 pub extern "C" fn DelayedPaymentOutputDescriptor_write(obj: &crate::lightning::sign::DelayedPaymentOutputDescriptor) -> crate::c_types::derived::CVec_u8Z {
@@ -1282,9 +1286,12 @@ pub struct ChannelSigner {
 	///
 	/// Note that the commitment number starts at `(1 << 48) - 1` and counts backwards.
 	///
-	/// This method is *not* asynchronous. This method is expected to always return `Ok`
-	/// immediately after we reconnect to peers, and returning an `Err` may lead to an immediate
-	/// `panic`. This method will be made asynchronous in a future release.
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a new
+	/// commitment point and should be retried later. Once the signer is ready to provide a new
+	/// commitment point after previously returning an `Err`, [`ChannelManager::signer_unblocked`]
+	/// must be called.
+	///
+	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
 	pub get_per_commitment_point: extern "C" fn (this_arg: *const c_void, idx: u64) -> crate::c_types::derived::CResult_PublicKeyNoneZ,
 	/// Gets the commitment secret for a specific commitment number as part of the revocation process
 	///
@@ -1783,13 +1790,6 @@ pub(crate) fn EntropySource_clone_fields(orig: &EntropySource) -> EntropySource 
 }
 
 use lightning::sign::EntropySource as rustEntropySource;
-impl rustEntropySource for EntropySource {
-	fn get_secure_random_bytes(&self) -> [u8; 32] {
-		let mut ret = (self.get_secure_random_bytes)(self.this_arg);
-		ret.data
-	}
-}
-
 pub struct EntropySourceRef(EntropySource);
 impl rustEntropySource for EntropySourceRef {
 	fn get_secure_random_bytes(&self) -> [u8; 32] {
@@ -1822,6 +1822,13 @@ impl Drop for EntropySource {
 	}
 }
 /// A trait that can handle cryptographic operations at the scope level of a node.
+///
+/// Instantiations of this trait should generally be shared by reference across the lightning
+/// node's components, e.g. the [`NodeSigner`]s provided to [`PeerManager`] and [`ChannelManager`],
+/// etc. MUST all return the same value for a given input.
+///
+/// [`PeerManager`]: crate::ln::peer_handler::PeerManager
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 #[repr(C)]
 pub struct NodeSigner {
 	/// An opaque pointer which is passed to your function implementations as an argument.
@@ -1944,53 +1951,6 @@ pub(crate) fn NodeSigner_clone_fields(orig: &NodeSigner) -> NodeSigner {
 }
 
 use lightning::sign::NodeSigner as rustNodeSigner;
-impl rustNodeSigner for NodeSigner {
-	fn get_expanded_key(&self) -> lightning::ln::inbound_payment::ExpandedKey {
-		let mut ret = (self.get_expanded_key)(self.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn get_peer_storage_key(&self) -> lightning::sign::PeerStorageKey {
-		let mut ret = (self.get_peer_storage_key)(self.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn get_receive_auth_key(&self) -> lightning::sign::ReceiveAuthKey {
-		let mut ret = (self.get_receive_auth_key)(self.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn get_node_id(&self, mut recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, ()> {
-		let mut ret = (self.get_node_id)(self.this_arg, crate::lightning::sign::Recipient::native_into(recipient));
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn ecdh(&self, mut recipient: lightning::sign::Recipient, mut other_key: &bitcoin::secp256k1::PublicKey, mut tweak: Option<&bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, ()> {
-		let mut local_tweak = if tweak.is_none() { crate::c_types::derived::COption_BigEndianScalarZ::None } else { crate::c_types::derived::COption_BigEndianScalarZ::Some(/* WARNING: CLONING CONVERSION HERE! &Option<Enum> is otherwise un-expressable. */ { crate::c_types::BigEndianScalar::from_rust(&(*tweak.as_ref().unwrap()).clone()) }) };
-		let mut ret = (self.ecdh)(self.this_arg, crate::lightning::sign::Recipient::native_into(recipient), crate::c_types::PublicKey::from_rust(&other_key), local_tweak);
-		let mut local_ret = match ret.result_ok { true => Ok( { ::bitcoin::secp256k1::ecdh::SharedSecret::from_bytes((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).data) }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn sign_invoice(&self, mut invoice: &lightning_invoice::RawBolt11Invoice, mut recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, ()> {
-		let mut ret = (self.sign_invoice)(self.this_arg, &crate::lightning_invoice::RawBolt11Invoice { inner: unsafe { ObjOps::nonnull_ptr_to_inner((invoice as *const lightning_invoice::RawBolt11Invoice<>) as *mut _) }, is_owned: false }, crate::lightning::sign::Recipient::native_into(recipient));
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn sign_bolt12_invoice(&self, mut invoice: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
-		let mut ret = (self.sign_bolt12_invoice)(self.this_arg, &crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: unsafe { ObjOps::nonnull_ptr_to_inner((invoice as *const lightning::offers::invoice::UnsignedBolt12Invoice<>) as *mut _) }, is_owned: false });
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn sign_gossip_message(&self, mut msg: lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
-		let mut ret = (self.sign_gossip_message)(self.this_arg, crate::lightning::ln::msgs::UnsignedGossipMessage::native_into(msg));
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn sign_message(&self, mut msg: &[u8]) -> Result<String, ()> {
-		let mut local_msg = crate::c_types::u8slice::from_slice(msg);
-		let mut ret = (self.sign_message)(self.this_arg, local_msg);
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_string() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
-
 pub struct NodeSignerRef(NodeSigner);
 impl rustNodeSigner for NodeSignerRef {
 	fn get_expanded_key(&self) -> lightning::ln::inbound_payment::ExpandedKey {
@@ -2098,17 +2058,6 @@ pub(crate) fn OutputSpender_clone_fields(orig: &OutputSpender) -> OutputSpender 
 }
 
 use lightning::sign::OutputSpender as rustOutputSpender;
-impl rustOutputSpender for OutputSpender {
-	fn spend_spendable_outputs(&self, mut descriptors: &[&lightning::sign::SpendableOutputDescriptor], mut outputs: Vec<bitcoin::transaction::TxOut>, mut change_destination_script: bitcoin::script::ScriptBuf, mut feerate_sat_per_1000_weight: u32, mut locktime: Option<bitcoin::locktime::absolute::LockTime>, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::transaction::Transaction, ()> {
-		let mut local_descriptors = Vec::new(); for item in descriptors.iter() { local_descriptors.push( { crate::lightning::sign::SpendableOutputDescriptor::from_native((*item)) }); };
-		let mut local_outputs = Vec::new(); for mut item in outputs.drain(..) { local_outputs.push( { crate::c_types::TxOut::from_rust(&item) }); };
-		let mut local_locktime = if locktime.is_none() { crate::c_types::derived::COption_u32Z::None } else { crate::c_types::derived::COption_u32Z::Some( { locktime.unwrap().to_consensus_u32() }) };
-		let mut ret = (self.spend_spendable_outputs)(self.this_arg, local_descriptors.into(), local_outputs.into(), change_destination_script.to_bytes().into(), feerate_sat_per_1000_weight, local_locktime);
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_bitcoin() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
-
 pub struct OutputSpenderRef(OutputSpender);
 impl rustOutputSpender for OutputSpenderRef {
 	fn spend_spendable_outputs(&self, mut descriptors: &[&lightning::sign::SpendableOutputDescriptor], mut outputs: Vec<bitcoin::transaction::TxOut>, mut change_destination_script: bitcoin::script::ScriptBuf, mut feerate_sat_per_1000_weight: u32, mut locktime: Option<bitcoin::locktime::absolute::LockTime>, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::transaction::Transaction, ()> {
@@ -2145,6 +2094,13 @@ impl Drop for OutputSpender {
 	}
 }
 /// A trait that can return signer instances for individual channels.
+///
+/// Instantiations of this trait should generally be shared by reference across the lightning
+/// node's components. E.g., it would be unsafe to provide a different [`SignerProvider`] to
+/// [`ChannelManager`] vs [`MonitorUpdatingPersister`].
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+/// [`MonitorUpdatingPersister`]: crate::util::persist::MonitorUpdatingPersister
 #[repr(C)]
 pub struct SignerProvider {
 	/// An opaque pointer which is passed to your function implementations as an argument.
@@ -2200,28 +2156,6 @@ pub(crate) fn SignerProvider_clone_fields(orig: &SignerProvider) -> SignerProvid
 }
 
 use lightning::sign::SignerProvider as rustSignerProvider;
-impl rustSignerProvider for SignerProvider {
-	type EcdsaSigner = crate::lightning::sign::ecdsa::EcdsaChannelSigner;
-	fn generate_channel_keys_id(&self, mut inbound: bool, mut user_channel_id: u128) -> [u8; 32] {
-		let mut ret = (self.generate_channel_keys_id)(self.this_arg, inbound, user_channel_id.into());
-		ret.data
-	}
-	fn derive_channel_signer(&self, mut channel_keys_id: [u8; 32]) -> crate::lightning::sign::ecdsa::EcdsaChannelSigner {
-		let mut ret = (self.derive_channel_signer)(self.this_arg, crate::c_types::ThirtyTwoBytes { data: channel_keys_id });
-		ret
-	}
-	fn get_destination_script(&self, mut channel_keys_id: [u8; 32]) -> Result<bitcoin::script::ScriptBuf, ()> {
-		let mut ret = (self.get_destination_script)(self.this_arg, crate::c_types::ThirtyTwoBytes { data: channel_keys_id });
-		let mut local_ret = match ret.result_ok { true => Ok( { ::bitcoin::script::ScriptBuf::from((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust()) }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn get_shutdown_scriptpubkey(&self) -> Result<lightning::ln::script::ShutdownScript, ()> {
-		let mut ret = (self.get_shutdown_scriptpubkey)(self.this_arg);
-		let mut local_ret = match ret.result_ok { true => Ok( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take_inner()) } }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
-
 pub struct SignerProviderRef(SignerProvider);
 impl rustSignerProvider for SignerProviderRef {
 	type EcdsaSigner = crate::lightning::sign::ecdsa::EcdsaChannelSigner;
@@ -2859,9 +2793,10 @@ extern "C" fn InMemorySigner_BaseEcdsaChannelSigner_sign_channel_announcement_wi
 	local_ret
 }
 #[must_use]
-extern "C" fn InMemorySigner_BaseEcdsaChannelSigner_sign_splice_shared_input(this_arg: *const c_void, channel_parameters: &crate::lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: crate::c_types::Transaction, mut input_index: usize) -> crate::c_types::ECDSASignature {
+extern "C" fn InMemorySigner_BaseEcdsaChannelSigner_sign_splice_shared_input(this_arg: *const c_void, channel_parameters: &crate::lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: crate::c_types::Transaction, mut input_index: usize) -> crate::c_types::derived::CResult_ECDSASignatureNoneZ {
 	let mut ret = <nativeInMemorySigner as lightning::sign::ecdsa::BaseEcdsaChannelSigner>::sign_splice_shared_input(unsafe { &mut *(this_arg as *mut nativeInMemorySigner) }, channel_parameters.get_native_ref(), &tx.into_bitcoin(), input_index, secp256k1::global::SECP256K1);
-	crate::c_types::ECDSASignature::from_rust(&ret)
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::ECDSASignature::from_rust(&o) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
+	local_ret
 }
 
 

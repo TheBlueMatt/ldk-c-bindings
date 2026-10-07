@@ -202,15 +202,12 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_new(mut metadata: crate:
 ///
 /// Also, sets the metadata when [`RefundBuilder::build`] is called such that it can be used by
 /// [`Bolt12Invoice::verify_using_metadata`] to determine if the invoice was produced for the
-/// refund given an [`ExpandedKey`]. However, if [`RefundBuilder::path`] is called, then the
-/// metadata must be included in each [`BlindedMessagePath`] instead. In this case, use
-/// [`Bolt12Invoice::verify_using_payer_data`].
+/// refund given an [`ExpandedKey`].
 ///
 /// The `payment_id` is encrypted in the metadata and should be unique. This ensures that only
 /// one invoice will be paid for the refund and that payments can be uniquely identified.
 ///
 /// [`Bolt12Invoice::verify_using_metadata`]: crate::offers::invoice::Bolt12Invoice::verify_using_metadata
-/// [`Bolt12Invoice::verify_using_payer_data`]: crate::offers::invoice::Bolt12Invoice::verify_using_payer_data
 /// [`ExpandedKey`]: crate::ln::inbound_payment::ExpandedKey
 #[must_use]
 #[no_mangle]
@@ -225,8 +222,8 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_deriving_signing_pubkey(
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_description(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut description: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).description(description.into_string());
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_description(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut description: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.description(description.into_string());
 	() /*ret*/
 }
 
@@ -236,8 +233,8 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_description(mut this_arg
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_absolute_expiry(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut absolute_expiry: u64) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).absolute_expiry(core::time::Duration::from_secs(absolute_expiry));
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_absolute_expiry(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut absolute_expiry: u64) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.absolute_expiry(core::time::Duration::from_secs(absolute_expiry));
 	() /*ret*/
 }
 
@@ -246,8 +243,8 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_absolute_expiry(mut this
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_issuer(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut issuer: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).issuer(issuer.into_string());
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_issuer(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut issuer: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.issuer(issuer.into_string());
 	() /*ret*/
 }
 
@@ -258,8 +255,8 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_issuer(mut this_arg: cra
 /// adding duplicate paths.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_path(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut path: crate::lightning::blinded_path::message::BlindedMessagePath) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).path(*unsafe { Box::from_raw(path.take_inner()) });
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_path(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut path: crate::lightning::blinded_path::message::BlindedMessagePath) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.path(*unsafe { Box::from_raw(path.take_inner()) });
 	() /*ret*/
 }
 
@@ -269,8 +266,8 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_path(mut this_arg: crate
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_chain(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut network: crate::bitcoin::network::Network) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).chain(network.into_bitcoin());
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_chain(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut network: crate::bitcoin::network::Network) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.chain(network.into_bitcoin());
 	() /*ret*/
 }
 
@@ -285,8 +282,8 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_chain(mut this_arg: crat
 /// [`Offer`]: crate::offers::offer::Offer
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_quantity(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut quantity: u64) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).quantity(quantity);
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_quantity(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut quantity: u64) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.quantity(quantity);
 	() /*ret*/
 }
 
@@ -295,16 +292,16 @@ pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_quantity(mut this_arg: c
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_payer_note(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut payer_note: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).payer_note(payer_note.into_string());
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_payer_note(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder, mut payer_note: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.payer_note(payer_note.into_string());
 	() /*ret*/
 }
 
 /// Builds a [`Refund`] after checking for valid semantics.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_build(mut this_arg: crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder) -> crate::c_types::derived::CResult_RefundBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).build();
+pub extern "C" fn RefundMaybeWithDerivedMetadataBuilder_build(this_arg: &mut crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder) -> crate::c_types::derived::CResult_RefundBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::refund::nativeRefundMaybeWithDerivedMetadataBuilder)) }.build();
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::refund::Refund { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }

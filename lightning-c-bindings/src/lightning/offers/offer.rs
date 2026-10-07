@@ -396,9 +396,9 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_new(mut signing_pubkey: crate
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_metadata(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut metadata: crate::c_types::derived::CVec_u8Z) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
+pub extern "C" fn OfferWithExplicitMetadataBuilder_metadata(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut metadata: crate::c_types::derived::CVec_u8Z) -> crate::c_types::derived::CResult_NoneBolt12SemanticErrorZ {
 	let mut local_metadata = Vec::new(); for mut item in metadata.into_rust().drain(..) { local_metadata.push( { item }); };
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).metadata(local_metadata);
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.metadata(local_metadata);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -411,8 +411,8 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_metadata(mut this_arg: crate:
 /// Successive calls to this method will add another chain hash.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_chain(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut network: crate::bitcoin::network::Network) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).chain(network.into_bitcoin());
+pub extern "C" fn OfferWithExplicitMetadataBuilder_chain(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut network: crate::bitcoin::network::Network) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.chain(network.into_bitcoin());
 	() /*ret*/
 }
 
@@ -421,8 +421,8 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_chain(mut this_arg: crate::li
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_amount_msats(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut amount_msats: u64) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).amount_msats(amount_msats);
+pub extern "C" fn OfferWithExplicitMetadataBuilder_amount_msats(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut amount_msats: u64) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.amount_msats(amount_msats);
 	() /*ret*/
 }
 
@@ -432,8 +432,8 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_amount_msats(mut this_arg: cr
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_absolute_expiry(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut absolute_expiry: u64) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).absolute_expiry(core::time::Duration::from_secs(absolute_expiry));
+pub extern "C" fn OfferWithExplicitMetadataBuilder_absolute_expiry(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut absolute_expiry: u64) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.absolute_expiry(core::time::Duration::from_secs(absolute_expiry));
 	() /*ret*/
 }
 
@@ -442,8 +442,8 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_absolute_expiry(mut this_arg:
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_description(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut description: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).description(description.into_string());
+pub extern "C" fn OfferWithExplicitMetadataBuilder_description(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut description: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.description(description.into_string());
 	() /*ret*/
 }
 
@@ -452,8 +452,8 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_description(mut this_arg: cra
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_issuer(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut issuer: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).issuer(issuer.into_string());
+pub extern "C" fn OfferWithExplicitMetadataBuilder_issuer(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut issuer: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.issuer(issuer.into_string());
 	() /*ret*/
 }
 
@@ -464,8 +464,8 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_issuer(mut this_arg: crate::l
 /// adding duplicate paths.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_path(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut path: crate::lightning::blinded_path::message::BlindedMessagePath) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).path(*unsafe { Box::from_raw(path.take_inner()) });
+pub extern "C" fn OfferWithExplicitMetadataBuilder_path(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut path: crate::lightning::blinded_path::message::BlindedMessagePath) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.path(*unsafe { Box::from_raw(path.take_inner()) });
 	() /*ret*/
 }
 
@@ -475,16 +475,16 @@ pub extern "C" fn OfferWithExplicitMetadataBuilder_path(mut this_arg: crate::lig
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_supported_quantity(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut quantity: crate::lightning::offers::offer::Quantity) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).supported_quantity(quantity.into_native());
+pub extern "C" fn OfferWithExplicitMetadataBuilder_supported_quantity(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder, mut quantity: crate::lightning::offers::offer::Quantity) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.supported_quantity(quantity.into_native());
 	() /*ret*/
 }
 
 /// Builds an [`Offer`] from the builder's settings.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithExplicitMetadataBuilder_build(mut this_arg: crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder) -> crate::c_types::derived::CResult_OfferBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).build();
+pub extern "C" fn OfferWithExplicitMetadataBuilder_build(this_arg: &mut crate::lightning::offers::offer::OfferWithExplicitMetadataBuilder) -> crate::c_types::derived::CResult_OfferBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithExplicitMetadataBuilder)) }.build();
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::offer::Offer { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }
@@ -518,8 +518,8 @@ pub extern "C" fn OfferWithDerivedMetadataBuilder_deriving_signing_pubkey(mut no
 /// Successive calls to this method will add another chain hash.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_chain(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut network: crate::bitcoin::network::Network) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).chain(network.into_bitcoin());
+pub extern "C" fn OfferWithDerivedMetadataBuilder_chain(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut network: crate::bitcoin::network::Network) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.chain(network.into_bitcoin());
 	() /*ret*/
 }
 
@@ -528,8 +528,8 @@ pub extern "C" fn OfferWithDerivedMetadataBuilder_chain(mut this_arg: crate::lig
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_amount_msats(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut amount_msats: u64) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).amount_msats(amount_msats);
+pub extern "C" fn OfferWithDerivedMetadataBuilder_amount_msats(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut amount_msats: u64) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.amount_msats(amount_msats);
 	() /*ret*/
 }
 
@@ -539,8 +539,8 @@ pub extern "C" fn OfferWithDerivedMetadataBuilder_amount_msats(mut this_arg: cra
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_absolute_expiry(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut absolute_expiry: u64) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).absolute_expiry(core::time::Duration::from_secs(absolute_expiry));
+pub extern "C" fn OfferWithDerivedMetadataBuilder_absolute_expiry(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut absolute_expiry: u64) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.absolute_expiry(core::time::Duration::from_secs(absolute_expiry));
 	() /*ret*/
 }
 
@@ -549,8 +549,8 @@ pub extern "C" fn OfferWithDerivedMetadataBuilder_absolute_expiry(mut this_arg: 
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_description(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut description: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).description(description.into_string());
+pub extern "C" fn OfferWithDerivedMetadataBuilder_description(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut description: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.description(description.into_string());
 	() /*ret*/
 }
 
@@ -559,8 +559,8 @@ pub extern "C" fn OfferWithDerivedMetadataBuilder_description(mut this_arg: crat
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_issuer(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut issuer: crate::c_types::Str) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).issuer(issuer.into_string());
+pub extern "C" fn OfferWithDerivedMetadataBuilder_issuer(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut issuer: crate::c_types::Str) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.issuer(issuer.into_string());
 	() /*ret*/
 }
 
@@ -571,8 +571,8 @@ pub extern "C" fn OfferWithDerivedMetadataBuilder_issuer(mut this_arg: crate::li
 /// adding duplicate paths.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_path(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut path: crate::lightning::blinded_path::message::BlindedMessagePath) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).path(*unsafe { Box::from_raw(path.take_inner()) });
+pub extern "C" fn OfferWithDerivedMetadataBuilder_path(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut path: crate::lightning::blinded_path::message::BlindedMessagePath) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.path(*unsafe { Box::from_raw(path.take_inner()) });
 	() /*ret*/
 }
 
@@ -582,16 +582,16 @@ pub extern "C" fn OfferWithDerivedMetadataBuilder_path(mut this_arg: crate::ligh
 /// Successive calls to this method will override the previous setting.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_supported_quantity(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut quantity: crate::lightning::offers::offer::Quantity) {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).supported_quantity(quantity.into_native());
+pub extern "C" fn OfferWithDerivedMetadataBuilder_supported_quantity(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder, mut quantity: crate::lightning::offers::offer::Quantity) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.supported_quantity(quantity.into_native());
 	() /*ret*/
 }
 
 /// Builds an [`Offer`] from the builder's settings.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OfferWithDerivedMetadataBuilder_build(mut this_arg: crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder) -> crate::c_types::derived::CResult_OfferBolt12SemanticErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).build();
+pub extern "C" fn OfferWithDerivedMetadataBuilder_build(this_arg: &mut crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder) -> crate::c_types::derived::CResult_OfferBolt12SemanticErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::offer::nativeOfferWithDerivedMetadataBuilder)) }.build();
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::offer::Offer { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
 }

@@ -107,9 +107,10 @@ impl lightning::sign::ecdsa::BaseEcdsaChannelSigner for EcdsaChannelSigner {
 		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
 		local_ret
 	}
-	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::ecdsa::Signature {
+	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = (self.BaseEcdsaChannelSigner.sign_splice_shared_input)(self.BaseEcdsaChannelSigner.this_arg, &crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: unsafe { ObjOps::nonnull_ptr_to_inner((channel_parameters as *const lightning::ln::chan_utils::ChannelTransactionParameters<>) as *mut _) }, is_owned: false }, crate::c_types::Transaction::from_bitcoin(tx), input_index);
-		ret.into_rust()
+		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
+		local_ret
 	}
 }
 impl lightning::sign::ecdsa::BaseEcdsaChannelSigner for EcdsaChannelSignerRef {
@@ -160,9 +161,10 @@ impl lightning::sign::ecdsa::BaseEcdsaChannelSigner for EcdsaChannelSignerRef {
 		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
 		local_ret
 	}
-	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::ecdsa::Signature {
+	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = (self.0.BaseEcdsaChannelSigner.sign_splice_shared_input)(self.0.BaseEcdsaChannelSigner.this_arg, &crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: unsafe { ObjOps::nonnull_ptr_to_inner((channel_parameters as *const lightning::ln::chan_utils::ChannelTransactionParameters<>) as *mut _) }, is_owned: false }, crate::c_types::Transaction::from_bitcoin(tx), input_index);
-		ret.into_rust()
+		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
+		local_ret
 	}
 }
 impl lightning::sign::ChannelSigner for EcdsaChannelSigner {
@@ -481,7 +483,13 @@ pub struct BaseEcdsaChannelSigner {
 	///
 	/// `input_index`: The index of the input within the new funding transaction `tx`,
 	///    spending the previous funding transaction's output
-	pub sign_splice_shared_input: extern "C" fn (this_arg: *const c_void, channel_parameters: &crate::lightning::ln::chan_utils::ChannelTransactionParameters, tx: crate::c_types::Transaction, input_index: usize) -> crate::c_types::ECDSASignature,
+	///
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a valid
+	/// signature and should be retried later. Once the signer is ready to provide a signature after
+	/// previously returning an `Err`, [`ChannelManager::signer_unblocked`] must be called.
+	///
+	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
+	pub sign_splice_shared_input: extern "C" fn (this_arg: *const c_void, channel_parameters: &crate::lightning::ln::chan_utils::ChannelTransactionParameters, tx: crate::c_types::Transaction, input_index: usize) -> crate::c_types::derived::CResult_ECDSASignatureNoneZ,
 	/// Implementation of ChannelSigner for this object.
 	pub ChannelSigner: crate::lightning::sign::ChannelSigner,
 	/// Frees any resources associated with this object given its this_arg pointer.
@@ -628,9 +636,10 @@ impl rustBaseEcdsaChannelSigner for BaseEcdsaChannelSigner {
 		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
 		local_ret
 	}
-	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::ecdsa::Signature {
+	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = (self.sign_splice_shared_input)(self.this_arg, &crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: unsafe { ObjOps::nonnull_ptr_to_inner((channel_parameters as *const lightning::ln::chan_utils::ChannelTransactionParameters<>) as *mut _) }, is_owned: false }, crate::c_types::Transaction::from_bitcoin(tx), input_index);
-		ret.into_rust()
+		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
+		local_ret
 	}
 }
 
@@ -683,9 +692,10 @@ impl rustBaseEcdsaChannelSigner for BaseEcdsaChannelSignerRef {
 		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
 		local_ret
 	}
-	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::ecdsa::Signature {
+	fn sign_splice_shared_input(&self, mut channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, mut tx: &bitcoin::transaction::Transaction, mut input_index: usize, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = (self.0.sign_splice_shared_input)(self.0.this_arg, &crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: unsafe { ObjOps::nonnull_ptr_to_inner((channel_parameters as *const lightning::ln::chan_utils::ChannelTransactionParameters<>) as *mut _) }, is_owned: false }, crate::c_types::Transaction::from_bitcoin(tx), input_index);
-		ret.into_rust()
+		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
+		local_ret
 	}
 }
 

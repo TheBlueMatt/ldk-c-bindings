@@ -1116,7 +1116,8 @@ pub(crate) type nativeChannelDetails = nativeChannelDetailsImport;
 ///
 /// When a channel is spliced, most fields continue to refer to the original pre-splice channel
 /// state until the splice transaction reaches sufficient confirmations to be locked (and we
-/// exchange `splice_locked` messages with our peer). See individual fields for details.
+/// exchange `splice_locked` messages with our peer). See individual fields for details, and
+/// [`SpliceDetails`] for how a splice is negotiated and locked.
 ///
 /// [`ChannelManager::list_channels`]: crate::ln::channelmanager::ChannelManager::list_channels
 /// [`ChannelManager::list_usable_channels`]: crate::ln::channelmanager::ChannelManager::list_usable_channels
@@ -1425,28 +1426,22 @@ pub extern "C" fn ChannelDetails_set_unspendable_punishment_reserve(this_ptr: &m
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.unspendable_punishment_reserve = local_val;
 }
 /// The `user_channel_id` value passed in to [`ChannelManager::create_channel`] for outbound
-/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels if
-/// [`UserConfig::manually_accept_inbound_channels`] config flag is set to true. Otherwise
-/// `user_channel_id` will be randomized for an inbound channel.  This may be zero for objects
-/// serialized with LDK versions prior to 0.0.113.
+/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels.
+///  This may be zero for objects serialized with LDK versions prior to 0.0.113.
 ///
 /// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
 /// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-/// [`UserConfig::manually_accept_inbound_channels`]: crate::util::config::UserConfig::manually_accept_inbound_channels
 #[no_mangle]
 pub extern "C" fn ChannelDetails_get_user_channel_id(this_ptr: &ChannelDetails) -> crate::c_types::U128 {
 	let mut inner_val = &mut ChannelDetails::get_native_mut_ref(this_ptr).user_channel_id;
 	inner_val.into()
 }
 /// The `user_channel_id` value passed in to [`ChannelManager::create_channel`] for outbound
-/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels if
-/// [`UserConfig::manually_accept_inbound_channels`] config flag is set to true. Otherwise
-/// `user_channel_id` will be randomized for an inbound channel.  This may be zero for objects
-/// serialized with LDK versions prior to 0.0.113.
+/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels.
+///  This may be zero for objects serialized with LDK versions prior to 0.0.113.
 ///
 /// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
 /// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-/// [`UserConfig::manually_accept_inbound_channels`]: crate::util::config::UserConfig::manually_accept_inbound_channels
 #[no_mangle]
 pub extern "C" fn ChannelDetails_set_user_channel_id(this_ptr: &mut ChannelDetails, mut val: crate::c_types::U128) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.user_channel_id = val.into();
@@ -1534,6 +1529,17 @@ pub extern "C" fn ChannelDetails_get_next_outbound_htlc_minimum_msat(this_ptr: &
 #[no_mangle]
 pub extern "C" fn ChannelDetails_set_next_outbound_htlc_minimum_msat(this_ptr: &mut ChannelDetails, mut val: u64) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.next_outbound_htlc_minimum_msat = val;
+}
+/// The maximum value of the next splice out from our channel balance.
+#[no_mangle]
+pub extern "C" fn ChannelDetails_get_next_splice_out_maximum_sat(this_ptr: &ChannelDetails) -> u64 {
+	let mut inner_val = &mut ChannelDetails::get_native_mut_ref(this_ptr).next_splice_out_maximum_sat;
+	*inner_val
+}
+/// The maximum value of the next splice out from our channel balance.
+#[no_mangle]
+pub extern "C" fn ChannelDetails_set_next_splice_out_maximum_sat(this_ptr: &mut ChannelDetails, mut val: u64) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.next_splice_out_maximum_sat = val;
 }
 /// The available inbound capacity for the remote peer to send HTLCs to us. This does not
 /// include any pending HTLCs which are not yet fully resolved (and, thus, whose balance is not
@@ -1826,14 +1832,77 @@ pub extern "C" fn ChannelDetails_set_funding_redeem_script(this_ptr: &mut Channe
 	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { ::bitcoin::script::ScriptBuf::from({ val_opt.take() }.into_rust()) }})} };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.funding_redeem_script = local_val;
 }
+/// The current total dust exposure on this channel, in millisatoshis.
+///
+/// This is the maximum of the dust exposure on the holder and counterparty commitment
+/// transactions, and includes both the value of all pending HTLCs that are below the dust
+/// threshold as well as the portion of commitment transaction fees that contribute to dust
+/// exposure.
+///
+/// The dust exposure is compared against
+/// [`ChannelConfig::max_dust_htlc_exposure`] to determine whether new HTLCs can be
+/// accepted or offered on this channel.
+///
+/// This field will be `None` for objects serialized with LDK versions prior to 0.3.
+///
+/// [`ChannelConfig::max_dust_htlc_exposure`]: crate::util::config::ChannelConfig::max_dust_htlc_exposure
+#[no_mangle]
+pub extern "C" fn ChannelDetails_get_current_dust_exposure_msat(this_ptr: &ChannelDetails) -> crate::c_types::derived::COption_u64Z {
+	let mut inner_val = &mut ChannelDetails::get_native_mut_ref(this_ptr).current_dust_exposure_msat;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { inner_val.unwrap() }) };
+	local_inner_val
+}
+/// The current total dust exposure on this channel, in millisatoshis.
+///
+/// This is the maximum of the dust exposure on the holder and counterparty commitment
+/// transactions, and includes both the value of all pending HTLCs that are below the dust
+/// threshold as well as the portion of commitment transaction fees that contribute to dust
+/// exposure.
+///
+/// The dust exposure is compared against
+/// [`ChannelConfig::max_dust_htlc_exposure`] to determine whether new HTLCs can be
+/// accepted or offered on this channel.
+///
+/// This field will be `None` for objects serialized with LDK versions prior to 0.3.
+///
+/// [`ChannelConfig::max_dust_htlc_exposure`]: crate::util::config::ChannelConfig::max_dust_htlc_exposure
+#[no_mangle]
+pub extern "C" fn ChannelDetails_set_current_dust_exposure_msat(this_ptr: &mut ChannelDetails, mut val: crate::c_types::derived::COption_u64Z) {
+	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.current_dust_exposure_msat = local_val;
+}
+/// Details of any pending splice attempts on this channel, or `None` if no splice is pending.
+///
+/// See [`SpliceDetails`] for what is included. This will be `None` for objects serialized with
+/// LDK versions prior to 0.3.
+///
+/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn ChannelDetails_get_splice_details(this_ptr: &ChannelDetails) -> crate::lightning::ln::channel_state::SpliceDetails {
+	let mut inner_val = &mut ChannelDetails::get_native_mut_ref(this_ptr).splice_details;
+	let mut local_inner_val = crate::lightning::ln::channel_state::SpliceDetails { inner: unsafe { (if inner_val.is_none() { core::ptr::null() } else { ObjOps::nonnull_ptr_to_inner( { (inner_val.as_ref().unwrap()) }) } as *const lightning::ln::channel_state::SpliceDetails<>) as *mut _ }, is_owned: false };
+	local_inner_val
+}
+/// Details of any pending splice attempts on this channel, or `None` if no splice is pending.
+///
+/// See [`SpliceDetails`] for what is included. This will be `None` for objects serialized with
+/// LDK versions prior to 0.3.
+///
+/// Note that val (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn ChannelDetails_set_splice_details(this_ptr: &mut ChannelDetails, mut val: crate::lightning::ln::channel_state::SpliceDetails) {
+	let mut local_val = if val.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(val.take_inner()) } }) };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.splice_details = local_val;
+}
 /// Constructs a new ChannelDetails given each field
 ///
 /// Note that funding_txo_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
 /// Note that channel_type_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
 /// Note that config_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
+/// Note that splice_details_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelDetails_new(mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut counterparty_arg: crate::lightning::ln::channel_state::ChannelCounterparty, mut funding_txo_arg: crate::lightning::chain::transaction::OutPoint, mut channel_type_arg: crate::lightning_types::features::ChannelTypeFeatures, mut short_channel_id_arg: crate::c_types::derived::COption_u64Z, mut outbound_scid_alias_arg: crate::c_types::derived::COption_u64Z, mut inbound_scid_alias_arg: crate::c_types::derived::COption_u64Z, mut channel_value_satoshis_arg: u64, mut unspendable_punishment_reserve_arg: crate::c_types::derived::COption_u64Z, mut user_channel_id_arg: crate::c_types::U128, mut feerate_sat_per_1000_weight_arg: crate::c_types::derived::COption_u32Z, mut outbound_capacity_msat_arg: u64, mut next_outbound_htlc_limit_msat_arg: u64, mut next_outbound_htlc_minimum_msat_arg: u64, mut inbound_capacity_msat_arg: u64, mut confirmations_required_arg: crate::c_types::derived::COption_u32Z, mut confirmations_arg: crate::c_types::derived::COption_u32Z, mut force_close_spend_delay_arg: crate::c_types::derived::COption_u16Z, mut is_outbound_arg: bool, mut is_channel_ready_arg: bool, mut channel_shutdown_state_arg: crate::c_types::derived::COption_ChannelShutdownStateZ, mut is_usable_arg: bool, mut is_announced_arg: bool, mut inbound_htlc_minimum_msat_arg: crate::c_types::derived::COption_u64Z, mut inbound_htlc_maximum_msat_arg: crate::c_types::derived::COption_u64Z, mut config_arg: crate::lightning::util::config::ChannelConfig, mut pending_inbound_htlcs_arg: crate::c_types::derived::CVec_InboundHTLCDetailsZ, mut pending_outbound_htlcs_arg: crate::c_types::derived::CVec_OutboundHTLCDetailsZ, mut funding_redeem_script_arg: crate::c_types::derived::COption_CVec_u8ZZ) -> ChannelDetails {
+pub extern "C" fn ChannelDetails_new(mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut counterparty_arg: crate::lightning::ln::channel_state::ChannelCounterparty, mut funding_txo_arg: crate::lightning::chain::transaction::OutPoint, mut channel_type_arg: crate::lightning_types::features::ChannelTypeFeatures, mut short_channel_id_arg: crate::c_types::derived::COption_u64Z, mut outbound_scid_alias_arg: crate::c_types::derived::COption_u64Z, mut inbound_scid_alias_arg: crate::c_types::derived::COption_u64Z, mut channel_value_satoshis_arg: u64, mut unspendable_punishment_reserve_arg: crate::c_types::derived::COption_u64Z, mut user_channel_id_arg: crate::c_types::U128, mut feerate_sat_per_1000_weight_arg: crate::c_types::derived::COption_u32Z, mut outbound_capacity_msat_arg: u64, mut next_outbound_htlc_limit_msat_arg: u64, mut next_outbound_htlc_minimum_msat_arg: u64, mut next_splice_out_maximum_sat_arg: u64, mut inbound_capacity_msat_arg: u64, mut confirmations_required_arg: crate::c_types::derived::COption_u32Z, mut confirmations_arg: crate::c_types::derived::COption_u32Z, mut force_close_spend_delay_arg: crate::c_types::derived::COption_u16Z, mut is_outbound_arg: bool, mut is_channel_ready_arg: bool, mut channel_shutdown_state_arg: crate::c_types::derived::COption_ChannelShutdownStateZ, mut is_usable_arg: bool, mut is_announced_arg: bool, mut inbound_htlc_minimum_msat_arg: crate::c_types::derived::COption_u64Z, mut inbound_htlc_maximum_msat_arg: crate::c_types::derived::COption_u64Z, mut config_arg: crate::lightning::util::config::ChannelConfig, mut pending_inbound_htlcs_arg: crate::c_types::derived::CVec_InboundHTLCDetailsZ, mut pending_outbound_htlcs_arg: crate::c_types::derived::CVec_OutboundHTLCDetailsZ, mut funding_redeem_script_arg: crate::c_types::derived::COption_CVec_u8ZZ, mut current_dust_exposure_msat_arg: crate::c_types::derived::COption_u64Z, mut splice_details_arg: crate::lightning::ln::channel_state::SpliceDetails) -> ChannelDetails {
 	let mut local_funding_txo_arg = if funding_txo_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(funding_txo_arg.take_inner()) } }) };
 	let mut local_channel_type_arg = if channel_type_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(channel_type_arg.take_inner()) } }) };
 	let mut local_short_channel_id_arg = if short_channel_id_arg.is_some() { Some( { short_channel_id_arg.take() }) } else { None };
@@ -1851,6 +1920,8 @@ pub extern "C" fn ChannelDetails_new(mut channel_id_arg: crate::lightning::ln::t
 	let mut local_pending_inbound_htlcs_arg = Vec::new(); for mut item in pending_inbound_htlcs_arg.into_rust().drain(..) { local_pending_inbound_htlcs_arg.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
 	let mut local_pending_outbound_htlcs_arg = Vec::new(); for mut item in pending_outbound_htlcs_arg.into_rust().drain(..) { local_pending_outbound_htlcs_arg.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
 	let mut local_funding_redeem_script_arg = { /*funding_redeem_script_arg*/ let funding_redeem_script_arg_opt = funding_redeem_script_arg; if funding_redeem_script_arg_opt.is_none() { None } else { Some({ { ::bitcoin::script::ScriptBuf::from({ funding_redeem_script_arg_opt.take() }.into_rust()) }})} };
+	let mut local_current_dust_exposure_msat_arg = if current_dust_exposure_msat_arg.is_some() { Some( { current_dust_exposure_msat_arg.take() }) } else { None };
+	let mut local_splice_details_arg = if splice_details_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(splice_details_arg.take_inner()) } }) };
 	ChannelDetails { inner: ObjOps::heap_alloc(nativeChannelDetails {
 		channel_id: *unsafe { Box::from_raw(channel_id_arg.take_inner()) },
 		counterparty: *unsafe { Box::from_raw(counterparty_arg.take_inner()) },
@@ -1866,6 +1937,7 @@ pub extern "C" fn ChannelDetails_new(mut channel_id_arg: crate::lightning::ln::t
 		outbound_capacity_msat: outbound_capacity_msat_arg,
 		next_outbound_htlc_limit_msat: next_outbound_htlc_limit_msat_arg,
 		next_outbound_htlc_minimum_msat: next_outbound_htlc_minimum_msat_arg,
+		next_splice_out_maximum_sat: next_splice_out_maximum_sat_arg,
 		inbound_capacity_msat: inbound_capacity_msat_arg,
 		confirmations_required: local_confirmations_required_arg,
 		confirmations: local_confirmations_arg,
@@ -1881,6 +1953,8 @@ pub extern "C" fn ChannelDetails_new(mut channel_id_arg: crate::lightning::ln::t
 		pending_inbound_htlcs: local_pending_inbound_htlcs_arg,
 		pending_outbound_htlcs: local_pending_outbound_htlcs_arg,
 		funding_redeem_script: local_funding_redeem_script_arg,
+		current_dust_exposure_msat: local_current_dust_exposure_msat_arg,
+		splice_details: local_splice_details_arg,
 	}), is_owned: true }
 }
 impl Clone for ChannelDetails {
@@ -1962,6 +2036,874 @@ pub(crate) extern "C" fn ChannelDetails_write_void(obj: *const c_void) -> crate:
 pub extern "C" fn ChannelDetails_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_ChannelDetailsDecodeErrorZ {
 	let res: Result<lightning::ln::channel_state::ChannelDetails, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
 	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::channel_state::ChannelDetails { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	local_res
+}
+
+use lightning::ln::channel_state::SpliceDetails as nativeSpliceDetailsImport;
+pub(crate) type nativeSpliceDetails = nativeSpliceDetailsImport;
+
+/// Details of pending splice attempts on a channel, as returned in
+/// [`ChannelDetails::splice_details`].
+///
+/// Every splice or RBF round on the channel that has not yet locked is reported as a
+/// [`SpliceCandidateDetails`] in [`candidates`], from the moment a contribution is committed
+/// through negotiation, signing, and confirmation; see [`SpliceCandidateStatus`] for the stages.
+///
+/// A splice is initiated by calling [`ChannelManager::splice_channel`] to obtain a
+/// [`FundingTemplate`], building a [`FundingContribution`] from it, and committing that
+/// contribution with [`ChannelManager::funding_contributed`]. The contribution first appears as a
+/// candidate awaiting quiescence; once the channel is quiescent it is negotiated with the
+/// counterparty, and a completed negotiation produces a signed *candidate* splice transaction.
+/// While a candidate has been negotiated but not yet locked, calling
+/// [`ChannelManager::splice_channel`] again and contributing a higher-feerate replacement RBFs it,
+/// adding another candidate; the candidates all double-spend the same input, so at most one
+/// confirms. A node sends `splice_locked` for a candidate once it has sufficient confirmations
+/// (immediately, on a zero-conf channel), and considers the splice locked once it has both sent its
+/// own `splice_locked` and received the counterparty's, at which point that candidate is promoted
+/// to the channel's funding. The two sides may lock at different times, both because each counts
+/// confirmations from its own chain view and because they may require different numbers of
+/// confirmations.
+///
+/// The counterparty may also initiate a splice or RBF. Such a round is reported here as well, so a
+/// candidate may appear that we did not initiate; our [`contribution`] to it is `None` unless we
+/// added funds of our own.
+///
+/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+/// [`ChannelManager::funding_contributed`]: crate::ln::channelmanager::ChannelManager::funding_contributed
+/// [`FundingTemplate`]: crate::ln::funding::FundingTemplate
+/// [`candidates`]: Self::candidates
+/// [`contribution`]: SpliceCandidateDetails::contribution
+#[must_use]
+#[repr(C)]
+pub struct SpliceDetails {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativeSpliceDetails,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for SpliceDetails {
+	type Target = nativeSpliceDetails;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for SpliceDetails { }
+unsafe impl core::marker::Sync for SpliceDetails { }
+impl Drop for SpliceDetails {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativeSpliceDetails>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the SpliceDetails, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn SpliceDetails_free(this_obj: SpliceDetails) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceDetails_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeSpliceDetails) };
+}
+#[allow(unused)]
+impl SpliceDetails {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeSpliceDetails {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeSpliceDetails {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativeSpliceDetails {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+/// The splice and RBF rounds on this channel that have not yet locked, in order: any negotiated
+/// candidates awaiting confirmation (oldest first), the round currently under negotiation (if
+/// any), and a contribution we have committed but not yet begun negotiating (last).
+///
+/// More than one entry indicates an in-flight negotiation and/or RBF replacements alongside
+/// negotiated candidates; the candidates all double-spend the same input, so at most one
+/// ultimately confirms.
+///
+/// Note that entries before [`SpliceCandidateStatus::AwaitingSignatures`] do not survive a
+/// restart, as they reflect in-memory negotiation state.
+#[no_mangle]
+pub extern "C" fn SpliceDetails_get_candidates(this_ptr: &SpliceDetails) -> crate::c_types::derived::CVec_SpliceCandidateDetailsZ {
+	let mut inner_val = &mut SpliceDetails::get_native_mut_ref(this_ptr).candidates;
+	let mut local_inner_val = Vec::new(); for item in inner_val.iter() { local_inner_val.push( { crate::lightning::ln::channel_state::SpliceCandidateDetails { inner: unsafe { ObjOps::nonnull_ptr_to_inner((item as *const lightning::ln::channel_state::SpliceCandidateDetails<>) as *mut _) }, is_owned: false } }); };
+	local_inner_val.into()
+}
+/// The splice and RBF rounds on this channel that have not yet locked, in order: any negotiated
+/// candidates awaiting confirmation (oldest first), the round currently under negotiation (if
+/// any), and a contribution we have committed but not yet begun negotiating (last).
+///
+/// More than one entry indicates an in-flight negotiation and/or RBF replacements alongside
+/// negotiated candidates; the candidates all double-spend the same input, so at most one
+/// ultimately confirms.
+///
+/// Note that entries before [`SpliceCandidateStatus::AwaitingSignatures`] do not survive a
+/// restart, as they reflect in-memory negotiation state.
+#[no_mangle]
+pub extern "C" fn SpliceDetails_set_candidates(this_ptr: &mut SpliceDetails, mut val: crate::c_types::derived::CVec_SpliceCandidateDetailsZ) {
+	let mut local_val = Vec::new(); for mut item in val.into_rust().drain(..) { local_val.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.candidates = local_val;
+}
+/// The negotiated candidate that has confirmed on-chain (or, on a zero-conf channel, that we
+/// have locked at zero confirmations), if any, along with its confirmation progress.
+///
+/// At most one candidate can confirm, as the candidates all double-spend the same input, so
+/// this identifies the single confirming candidate rather than tracking confirmations on each.
+///
+/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn SpliceDetails_get_confirmed_candidate(this_ptr: &SpliceDetails) -> crate::lightning::ln::channel_state::ConfirmedSpliceCandidate {
+	let mut inner_val = &mut SpliceDetails::get_native_mut_ref(this_ptr).confirmed_candidate;
+	let mut local_inner_val = crate::lightning::ln::channel_state::ConfirmedSpliceCandidate { inner: unsafe { (if inner_val.is_none() { core::ptr::null() } else { ObjOps::nonnull_ptr_to_inner( { (inner_val.as_ref().unwrap()) }) } as *const lightning::ln::channel_state::ConfirmedSpliceCandidate<>) as *mut _ }, is_owned: false };
+	local_inner_val
+}
+/// The negotiated candidate that has confirmed on-chain (or, on a zero-conf channel, that we
+/// have locked at zero confirmations), if any, along with its confirmation progress.
+///
+/// At most one candidate can confirm, as the candidates all double-spend the same input, so
+/// this identifies the single confirming candidate rather than tracking confirmations on each.
+///
+/// Note that val (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn SpliceDetails_set_confirmed_candidate(this_ptr: &mut SpliceDetails, mut val: crate::lightning::ln::channel_state::ConfirmedSpliceCandidate) {
+	let mut local_val = if val.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(val.take_inner()) } }) };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.confirmed_candidate = local_val;
+}
+/// The txid announced in the `splice_locked` received from the counterparty, i.e., the
+/// candidate that they consider to have sufficient confirmations.
+///
+/// Unlike the `splice_locked` we sent (see [`ConfirmedSpliceCandidate::splice_locked_sent`]),
+/// this need not match [`confirmed_candidate`]: during a reorg, our counterparty may observe a
+/// different candidate confirm.
+///
+/// [`confirmed_candidate`]: Self::confirmed_candidate
+#[no_mangle]
+pub extern "C" fn SpliceDetails_get_received_splice_locked_txid(this_ptr: &SpliceDetails) -> crate::c_types::derived::COption_ThirtyTwoBytesZ {
+	let mut inner_val = &mut SpliceDetails::get_native_mut_ref(this_ptr).received_splice_locked_txid;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_ThirtyTwoBytesZ::None } else { crate::c_types::derived::COption_ThirtyTwoBytesZ::Some(/* WARNING: CLONING CONVERSION HERE! &Option<Enum> is otherwise un-expressable. */ { crate::c_types::ThirtyTwoBytes { data: *(*inner_val.as_ref().unwrap()).clone().as_ref() } }) };
+	local_inner_val
+}
+/// The txid announced in the `splice_locked` received from the counterparty, i.e., the
+/// candidate that they consider to have sufficient confirmations.
+///
+/// Unlike the `splice_locked` we sent (see [`ConfirmedSpliceCandidate::splice_locked_sent`]),
+/// this need not match [`confirmed_candidate`]: during a reorg, our counterparty may observe a
+/// different candidate confirm.
+///
+/// [`confirmed_candidate`]: Self::confirmed_candidate
+#[no_mangle]
+pub extern "C" fn SpliceDetails_set_received_splice_locked_txid(this_ptr: &mut SpliceDetails, mut val: crate::c_types::derived::COption_ThirtyTwoBytesZ) {
+	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { ::bitcoin::hash_types::Txid::from_slice(&{ val_opt.take() }.data[..]).unwrap() }})} };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.received_splice_locked_txid = local_val;
+}
+/// Constructs a new SpliceDetails given each field
+///
+/// Note that confirmed_candidate_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[must_use]
+#[no_mangle]
+pub extern "C" fn SpliceDetails_new(mut candidates_arg: crate::c_types::derived::CVec_SpliceCandidateDetailsZ, mut confirmed_candidate_arg: crate::lightning::ln::channel_state::ConfirmedSpliceCandidate, mut received_splice_locked_txid_arg: crate::c_types::derived::COption_ThirtyTwoBytesZ) -> SpliceDetails {
+	let mut local_candidates_arg = Vec::new(); for mut item in candidates_arg.into_rust().drain(..) { local_candidates_arg.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
+	let mut local_confirmed_candidate_arg = if confirmed_candidate_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(confirmed_candidate_arg.take_inner()) } }) };
+	let mut local_received_splice_locked_txid_arg = { /*received_splice_locked_txid_arg*/ let received_splice_locked_txid_arg_opt = received_splice_locked_txid_arg; if received_splice_locked_txid_arg_opt.is_none() { None } else { Some({ { ::bitcoin::hash_types::Txid::from_slice(&{ received_splice_locked_txid_arg_opt.take() }.data[..]).unwrap() }})} };
+	SpliceDetails { inner: ObjOps::heap_alloc(nativeSpliceDetails {
+		candidates: local_candidates_arg,
+		confirmed_candidate: local_confirmed_candidate_arg,
+		received_splice_locked_txid: local_received_splice_locked_txid_arg,
+	}), is_owned: true }
+}
+impl Clone for SpliceDetails {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeSpliceDetails>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceDetails_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeSpliceDetails) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the SpliceDetails
+pub extern "C" fn SpliceDetails_clone(orig: &SpliceDetails) -> SpliceDetails {
+	Clone::clone(orig)
+}
+/// Get a string which allows debug introspection of a SpliceDetails object
+pub extern "C" fn SpliceDetails_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::ln::channel_state::SpliceDetails }).into()}
+#[no_mangle]
+/// Serialize the SpliceDetails object into a byte array which can be read by SpliceDetails_read
+pub extern "C" fn SpliceDetails_write(obj: &crate::lightning::ln::channel_state::SpliceDetails) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn SpliceDetails_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::ln::channel_state::nativeSpliceDetails) })
+}
+#[no_mangle]
+/// Read a SpliceDetails from a byte array, created by SpliceDetails_write
+pub extern "C" fn SpliceDetails_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_SpliceDetailsDecodeErrorZ {
+	let res: Result<lightning::ln::channel_state::SpliceDetails, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::channel_state::SpliceDetails { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	local_res
+}
+
+use lightning::ln::channel_state::SpliceCandidateDetails as nativeSpliceCandidateDetailsImport;
+pub(crate) type nativeSpliceCandidateDetails = nativeSpliceCandidateDetailsImport;
+
+/// A single splice or RBF round on a channel, as reported in [`SpliceDetails::candidates`].
+///
+/// The stage this round has reached is given by [`status`]; the details it carries (initiator,
+/// feerate, value, txid) become available as it progresses and are accessed through the
+/// [`SpliceCandidateStatus`] variant rather than as separate optional fields.
+///
+/// [`status`]: Self::status
+#[must_use]
+#[repr(C)]
+pub struct SpliceCandidateDetails {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativeSpliceCandidateDetails,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for SpliceCandidateDetails {
+	type Target = nativeSpliceCandidateDetails;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for SpliceCandidateDetails { }
+unsafe impl core::marker::Sync for SpliceCandidateDetails { }
+impl Drop for SpliceCandidateDetails {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativeSpliceCandidateDetails>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the SpliceCandidateDetails, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn SpliceCandidateDetails_free(this_obj: SpliceCandidateDetails) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceCandidateDetails_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeSpliceCandidateDetails) };
+}
+#[allow(unused)]
+impl SpliceCandidateDetails {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeSpliceCandidateDetails {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeSpliceCandidateDetails {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativeSpliceCandidateDetails {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+/// Our contribution to this round, or `None` if we did not contribute (a counterparty-only
+/// round).
+///
+/// Once a round includes our contribution, every later round does as well: RBF attempts carry
+/// the contribution forward (possibly adjusted to a new feerate) rather than dropping it,
+/// preserving the splice intention.
+///
+/// Note that [`FundingContribution::feerate`] is the feerate used when selecting the
+/// contribution's inputs, which is not necessarily the exact feerate of the negotiated
+/// transaction.
+///
+/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn SpliceCandidateDetails_get_contribution(this_ptr: &SpliceCandidateDetails) -> crate::lightning::ln::funding::FundingContribution {
+	let mut inner_val = &mut SpliceCandidateDetails::get_native_mut_ref(this_ptr).contribution;
+	let mut local_inner_val = crate::lightning::ln::funding::FundingContribution { inner: unsafe { (if inner_val.is_none() { core::ptr::null() } else { ObjOps::nonnull_ptr_to_inner( { (inner_val.as_ref().unwrap()) }) } as *const lightning::ln::funding::FundingContribution<>) as *mut _ }, is_owned: false };
+	local_inner_val
+}
+/// Our contribution to this round, or `None` if we did not contribute (a counterparty-only
+/// round).
+///
+/// Once a round includes our contribution, every later round does as well: RBF attempts carry
+/// the contribution forward (possibly adjusted to a new feerate) rather than dropping it,
+/// preserving the splice intention.
+///
+/// Note that [`FundingContribution::feerate`] is the feerate used when selecting the
+/// contribution's inputs, which is not necessarily the exact feerate of the negotiated
+/// transaction.
+///
+/// Note that val (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn SpliceCandidateDetails_set_contribution(this_ptr: &mut SpliceCandidateDetails, mut val: crate::lightning::ln::funding::FundingContribution) {
+	let mut local_val = if val.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(val.take_inner()) } }) };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.contribution = local_val;
+}
+/// The stage this round has reached.
+#[no_mangle]
+pub extern "C" fn SpliceCandidateDetails_get_status(this_ptr: &SpliceCandidateDetails) -> crate::lightning::ln::channel_state::SpliceCandidateStatus {
+	let mut inner_val = &mut SpliceCandidateDetails::get_native_mut_ref(this_ptr).status;
+	crate::lightning::ln::channel_state::SpliceCandidateStatus::from_native(inner_val)
+}
+/// The stage this round has reached.
+#[no_mangle]
+pub extern "C" fn SpliceCandidateDetails_set_status(this_ptr: &mut SpliceCandidateDetails, mut val: crate::lightning::ln::channel_state::SpliceCandidateStatus) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.status = val.into_native();
+}
+/// Constructs a new SpliceCandidateDetails given each field
+///
+/// Note that contribution_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[must_use]
+#[no_mangle]
+pub extern "C" fn SpliceCandidateDetails_new(mut contribution_arg: crate::lightning::ln::funding::FundingContribution, mut status_arg: crate::lightning::ln::channel_state::SpliceCandidateStatus) -> SpliceCandidateDetails {
+	let mut local_contribution_arg = if contribution_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(contribution_arg.take_inner()) } }) };
+	SpliceCandidateDetails { inner: ObjOps::heap_alloc(nativeSpliceCandidateDetails {
+		contribution: local_contribution_arg,
+		status: status_arg.into_native(),
+	}), is_owned: true }
+}
+impl Clone for SpliceCandidateDetails {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeSpliceCandidateDetails>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceCandidateDetails_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeSpliceCandidateDetails) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the SpliceCandidateDetails
+pub extern "C" fn SpliceCandidateDetails_clone(orig: &SpliceCandidateDetails) -> SpliceCandidateDetails {
+	Clone::clone(orig)
+}
+/// Get a string which allows debug introspection of a SpliceCandidateDetails object
+pub extern "C" fn SpliceCandidateDetails_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::ln::channel_state::SpliceCandidateDetails }).into()}
+#[no_mangle]
+/// Serialize the SpliceCandidateDetails object into a byte array which can be read by SpliceCandidateDetails_read
+pub extern "C" fn SpliceCandidateDetails_write(obj: &crate::lightning::ln::channel_state::SpliceCandidateDetails) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn SpliceCandidateDetails_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::ln::channel_state::nativeSpliceCandidateDetails) })
+}
+#[no_mangle]
+/// Read a SpliceCandidateDetails from a byte array, created by SpliceCandidateDetails_write
+pub extern "C" fn SpliceCandidateDetails_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_SpliceCandidateDetailsDecodeErrorZ {
+	let res: Result<lightning::ln::channel_state::SpliceCandidateDetails, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::channel_state::SpliceCandidateDetails { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	local_res
+}
+/// The stage a splice or RBF round has reached, as reported in [`SpliceCandidateDetails::status`].
+///
+/// A round committed via [`ChannelManager::funding_contributed`] begins in one of the `WaitingOn*`
+/// statuses, advances through the negotiation statuses once the channel is quiescent, and finally
+/// reaches [`Negotiated`] once signed.
+///
+/// [`ChannelManager::funding_contributed`]: crate::ln::channelmanager::ChannelManager::funding_contributed
+/// [`Negotiated`]: Self::Negotiated
+#[derive(Clone)]
+#[must_use]
+#[repr(C)]
+pub enum SpliceCandidateStatus {
+	/// We have committed a contribution and are awaiting quiescence before it begins negotiating —
+	/// the first splice on the channel if there are no other candidates, or an RBF replacing an
+	/// existing candidate otherwise. If the counterparty initiates a round first, the contribution
+	/// may instead be included in that round.
+	WaitingOnQuiescence,
+	/// We have committed a contribution but cannot replace the pending candidate via RBF (our
+	/// contribution's feerate is too low, the channel is zero-conf, or a candidate is already
+	/// locking). Once the pending candidate locks, the contribution will begin a fresh splice if
+	/// it does not reuse any inputs or outputs from pending funding; otherwise it will be discarded.
+	/// When only the feerate prevents the RBF, it may instead be included sooner if the counterparty
+	/// initiates an RBF.
+	WaitingOnLock,
+	/// We have proposed this round to the counterparty and are awaiting their acknowledgement.
+	AwaitingAck {
+		/// Whether we are the initiator of this round. When both sides want to splice, a tie-break at
+		/// quiescence decides which is the initiator and which is the acceptor. The initiator pays the
+		/// fees for the transaction's common fields and for the shared input and output (the previous
+		/// and new channel funding).
+		is_initiator: bool,
+		/// The feerate of the splice transaction under negotiation, denominated in satoshi per 1000
+		/// weight units.
+		funding_feerate_sat_per_1000_weight: u32,
+	},
+	/// The splice transaction is being interactively constructed.
+	ConstructingTransaction {
+		/// Whether we are the initiator of this round. When both sides want to splice, a tie-break at
+		/// quiescence decides which is the initiator and which is the acceptor. The initiator pays the
+		/// fees for the transaction's common fields and for the shared input and output (the previous
+		/// and new channel funding).
+		is_initiator: bool,
+		/// The feerate of the splice transaction under negotiation, denominated in satoshi per 1000
+		/// weight units.
+		funding_feerate_sat_per_1000_weight: u32,
+		/// The value, in satoshis, of the channel once this round confirms and is promoted.
+		new_channel_value_satoshis: u64,
+	},
+	/// The splice transaction has been negotiated and is awaiting signatures from both
+	/// counterparties.
+	AwaitingSignatures {
+		/// Whether we are the initiator of this round. When both sides want to splice, a tie-break at
+		/// quiescence decides which is the initiator and which is the acceptor. The initiator pays the
+		/// fees for the transaction's common fields and for the shared input and output (the previous
+		/// and new channel funding).
+		is_initiator: bool,
+		/// The feerate of the splice transaction under negotiation, denominated in satoshi per 1000
+		/// weight units.
+		funding_feerate_sat_per_1000_weight: u32,
+		/// The value, in satoshis, of the channel once this round confirms and is promoted.
+		new_channel_value_satoshis: u64,
+		/// The txid of the splice transaction.
+		txid: crate::c_types::ThirtyTwoBytes,
+	},
+	/// The splice transaction has been signed and is awaiting sufficient on-chain confirmations for
+	/// both counterparties to exchange `splice_locked`.
+	Negotiated {
+		/// The txid of the splice transaction.
+		txid: crate::c_types::ThirtyTwoBytes,
+		/// The value, in satoshis, of the channel once this candidate confirms and is promoted.
+		new_channel_value_satoshis: u64,
+	},
+}
+use lightning::ln::channel_state::SpliceCandidateStatus as SpliceCandidateStatusImport;
+pub(crate) type nativeSpliceCandidateStatus = SpliceCandidateStatusImport;
+
+impl SpliceCandidateStatus {
+	#[allow(unused)]
+	pub(crate) fn to_native(&self) -> nativeSpliceCandidateStatus {
+		match self {
+			SpliceCandidateStatus::WaitingOnQuiescence => nativeSpliceCandidateStatus::WaitingOnQuiescence,
+			SpliceCandidateStatus::WaitingOnLock => nativeSpliceCandidateStatus::WaitingOnLock,
+			SpliceCandidateStatus::AwaitingAck {ref is_initiator, ref funding_feerate_sat_per_1000_weight, } => {
+				let mut is_initiator_nonref = Clone::clone(is_initiator);
+				let mut funding_feerate_sat_per_1000_weight_nonref = Clone::clone(funding_feerate_sat_per_1000_weight);
+				nativeSpliceCandidateStatus::AwaitingAck {
+					is_initiator: is_initiator_nonref,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_nonref,
+				}
+			},
+			SpliceCandidateStatus::ConstructingTransaction {ref is_initiator, ref funding_feerate_sat_per_1000_weight, ref new_channel_value_satoshis, } => {
+				let mut is_initiator_nonref = Clone::clone(is_initiator);
+				let mut funding_feerate_sat_per_1000_weight_nonref = Clone::clone(funding_feerate_sat_per_1000_weight);
+				let mut new_channel_value_satoshis_nonref = Clone::clone(new_channel_value_satoshis);
+				nativeSpliceCandidateStatus::ConstructingTransaction {
+					is_initiator: is_initiator_nonref,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_nonref,
+					new_channel_value_satoshis: new_channel_value_satoshis_nonref,
+				}
+			},
+			SpliceCandidateStatus::AwaitingSignatures {ref is_initiator, ref funding_feerate_sat_per_1000_weight, ref new_channel_value_satoshis, ref txid, } => {
+				let mut is_initiator_nonref = Clone::clone(is_initiator);
+				let mut funding_feerate_sat_per_1000_weight_nonref = Clone::clone(funding_feerate_sat_per_1000_weight);
+				let mut new_channel_value_satoshis_nonref = Clone::clone(new_channel_value_satoshis);
+				let mut txid_nonref = Clone::clone(txid);
+				nativeSpliceCandidateStatus::AwaitingSignatures {
+					is_initiator: is_initiator_nonref,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_nonref,
+					new_channel_value_satoshis: new_channel_value_satoshis_nonref,
+					txid: ::bitcoin::hash_types::Txid::from_slice(&txid_nonref.data[..]).unwrap(),
+				}
+			},
+			SpliceCandidateStatus::Negotiated {ref txid, ref new_channel_value_satoshis, } => {
+				let mut txid_nonref = Clone::clone(txid);
+				let mut new_channel_value_satoshis_nonref = Clone::clone(new_channel_value_satoshis);
+				nativeSpliceCandidateStatus::Negotiated {
+					txid: ::bitcoin::hash_types::Txid::from_slice(&txid_nonref.data[..]).unwrap(),
+					new_channel_value_satoshis: new_channel_value_satoshis_nonref,
+				}
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> nativeSpliceCandidateStatus {
+		match self {
+			SpliceCandidateStatus::WaitingOnQuiescence => nativeSpliceCandidateStatus::WaitingOnQuiescence,
+			SpliceCandidateStatus::WaitingOnLock => nativeSpliceCandidateStatus::WaitingOnLock,
+			SpliceCandidateStatus::AwaitingAck {mut is_initiator, mut funding_feerate_sat_per_1000_weight, } => {
+				nativeSpliceCandidateStatus::AwaitingAck {
+					is_initiator: is_initiator,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+				}
+			},
+			SpliceCandidateStatus::ConstructingTransaction {mut is_initiator, mut funding_feerate_sat_per_1000_weight, mut new_channel_value_satoshis, } => {
+				nativeSpliceCandidateStatus::ConstructingTransaction {
+					is_initiator: is_initiator,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+					new_channel_value_satoshis: new_channel_value_satoshis,
+				}
+			},
+			SpliceCandidateStatus::AwaitingSignatures {mut is_initiator, mut funding_feerate_sat_per_1000_weight, mut new_channel_value_satoshis, mut txid, } => {
+				nativeSpliceCandidateStatus::AwaitingSignatures {
+					is_initiator: is_initiator,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+					new_channel_value_satoshis: new_channel_value_satoshis,
+					txid: ::bitcoin::hash_types::Txid::from_slice(&txid.data[..]).unwrap(),
+				}
+			},
+			SpliceCandidateStatus::Negotiated {mut txid, mut new_channel_value_satoshis, } => {
+				nativeSpliceCandidateStatus::Negotiated {
+					txid: ::bitcoin::hash_types::Txid::from_slice(&txid.data[..]).unwrap(),
+					new_channel_value_satoshis: new_channel_value_satoshis,
+				}
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &SpliceCandidateStatusImport) -> Self {
+		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeSpliceCandidateStatus) };
+		match native {
+			nativeSpliceCandidateStatus::WaitingOnQuiescence => SpliceCandidateStatus::WaitingOnQuiescence,
+			nativeSpliceCandidateStatus::WaitingOnLock => SpliceCandidateStatus::WaitingOnLock,
+			nativeSpliceCandidateStatus::AwaitingAck {ref is_initiator, ref funding_feerate_sat_per_1000_weight, } => {
+				let mut is_initiator_nonref = Clone::clone(is_initiator);
+				let mut funding_feerate_sat_per_1000_weight_nonref = Clone::clone(funding_feerate_sat_per_1000_weight);
+				SpliceCandidateStatus::AwaitingAck {
+					is_initiator: is_initiator_nonref,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_nonref,
+				}
+			},
+			nativeSpliceCandidateStatus::ConstructingTransaction {ref is_initiator, ref funding_feerate_sat_per_1000_weight, ref new_channel_value_satoshis, } => {
+				let mut is_initiator_nonref = Clone::clone(is_initiator);
+				let mut funding_feerate_sat_per_1000_weight_nonref = Clone::clone(funding_feerate_sat_per_1000_weight);
+				let mut new_channel_value_satoshis_nonref = Clone::clone(new_channel_value_satoshis);
+				SpliceCandidateStatus::ConstructingTransaction {
+					is_initiator: is_initiator_nonref,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_nonref,
+					new_channel_value_satoshis: new_channel_value_satoshis_nonref,
+				}
+			},
+			nativeSpliceCandidateStatus::AwaitingSignatures {ref is_initiator, ref funding_feerate_sat_per_1000_weight, ref new_channel_value_satoshis, ref txid, } => {
+				let mut is_initiator_nonref = Clone::clone(is_initiator);
+				let mut funding_feerate_sat_per_1000_weight_nonref = Clone::clone(funding_feerate_sat_per_1000_weight);
+				let mut new_channel_value_satoshis_nonref = Clone::clone(new_channel_value_satoshis);
+				let mut txid_nonref = Clone::clone(txid);
+				SpliceCandidateStatus::AwaitingSignatures {
+					is_initiator: is_initiator_nonref,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_nonref,
+					new_channel_value_satoshis: new_channel_value_satoshis_nonref,
+					txid: crate::c_types::ThirtyTwoBytes { data: *txid_nonref.as_ref() },
+				}
+			},
+			nativeSpliceCandidateStatus::Negotiated {ref txid, ref new_channel_value_satoshis, } => {
+				let mut txid_nonref = Clone::clone(txid);
+				let mut new_channel_value_satoshis_nonref = Clone::clone(new_channel_value_satoshis);
+				SpliceCandidateStatus::Negotiated {
+					txid: crate::c_types::ThirtyTwoBytes { data: *txid_nonref.as_ref() },
+					new_channel_value_satoshis: new_channel_value_satoshis_nonref,
+				}
+			},
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn native_into(native: nativeSpliceCandidateStatus) -> Self {
+		match native {
+			nativeSpliceCandidateStatus::WaitingOnQuiescence => SpliceCandidateStatus::WaitingOnQuiescence,
+			nativeSpliceCandidateStatus::WaitingOnLock => SpliceCandidateStatus::WaitingOnLock,
+			nativeSpliceCandidateStatus::AwaitingAck {mut is_initiator, mut funding_feerate_sat_per_1000_weight, } => {
+				SpliceCandidateStatus::AwaitingAck {
+					is_initiator: is_initiator,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+				}
+			},
+			nativeSpliceCandidateStatus::ConstructingTransaction {mut is_initiator, mut funding_feerate_sat_per_1000_weight, mut new_channel_value_satoshis, } => {
+				SpliceCandidateStatus::ConstructingTransaction {
+					is_initiator: is_initiator,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+					new_channel_value_satoshis: new_channel_value_satoshis,
+				}
+			},
+			nativeSpliceCandidateStatus::AwaitingSignatures {mut is_initiator, mut funding_feerate_sat_per_1000_weight, mut new_channel_value_satoshis, mut txid, } => {
+				SpliceCandidateStatus::AwaitingSignatures {
+					is_initiator: is_initiator,
+					funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+					new_channel_value_satoshis: new_channel_value_satoshis,
+					txid: crate::c_types::ThirtyTwoBytes { data: *txid.as_ref() },
+				}
+			},
+			nativeSpliceCandidateStatus::Negotiated {mut txid, mut new_channel_value_satoshis, } => {
+				SpliceCandidateStatus::Negotiated {
+					txid: crate::c_types::ThirtyTwoBytes { data: *txid.as_ref() },
+					new_channel_value_satoshis: new_channel_value_satoshis,
+				}
+			},
+		}
+	}
+}
+/// Frees any resources used by the SpliceCandidateStatus
+#[no_mangle]
+pub extern "C" fn SpliceCandidateStatus_free(this_ptr: SpliceCandidateStatus) { }
+/// Creates a copy of the SpliceCandidateStatus
+#[no_mangle]
+pub extern "C" fn SpliceCandidateStatus_clone(orig: &SpliceCandidateStatus) -> SpliceCandidateStatus {
+	orig.clone()
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceCandidateStatus_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(unsafe { (*(this_ptr as *const SpliceCandidateStatus)).clone() })) as *mut c_void
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn SpliceCandidateStatus_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut SpliceCandidateStatus) };
+}
+#[no_mangle]
+/// Utility method to constructs a new WaitingOnQuiescence-variant SpliceCandidateStatus
+pub extern "C" fn SpliceCandidateStatus_waiting_on_quiescence() -> SpliceCandidateStatus {
+	SpliceCandidateStatus::WaitingOnQuiescence}
+#[no_mangle]
+/// Utility method to constructs a new WaitingOnLock-variant SpliceCandidateStatus
+pub extern "C" fn SpliceCandidateStatus_waiting_on_lock() -> SpliceCandidateStatus {
+	SpliceCandidateStatus::WaitingOnLock}
+#[no_mangle]
+/// Utility method to constructs a new AwaitingAck-variant SpliceCandidateStatus
+pub extern "C" fn SpliceCandidateStatus_awaiting_ack(is_initiator: bool, funding_feerate_sat_per_1000_weight: u32) -> SpliceCandidateStatus {
+	SpliceCandidateStatus::AwaitingAck {
+		is_initiator,
+		funding_feerate_sat_per_1000_weight,
+	}
+}
+#[no_mangle]
+/// Utility method to constructs a new ConstructingTransaction-variant SpliceCandidateStatus
+pub extern "C" fn SpliceCandidateStatus_constructing_transaction(is_initiator: bool, funding_feerate_sat_per_1000_weight: u32, new_channel_value_satoshis: u64) -> SpliceCandidateStatus {
+	SpliceCandidateStatus::ConstructingTransaction {
+		is_initiator,
+		funding_feerate_sat_per_1000_weight,
+		new_channel_value_satoshis,
+	}
+}
+#[no_mangle]
+/// Utility method to constructs a new AwaitingSignatures-variant SpliceCandidateStatus
+pub extern "C" fn SpliceCandidateStatus_awaiting_signatures(is_initiator: bool, funding_feerate_sat_per_1000_weight: u32, new_channel_value_satoshis: u64, txid: crate::c_types::ThirtyTwoBytes) -> SpliceCandidateStatus {
+	SpliceCandidateStatus::AwaitingSignatures {
+		is_initiator,
+		funding_feerate_sat_per_1000_weight,
+		new_channel_value_satoshis,
+		txid,
+	}
+}
+#[no_mangle]
+/// Utility method to constructs a new Negotiated-variant SpliceCandidateStatus
+pub extern "C" fn SpliceCandidateStatus_negotiated(txid: crate::c_types::ThirtyTwoBytes, new_channel_value_satoshis: u64) -> SpliceCandidateStatus {
+	SpliceCandidateStatus::Negotiated {
+		txid,
+		new_channel_value_satoshis,
+	}
+}
+/// Get a string which allows debug introspection of a SpliceCandidateStatus object
+pub extern "C" fn SpliceCandidateStatus_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::ln::channel_state::SpliceCandidateStatus }).into()}
+#[no_mangle]
+/// Serialize the SpliceCandidateStatus object into a byte array which can be read by SpliceCandidateStatus_read
+pub extern "C" fn SpliceCandidateStatus_write(obj: &crate::lightning::ln::channel_state::SpliceCandidateStatus) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(&unsafe { &*obj }.to_native())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn SpliceCandidateStatus_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	SpliceCandidateStatus_write(unsafe { &*(obj as *const SpliceCandidateStatus) })
+}
+#[no_mangle]
+/// Read a SpliceCandidateStatus from a byte array, created by SpliceCandidateStatus_write
+pub extern "C" fn SpliceCandidateStatus_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_SpliceCandidateStatusDecodeErrorZ {
+	let res: Result<lightning::ln::channel_state::SpliceCandidateStatus, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::channel_state::SpliceCandidateStatus::native_into(o) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	local_res
+}
+
+use lightning::ln::channel_state::ConfirmedSpliceCandidate as nativeConfirmedSpliceCandidateImport;
+pub(crate) type nativeConfirmedSpliceCandidate = nativeConfirmedSpliceCandidateImport;
+
+/// The confirmation progress of the negotiated splice candidate that has confirmed on-chain, as
+/// exposed in [`SpliceDetails::confirmed_candidate`].
+///
+/// At most one candidate can confirm, as the candidates all double-spend the same input, so this
+/// identifies the single confirming candidate by its txid.
+#[must_use]
+#[repr(C)]
+pub struct ConfirmedSpliceCandidate {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativeConfirmedSpliceCandidate,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for ConfirmedSpliceCandidate {
+	type Target = nativeConfirmedSpliceCandidate;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for ConfirmedSpliceCandidate { }
+unsafe impl core::marker::Sync for ConfirmedSpliceCandidate { }
+impl Drop for ConfirmedSpliceCandidate {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativeConfirmedSpliceCandidate>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the ConfirmedSpliceCandidate, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_free(this_obj: ConfirmedSpliceCandidate) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn ConfirmedSpliceCandidate_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeConfirmedSpliceCandidate) };
+}
+#[allow(unused)]
+impl ConfirmedSpliceCandidate {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeConfirmedSpliceCandidate {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeConfirmedSpliceCandidate {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativeConfirmedSpliceCandidate {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+/// The txid of the candidate that has confirmed on-chain. This matches the txid of the
+/// [`SpliceCandidateStatus::Negotiated`] entry in [`SpliceDetails::candidates`] that confirmed.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_get_txid(this_ptr: &ConfirmedSpliceCandidate) -> *const [u8; 32] {
+	let mut inner_val = &mut ConfirmedSpliceCandidate::get_native_mut_ref(this_ptr).txid;
+	inner_val.as_ref()
+}
+/// The txid of the candidate that has confirmed on-chain. This matches the txid of the
+/// [`SpliceCandidateStatus::Negotiated`] entry in [`SpliceDetails::candidates`] that confirmed.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_set_txid(this_ptr: &mut ConfirmedSpliceCandidate, mut val: crate::c_types::ThirtyTwoBytes) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.txid = ::bitcoin::hash_types::Txid::from_slice(&val.data[..]).unwrap();
+}
+/// The current number of confirmations of the candidate's transaction.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_get_confirmations(this_ptr: &ConfirmedSpliceCandidate) -> u32 {
+	let mut inner_val = &mut ConfirmedSpliceCandidate::get_native_mut_ref(this_ptr).confirmations;
+	*inner_val
+}
+/// The current number of confirmations of the candidate's transaction.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_set_confirmations(this_ptr: &mut ConfirmedSpliceCandidate, mut val: u32) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.confirmations = val;
+}
+/// The number of confirmations required before `splice_locked` can be sent for the candidate.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_get_confirmations_required(this_ptr: &ConfirmedSpliceCandidate) -> u32 {
+	let mut inner_val = &mut ConfirmedSpliceCandidate::get_native_mut_ref(this_ptr).confirmations_required;
+	*inner_val
+}
+/// The number of confirmations required before `splice_locked` can be sent for the candidate.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_set_confirmations_required(this_ptr: &mut ConfirmedSpliceCandidate, mut val: u32) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.confirmations_required = val;
+}
+/// Whether we have sent `splice_locked` for this candidate, i.e., we consider it to have
+/// sufficient confirmations. The `splice_locked` we sent always refers to this confirmed
+/// candidate, so it is tracked here rather than as a separate txid.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_get_splice_locked_sent(this_ptr: &ConfirmedSpliceCandidate) -> bool {
+	let mut inner_val = &mut ConfirmedSpliceCandidate::get_native_mut_ref(this_ptr).splice_locked_sent;
+	*inner_val
+}
+/// Whether we have sent `splice_locked` for this candidate, i.e., we consider it to have
+/// sufficient confirmations. The `splice_locked` we sent always refers to this confirmed
+/// candidate, so it is tracked here rather than as a separate txid.
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_set_splice_locked_sent(this_ptr: &mut ConfirmedSpliceCandidate, mut val: bool) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.splice_locked_sent = val;
+}
+/// Constructs a new ConfirmedSpliceCandidate given each field
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ConfirmedSpliceCandidate_new(mut txid_arg: crate::c_types::ThirtyTwoBytes, mut confirmations_arg: u32, mut confirmations_required_arg: u32, mut splice_locked_sent_arg: bool) -> ConfirmedSpliceCandidate {
+	ConfirmedSpliceCandidate { inner: ObjOps::heap_alloc(nativeConfirmedSpliceCandidate {
+		txid: ::bitcoin::hash_types::Txid::from_slice(&txid_arg.data[..]).unwrap(),
+		confirmations: confirmations_arg,
+		confirmations_required: confirmations_required_arg,
+		splice_locked_sent: splice_locked_sent_arg,
+	}), is_owned: true }
+}
+impl Clone for ConfirmedSpliceCandidate {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeConfirmedSpliceCandidate>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn ConfirmedSpliceCandidate_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeConfirmedSpliceCandidate) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the ConfirmedSpliceCandidate
+pub extern "C" fn ConfirmedSpliceCandidate_clone(orig: &ConfirmedSpliceCandidate) -> ConfirmedSpliceCandidate {
+	Clone::clone(orig)
+}
+/// Get a string which allows debug introspection of a ConfirmedSpliceCandidate object
+pub extern "C" fn ConfirmedSpliceCandidate_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::ln::channel_state::ConfirmedSpliceCandidate }).into()}
+#[no_mangle]
+/// Serialize the ConfirmedSpliceCandidate object into a byte array which can be read by ConfirmedSpliceCandidate_read
+pub extern "C" fn ConfirmedSpliceCandidate_write(obj: &crate::lightning::ln::channel_state::ConfirmedSpliceCandidate) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn ConfirmedSpliceCandidate_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::ln::channel_state::nativeConfirmedSpliceCandidate) })
+}
+#[no_mangle]
+/// Read a ConfirmedSpliceCandidate from a byte array, created by ConfirmedSpliceCandidate_write
+pub extern "C" fn ConfirmedSpliceCandidate_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_ConfirmedSpliceCandidateDecodeErrorZ {
+	let res: Result<lightning::ln::channel_state::ConfirmedSpliceCandidate, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::channel_state::ConfirmedSpliceCandidate { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }
 /// Further information on the details of the channel shutdown.

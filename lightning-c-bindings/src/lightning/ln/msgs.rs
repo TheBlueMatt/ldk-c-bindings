@@ -1761,17 +1761,32 @@ pub extern "C" fn OpenChannelV2_set_require_confirmed_inputs(this_ptr: &mut Open
 	let mut local_val = if val.is_some() { Some( { () /*val.take()*/ }) } else { None };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.require_confirmed_inputs = local_val;
 }
+/// Optionally, disables the channel reserve of the receiver
+#[no_mangle]
+pub extern "C" fn OpenChannelV2_get_disable_channel_reserve(this_ptr: &OpenChannelV2) -> crate::c_types::derived::COption_NoneZ {
+	let mut inner_val = &mut OpenChannelV2::get_native_mut_ref(this_ptr).disable_channel_reserve;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_NoneZ::None } else { crate::c_types::derived::COption_NoneZ::Some /*  { () /**/ } */ };
+	local_inner_val
+}
+/// Optionally, disables the channel reserve of the receiver
+#[no_mangle]
+pub extern "C" fn OpenChannelV2_set_disable_channel_reserve(this_ptr: &mut OpenChannelV2, mut val: crate::c_types::derived::COption_NoneZ) {
+	let mut local_val = if val.is_some() { Some( { () /*val.take()*/ }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.disable_channel_reserve = local_val;
+}
 /// Constructs a new OpenChannelV2 given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OpenChannelV2_new(mut common_fields_arg: crate::lightning::ln::msgs::CommonOpenChannelFields, mut funding_feerate_sat_per_1000_weight_arg: u32, mut locktime_arg: u32, mut second_per_commitment_point_arg: crate::c_types::PublicKey, mut require_confirmed_inputs_arg: crate::c_types::derived::COption_NoneZ) -> OpenChannelV2 {
+pub extern "C" fn OpenChannelV2_new(mut common_fields_arg: crate::lightning::ln::msgs::CommonOpenChannelFields, mut funding_feerate_sat_per_1000_weight_arg: u32, mut locktime_arg: u32, mut second_per_commitment_point_arg: crate::c_types::PublicKey, mut require_confirmed_inputs_arg: crate::c_types::derived::COption_NoneZ, mut disable_channel_reserve_arg: crate::c_types::derived::COption_NoneZ) -> OpenChannelV2 {
 	let mut local_require_confirmed_inputs_arg = if require_confirmed_inputs_arg.is_some() { Some( { () /*require_confirmed_inputs_arg.take()*/ }) } else { None };
+	let mut local_disable_channel_reserve_arg = if disable_channel_reserve_arg.is_some() { Some( { () /*disable_channel_reserve_arg.take()*/ }) } else { None };
 	OpenChannelV2 { inner: ObjOps::heap_alloc(nativeOpenChannelV2 {
 		common_fields: *unsafe { Box::from_raw(common_fields_arg.take_inner()) },
 		funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_arg,
 		locktime: locktime_arg,
 		second_per_commitment_point: second_per_commitment_point_arg.into_rust(),
 		require_confirmed_inputs: local_require_confirmed_inputs_arg,
+		disable_channel_reserve: local_disable_channel_reserve_arg,
 	}), is_owned: true }
 }
 impl Clone for OpenChannelV2 {
@@ -2380,16 +2395,31 @@ pub extern "C" fn AcceptChannelV2_set_require_confirmed_inputs(this_ptr: &mut Ac
 	let mut local_val = if val.is_some() { Some( { () /*val.take()*/ }) } else { None };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.require_confirmed_inputs = local_val;
 }
+/// Optionally, disables the channel reserve of the receiver
+#[no_mangle]
+pub extern "C" fn AcceptChannelV2_get_disable_channel_reserve(this_ptr: &AcceptChannelV2) -> crate::c_types::derived::COption_NoneZ {
+	let mut inner_val = &mut AcceptChannelV2::get_native_mut_ref(this_ptr).disable_channel_reserve;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_NoneZ::None } else { crate::c_types::derived::COption_NoneZ::Some /*  { () /**/ } */ };
+	local_inner_val
+}
+/// Optionally, disables the channel reserve of the receiver
+#[no_mangle]
+pub extern "C" fn AcceptChannelV2_set_disable_channel_reserve(this_ptr: &mut AcceptChannelV2, mut val: crate::c_types::derived::COption_NoneZ) {
+	let mut local_val = if val.is_some() { Some( { () /*val.take()*/ }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.disable_channel_reserve = local_val;
+}
 /// Constructs a new AcceptChannelV2 given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn AcceptChannelV2_new(mut common_fields_arg: crate::lightning::ln::msgs::CommonAcceptChannelFields, mut funding_satoshis_arg: u64, mut second_per_commitment_point_arg: crate::c_types::PublicKey, mut require_confirmed_inputs_arg: crate::c_types::derived::COption_NoneZ) -> AcceptChannelV2 {
+pub extern "C" fn AcceptChannelV2_new(mut common_fields_arg: crate::lightning::ln::msgs::CommonAcceptChannelFields, mut funding_satoshis_arg: u64, mut second_per_commitment_point_arg: crate::c_types::PublicKey, mut require_confirmed_inputs_arg: crate::c_types::derived::COption_NoneZ, mut disable_channel_reserve_arg: crate::c_types::derived::COption_NoneZ) -> AcceptChannelV2 {
 	let mut local_require_confirmed_inputs_arg = if require_confirmed_inputs_arg.is_some() { Some( { () /*require_confirmed_inputs_arg.take()*/ }) } else { None };
+	let mut local_disable_channel_reserve_arg = if disable_channel_reserve_arg.is_some() { Some( { () /*disable_channel_reserve_arg.take()*/ }) } else { None };
 	AcceptChannelV2 { inner: ObjOps::heap_alloc(nativeAcceptChannelV2 {
 		common_fields: *unsafe { Box::from_raw(common_fields_arg.take_inner()) },
 		funding_satoshis: funding_satoshis_arg,
 		second_per_commitment_point: second_per_commitment_point_arg.into_rust(),
 		require_confirmed_inputs: local_require_confirmed_inputs_arg,
+		disable_channel_reserve: local_disable_channel_reserve_arg,
 	}), is_owned: true }
 }
 impl Clone for AcceptChannelV2 {
@@ -6022,15 +6052,39 @@ pub extern "C" fn UpdateAddHTLC_set_hold_htlc(this_ptr: &mut UpdateAddHTLC, mut 
 	let mut local_val = if val.is_some() { Some( { () /*val.take()*/ }) } else { None };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.hold_htlc = local_val;
 }
+/// An experimental field indicating whether the receiving node's reputation would be held
+/// accountable for the timely resolution of the HTLC.
+///
+/// Note that this field is [`experimental`] so should not be used for forwarding decisions.
+///
+/// [`experimental`]: https://github.com/lightning/blips/blob/master/blip-0004.md
+#[no_mangle]
+pub extern "C" fn UpdateAddHTLC_get_accountable(this_ptr: &UpdateAddHTLC) -> crate::c_types::derived::COption_boolZ {
+	let mut inner_val = &mut UpdateAddHTLC::get_native_mut_ref(this_ptr).accountable;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_boolZ::None } else { crate::c_types::derived::COption_boolZ::Some( { inner_val.unwrap() }) };
+	local_inner_val
+}
+/// An experimental field indicating whether the receiving node's reputation would be held
+/// accountable for the timely resolution of the HTLC.
+///
+/// Note that this field is [`experimental`] so should not be used for forwarding decisions.
+///
+/// [`experimental`]: https://github.com/lightning/blips/blob/master/blip-0004.md
+#[no_mangle]
+pub extern "C" fn UpdateAddHTLC_set_accountable(this_ptr: &mut UpdateAddHTLC, mut val: crate::c_types::derived::COption_boolZ) {
+	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.accountable = local_val;
+}
 /// Constructs a new UpdateAddHTLC given each field
 ///
 /// Note that blinding_point_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn UpdateAddHTLC_new(mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut htlc_id_arg: u64, mut amount_msat_arg: u64, mut payment_hash_arg: crate::c_types::ThirtyTwoBytes, mut cltv_expiry_arg: u32, mut skimmed_fee_msat_arg: crate::c_types::derived::COption_u64Z, mut onion_routing_packet_arg: crate::lightning::ln::msgs::OnionPacket, mut blinding_point_arg: crate::c_types::PublicKey, mut hold_htlc_arg: crate::c_types::derived::COption_NoneZ) -> UpdateAddHTLC {
+pub extern "C" fn UpdateAddHTLC_new(mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut htlc_id_arg: u64, mut amount_msat_arg: u64, mut payment_hash_arg: crate::c_types::ThirtyTwoBytes, mut cltv_expiry_arg: u32, mut skimmed_fee_msat_arg: crate::c_types::derived::COption_u64Z, mut onion_routing_packet_arg: crate::lightning::ln::msgs::OnionPacket, mut blinding_point_arg: crate::c_types::PublicKey, mut hold_htlc_arg: crate::c_types::derived::COption_NoneZ, mut accountable_arg: crate::c_types::derived::COption_boolZ) -> UpdateAddHTLC {
 	let mut local_skimmed_fee_msat_arg = if skimmed_fee_msat_arg.is_some() { Some( { skimmed_fee_msat_arg.take() }) } else { None };
 	let mut local_blinding_point_arg = if blinding_point_arg.is_null() { None } else { Some( { blinding_point_arg.into_rust() }) };
 	let mut local_hold_htlc_arg = if hold_htlc_arg.is_some() { Some( { () /*hold_htlc_arg.take()*/ }) } else { None };
+	let mut local_accountable_arg = if accountable_arg.is_some() { Some( { accountable_arg.take() }) } else { None };
 	UpdateAddHTLC { inner: ObjOps::heap_alloc(nativeUpdateAddHTLC {
 		channel_id: *unsafe { Box::from_raw(channel_id_arg.take_inner()) },
 		htlc_id: htlc_id_arg,
@@ -6041,6 +6095,7 @@ pub extern "C" fn UpdateAddHTLC_new(mut channel_id_arg: crate::lightning::ln::ty
 		onion_routing_packet: *unsafe { Box::from_raw(onion_routing_packet_arg.take_inner()) },
 		blinding_point: local_blinding_point_arg,
 		hold_htlc: local_hold_htlc_arg,
+		accountable: local_accountable_arg,
 	}), is_owned: true }
 }
 impl Clone for UpdateAddHTLC {
@@ -9706,9 +9761,9 @@ pub extern "C" fn UnsignedChannelUpdate_set_channel_flags(this_ptr: &mut Unsigne
 /// The number of blocks such that if:
 /// `incoming_htlc.cltv_expiry < outgoing_htlc.cltv_expiry + cltv_expiry_delta`
 /// then we need to fail the HTLC backwards. When forwarding an HTLC, `cltv_expiry_delta` determines
-/// the outgoing HTLC's minimum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
+/// the outgoing HTLC's maximum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
 /// `cltv_expiry` of 100000, and the node we're forwarding to has a `cltv_expiry_delta` value of 10,
-/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at least 100010 before
+/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at most 99990 before
 /// forwarding. Note that the HTLC sender is the one who originally sets this value when
 /// constructing the route.
 #[no_mangle]
@@ -9719,9 +9774,9 @@ pub extern "C" fn UnsignedChannelUpdate_get_cltv_expiry_delta(this_ptr: &Unsigne
 /// The number of blocks such that if:
 /// `incoming_htlc.cltv_expiry < outgoing_htlc.cltv_expiry + cltv_expiry_delta`
 /// then we need to fail the HTLC backwards. When forwarding an HTLC, `cltv_expiry_delta` determines
-/// the outgoing HTLC's minimum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
+/// the outgoing HTLC's maximum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
 /// `cltv_expiry` of 100000, and the node we're forwarding to has a `cltv_expiry_delta` value of 10,
-/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at least 100010 before
+/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at most 99990 before
 /// forwarding. Note that the HTLC sender is the one who originally sets this value when
 /// constructing the route.
 #[no_mangle]
@@ -11529,20 +11584,6 @@ pub enum MessageSendEvent {
 		/// The message which should be sent.
 		msg: crate::lightning::ln::msgs::ClosingSigned,
 	},
-	/// Used to indicate that a `closing_complete` message should be sent to the peer with the given `node_id`.
-	SendClosingComplete {
-		/// The node_id of the node which should receive this message
-		node_id: crate::c_types::PublicKey,
-		/// The message which should be sent.
-		msg: crate::lightning::ln::msgs::ClosingComplete,
-	},
-	/// Used to indicate that a `closing_sig` message should be sent to the peer with the given `node_id`.
-	SendClosingSig {
-		/// The node_id of the node which should receive this message
-		node_id: crate::c_types::PublicKey,
-		/// The message which should be sent.
-		msg: crate::lightning::ln::msgs::ClosingSig,
-	},
 	/// Used to indicate that a shutdown message should be sent to the peer with the given node_id.
 	SendShutdown {
 		/// The node_id of the node which should receive this message
@@ -11589,6 +11630,16 @@ pub enum MessageSendEvent {
 	BroadcastChannelUpdate {
 		/// The channel_update which should be sent.
 		msg: crate::lightning::ln::msgs::ChannelUpdate,
+		/// The node_id of the first endpoint of the channel.
+		///
+		/// This is not used in the message broadcast, but rather is useful for deciding which
+		/// peer(s) to send the update to.
+		node_id_1: crate::lightning::routing::gossip::NodeId,
+		/// The node_id of the second endpoint of the channel.
+		///
+		/// This is not used in the message broadcast, but rather is useful for deciding which
+		/// peer(s) to send the update to.
+		node_id_2: crate::lightning::routing::gossip::NodeId,
 	},
 	/// Used to indicate that a node_announcement should be broadcast to all peers.
 	BroadcastNodeAnnouncement {
@@ -11861,22 +11912,6 @@ impl MessageSendEvent {
 					msg: *unsafe { Box::from_raw(msg_nonref.take_inner()) },
 				}
 			},
-			MessageSendEvent::SendClosingComplete {ref node_id, ref msg, } => {
-				let mut node_id_nonref = Clone::clone(node_id);
-				let mut msg_nonref = Clone::clone(msg);
-				nativeMessageSendEvent::SendClosingComplete {
-					node_id: node_id_nonref.into_rust(),
-					msg: *unsafe { Box::from_raw(msg_nonref.take_inner()) },
-				}
-			},
-			MessageSendEvent::SendClosingSig {ref node_id, ref msg, } => {
-				let mut node_id_nonref = Clone::clone(node_id);
-				let mut msg_nonref = Clone::clone(msg);
-				nativeMessageSendEvent::SendClosingSig {
-					node_id: node_id_nonref.into_rust(),
-					msg: *unsafe { Box::from_raw(msg_nonref.take_inner()) },
-				}
-			},
 			MessageSendEvent::SendShutdown {ref node_id, ref msg, } => {
 				let mut node_id_nonref = Clone::clone(node_id);
 				let mut msg_nonref = Clone::clone(msg);
@@ -11912,10 +11947,14 @@ impl MessageSendEvent {
 					update_msg: local_update_msg_nonref,
 				}
 			},
-			MessageSendEvent::BroadcastChannelUpdate {ref msg, } => {
+			MessageSendEvent::BroadcastChannelUpdate {ref msg, ref node_id_1, ref node_id_2, } => {
 				let mut msg_nonref = Clone::clone(msg);
+				let mut node_id_1_nonref = Clone::clone(node_id_1);
+				let mut node_id_2_nonref = Clone::clone(node_id_2);
 				nativeMessageSendEvent::BroadcastChannelUpdate {
 					msg: *unsafe { Box::from_raw(msg_nonref.take_inner()) },
+					node_id_1: *unsafe { Box::from_raw(node_id_1_nonref.take_inner()) },
+					node_id_2: *unsafe { Box::from_raw(node_id_2_nonref.take_inner()) },
 				}
 			},
 			MessageSendEvent::BroadcastNodeAnnouncement {ref msg, } => {
@@ -12138,18 +12177,6 @@ impl MessageSendEvent {
 					msg: *unsafe { Box::from_raw(msg.take_inner()) },
 				}
 			},
-			MessageSendEvent::SendClosingComplete {mut node_id, mut msg, } => {
-				nativeMessageSendEvent::SendClosingComplete {
-					node_id: node_id.into_rust(),
-					msg: *unsafe { Box::from_raw(msg.take_inner()) },
-				}
-			},
-			MessageSendEvent::SendClosingSig {mut node_id, mut msg, } => {
-				nativeMessageSendEvent::SendClosingSig {
-					node_id: node_id.into_rust(),
-					msg: *unsafe { Box::from_raw(msg.take_inner()) },
-				}
-			},
 			MessageSendEvent::SendShutdown {mut node_id, mut msg, } => {
 				nativeMessageSendEvent::SendShutdown {
 					node_id: node_id.into_rust(),
@@ -12176,9 +12203,11 @@ impl MessageSendEvent {
 					update_msg: local_update_msg,
 				}
 			},
-			MessageSendEvent::BroadcastChannelUpdate {mut msg, } => {
+			MessageSendEvent::BroadcastChannelUpdate {mut msg, mut node_id_1, mut node_id_2, } => {
 				nativeMessageSendEvent::BroadcastChannelUpdate {
 					msg: *unsafe { Box::from_raw(msg.take_inner()) },
+					node_id_1: *unsafe { Box::from_raw(node_id_1.take_inner()) },
+					node_id_2: *unsafe { Box::from_raw(node_id_2.take_inner()) },
 				}
 			},
 			MessageSendEvent::BroadcastNodeAnnouncement {mut msg, } => {
@@ -12434,22 +12463,6 @@ impl MessageSendEvent {
 					msg: crate::lightning::ln::msgs::ClosingSigned { inner: ObjOps::heap_alloc(msg_nonref), is_owned: true },
 				}
 			},
-			nativeMessageSendEvent::SendClosingComplete {ref node_id, ref msg, } => {
-				let mut node_id_nonref = Clone::clone(node_id);
-				let mut msg_nonref = Clone::clone(msg);
-				MessageSendEvent::SendClosingComplete {
-					node_id: crate::c_types::PublicKey::from_rust(&node_id_nonref),
-					msg: crate::lightning::ln::msgs::ClosingComplete { inner: ObjOps::heap_alloc(msg_nonref), is_owned: true },
-				}
-			},
-			nativeMessageSendEvent::SendClosingSig {ref node_id, ref msg, } => {
-				let mut node_id_nonref = Clone::clone(node_id);
-				let mut msg_nonref = Clone::clone(msg);
-				MessageSendEvent::SendClosingSig {
-					node_id: crate::c_types::PublicKey::from_rust(&node_id_nonref),
-					msg: crate::lightning::ln::msgs::ClosingSig { inner: ObjOps::heap_alloc(msg_nonref), is_owned: true },
-				}
-			},
 			nativeMessageSendEvent::SendShutdown {ref node_id, ref msg, } => {
 				let mut node_id_nonref = Clone::clone(node_id);
 				let mut msg_nonref = Clone::clone(msg);
@@ -12485,10 +12498,14 @@ impl MessageSendEvent {
 					update_msg: local_update_msg_nonref,
 				}
 			},
-			nativeMessageSendEvent::BroadcastChannelUpdate {ref msg, } => {
+			nativeMessageSendEvent::BroadcastChannelUpdate {ref msg, ref node_id_1, ref node_id_2, } => {
 				let mut msg_nonref = Clone::clone(msg);
+				let mut node_id_1_nonref = Clone::clone(node_id_1);
+				let mut node_id_2_nonref = Clone::clone(node_id_2);
 				MessageSendEvent::BroadcastChannelUpdate {
 					msg: crate::lightning::ln::msgs::ChannelUpdate { inner: ObjOps::heap_alloc(msg_nonref), is_owned: true },
+					node_id_1: crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(node_id_1_nonref), is_owned: true },
+					node_id_2: crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(node_id_2_nonref), is_owned: true },
 				}
 			},
 			nativeMessageSendEvent::BroadcastNodeAnnouncement {ref msg, } => {
@@ -12711,18 +12728,6 @@ impl MessageSendEvent {
 					msg: crate::lightning::ln::msgs::ClosingSigned { inner: ObjOps::heap_alloc(msg), is_owned: true },
 				}
 			},
-			nativeMessageSendEvent::SendClosingComplete {mut node_id, mut msg, } => {
-				MessageSendEvent::SendClosingComplete {
-					node_id: crate::c_types::PublicKey::from_rust(&node_id),
-					msg: crate::lightning::ln::msgs::ClosingComplete { inner: ObjOps::heap_alloc(msg), is_owned: true },
-				}
-			},
-			nativeMessageSendEvent::SendClosingSig {mut node_id, mut msg, } => {
-				MessageSendEvent::SendClosingSig {
-					node_id: crate::c_types::PublicKey::from_rust(&node_id),
-					msg: crate::lightning::ln::msgs::ClosingSig { inner: ObjOps::heap_alloc(msg), is_owned: true },
-				}
-			},
 			nativeMessageSendEvent::SendShutdown {mut node_id, mut msg, } => {
 				MessageSendEvent::SendShutdown {
 					node_id: crate::c_types::PublicKey::from_rust(&node_id),
@@ -12749,9 +12754,11 @@ impl MessageSendEvent {
 					update_msg: local_update_msg,
 				}
 			},
-			nativeMessageSendEvent::BroadcastChannelUpdate {mut msg, } => {
+			nativeMessageSendEvent::BroadcastChannelUpdate {mut msg, mut node_id_1, mut node_id_2, } => {
 				MessageSendEvent::BroadcastChannelUpdate {
 					msg: crate::lightning::ln::msgs::ChannelUpdate { inner: ObjOps::heap_alloc(msg), is_owned: true },
+					node_id_1: crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(node_id_1), is_owned: true },
+					node_id_2: crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(node_id_2), is_owned: true },
 				}
 			},
 			nativeMessageSendEvent::BroadcastNodeAnnouncement {mut msg, } => {
@@ -13022,22 +13029,6 @@ pub extern "C" fn MessageSendEvent_send_closing_signed(node_id: crate::c_types::
 	}
 }
 #[no_mangle]
-/// Utility method to constructs a new SendClosingComplete-variant MessageSendEvent
-pub extern "C" fn MessageSendEvent_send_closing_complete(node_id: crate::c_types::PublicKey, msg: crate::lightning::ln::msgs::ClosingComplete) -> MessageSendEvent {
-	MessageSendEvent::SendClosingComplete {
-		node_id,
-		msg,
-	}
-}
-#[no_mangle]
-/// Utility method to constructs a new SendClosingSig-variant MessageSendEvent
-pub extern "C" fn MessageSendEvent_send_closing_sig(node_id: crate::c_types::PublicKey, msg: crate::lightning::ln::msgs::ClosingSig) -> MessageSendEvent {
-	MessageSendEvent::SendClosingSig {
-		node_id,
-		msg,
-	}
-}
-#[no_mangle]
 /// Utility method to constructs a new SendShutdown-variant MessageSendEvent
 pub extern "C" fn MessageSendEvent_send_shutdown(node_id: crate::c_types::PublicKey, msg: crate::lightning::ln::msgs::Shutdown) -> MessageSendEvent {
 	MessageSendEvent::SendShutdown {
@@ -13072,9 +13063,11 @@ pub extern "C" fn MessageSendEvent_broadcast_channel_announcement(msg: crate::li
 }
 #[no_mangle]
 /// Utility method to constructs a new BroadcastChannelUpdate-variant MessageSendEvent
-pub extern "C" fn MessageSendEvent_broadcast_channel_update(msg: crate::lightning::ln::msgs::ChannelUpdate) -> MessageSendEvent {
+pub extern "C" fn MessageSendEvent_broadcast_channel_update(msg: crate::lightning::ln::msgs::ChannelUpdate, node_id_1: crate::lightning::routing::gossip::NodeId, node_id_2: crate::lightning::routing::gossip::NodeId) -> MessageSendEvent {
 	MessageSendEvent::BroadcastChannelUpdate {
 		msg,
+		node_id_1,
+		node_id_2,
 	}
 }
 #[no_mangle]
@@ -13206,30 +13199,6 @@ pub(crate) fn BaseMessageHandler_clone_fields(orig: &BaseMessageHandler) -> Base
 }
 
 use lightning::ln::msgs::BaseMessageHandler as rustBaseMessageHandler;
-impl rustBaseMessageHandler for BaseMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = (self.get_and_clear_pending_msg_events)(self.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { item.into_native() }); };
-		local_ret
-	}
-	fn peer_disconnected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) {
-		(self.peer_disconnected)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id))
-	}
-	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = (self.provided_node_features)(self.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn provided_init_features(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = (self.provided_init_features)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id));
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn peer_connected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Init, mut inbound: bool) -> Result<(), ()> {
-		let mut ret = (self.peer_connected)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Init { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Init<>) as *mut _) }, is_owned: false }, inbound);
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
-
 pub struct BaseMessageHandlerRef(BaseMessageHandler);
 impl rustBaseMessageHandler for BaseMessageHandlerRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
@@ -13425,29 +13394,6 @@ pub(crate) fn ChannelMessageHandler_clone_fields(orig: &ChannelMessageHandler) -
 		free: Clone::clone(&orig.free),
 	}
 }
-impl lightning::ln::msgs::BaseMessageHandler for ChannelMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = (self.BaseMessageHandler.get_and_clear_pending_msg_events)(self.BaseMessageHandler.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { item.into_native() }); };
-		local_ret
-	}
-	fn peer_disconnected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) {
-		(self.BaseMessageHandler.peer_disconnected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id))
-	}
-	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_node_features)(self.BaseMessageHandler.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn provided_init_features(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_init_features)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id));
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn peer_connected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Init, mut inbound: bool) -> Result<(), ()> {
-		let mut ret = (self.BaseMessageHandler.peer_connected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Init { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Init<>) as *mut _) }, is_owned: false }, inbound);
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
 impl lightning::ln::msgs::BaseMessageHandler for ChannelMessageHandlerRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = (self.0.BaseMessageHandler.get_and_clear_pending_msg_events)(self.0.BaseMessageHandler.this_arg);
@@ -13473,126 +13419,6 @@ impl lightning::ln::msgs::BaseMessageHandler for ChannelMessageHandlerRef {
 }
 
 use lightning::ln::msgs::ChannelMessageHandler as rustChannelMessageHandler;
-impl rustChannelMessageHandler for ChannelMessageHandler {
-	fn handle_open_channel(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::OpenChannel) {
-		(self.handle_open_channel)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::OpenChannel { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::OpenChannel<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_open_channel_v2(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::OpenChannelV2) {
-		(self.handle_open_channel_v2)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::OpenChannelV2 { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::OpenChannelV2<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_accept_channel(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::AcceptChannel) {
-		(self.handle_accept_channel)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::AcceptChannel { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::AcceptChannel<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_accept_channel_v2(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::AcceptChannelV2) {
-		(self.handle_accept_channel_v2)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::AcceptChannelV2 { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::AcceptChannelV2<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_funding_created(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::FundingCreated) {
-		(self.handle_funding_created)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::FundingCreated { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::FundingCreated<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_funding_signed(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::FundingSigned) {
-		(self.handle_funding_signed)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::FundingSigned { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::FundingSigned<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_channel_ready(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::ChannelReady) {
-		(self.handle_channel_ready)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::ChannelReady { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ChannelReady<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_peer_storage(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: lightning::ln::msgs::PeerStorage) {
-		(self.handle_peer_storage)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::msgs::PeerStorage { inner: ObjOps::heap_alloc(msg), is_owned: true })
-	}
-	fn handle_peer_storage_retrieval(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: lightning::ln::msgs::PeerStorageRetrieval) {
-		(self.handle_peer_storage_retrieval)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::msgs::PeerStorageRetrieval { inner: ObjOps::heap_alloc(msg), is_owned: true })
-	}
-	fn handle_shutdown(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Shutdown) {
-		(self.handle_shutdown)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Shutdown { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Shutdown<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_closing_signed(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::ClosingSigned) {
-		(self.handle_closing_signed)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::ClosingSigned { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ClosingSigned<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_stfu(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Stfu) {
-		(self.handle_stfu)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Stfu { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Stfu<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_splice_init(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::SpliceInit) {
-		(self.handle_splice_init)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::SpliceInit { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::SpliceInit<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_splice_ack(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::SpliceAck) {
-		(self.handle_splice_ack)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::SpliceAck { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::SpliceAck<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_splice_locked(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::SpliceLocked) {
-		(self.handle_splice_locked)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::SpliceLocked { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::SpliceLocked<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_add_input(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxAddInput) {
-		(self.handle_tx_add_input)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxAddInput { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxAddInput<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_add_output(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxAddOutput) {
-		(self.handle_tx_add_output)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxAddOutput { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxAddOutput<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_remove_input(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxRemoveInput) {
-		(self.handle_tx_remove_input)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxRemoveInput { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxRemoveInput<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_remove_output(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxRemoveOutput) {
-		(self.handle_tx_remove_output)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxRemoveOutput { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxRemoveOutput<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_complete(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxComplete) {
-		(self.handle_tx_complete)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxComplete { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxComplete<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_signatures(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxSignatures) {
-		(self.handle_tx_signatures)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxSignatures { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxSignatures<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_init_rbf(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxInitRbf) {
-		(self.handle_tx_init_rbf)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxInitRbf { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxInitRbf<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_ack_rbf(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxAckRbf) {
-		(self.handle_tx_ack_rbf)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxAckRbf { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxAckRbf<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_tx_abort(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::TxAbort) {
-		(self.handle_tx_abort)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::TxAbort { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::TxAbort<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_update_add_htlc(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::UpdateAddHTLC) {
-		(self.handle_update_add_htlc)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::UpdateAddHTLC { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::UpdateAddHTLC<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_update_fulfill_htlc(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: lightning::ln::msgs::UpdateFulfillHTLC) {
-		(self.handle_update_fulfill_htlc)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::msgs::UpdateFulfillHTLC { inner: ObjOps::heap_alloc(msg), is_owned: true })
-	}
-	fn handle_update_fail_htlc(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::UpdateFailHTLC) {
-		(self.handle_update_fail_htlc)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::UpdateFailHTLC { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::UpdateFailHTLC<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_update_fail_malformed_htlc(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::UpdateFailMalformedHTLC) {
-		(self.handle_update_fail_malformed_htlc)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::UpdateFailMalformedHTLC { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::UpdateFailMalformedHTLC<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_commitment_signed(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::CommitmentSigned) {
-		(self.handle_commitment_signed)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::CommitmentSigned { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::CommitmentSigned<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_commitment_signed_batch(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut channel_id: lightning::ln::types::ChannelId, mut batch: Vec<lightning::ln::msgs::CommitmentSigned>) {
-		let mut local_batch = Vec::new(); for mut item in batch.drain(..) { local_batch.push( { crate::lightning::ln::msgs::CommitmentSigned { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
-		(self.handle_commitment_signed_batch)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::types::ChannelId { inner: ObjOps::heap_alloc(channel_id), is_owned: true }, local_batch.into())
-	}
-	fn handle_revoke_and_ack(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::RevokeAndACK) {
-		(self.handle_revoke_and_ack)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::RevokeAndACK { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::RevokeAndACK<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_update_fee(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::UpdateFee) {
-		(self.handle_update_fee)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::UpdateFee { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::UpdateFee<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_announcement_signatures(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::AnnouncementSignatures) {
-		(self.handle_announcement_signatures)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::AnnouncementSignatures { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::AnnouncementSignatures<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_channel_reestablish(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::ChannelReestablish) {
-		(self.handle_channel_reestablish)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::ChannelReestablish { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ChannelReestablish<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_channel_update(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::ChannelUpdate) {
-		(self.handle_channel_update)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::ChannelUpdate { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ChannelUpdate<>) as *mut _) }, is_owned: false })
-	}
-	fn handle_error(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::ErrorMessage) {
-		(self.handle_error)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::ErrorMessage { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ErrorMessage<>) as *mut _) }, is_owned: false })
-	}
-	fn get_chain_hashes(&self) -> Option<Vec<bitcoin::constants::ChainHash>> {
-		let mut ret = (self.get_chain_hashes)(self.this_arg);
-		let mut local_ret = { /*ret*/ let ret_opt = ret; if ret_opt.is_none() { None } else { Some({ { let mut local_ret_0 = Vec::new(); for mut item in { ret_opt.take() }.into_rust().drain(..) { local_ret_0.push( { ::bitcoin::constants::ChainHash::from(&item.data) }); }; local_ret_0 }})} };
-		local_ret
-	}
-	fn message_received(&self) {
-		(self.message_received)(self.this_arg)
-	}
-}
-
 pub struct ChannelMessageHandlerRef(ChannelMessageHandler);
 impl rustChannelMessageHandler for ChannelMessageHandlerRef {
 	fn handle_open_channel(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::OpenChannel) {
@@ -13763,13 +13589,13 @@ pub struct RoutingMessageHandler {
 	///
 	/// Note that their_node_id (or a relevant inner pointer) may be NULL or all-0s to represent None
 	pub handle_channel_announcement: extern "C" fn (this_arg: *const c_void, their_node_id: crate::c_types::PublicKey, msg: &crate::lightning::ln::msgs::ChannelAnnouncement) -> crate::c_types::derived::CResult_boolLightningErrorZ,
-	/// Handle an incoming `channel_update` message, returning true if it should be forwarded on,
-	/// `false` or returning an `Err` otherwise.
+	/// Handle an incoming `channel_update` message, returning the node IDs of the channel
+	/// participants if the message should be forwarded on, `None` or returning an `Err` otherwise.
 	///
 	/// If `their_node_id` is `None`, the message was generated by our own local node.
 	///
 	/// Note that their_node_id (or a relevant inner pointer) may be NULL or all-0s to represent None
-	pub handle_channel_update: extern "C" fn (this_arg: *const c_void, their_node_id: crate::c_types::PublicKey, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_boolLightningErrorZ,
+	pub handle_channel_update: extern "C" fn (this_arg: *const c_void, their_node_id: crate::c_types::PublicKey, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ,
 	/// Gets channel announcements and updates required to dump our routing table to a remote node,
 	/// starting at the `short_channel_id` indicated by `starting_point` and including announcements
 	/// for a single channel.
@@ -13828,29 +13654,6 @@ pub(crate) fn RoutingMessageHandler_clone_fields(orig: &RoutingMessageHandler) -
 		free: Clone::clone(&orig.free),
 	}
 }
-impl lightning::ln::msgs::BaseMessageHandler for RoutingMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = (self.BaseMessageHandler.get_and_clear_pending_msg_events)(self.BaseMessageHandler.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { item.into_native() }); };
-		local_ret
-	}
-	fn peer_disconnected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) {
-		(self.BaseMessageHandler.peer_disconnected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id))
-	}
-	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_node_features)(self.BaseMessageHandler.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn provided_init_features(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_init_features)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id));
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn peer_connected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Init, mut inbound: bool) -> Result<(), ()> {
-		let mut ret = (self.BaseMessageHandler.peer_connected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Init { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Init<>) as *mut _) }, is_owned: false }, inbound);
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
 impl lightning::ln::msgs::BaseMessageHandler for RoutingMessageHandlerRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = (self.0.BaseMessageHandler.get_and_clear_pending_msg_events)(self.0.BaseMessageHandler.this_arg);
@@ -13876,62 +13679,6 @@ impl lightning::ln::msgs::BaseMessageHandler for RoutingMessageHandlerRef {
 }
 
 use lightning::ln::msgs::RoutingMessageHandler as rustRoutingMessageHandler;
-impl rustRoutingMessageHandler for RoutingMessageHandler {
-	fn handle_node_announcement(&self, mut their_node_id: Option<bitcoin::secp256k1::PublicKey>, mut msg: &lightning::ln::msgs::NodeAnnouncement) -> Result<bool, lightning::ln::msgs::LightningError> {
-		let mut local_their_node_id = if their_node_id.is_none() { crate::c_types::PublicKey::null() } else {  { crate::c_types::PublicKey::from_rust(&(their_node_id.unwrap())) } };
-		let mut ret = (self.handle_node_announcement)(self.this_arg, local_their_node_id, &crate::lightning::ln::msgs::NodeAnnouncement { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::NodeAnnouncement<>) as *mut _) }, is_owned: false });
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }) }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn handle_channel_announcement(&self, mut their_node_id: Option<bitcoin::secp256k1::PublicKey>, mut msg: &lightning::ln::msgs::ChannelAnnouncement) -> Result<bool, lightning::ln::msgs::LightningError> {
-		let mut local_their_node_id = if their_node_id.is_none() { crate::c_types::PublicKey::null() } else {  { crate::c_types::PublicKey::from_rust(&(their_node_id.unwrap())) } };
-		let mut ret = (self.handle_channel_announcement)(self.this_arg, local_their_node_id, &crate::lightning::ln::msgs::ChannelAnnouncement { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ChannelAnnouncement<>) as *mut _) }, is_owned: false });
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }) }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn handle_channel_update(&self, mut their_node_id: Option<bitcoin::secp256k1::PublicKey>, mut msg: &lightning::ln::msgs::ChannelUpdate) -> Result<bool, lightning::ln::msgs::LightningError> {
-		let mut local_their_node_id = if their_node_id.is_none() { crate::c_types::PublicKey::null() } else {  { crate::c_types::PublicKey::from_rust(&(their_node_id.unwrap())) } };
-		let mut ret = (self.handle_channel_update)(self.this_arg, local_their_node_id, &crate::lightning::ln::msgs::ChannelUpdate { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ChannelUpdate<>) as *mut _) }, is_owned: false });
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }) }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn get_next_channel_announcement(&self, mut starting_point: u64) -> Option<(lightning::ln::msgs::ChannelAnnouncement, Option<lightning::ln::msgs::ChannelUpdate>, Option<lightning::ln::msgs::ChannelUpdate>)> {
-		let mut ret = (self.get_next_channel_announcement)(self.this_arg, starting_point);
-		let mut local_ret = if ret.is_some() { Some( { let (mut orig_ret_0_0, mut orig_ret_0_1, mut orig_ret_0_2) = ret.take().to_rust(); let mut local_orig_ret_0_1 = if orig_ret_0_1.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(orig_ret_0_1.take_inner()) } }) }; let mut local_orig_ret_0_2 = if orig_ret_0_2.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(orig_ret_0_2.take_inner()) } }) }; let mut local_ret_0 = (*unsafe { Box::from_raw(orig_ret_0_0.take_inner()) }, local_orig_ret_0_1, local_orig_ret_0_2); local_ret_0 }) } else { None };
-		local_ret
-	}
-	fn get_next_node_announcement(&self, mut starting_point: Option<&lightning::routing::gossip::NodeId>) -> Option<lightning::ln::msgs::NodeAnnouncement> {
-		let mut local_starting_point = crate::lightning::routing::gossip::NodeId { inner: unsafe { (if starting_point.is_none() { core::ptr::null() } else { ObjOps::nonnull_ptr_to_inner( { (starting_point.unwrap()) }) } as *const lightning::routing::gossip::NodeId<>) as *mut _ }, is_owned: false };
-		let mut ret = (self.get_next_node_announcement)(self.this_arg, local_starting_point);
-		let mut local_ret = if ret.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(ret.take_inner()) } }) };
-		local_ret
-	}
-	fn handle_reply_channel_range(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: lightning::ln::msgs::ReplyChannelRange) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = (self.handle_reply_channel_range)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::msgs::ReplyChannelRange { inner: ObjOps::heap_alloc(msg), is_owned: true });
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn handle_reply_short_channel_ids_end(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: lightning::ln::msgs::ReplyShortChannelIdsEnd) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = (self.handle_reply_short_channel_ids_end)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::msgs::ReplyShortChannelIdsEnd { inner: ObjOps::heap_alloc(msg), is_owned: true });
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn handle_query_channel_range(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: lightning::ln::msgs::QueryChannelRange) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = (self.handle_query_channel_range)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::msgs::QueryChannelRange { inner: ObjOps::heap_alloc(msg), is_owned: true });
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn handle_query_short_channel_ids(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: lightning::ln::msgs::QueryShortChannelIds) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = (self.handle_query_short_channel_ids)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), crate::lightning::ln::msgs::QueryShortChannelIds { inner: ObjOps::heap_alloc(msg), is_owned: true });
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn processing_queue_high(&self) -> bool {
-		let mut ret = (self.processing_queue_high)(self.this_arg);
-		ret
-	}
-}
-
 pub struct RoutingMessageHandlerRef(RoutingMessageHandler);
 impl rustRoutingMessageHandler for RoutingMessageHandlerRef {
 	fn handle_node_announcement(&self, mut their_node_id: Option<bitcoin::secp256k1::PublicKey>, mut msg: &lightning::ln::msgs::NodeAnnouncement) -> Result<bool, lightning::ln::msgs::LightningError> {
@@ -13946,10 +13693,10 @@ impl rustRoutingMessageHandler for RoutingMessageHandlerRef {
 		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }) }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
 		local_ret
 	}
-	fn handle_channel_update(&self, mut their_node_id: Option<bitcoin::secp256k1::PublicKey>, mut msg: &lightning::ln::msgs::ChannelUpdate) -> Result<bool, lightning::ln::msgs::LightningError> {
+	fn handle_channel_update(&self, mut their_node_id: Option<bitcoin::secp256k1::PublicKey>, mut msg: &lightning::ln::msgs::ChannelUpdate) -> Result<Option<(lightning::routing::gossip::NodeId, lightning::routing::gossip::NodeId)>, lightning::ln::msgs::LightningError> {
 		let mut local_their_node_id = if their_node_id.is_none() { crate::c_types::PublicKey::null() } else {  { crate::c_types::PublicKey::from_rust(&(their_node_id.unwrap())) } };
 		let mut ret = (self.0.handle_channel_update)(self.0.this_arg, local_their_node_id, &crate::lightning::ln::msgs::ChannelUpdate { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::ChannelUpdate<>) as *mut _) }, is_owned: false });
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }) }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
+		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = if (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).is_some() { Some( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take().to_rust(); let mut local_ret_0_0 = (*unsafe { Box::from_raw(orig_ret_0_0_0.take_inner()) }, *unsafe { Box::from_raw(orig_ret_0_0_1.take_inner()) }); local_ret_0_0 }) } else { None }; local_ret_0 }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
 		local_ret
 	}
 	fn get_next_channel_announcement(&self, mut starting_point: u64) -> Option<(lightning::ln::msgs::ChannelAnnouncement, Option<lightning::ln::msgs::ChannelUpdate>, Option<lightning::ln::msgs::ChannelUpdate>)> {
@@ -14049,29 +13796,6 @@ pub(crate) fn OnionMessageHandler_clone_fields(orig: &OnionMessageHandler) -> On
 		free: Clone::clone(&orig.free),
 	}
 }
-impl lightning::ln::msgs::BaseMessageHandler for OnionMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = (self.BaseMessageHandler.get_and_clear_pending_msg_events)(self.BaseMessageHandler.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { item.into_native() }); };
-		local_ret
-	}
-	fn peer_disconnected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) {
-		(self.BaseMessageHandler.peer_disconnected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id))
-	}
-	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_node_features)(self.BaseMessageHandler.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn provided_init_features(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_init_features)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id));
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn peer_connected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Init, mut inbound: bool) -> Result<(), ()> {
-		let mut ret = (self.BaseMessageHandler.peer_connected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Init { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Init<>) as *mut _) }, is_owned: false }, inbound);
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
 impl lightning::ln::msgs::BaseMessageHandler for OnionMessageHandlerRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = (self.0.BaseMessageHandler.get_and_clear_pending_msg_events)(self.0.BaseMessageHandler.this_arg);
@@ -14097,20 +13821,6 @@ impl lightning::ln::msgs::BaseMessageHandler for OnionMessageHandlerRef {
 }
 
 use lightning::ln::msgs::OnionMessageHandler as rustOnionMessageHandler;
-impl rustOnionMessageHandler for OnionMessageHandler {
-	fn handle_onion_message(&self, mut peer_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::OnionMessage) {
-		(self.handle_onion_message)(self.this_arg, crate::c_types::PublicKey::from_rust(&peer_node_id), &crate::lightning::ln::msgs::OnionMessage { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::OnionMessage<>) as *mut _) }, is_owned: false })
-	}
-	fn next_onion_message_for_peer(&self, mut peer_node_id: bitcoin::secp256k1::PublicKey) -> Option<lightning::ln::msgs::OnionMessage> {
-		let mut ret = (self.next_onion_message_for_peer)(self.this_arg, crate::c_types::PublicKey::from_rust(&peer_node_id));
-		let mut local_ret = if ret.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(ret.take_inner()) } }) };
-		local_ret
-	}
-	fn timer_tick_occurred(&self) {
-		(self.timer_tick_occurred)(self.this_arg)
-	}
-}
-
 pub struct OnionMessageHandlerRef(OnionMessageHandler);
 impl rustOnionMessageHandler for OnionMessageHandlerRef {
 	fn handle_onion_message(&self, mut peer_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::OnionMessage) {
@@ -14175,29 +13885,6 @@ pub(crate) fn SendOnlyMessageHandler_clone_fields(orig: &SendOnlyMessageHandler)
 		free: Clone::clone(&orig.free),
 	}
 }
-impl lightning::ln::msgs::BaseMessageHandler for SendOnlyMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = (self.BaseMessageHandler.get_and_clear_pending_msg_events)(self.BaseMessageHandler.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { item.into_native() }); };
-		local_ret
-	}
-	fn peer_disconnected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) {
-		(self.BaseMessageHandler.peer_disconnected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id))
-	}
-	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_node_features)(self.BaseMessageHandler.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn provided_init_features(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = (self.BaseMessageHandler.provided_init_features)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id));
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn peer_connected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Init, mut inbound: bool) -> Result<(), ()> {
-		let mut ret = (self.BaseMessageHandler.peer_connected)(self.BaseMessageHandler.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Init { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Init<>) as *mut _) }, is_owned: false }, inbound);
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
 impl lightning::ln::msgs::BaseMessageHandler for SendOnlyMessageHandlerRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = (self.0.BaseMessageHandler.get_and_clear_pending_msg_events)(self.0.BaseMessageHandler.this_arg);
@@ -14223,9 +13910,6 @@ impl lightning::ln::msgs::BaseMessageHandler for SendOnlyMessageHandlerRef {
 }
 
 use lightning::ln::msgs::SendOnlyMessageHandler as rustSendOnlyMessageHandler;
-impl rustSendOnlyMessageHandler for SendOnlyMessageHandler {
-}
-
 pub struct SendOnlyMessageHandlerRef(SendOnlyMessageHandler);
 impl rustSendOnlyMessageHandler for SendOnlyMessageHandlerRef {
 }

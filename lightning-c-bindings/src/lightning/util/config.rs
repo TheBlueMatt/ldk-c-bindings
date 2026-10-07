@@ -89,14 +89,14 @@ impl ChannelHandshakeConfig {
 /// both parties have exchanged `splice_locked`.
 ///
 /// A lower-bound of `1` is applied, requiring all channels to have a confirmed commitment
-/// transaction before operation. If you wish to accept channels with zero confirmations, see
-/// [`UserConfig::manually_accept_inbound_channels`] and
-/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`].
+/// transaction before operation. If you wish to accept channels with zero confirmations,
+/// manually accept them via [`Event::OpenChannelRequest`] using
+/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`].
 ///
 /// Default value: `6`
 ///
-/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer_0conf
+/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer
+/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeConfig_get_minimum_depth(this_ptr: &ChannelHandshakeConfig) -> u32 {
 	let mut inner_val = &mut ChannelHandshakeConfig::get_native_mut_ref(this_ptr).minimum_depth;
@@ -111,14 +111,14 @@ pub extern "C" fn ChannelHandshakeConfig_get_minimum_depth(this_ptr: &ChannelHan
 /// both parties have exchanged `splice_locked`.
 ///
 /// A lower-bound of `1` is applied, requiring all channels to have a confirmed commitment
-/// transaction before operation. If you wish to accept channels with zero confirmations, see
-/// [`UserConfig::manually_accept_inbound_channels`] and
-/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`].
+/// transaction before operation. If you wish to accept channels with zero confirmations,
+/// manually accept them via [`Event::OpenChannelRequest`] using
+/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`].
 ///
 /// Default value: `6`
 ///
-/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer_0conf
+/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer
+/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeConfig_set_minimum_depth(this_ptr: &mut ChannelHandshakeConfig, mut val: u32) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.minimum_depth = val;
@@ -185,17 +185,13 @@ pub extern "C" fn ChannelHandshakeConfig_get_our_htlc_minimum_msat(this_ptr: &Ch
 pub extern "C" fn ChannelHandshakeConfig_set_our_htlc_minimum_msat(this_ptr: &mut ChannelHandshakeConfig, mut val: u64) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.our_htlc_minimum_msat = val;
 }
-/// Sets the percentage of the channel value we will cap the total value of outstanding inbound
-/// HTLCs to.
+/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in announced channels.
 ///
 /// This can be set to a value between 1-100, where the value corresponds to the percent of the
 /// channel value in whole percentages.
 ///
 /// Note that:
-/// * If configured to another value than the default value `10`, any new channels created with
-///   the non default value will cause versions of LDK prior to 0.0.104 to refuse to read the
-///   `ChannelManager`.
-///
 /// * This caps the total value for inbound HTLCs in-flight only, and there's currently
 ///   no way to configure the cap for the total value of outbound HTLCs in-flight.
 ///
@@ -205,27 +201,23 @@ pub extern "C" fn ChannelHandshakeConfig_set_our_htlc_minimum_msat(this_ptr: &mu
 ///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
 ///   for more information.
 ///
-/// Default value: `10`
+/// Default value: `25`
 ///
 /// Minimum value: `1` (Any values less will be treated as `1` instead.)
 ///
 /// Maximum value: `100` (Any values larger will be treated as `100` instead.)
 #[no_mangle]
-pub extern "C" fn ChannelHandshakeConfig_get_max_inbound_htlc_value_in_flight_percent_of_channel(this_ptr: &ChannelHandshakeConfig) -> u8 {
-	let mut inner_val = &mut ChannelHandshakeConfig::get_native_mut_ref(this_ptr).max_inbound_htlc_value_in_flight_percent_of_channel;
+pub extern "C" fn ChannelHandshakeConfig_get_announced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &ChannelHandshakeConfig) -> u8 {
+	let mut inner_val = &mut ChannelHandshakeConfig::get_native_mut_ref(this_ptr).announced_channel_max_inbound_htlc_value_in_flight_percentage;
 	*inner_val
 }
-/// Sets the percentage of the channel value we will cap the total value of outstanding inbound
-/// HTLCs to.
+/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in announced channels.
 ///
 /// This can be set to a value between 1-100, where the value corresponds to the percent of the
 /// channel value in whole percentages.
 ///
 /// Note that:
-/// * If configured to another value than the default value `10`, any new channels created with
-///   the non default value will cause versions of LDK prior to 0.0.104 to refuse to read the
-///   `ChannelManager`.
-///
 /// * This caps the total value for inbound HTLCs in-flight only, and there's currently
 ///   no way to configure the cap for the total value of outbound HTLCs in-flight.
 ///
@@ -235,14 +227,65 @@ pub extern "C" fn ChannelHandshakeConfig_get_max_inbound_htlc_value_in_flight_pe
 ///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
 ///   for more information.
 ///
-/// Default value: `10`
+/// Default value: `25`
 ///
 /// Minimum value: `1` (Any values less will be treated as `1` instead.)
 ///
 /// Maximum value: `100` (Any values larger will be treated as `100` instead.)
 #[no_mangle]
-pub extern "C" fn ChannelHandshakeConfig_set_max_inbound_htlc_value_in_flight_percent_of_channel(this_ptr: &mut ChannelHandshakeConfig, mut val: u8) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.max_inbound_htlc_value_in_flight_percent_of_channel = val;
+pub extern "C" fn ChannelHandshakeConfig_set_announced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &mut ChannelHandshakeConfig, mut val: u8) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.announced_channel_max_inbound_htlc_value_in_flight_percentage = val;
+}
+/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in unannounced channels.
+///
+/// This can be set to a value between 1-100, where the value corresponds to the percent of the
+/// channel value in whole percentages.
+///
+/// Note that:
+/// * This caps the total value for inbound HTLCs in-flight only, and there's currently
+///   no way to configure the cap for the total value of outbound HTLCs in-flight.
+///
+/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
+///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
+///   restrict exposure to loss due to being offline for too long.
+///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
+///   for more information.
+///
+/// Default value: `100`
+///
+/// Minimum value: `1` (Any values less will be treated as `1` instead.)
+///
+/// Maximum value: `100` (Any values larger will be treated as `100` instead.)
+#[no_mangle]
+pub extern "C" fn ChannelHandshakeConfig_get_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &ChannelHandshakeConfig) -> u8 {
+	let mut inner_val = &mut ChannelHandshakeConfig::get_native_mut_ref(this_ptr).unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
+	*inner_val
+}
+/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in unannounced channels.
+///
+/// This can be set to a value between 1-100, where the value corresponds to the percent of the
+/// channel value in whole percentages.
+///
+/// Note that:
+/// * This caps the total value for inbound HTLCs in-flight only, and there's currently
+///   no way to configure the cap for the total value of outbound HTLCs in-flight.
+///
+/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
+///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
+///   restrict exposure to loss due to being offline for too long.
+///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
+///   for more information.
+///
+/// Default value: `100`
+///
+/// Minimum value: `1` (Any values less will be treated as `1` instead.)
+///
+/// Maximum value: `100` (Any values larger will be treated as `100` instead.)
+#[no_mangle]
+pub extern "C" fn ChannelHandshakeConfig_set_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &mut ChannelHandshakeConfig, mut val: u8) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.unannounced_channel_max_inbound_htlc_value_in_flight_percentage = val;
 }
 /// If set, we attempt to negotiate the `scid_privacy` (referred to as `scid_alias` in the
 /// BOLTs) option for outbound private channels. This provides better privacy by not including
@@ -418,15 +461,13 @@ pub extern "C" fn ChannelHandshakeConfig_get_their_channel_reserve_proportional_
 pub extern "C" fn ChannelHandshakeConfig_set_their_channel_reserve_proportional_millionths(this_ptr: &mut ChannelHandshakeConfig, mut val: u32) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.their_channel_reserve_proportional_millionths = val;
 }
-/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx`option for all future
+/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx` option for all future
 /// channels. This feature requires having a reserve of onchain funds readily available to bump
 /// transactions in the event of a channel force close to avoid the possibility of losing funds.
 ///
-/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
-/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
-/// channels featuring anchor outputs in the event of a force close.
+/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+/// and new channels featuring anchor outputs in the event of a force close.
 ///
 /// If this option is set, channels may be created that will not be readable by LDK versions
 /// prior to 0.0.116, causing [`ChannelManager`]'s read method to return a
@@ -436,25 +477,24 @@ pub extern "C" fn ChannelHandshakeConfig_set_their_channel_reserve_proportional_
 /// counterparties that do not support the `anchors_zero_fee_htlc_tx` option; we will simply
 /// fall back to a `static_remote_key` channel.
 ///
-/// Default value: `false` (This value is likely to change to `true` in the future.)
+/// Default value: `true`
 ///
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 /// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
 /// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeConfig_get_negotiate_anchors_zero_fee_htlc_tx(this_ptr: &ChannelHandshakeConfig) -> bool {
 	let mut inner_val = &mut ChannelHandshakeConfig::get_native_mut_ref(this_ptr).negotiate_anchors_zero_fee_htlc_tx;
 	*inner_val
 }
-/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx`option for all future
+/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx` option for all future
 /// channels. This feature requires having a reserve of onchain funds readily available to bump
 /// transactions in the event of a channel force close to avoid the possibility of losing funds.
 ///
-/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
-/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
-/// channels featuring anchor outputs in the event of a force close.
+/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+/// and new channels featuring anchor outputs in the event of a force close.
 ///
 /// If this option is set, channels may be created that will not be readable by LDK versions
 /// prior to 0.0.116, causing [`ChannelManager`]'s read method to return a
@@ -464,11 +504,12 @@ pub extern "C" fn ChannelHandshakeConfig_get_negotiate_anchors_zero_fee_htlc_tx(
 /// counterparties that do not support the `anchors_zero_fee_htlc_tx` option; we will simply
 /// fall back to a `static_remote_key` channel.
 ///
-/// Default value: `false` (This value is likely to change to `true` in the future.)
+/// Default value: `true`
 ///
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 /// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
 /// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeConfig_set_negotiate_anchors_zero_fee_htlc_tx(this_ptr: &mut ChannelHandshakeConfig, mut val: bool) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.negotiate_anchors_zero_fee_htlc_tx = val;
@@ -484,11 +525,9 @@ pub extern "C" fn ChannelHandshakeConfig_set_negotiate_anchors_zero_fee_htlc_tx(
 /// funds readily available to bump transactions in the event of a channel force close to avoid
 /// the possibility of losing funds.
 ///
-/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
-/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
-/// channels featuring anchor outputs in the event of a force close.
+/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+/// and new channels featuring anchor outputs in the event of a force close.
 ///
 /// If this option is set, channels may be created that will not be readable by LDK versions
 /// prior to 0.2, causing [`ChannelManager`]'s read method to return a
@@ -510,6 +549,7 @@ pub extern "C" fn ChannelHandshakeConfig_set_negotiate_anchors_zero_fee_htlc_tx(
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 /// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
 /// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeConfig_get_negotiate_anchor_zero_fee_commitments(this_ptr: &ChannelHandshakeConfig) -> bool {
 	let mut inner_val = &mut ChannelHandshakeConfig::get_native_mut_ref(this_ptr).negotiate_anchor_zero_fee_commitments;
@@ -526,11 +566,9 @@ pub extern "C" fn ChannelHandshakeConfig_get_negotiate_anchor_zero_fee_commitmen
 /// funds readily available to bump transactions in the event of a channel force close to avoid
 /// the possibility of losing funds.
 ///
-/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
-/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
-/// channels featuring anchor outputs in the event of a force close.
+/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+/// and new channels featuring anchor outputs in the event of a force close.
 ///
 /// If this option is set, channels may be created that will not be readable by LDK versions
 /// prior to 0.2, causing [`ChannelManager`]'s read method to return a
@@ -552,6 +590,7 @@ pub extern "C" fn ChannelHandshakeConfig_get_negotiate_anchor_zero_fee_commitmen
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 /// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
 /// [`DecodeError::InvalidValue`]: crate::ln::msgs::DecodeError::InvalidValue
+/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeConfig_set_negotiate_anchor_zero_fee_commitments(this_ptr: &mut ChannelHandshakeConfig, mut val: bool) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.negotiate_anchor_zero_fee_commitments = val;
@@ -596,12 +635,13 @@ pub extern "C" fn ChannelHandshakeConfig_set_our_max_accepted_htlcs(this_ptr: &m
 /// Constructs a new ChannelHandshakeConfig given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelHandshakeConfig_new(mut minimum_depth_arg: u32, mut our_to_self_delay_arg: u16, mut our_htlc_minimum_msat_arg: u64, mut max_inbound_htlc_value_in_flight_percent_of_channel_arg: u8, mut negotiate_scid_privacy_arg: bool, mut announce_for_forwarding_arg: bool, mut commit_upfront_shutdown_pubkey_arg: bool, mut their_channel_reserve_proportional_millionths_arg: u32, mut negotiate_anchors_zero_fee_htlc_tx_arg: bool, mut negotiate_anchor_zero_fee_commitments_arg: bool, mut our_max_accepted_htlcs_arg: u16) -> ChannelHandshakeConfig {
+pub extern "C" fn ChannelHandshakeConfig_new(mut minimum_depth_arg: u32, mut our_to_self_delay_arg: u16, mut our_htlc_minimum_msat_arg: u64, mut announced_channel_max_inbound_htlc_value_in_flight_percentage_arg: u8, mut unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg: u8, mut negotiate_scid_privacy_arg: bool, mut announce_for_forwarding_arg: bool, mut commit_upfront_shutdown_pubkey_arg: bool, mut their_channel_reserve_proportional_millionths_arg: u32, mut negotiate_anchors_zero_fee_htlc_tx_arg: bool, mut negotiate_anchor_zero_fee_commitments_arg: bool, mut our_max_accepted_htlcs_arg: u16) -> ChannelHandshakeConfig {
 	ChannelHandshakeConfig { inner: ObjOps::heap_alloc(nativeChannelHandshakeConfig {
 		minimum_depth: minimum_depth_arg,
 		our_to_self_delay: our_to_self_delay_arg,
 		our_htlc_minimum_msat: our_htlc_minimum_msat_arg,
-		max_inbound_htlc_value_in_flight_percent_of_channel: max_inbound_htlc_value_in_flight_percent_of_channel_arg,
+		announced_channel_max_inbound_htlc_value_in_flight_percentage: announced_channel_max_inbound_htlc_value_in_flight_percentage_arg,
+		unannounced_channel_max_inbound_htlc_value_in_flight_percentage: unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg,
 		negotiate_scid_privacy: negotiate_scid_privacy_arg,
 		announce_for_forwarding: announce_for_forwarding_arg,
 		commit_upfront_shutdown_pubkey: commit_upfront_shutdown_pubkey_arg,
@@ -710,40 +750,27 @@ impl ChannelHandshakeLimits {
 	}
 }
 /// Minimum allowed satoshis when a channel is funded. This is supplied by the sender and so
-/// only applies to inbound channels.
+/// only applies to inbound channels. It is also enforced for inbound channels on splices in
+/// which the counterparty's contribution is negative.
 ///
 /// Default value: `1000`
-/// (Minimum of [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`])
+///
+/// Minimum value: `1000` (Any values less will be treated as `1000` instead.)
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeLimits_get_min_funding_satoshis(this_ptr: &ChannelHandshakeLimits) -> u64 {
 	let mut inner_val = &mut ChannelHandshakeLimits::get_native_mut_ref(this_ptr).min_funding_satoshis;
 	*inner_val
 }
 /// Minimum allowed satoshis when a channel is funded. This is supplied by the sender and so
-/// only applies to inbound channels.
+/// only applies to inbound channels. It is also enforced for inbound channels on splices in
+/// which the counterparty's contribution is negative.
 ///
 /// Default value: `1000`
-/// (Minimum of [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`])
+///
+/// Minimum value: `1000` (Any values less will be treated as `1000` instead.)
 #[no_mangle]
 pub extern "C" fn ChannelHandshakeLimits_set_min_funding_satoshis(this_ptr: &mut ChannelHandshakeLimits, mut val: u64) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.min_funding_satoshis = val;
-}
-/// Maximum allowed satoshis when a channel is funded. This is supplied by the sender and so
-/// only applies to inbound channels.
-///
-/// Default value: `2^24 - 1`
-#[no_mangle]
-pub extern "C" fn ChannelHandshakeLimits_get_max_funding_satoshis(this_ptr: &ChannelHandshakeLimits) -> u64 {
-	let mut inner_val = &mut ChannelHandshakeLimits::get_native_mut_ref(this_ptr).max_funding_satoshis;
-	*inner_val
-}
-/// Maximum allowed satoshis when a channel is funded. This is supplied by the sender and so
-/// only applies to inbound channels.
-///
-/// Default value: `2^24 - 1`
-#[no_mangle]
-pub extern "C" fn ChannelHandshakeLimits_set_max_funding_satoshis(this_ptr: &mut ChannelHandshakeLimits, mut val: u64) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.max_funding_satoshis = val;
 }
 /// The remote node sets a limit on the minimum size of HTLCs we can send to them. This allows
 /// you to limit the maximum minimum-size they can require.
@@ -930,10 +957,9 @@ pub extern "C" fn ChannelHandshakeLimits_set_their_to_self_delay(this_ptr: &mut 
 /// Constructs a new ChannelHandshakeLimits given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelHandshakeLimits_new(mut min_funding_satoshis_arg: u64, mut max_funding_satoshis_arg: u64, mut max_htlc_minimum_msat_arg: u64, mut min_max_htlc_value_in_flight_msat_arg: u64, mut max_channel_reserve_satoshis_arg: u64, mut min_max_accepted_htlcs_arg: u16, mut max_minimum_depth_arg: u32, mut trust_own_funding_0conf_arg: bool, mut force_announced_channel_preference_arg: bool, mut their_to_self_delay_arg: u16) -> ChannelHandshakeLimits {
+pub extern "C" fn ChannelHandshakeLimits_new(mut min_funding_satoshis_arg: u64, mut max_htlc_minimum_msat_arg: u64, mut min_max_htlc_value_in_flight_msat_arg: u64, mut max_channel_reserve_satoshis_arg: u64, mut min_max_accepted_htlcs_arg: u16, mut max_minimum_depth_arg: u32, mut trust_own_funding_0conf_arg: bool, mut force_announced_channel_preference_arg: bool, mut their_to_self_delay_arg: u16) -> ChannelHandshakeLimits {
 	ChannelHandshakeLimits { inner: ObjOps::heap_alloc(nativeChannelHandshakeLimits {
 		min_funding_satoshis: min_funding_satoshis_arg,
-		max_funding_satoshis: max_funding_satoshis_arg,
 		max_htlc_minimum_msat: max_htlc_minimum_msat_arg,
 		min_max_htlc_value_in_flight_msat: min_max_htlc_value_in_flight_msat_arg,
 		max_channel_reserve_satoshis: max_channel_reserve_satoshis_arg,
@@ -1819,6 +1845,278 @@ pub extern "C" fn ChannelConfigUpdate_from_ChannelConfig(f: crate::lightning::ut
 	let from_obj = *unsafe { Box::from_raw(f.take_inner()) };
 	crate::lightning::util::config::ChannelConfigUpdate { inner: ObjOps::heap_alloc((lightning::util::config::ChannelConfigUpdate::from(from_obj))), is_owned: true }
 }
+/// Flags which can be set on [`UserConfig::htlc_interception_flags`]. Each flag selects some set
+/// of HTLCs which are forwarded across this node to be intercepted instead, generating an
+/// [`Event::HTLCIntercepted`] instead of automatically forwarding the HTLC and allowing it to be
+/// forwarded or rejected manually.
+///
+/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+#[derive(Clone)]
+#[must_use]
+#[repr(C)]
+pub enum HTLCInterceptionFlags {
+	/// If this flag is set, LDK will intercept HTLCs that are attempting to be forwarded over fake
+	/// short channel ids generated via [`ChannelManager::get_intercept_scid`]. This allows you to
+	/// only intercept HTLCs which are specifically marked for interception by the invoice being
+	/// paid.
+	///
+	/// Note that because LDK is not aware of which channel the HTLC will be forwarded over at the
+	/// time of interception, only basic checks to ensure the fee the HTLC intends to pay is not
+	/// negative and a minimum CLTV delta between the incoming and outgoing HTLC edge are performed
+	/// before the [`Event::HTLCIntercepted`] is generated. You must validate the fee and CLTV
+	/// delta meets your requirements before forwarding the HTLC.
+	///
+	/// [`ChannelManager::get_intercept_scid`]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	ToInterceptSCIDs,
+	/// If this flag is set, any attempts to forward a payment to a private channel while the
+	/// channel counterparty is offline will instead generate an [`Event::HTLCIntercepted`] which
+	/// must be handled the same as any other intercepted HTLC.
+	///
+	/// This is useful for LSPs that may need to wake the recipient node (e.g. via a mobile push
+	/// notification). Note that in this case you must ensure that you set a quick timeout to fail
+	/// the HTLC if the recipient node fails to come online (e.g. within 10 seconds).
+	///
+	/// Before interception, the HTLC is validated against the forwarding config of the outbound
+	/// channel to ensure it pays sufficient fee and meets the
+	/// [`ChannelConfig::cltv_expiry_delta`].
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	ToOfflinePrivateChannels,
+	/// If this flag is set, any attempts to forward a payment to a private channel while the
+	/// channel counterparty is online will instead generate an [`Event::HTLCIntercepted`] which
+	/// must be handled the same as any other intercepted HTLC.
+	///
+	/// This is the complement to [`Self::ToOfflinePrivateChannels`] and, together, they allow
+	/// intercepting all HTLCs destined for private channels. This may be useful for LSPs that wish
+	/// to take an additional fee paid by the recipient on all forwards to clients.
+	///
+	/// Before interception, the HTLC is validated against the forwarding config of the outbound
+	/// channel to ensure it pays sufficient fee and meets the
+	/// [`ChannelConfig::cltv_expiry_delta`].
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	ToOnlinePrivateChannels,
+	/// If this flag is set, any attempts to forward a payment to a publicly announced channel will
+	/// instead generate an [`Event::HTLCIntercepted`] which must be handled the same as any other
+	/// intercepted HTLC.
+	///
+	/// Before interception, the HTLC is validated against the forwarding config of the outbound
+	/// channel to ensure it pays sufficient fee and meets the
+	/// [`ChannelConfig::cltv_expiry_delta`].
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	ToPublicChannels,
+	/// If these flags are set, any attempts to forward a payment to a channel of ours or a fake
+	/// short channel id generated via [`ChannelManager::get_intercept_scid`] will instead generate
+	/// an [`Event::HTLCIntercepted`] which must be handled the same as any other intercepted HTLC.
+	///
+	/// In the case of intercept SCIDs, only basic checks to ensure the fee the HTLC intends to pay
+	/// is not negative and a minimum CLTV delta between the incoming and outgoing HTLC edge are
+	/// performed before the [`Event::HTLCIntercepted`] is generated. You must validate the fee and
+	/// CLTV delta meets your requirements before forwarding the HTLC.
+	///
+	/// [`ChannelManager::get_intercept_scid`]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	ToAllKnownSCIDs,
+	/// If this flag is set, any attempts to forward a payment from a private channel (to anywhere)
+	/// will instead generate an [`Event::HTLCIntercepted`] which must be handled the same as any
+	/// other intercepted HTLC.
+	///
+	/// This is useful for an LSP that may wish to apply a higher fee policy on their channels when
+	/// the HTLC comes from a private channel client. Note that HTLCs which do not pay the
+	/// configured fee rate or do not meet the [`ChannelConfig::cltv_expiry_delta`] will fail.
+	/// Thus, this cannot be used to allow forwarding for less than the public fees.
+	///
+	/// Note that no HTLCs to unknown channels will be intercepted by this flag. For that, use
+	/// [`Self::ToUnknownSCIDs`].
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	FromPrivateChannels,
+	/// If this flag is set, any attempts to forward a payment from a public channel to a private
+	/// channel will instead generate an [`Event::HTLCIntercepted`] which must be handled the same
+	/// as any other intercepted HTLC.
+	///
+	/// This is useful for an LSP that may wish to take an additional fee on any HTLCs which are
+	/// forwarded to a private channel client but wishes to avoid taking that fee when forwarding
+	/// an HTLC from a private channel client to another private channel client.
+	///
+	/// Note that HTLCs which do not pay the configured fee rate or do not meet the
+	/// [`ChannelConfig::cltv_expiry_delta`] will fail and not be intercepted.
+	///
+	/// Note that no HTLCs to unknown channels will be intercepted by this flag. For that, use
+	/// [`Self::ToUnknownSCIDs`].
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	FromPublicToPrivateChannels,
+	/// If this flag is set, any attempts to forward a payment from a public channel to another
+	/// public channel will instead generate an [`Event::HTLCIntercepted`] which must be handled
+	/// the same as any other intercepted HTLC.
+	///
+	/// This primarily exists for completeness, and generally interception of HTLCs between public
+	/// channels is *strongly* discouraged.
+	///
+	/// Note that HTLCs which do not pay the configured fee rate or do not meet the
+	/// [`ChannelConfig::cltv_expiry_delta`] will fail and not be intercepted.
+	///
+	/// Note that no HTLCs to unknown channels will be intercepted by this flag. For that, use
+	/// [`Self::ToUnknownSCIDs`].
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	FromPublicToPublicChannels,
+	/// If this flag is set, any attempts to forward a payment to an unknown short channel id will
+	/// instead generate an [`Event::HTLCIntercepted`] which must be handled the same as any other
+	/// intercepted HTLC.
+	///
+	/// Note that because LDK is not aware of which channel the HTLC will be forwarded over at the
+	/// time of interception, only basic checks to ensure the fee the HTLC intends to pay is not
+	/// negative and a minimum CLTV delta between the incoming and outgoing HTLC edge are performed
+	/// before the [`Event::HTLCIntercepted`] is generated. You must validate the fee and CLTV
+	/// delta meets your requirements before forwarding the HTLC.
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	ToUnknownSCIDs,
+	/// If these flags are set, all HTLCs being forwarded over this node will instead generate an
+	/// [`Event::HTLCIntercepted`] which must be handled the same as any other intercepted HTLC.
+	///
+	/// In the case of intercept or unknown SCIDs, only basic checks to ensure the fee the HTLC
+	/// intends to pay is not negative and a minimum CLTV delta between the incoming and outgoing
+	/// HTLC edge are performed before the [`Event::HTLCIntercepted`] is generated. You must
+	/// validate the fee and CLTV delta meets your requirements before forwarding the HTLC.
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	AllValidHTLCs,
+}
+use lightning::util::config::HTLCInterceptionFlags as HTLCInterceptionFlagsImport;
+pub(crate) type nativeHTLCInterceptionFlags = HTLCInterceptionFlagsImport;
+
+impl HTLCInterceptionFlags {
+	#[allow(unused)]
+	pub(crate) fn to_native(&self) -> nativeHTLCInterceptionFlags {
+		match self {
+			HTLCInterceptionFlags::ToInterceptSCIDs => nativeHTLCInterceptionFlags::ToInterceptSCIDs,
+			HTLCInterceptionFlags::ToOfflinePrivateChannels => nativeHTLCInterceptionFlags::ToOfflinePrivateChannels,
+			HTLCInterceptionFlags::ToOnlinePrivateChannels => nativeHTLCInterceptionFlags::ToOnlinePrivateChannels,
+			HTLCInterceptionFlags::ToPublicChannels => nativeHTLCInterceptionFlags::ToPublicChannels,
+			HTLCInterceptionFlags::ToAllKnownSCIDs => nativeHTLCInterceptionFlags::ToAllKnownSCIDs,
+			HTLCInterceptionFlags::FromPrivateChannels => nativeHTLCInterceptionFlags::FromPrivateChannels,
+			HTLCInterceptionFlags::FromPublicToPrivateChannels => nativeHTLCInterceptionFlags::FromPublicToPrivateChannels,
+			HTLCInterceptionFlags::FromPublicToPublicChannels => nativeHTLCInterceptionFlags::FromPublicToPublicChannels,
+			HTLCInterceptionFlags::ToUnknownSCIDs => nativeHTLCInterceptionFlags::ToUnknownSCIDs,
+			HTLCInterceptionFlags::AllValidHTLCs => nativeHTLCInterceptionFlags::AllValidHTLCs,
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> nativeHTLCInterceptionFlags {
+		match self {
+			HTLCInterceptionFlags::ToInterceptSCIDs => nativeHTLCInterceptionFlags::ToInterceptSCIDs,
+			HTLCInterceptionFlags::ToOfflinePrivateChannels => nativeHTLCInterceptionFlags::ToOfflinePrivateChannels,
+			HTLCInterceptionFlags::ToOnlinePrivateChannels => nativeHTLCInterceptionFlags::ToOnlinePrivateChannels,
+			HTLCInterceptionFlags::ToPublicChannels => nativeHTLCInterceptionFlags::ToPublicChannels,
+			HTLCInterceptionFlags::ToAllKnownSCIDs => nativeHTLCInterceptionFlags::ToAllKnownSCIDs,
+			HTLCInterceptionFlags::FromPrivateChannels => nativeHTLCInterceptionFlags::FromPrivateChannels,
+			HTLCInterceptionFlags::FromPublicToPrivateChannels => nativeHTLCInterceptionFlags::FromPublicToPrivateChannels,
+			HTLCInterceptionFlags::FromPublicToPublicChannels => nativeHTLCInterceptionFlags::FromPublicToPublicChannels,
+			HTLCInterceptionFlags::ToUnknownSCIDs => nativeHTLCInterceptionFlags::ToUnknownSCIDs,
+			HTLCInterceptionFlags::AllValidHTLCs => nativeHTLCInterceptionFlags::AllValidHTLCs,
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &HTLCInterceptionFlagsImport) -> Self {
+		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeHTLCInterceptionFlags) };
+		match native {
+			nativeHTLCInterceptionFlags::ToInterceptSCIDs => HTLCInterceptionFlags::ToInterceptSCIDs,
+			nativeHTLCInterceptionFlags::ToOfflinePrivateChannels => HTLCInterceptionFlags::ToOfflinePrivateChannels,
+			nativeHTLCInterceptionFlags::ToOnlinePrivateChannels => HTLCInterceptionFlags::ToOnlinePrivateChannels,
+			nativeHTLCInterceptionFlags::ToPublicChannels => HTLCInterceptionFlags::ToPublicChannels,
+			nativeHTLCInterceptionFlags::ToAllKnownSCIDs => HTLCInterceptionFlags::ToAllKnownSCIDs,
+			nativeHTLCInterceptionFlags::FromPrivateChannels => HTLCInterceptionFlags::FromPrivateChannels,
+			nativeHTLCInterceptionFlags::FromPublicToPrivateChannels => HTLCInterceptionFlags::FromPublicToPrivateChannels,
+			nativeHTLCInterceptionFlags::FromPublicToPublicChannels => HTLCInterceptionFlags::FromPublicToPublicChannels,
+			nativeHTLCInterceptionFlags::ToUnknownSCIDs => HTLCInterceptionFlags::ToUnknownSCIDs,
+			nativeHTLCInterceptionFlags::AllValidHTLCs => HTLCInterceptionFlags::AllValidHTLCs,
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn native_into(native: nativeHTLCInterceptionFlags) -> Self {
+		match native {
+			nativeHTLCInterceptionFlags::ToInterceptSCIDs => HTLCInterceptionFlags::ToInterceptSCIDs,
+			nativeHTLCInterceptionFlags::ToOfflinePrivateChannels => HTLCInterceptionFlags::ToOfflinePrivateChannels,
+			nativeHTLCInterceptionFlags::ToOnlinePrivateChannels => HTLCInterceptionFlags::ToOnlinePrivateChannels,
+			nativeHTLCInterceptionFlags::ToPublicChannels => HTLCInterceptionFlags::ToPublicChannels,
+			nativeHTLCInterceptionFlags::ToAllKnownSCIDs => HTLCInterceptionFlags::ToAllKnownSCIDs,
+			nativeHTLCInterceptionFlags::FromPrivateChannels => HTLCInterceptionFlags::FromPrivateChannels,
+			nativeHTLCInterceptionFlags::FromPublicToPrivateChannels => HTLCInterceptionFlags::FromPublicToPrivateChannels,
+			nativeHTLCInterceptionFlags::FromPublicToPublicChannels => HTLCInterceptionFlags::FromPublicToPublicChannels,
+			nativeHTLCInterceptionFlags::ToUnknownSCIDs => HTLCInterceptionFlags::ToUnknownSCIDs,
+			nativeHTLCInterceptionFlags::AllValidHTLCs => HTLCInterceptionFlags::AllValidHTLCs,
+		}
+	}
+}
+/// Creates a copy of the HTLCInterceptionFlags
+#[no_mangle]
+pub extern "C" fn HTLCInterceptionFlags_clone(orig: &HTLCInterceptionFlags) -> HTLCInterceptionFlags {
+	orig.clone()
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn HTLCInterceptionFlags_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(unsafe { (*(this_ptr as *const HTLCInterceptionFlags)).clone() })) as *mut c_void
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn HTLCInterceptionFlags_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut HTLCInterceptionFlags) };
+}
+#[no_mangle]
+/// Utility method to constructs a new ToInterceptSCIDs-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_to_intercept_scids() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::ToInterceptSCIDs}
+#[no_mangle]
+/// Utility method to constructs a new ToOfflinePrivateChannels-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_to_offline_private_channels() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::ToOfflinePrivateChannels}
+#[no_mangle]
+/// Utility method to constructs a new ToOnlinePrivateChannels-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_to_online_private_channels() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::ToOnlinePrivateChannels}
+#[no_mangle]
+/// Utility method to constructs a new ToPublicChannels-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_to_public_channels() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::ToPublicChannels}
+#[no_mangle]
+/// Utility method to constructs a new ToAllKnownSCIDs-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_to_all_known_scids() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::ToAllKnownSCIDs}
+#[no_mangle]
+/// Utility method to constructs a new FromPrivateChannels-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_from_private_channels() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::FromPrivateChannels}
+#[no_mangle]
+/// Utility method to constructs a new FromPublicToPrivateChannels-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_from_public_to_private_channels() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::FromPublicToPrivateChannels}
+#[no_mangle]
+/// Utility method to constructs a new FromPublicToPublicChannels-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_from_public_to_public_channels() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::FromPublicToPublicChannels}
+#[no_mangle]
+/// Utility method to constructs a new ToUnknownSCIDs-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_to_unknown_scids() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::ToUnknownSCIDs}
+#[no_mangle]
+/// Utility method to constructs a new AllValidHTLCs-variant HTLCInterceptionFlags
+pub extern "C" fn HTLCInterceptionFlags_all_valid_htlcs() -> HTLCInterceptionFlags {
+	HTLCInterceptionFlags::AllValidHTLCs}
+/// Get a string which allows debug introspection of a HTLCInterceptionFlags object
+pub extern "C" fn HTLCInterceptionFlags_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::util::config::HTLCInterceptionFlags }).into()}
+/// Checks if two HTLCInterceptionFlagss contain equal inner contents.
+/// This ignores pointers and is_owned flags and looks at the values in fields.
+#[no_mangle]
+pub extern "C" fn HTLCInterceptionFlags_eq(a: &HTLCInterceptionFlags, b: &HTLCInterceptionFlags) -> bool {
+	if &a.to_native() == &b.to_native() { true } else { false }
+}
 
 use lightning::util::config::UserConfig as nativeUserConfigImport;
 pub(crate) type nativeUserConfig = nativeUserConfigImport;
@@ -1981,69 +2279,42 @@ pub extern "C" fn UserConfig_get_accept_inbound_channels(this_ptr: &UserConfig) 
 pub extern "C" fn UserConfig_set_accept_inbound_channels(this_ptr: &mut UserConfig, mut val: bool) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.accept_inbound_channels = val;
 }
-/// If this is set to `true`, the user needs to manually accept inbound requests to open a new
-/// channel.
+/// Flags consisting of OR'd values from [`HTLCInterceptionFlags`] which describe HTLCs
+/// forwarded over this node to intercept. Any HTLCs which are intercepted will generate an
+/// [`Event::HTLCIntercepted`] event which must be handled to forward or fail the HTLC.
 ///
-/// When set to `true`, [`Event::OpenChannelRequest`] will be triggered once a request to open a
-/// new inbound channel is received through a [`msgs::OpenChannel`] message. In that case, a
-/// [`msgs::AcceptChannel`] message will not be sent back to the counterparty node unless the
-/// user explicitly chooses to accept the request.
+/// Do NOT hold on to intercepted HTLCs for more than a few seconds, they must always be
+/// forwarded or failed nearly immediately to avoid performing accidental denial of service
+/// attacks against other lightning nodes and being punished appropriately by other nodes.
 ///
-/// Default value: `false`
+/// To ensure efficiency and reliable HTLC latency you should ensure you only intercept types
+/// of HTLCs which you need to manually forward or reject.
 ///
-/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
-/// [`msgs::OpenChannel`]: crate::ln::msgs::OpenChannel
-/// [`msgs::AcceptChannel`]: crate::ln::msgs::AcceptChannel
-#[no_mangle]
-pub extern "C" fn UserConfig_get_manually_accept_inbound_channels(this_ptr: &UserConfig) -> bool {
-	let mut inner_val = &mut UserConfig::get_native_mut_ref(this_ptr).manually_accept_inbound_channels;
-	*inner_val
-}
-/// If this is set to `true`, the user needs to manually accept inbound requests to open a new
-/// channel.
+/// Default value: `0` (indicating no HTLCs will be intercepted).
 ///
-/// When set to `true`, [`Event::OpenChannelRequest`] will be triggered once a request to open a
-/// new inbound channel is received through a [`msgs::OpenChannel`] message. In that case, a
-/// [`msgs::AcceptChannel`] message will not be sent back to the counterparty node unless the
-/// user explicitly chooses to accept the request.
-///
-/// Default value: `false`
-///
-/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
-/// [`msgs::OpenChannel`]: crate::ln::msgs::OpenChannel
-/// [`msgs::AcceptChannel`]: crate::ln::msgs::AcceptChannel
-#[no_mangle]
-pub extern "C" fn UserConfig_set_manually_accept_inbound_channels(this_ptr: &mut UserConfig, mut val: bool) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.manually_accept_inbound_channels = val;
-}
-///  If this is set to `true`, LDK will intercept HTLCs that are attempting to be forwarded over
-///  fake short channel ids generated via [`ChannelManager::get_intercept_scid`]. Upon HTLC
-///  intercept, LDK will generate an [`Event::HTLCIntercepted`] which MUST be handled by the user.
-///
-///  Setting this to `true` may break backwards compatibility with LDK versions < 0.0.113.
-///
-///  Default value: `false`
-///
-/// [`ChannelManager::get_intercept_scid`]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
 /// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
 #[no_mangle]
-pub extern "C" fn UserConfig_get_accept_intercept_htlcs(this_ptr: &UserConfig) -> bool {
-	let mut inner_val = &mut UserConfig::get_native_mut_ref(this_ptr).accept_intercept_htlcs;
+pub extern "C" fn UserConfig_get_htlc_interception_flags(this_ptr: &UserConfig) -> u8 {
+	let mut inner_val = &mut UserConfig::get_native_mut_ref(this_ptr).htlc_interception_flags;
 	*inner_val
 }
-///  If this is set to `true`, LDK will intercept HTLCs that are attempting to be forwarded over
-///  fake short channel ids generated via [`ChannelManager::get_intercept_scid`]. Upon HTLC
-///  intercept, LDK will generate an [`Event::HTLCIntercepted`] which MUST be handled by the user.
+/// Flags consisting of OR'd values from [`HTLCInterceptionFlags`] which describe HTLCs
+/// forwarded over this node to intercept. Any HTLCs which are intercepted will generate an
+/// [`Event::HTLCIntercepted`] event which must be handled to forward or fail the HTLC.
 ///
-///  Setting this to `true` may break backwards compatibility with LDK versions < 0.0.113.
+/// Do NOT hold on to intercepted HTLCs for more than a few seconds, they must always be
+/// forwarded or failed nearly immediately to avoid performing accidental denial of service
+/// attacks against other lightning nodes and being punished appropriately by other nodes.
 ///
-///  Default value: `false`
+/// To ensure efficiency and reliable HTLC latency you should ensure you only intercept types
+/// of HTLCs which you need to manually forward or reject.
 ///
-/// [`ChannelManager::get_intercept_scid`]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
+/// Default value: `0` (indicating no HTLCs will be intercepted).
+///
 /// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
 #[no_mangle]
-pub extern "C" fn UserConfig_set_accept_intercept_htlcs(this_ptr: &mut UserConfig, mut val: bool) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.accept_intercept_htlcs = val;
+pub extern "C" fn UserConfig_set_htlc_interception_flags(this_ptr: &mut UserConfig, mut val: u8) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.htlc_interception_flags = val;
 }
 /// If this is set to `true`, the user needs to manually pay [`Bolt12Invoice`]s when received.
 ///
@@ -2079,6 +2350,21 @@ pub extern "C" fn UserConfig_get_manually_handle_bolt12_invoices(this_ptr: &User
 #[no_mangle]
 pub extern "C" fn UserConfig_set_manually_handle_bolt12_invoices(this_ptr: &mut UserConfig, mut val: bool) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.manually_handle_bolt12_invoices = val;
+}
+/// If this is set to `true`, dual-funded channels will be enabled.
+///
+/// Default value: `false`
+#[no_mangle]
+pub extern "C" fn UserConfig_get_enable_dual_funded_channels(this_ptr: &UserConfig) -> bool {
+	let mut inner_val = &mut UserConfig::get_native_mut_ref(this_ptr).enable_dual_funded_channels;
+	*inner_val
+}
+/// If this is set to `true`, dual-funded channels will be enabled.
+///
+/// Default value: `false`
+#[no_mangle]
+pub extern "C" fn UserConfig_set_enable_dual_funded_channels(this_ptr: &mut UserConfig, mut val: bool) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.enable_dual_funded_channels = val;
 }
 /// LDK supports a feature for always-online nodes such that these nodes can hold onto an HTLC
 /// from an often-offline channel peer until the often-offline payment recipient sends an onion
@@ -2178,16 +2464,16 @@ pub extern "C" fn UserConfig_set_reject_inbound_splices(this_ptr: &mut UserConfi
 /// Constructs a new UserConfig given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn UserConfig_new(mut channel_handshake_config_arg: crate::lightning::util::config::ChannelHandshakeConfig, mut channel_handshake_limits_arg: crate::lightning::util::config::ChannelHandshakeLimits, mut channel_config_arg: crate::lightning::util::config::ChannelConfig, mut accept_forwards_to_priv_channels_arg: bool, mut accept_inbound_channels_arg: bool, mut manually_accept_inbound_channels_arg: bool, mut accept_intercept_htlcs_arg: bool, mut manually_handle_bolt12_invoices_arg: bool, mut enable_htlc_hold_arg: bool, mut hold_outbound_htlcs_at_next_hop_arg: bool, mut reject_inbound_splices_arg: bool) -> UserConfig {
+pub extern "C" fn UserConfig_new(mut channel_handshake_config_arg: crate::lightning::util::config::ChannelHandshakeConfig, mut channel_handshake_limits_arg: crate::lightning::util::config::ChannelHandshakeLimits, mut channel_config_arg: crate::lightning::util::config::ChannelConfig, mut accept_forwards_to_priv_channels_arg: bool, mut accept_inbound_channels_arg: bool, mut htlc_interception_flags_arg: u8, mut manually_handle_bolt12_invoices_arg: bool, mut enable_dual_funded_channels_arg: bool, mut enable_htlc_hold_arg: bool, mut hold_outbound_htlcs_at_next_hop_arg: bool, mut reject_inbound_splices_arg: bool) -> UserConfig {
 	UserConfig { inner: ObjOps::heap_alloc(nativeUserConfig {
 		channel_handshake_config: *unsafe { Box::from_raw(channel_handshake_config_arg.take_inner()) },
 		channel_handshake_limits: *unsafe { Box::from_raw(channel_handshake_limits_arg.take_inner()) },
 		channel_config: *unsafe { Box::from_raw(channel_config_arg.take_inner()) },
 		accept_forwards_to_priv_channels: accept_forwards_to_priv_channels_arg,
 		accept_inbound_channels: accept_inbound_channels_arg,
-		manually_accept_inbound_channels: manually_accept_inbound_channels_arg,
-		accept_intercept_htlcs: accept_intercept_htlcs_arg,
+		htlc_interception_flags: htlc_interception_flags_arg,
 		manually_handle_bolt12_invoices: manually_handle_bolt12_invoices_arg,
+		enable_dual_funded_channels: enable_dual_funded_channels_arg,
 		enable_htlc_hold: enable_htlc_hold_arg,
 		hold_outbound_htlcs_at_next_hop: hold_outbound_htlcs_at_next_hop_arg,
 		reject_inbound_splices: reject_inbound_splices_arg,
@@ -2414,20 +2700,39 @@ impl ChannelHandshakeConfigUpdate {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
-/// Overrides the percentage of the channel value we will cap the total value of outstanding inbound HTLCs to. See
-/// [`ChannelHandshakeConfig::max_inbound_htlc_value_in_flight_percent_of_channel`].
+/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in announced channels. See
+/// [`ChannelHandshakeConfig::announced_channel_max_inbound_htlc_value_in_flight_percentage`].
 #[no_mangle]
-pub extern "C" fn ChannelHandshakeConfigUpdate_get_max_inbound_htlc_value_in_flight_percent_of_channel(this_ptr: &ChannelHandshakeConfigUpdate) -> crate::c_types::derived::COption_u8Z {
-	let mut inner_val = &mut ChannelHandshakeConfigUpdate::get_native_mut_ref(this_ptr).max_inbound_htlc_value_in_flight_percent_of_channel;
+pub extern "C" fn ChannelHandshakeConfigUpdate_get_announced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &ChannelHandshakeConfigUpdate) -> crate::c_types::derived::COption_u8Z {
+	let mut inner_val = &mut ChannelHandshakeConfigUpdate::get_native_mut_ref(this_ptr).announced_channel_max_inbound_htlc_value_in_flight_percentage;
 	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_u8Z::None } else { crate::c_types::derived::COption_u8Z::Some( { inner_val.unwrap() }) };
 	local_inner_val
 }
-/// Overrides the percentage of the channel value we will cap the total value of outstanding inbound HTLCs to. See
-/// [`ChannelHandshakeConfig::max_inbound_htlc_value_in_flight_percent_of_channel`].
+/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in announced channels. See
+/// [`ChannelHandshakeConfig::announced_channel_max_inbound_htlc_value_in_flight_percentage`].
 #[no_mangle]
-pub extern "C" fn ChannelHandshakeConfigUpdate_set_max_inbound_htlc_value_in_flight_percent_of_channel(this_ptr: &mut ChannelHandshakeConfigUpdate, mut val: crate::c_types::derived::COption_u8Z) {
+pub extern "C" fn ChannelHandshakeConfigUpdate_set_announced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &mut ChannelHandshakeConfigUpdate, mut val: crate::c_types::derived::COption_u8Z) {
 	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.max_inbound_htlc_value_in_flight_percent_of_channel = local_val;
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.announced_channel_max_inbound_htlc_value_in_flight_percentage = local_val;
+}
+/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in unannounced channels. See
+/// [`ChannelHandshakeConfig::unannounced_channel_max_inbound_htlc_value_in_flight_percentage`].
+#[no_mangle]
+pub extern "C" fn ChannelHandshakeConfigUpdate_get_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &ChannelHandshakeConfigUpdate) -> crate::c_types::derived::COption_u8Z {
+	let mut inner_val = &mut ChannelHandshakeConfigUpdate::get_native_mut_ref(this_ptr).unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_u8Z::None } else { crate::c_types::derived::COption_u8Z::Some( { inner_val.unwrap() }) };
+	local_inner_val
+}
+/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+/// HTLCs in unannounced channels. See
+/// [`ChannelHandshakeConfig::unannounced_channel_max_inbound_htlc_value_in_flight_percentage`].
+#[no_mangle]
+pub extern "C" fn ChannelHandshakeConfigUpdate_set_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(this_ptr: &mut ChannelHandshakeConfigUpdate, mut val: crate::c_types::derived::COption_u8Z) {
+	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.unannounced_channel_max_inbound_htlc_value_in_flight_percentage = local_val;
 }
 /// Overrides the smallest value HTLC we will accept to process. See [`ChannelHandshakeConfig::our_htlc_minimum_msat`].
 #[no_mangle]
@@ -2505,15 +2810,17 @@ pub extern "C" fn ChannelHandshakeConfigUpdate_set_channel_reserve_proportional_
 /// Constructs a new ChannelHandshakeConfigUpdate given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelHandshakeConfigUpdate_new(mut max_inbound_htlc_value_in_flight_percent_of_channel_arg: crate::c_types::derived::COption_u8Z, mut htlc_minimum_msat_arg: crate::c_types::derived::COption_u64Z, mut minimum_depth_arg: crate::c_types::derived::COption_u32Z, mut to_self_delay_arg: crate::c_types::derived::COption_u16Z, mut max_accepted_htlcs_arg: crate::c_types::derived::COption_u16Z, mut channel_reserve_proportional_millionths_arg: crate::c_types::derived::COption_u32Z) -> ChannelHandshakeConfigUpdate {
-	let mut local_max_inbound_htlc_value_in_flight_percent_of_channel_arg = if max_inbound_htlc_value_in_flight_percent_of_channel_arg.is_some() { Some( { max_inbound_htlc_value_in_flight_percent_of_channel_arg.take() }) } else { None };
+pub extern "C" fn ChannelHandshakeConfigUpdate_new(mut announced_channel_max_inbound_htlc_value_in_flight_percentage_arg: crate::c_types::derived::COption_u8Z, mut unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg: crate::c_types::derived::COption_u8Z, mut htlc_minimum_msat_arg: crate::c_types::derived::COption_u64Z, mut minimum_depth_arg: crate::c_types::derived::COption_u32Z, mut to_self_delay_arg: crate::c_types::derived::COption_u16Z, mut max_accepted_htlcs_arg: crate::c_types::derived::COption_u16Z, mut channel_reserve_proportional_millionths_arg: crate::c_types::derived::COption_u32Z) -> ChannelHandshakeConfigUpdate {
+	let mut local_announced_channel_max_inbound_htlc_value_in_flight_percentage_arg = if announced_channel_max_inbound_htlc_value_in_flight_percentage_arg.is_some() { Some( { announced_channel_max_inbound_htlc_value_in_flight_percentage_arg.take() }) } else { None };
+	let mut local_unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg = if unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg.is_some() { Some( { unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg.take() }) } else { None };
 	let mut local_htlc_minimum_msat_arg = if htlc_minimum_msat_arg.is_some() { Some( { htlc_minimum_msat_arg.take() }) } else { None };
 	let mut local_minimum_depth_arg = if minimum_depth_arg.is_some() { Some( { minimum_depth_arg.take() }) } else { None };
 	let mut local_to_self_delay_arg = if to_self_delay_arg.is_some() { Some( { to_self_delay_arg.take() }) } else { None };
 	let mut local_max_accepted_htlcs_arg = if max_accepted_htlcs_arg.is_some() { Some( { max_accepted_htlcs_arg.take() }) } else { None };
 	let mut local_channel_reserve_proportional_millionths_arg = if channel_reserve_proportional_millionths_arg.is_some() { Some( { channel_reserve_proportional_millionths_arg.take() }) } else { None };
 	ChannelHandshakeConfigUpdate { inner: ObjOps::heap_alloc(nativeChannelHandshakeConfigUpdate {
-		max_inbound_htlc_value_in_flight_percent_of_channel: local_max_inbound_htlc_value_in_flight_percent_of_channel_arg,
+		announced_channel_max_inbound_htlc_value_in_flight_percentage: local_announced_channel_max_inbound_htlc_value_in_flight_percentage_arg,
+		unannounced_channel_max_inbound_htlc_value_in_flight_percentage: local_unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg,
 		htlc_minimum_msat: local_htlc_minimum_msat_arg,
 		minimum_depth: local_minimum_depth_arg,
 		to_self_delay: local_to_self_delay_arg,
@@ -2539,6 +2846,12 @@ pub(crate) extern "C" fn ChannelHandshakeConfigUpdate_clone_void(this_ptr: *cons
 /// Creates a copy of the ChannelHandshakeConfigUpdate
 pub extern "C" fn ChannelHandshakeConfigUpdate_clone(orig: &ChannelHandshakeConfigUpdate) -> ChannelHandshakeConfigUpdate {
 	Clone::clone(orig)
+}
+#[no_mangle]
+/// Build a ChannelHandshakeConfigUpdate from a ChannelHandshakeConfig
+pub extern "C" fn ChannelHandshakeConfigUpdate_from_ChannelHandshakeConfig(f: crate::lightning::util::config::ChannelHandshakeConfig) -> crate::lightning::util::config::ChannelHandshakeConfigUpdate {
+	let from_obj = *unsafe { Box::from_raw(f.take_inner()) };
+	crate::lightning::util::config::ChannelHandshakeConfigUpdate { inner: ObjOps::heap_alloc((lightning::util::config::ChannelHandshakeConfigUpdate::from(from_obj))), is_owned: true }
 }
 /// Applies the provided handshake config update.
 #[no_mangle]

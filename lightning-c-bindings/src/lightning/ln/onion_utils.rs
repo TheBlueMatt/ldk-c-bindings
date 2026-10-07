@@ -92,7 +92,8 @@ pub enum LocalHTLCFailureReason {
 	///
 	/// The forwarding node has tampered with this value, or has a bug in its implementation.
 	FinalIncorrectHTLCAmount,
-	/// The channel has been marked as disabled because the channel peer is offline.
+	/// The HTLC couldn't be forwarded because the channel counterparty has been offline for some
+	/// time.
 	ChannelDisabled,
 	/// The HTLC expires too far in the future, so it is rejected to avoid the worst-case outcome
 	/// of funds being held for extended periods of time.
@@ -186,6 +187,13 @@ pub enum LocalHTLCFailureReason {
 	PeerOffline,
 	/// The HTLC was failed because the channel balance was overdrawn.
 	ChannelBalanceOverdrawn,
+	/// We have been unable to forward a payment to the next Trampoline node but may be able to
+	/// do it later.
+	TemporaryTrampolineFailure,
+	/// The amount or CLTV expiry were insufficient to route the payment to the next Trampoline.
+	TrampolineFeeOrExpiryInsufficient,
+	/// The specified next Trampoline node cannot be reached from our node.
+	UnknownNextTrampoline,
 }
 use lightning::ln::onion_utils::LocalHTLCFailureReason as LocalHTLCFailureReasonImport;
 pub(crate) type nativeLocalHTLCFailureReason = LocalHTLCFailureReasonImport;
@@ -242,6 +250,9 @@ impl LocalHTLCFailureReason {
 			LocalHTLCFailureReason::HTLCMaximum => nativeLocalHTLCFailureReason::HTLCMaximum,
 			LocalHTLCFailureReason::PeerOffline => nativeLocalHTLCFailureReason::PeerOffline,
 			LocalHTLCFailureReason::ChannelBalanceOverdrawn => nativeLocalHTLCFailureReason::ChannelBalanceOverdrawn,
+			LocalHTLCFailureReason::TemporaryTrampolineFailure => nativeLocalHTLCFailureReason::TemporaryTrampolineFailure,
+			LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient => nativeLocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient,
+			LocalHTLCFailureReason::UnknownNextTrampoline => nativeLocalHTLCFailureReason::UnknownNextTrampoline,
 		}
 	}
 	#[allow(unused)]
@@ -294,6 +305,9 @@ impl LocalHTLCFailureReason {
 			LocalHTLCFailureReason::HTLCMaximum => nativeLocalHTLCFailureReason::HTLCMaximum,
 			LocalHTLCFailureReason::PeerOffline => nativeLocalHTLCFailureReason::PeerOffline,
 			LocalHTLCFailureReason::ChannelBalanceOverdrawn => nativeLocalHTLCFailureReason::ChannelBalanceOverdrawn,
+			LocalHTLCFailureReason::TemporaryTrampolineFailure => nativeLocalHTLCFailureReason::TemporaryTrampolineFailure,
+			LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient => nativeLocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient,
+			LocalHTLCFailureReason::UnknownNextTrampoline => nativeLocalHTLCFailureReason::UnknownNextTrampoline,
 		}
 	}
 	#[allow(unused)]
@@ -348,6 +362,9 @@ impl LocalHTLCFailureReason {
 			nativeLocalHTLCFailureReason::HTLCMaximum => LocalHTLCFailureReason::HTLCMaximum,
 			nativeLocalHTLCFailureReason::PeerOffline => LocalHTLCFailureReason::PeerOffline,
 			nativeLocalHTLCFailureReason::ChannelBalanceOverdrawn => LocalHTLCFailureReason::ChannelBalanceOverdrawn,
+			nativeLocalHTLCFailureReason::TemporaryTrampolineFailure => LocalHTLCFailureReason::TemporaryTrampolineFailure,
+			nativeLocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient => LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient,
+			nativeLocalHTLCFailureReason::UnknownNextTrampoline => LocalHTLCFailureReason::UnknownNextTrampoline,
 		}
 	}
 	#[allow(unused)]
@@ -400,6 +417,9 @@ impl LocalHTLCFailureReason {
 			nativeLocalHTLCFailureReason::HTLCMaximum => LocalHTLCFailureReason::HTLCMaximum,
 			nativeLocalHTLCFailureReason::PeerOffline => LocalHTLCFailureReason::PeerOffline,
 			nativeLocalHTLCFailureReason::ChannelBalanceOverdrawn => LocalHTLCFailureReason::ChannelBalanceOverdrawn,
+			nativeLocalHTLCFailureReason::TemporaryTrampolineFailure => LocalHTLCFailureReason::TemporaryTrampolineFailure,
+			nativeLocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient => LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient,
+			nativeLocalHTLCFailureReason::UnknownNextTrampoline => LocalHTLCFailureReason::UnknownNextTrampoline,
 		}
 	}
 }
@@ -596,6 +616,18 @@ pub extern "C" fn LocalHTLCFailureReason_peer_offline() -> LocalHTLCFailureReaso
 /// Utility method to constructs a new ChannelBalanceOverdrawn-variant LocalHTLCFailureReason
 pub extern "C" fn LocalHTLCFailureReason_channel_balance_overdrawn() -> LocalHTLCFailureReason {
 	LocalHTLCFailureReason::ChannelBalanceOverdrawn}
+#[no_mangle]
+/// Utility method to constructs a new TemporaryTrampolineFailure-variant LocalHTLCFailureReason
+pub extern "C" fn LocalHTLCFailureReason_temporary_trampoline_failure() -> LocalHTLCFailureReason {
+	LocalHTLCFailureReason::TemporaryTrampolineFailure}
+#[no_mangle]
+/// Utility method to constructs a new TrampolineFeeOrExpiryInsufficient-variant LocalHTLCFailureReason
+pub extern "C" fn LocalHTLCFailureReason_trampoline_fee_or_expiry_insufficient() -> LocalHTLCFailureReason {
+	LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient}
+#[no_mangle]
+/// Utility method to constructs a new UnknownNextTrampoline-variant LocalHTLCFailureReason
+pub extern "C" fn LocalHTLCFailureReason_unknown_next_trampoline() -> LocalHTLCFailureReason {
+	LocalHTLCFailureReason::UnknownNextTrampoline}
 /// Get a string which allows debug introspection of a LocalHTLCFailureReason object
 pub extern "C" fn LocalHTLCFailureReason_debug_str_void(o: *const c_void) -> Str {
 	alloc::format!("{:?}", unsafe { o as *const crate::lightning::ln::onion_utils::LocalHTLCFailureReason }).into()}
@@ -642,10 +674,10 @@ pub(crate) extern "C" fn LocalHTLCFailureReason_write_void(obj: *const c_void) -
 ///
 /// Note that invoice_request (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[no_mangle]
-pub extern "C" fn create_payment_onion(path: &crate::lightning::routing::router::Path, session_priv: *const [u8; 32], mut total_msat: u64, recipient_onion: &crate::lightning::ln::outbound_payment::RecipientOnionFields, mut cur_block_height: u32, payment_hash: *const [u8; 32], mut keysend_preimage: crate::c_types::derived::COption_ThirtyTwoBytesZ, mut invoice_request: crate::lightning::offers::invoice_request::InvoiceRequest, mut prng_seed: crate::c_types::ThirtyTwoBytes) -> crate::c_types::derived::CResult_C3Tuple_OnionPacketu64u32ZAPIErrorZ {
+pub extern "C" fn create_payment_onion(path: &crate::lightning::routing::router::Path, session_priv: *const [u8; 32], recipient_onion: &crate::lightning::ln::outbound_payment::RecipientOnionFields, mut cur_block_height: u32, payment_hash: *const [u8; 32], mut keysend_preimage: crate::c_types::derived::COption_ThirtyTwoBytesZ, mut invoice_request: crate::lightning::offers::invoice_request::InvoiceRequest, mut prng_seed: crate::c_types::ThirtyTwoBytes) -> crate::c_types::derived::CResult_C3Tuple_OnionPacketu64u32ZAPIErrorZ {
 	let mut local_keysend_preimage = { /*keysend_preimage*/ let keysend_preimage_opt = keysend_preimage; if keysend_preimage_opt.is_none() { None } else { Some({ { ::lightning::types::payment::PaymentPreimage({ keysend_preimage_opt.take() }.data) }})} };
 	let mut local_invoice_request = if invoice_request.inner.is_null() { None } else { Some( { invoice_request.get_native_ref() }) };
-	let mut ret = lightning::ln::onion_utils::create_payment_onion(secp256k1::global::SECP256K1, path.get_native_ref(), &::bitcoin::secp256k1::SecretKey::from_slice(&unsafe { *session_priv}[..]).unwrap(), total_msat, recipient_onion.get_native_ref(), cur_block_height, &::lightning::types::payment::PaymentHash(unsafe { *payment_hash }), &local_keysend_preimage, local_invoice_request, prng_seed.data);
+	let mut ret = lightning::ln::onion_utils::create_payment_onion(secp256k1::global::SECP256K1, path.get_native_ref(), &::bitcoin::secp256k1::SecretKey::from_slice(&unsafe { *session_priv}[..]).unwrap(), recipient_onion.get_native_ref(), cur_block_height, &::lightning::types::payment::PaymentHash(unsafe { *payment_hash }), &local_keysend_preimage, local_invoice_request, prng_seed.data);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_ret_0_0, mut orig_ret_0_1, mut orig_ret_0_2) = o; let mut local_ret_0 = (crate::lightning::ln::msgs::OnionPacket { inner: ObjOps::heap_alloc(orig_ret_0_0), is_owned: true }, orig_ret_0_1, orig_ret_0_2).into(); local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::util::errors::APIError::native_into(e) }).into() };
 	local_ret
 }

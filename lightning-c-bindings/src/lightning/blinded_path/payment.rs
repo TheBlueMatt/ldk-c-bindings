@@ -343,8 +343,8 @@ pub extern "C" fn BlindedPaymentPath_eq(a: &BlindedPaymentPath, b: &BlindedPayme
 /// Create a one-hop blinded path for a payment.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn BlindedPaymentPath_one_hop(mut payee_node_id: crate::c_types::PublicKey, mut payee_tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, mut min_final_cltv_expiry_delta: u16, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::c_types::derived::CResult_BlindedPaymentPathNoneZ {
-	let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::one_hop(payee_node_id.into_rust(), *unsafe { Box::from_raw(payee_tlvs.take_inner()) }, min_final_cltv_expiry_delta, entropy_source, secp256k1::global::SECP256K1);
+pub extern "C" fn BlindedPaymentPath_one_hop(mut payee_node_id: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut payee_tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, mut min_final_cltv_expiry_delta: u16, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::c_types::derived::CResult_BlindedPaymentPathNoneZ {
+	let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::one_hop(payee_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, *unsafe { Box::from_raw(payee_tlvs.take_inner()) }, min_final_cltv_expiry_delta, entropy_source, secp256k1::global::SECP256K1);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
@@ -356,9 +356,9 @@ pub extern "C" fn BlindedPaymentPath_one_hop(mut payee_node_id: crate::c_types::
 /// * any unknown features are required in the provided [`ForwardTlvs`]
 #[must_use]
 #[no_mangle]
-pub extern "C" fn BlindedPaymentPath_new(mut intermediate_nodes: crate::c_types::derived::CVec_PaymentForwardNodeZ, mut payee_node_id: crate::c_types::PublicKey, mut payee_tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, mut htlc_maximum_msat: u64, mut min_final_cltv_expiry_delta: u16, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::c_types::derived::CResult_BlindedPaymentPathNoneZ {
+pub extern "C" fn BlindedPaymentPath_new(mut intermediate_nodes: crate::c_types::derived::CVec_PaymentForwardNodeZ, mut payee_node_id: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut payee_tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, mut htlc_maximum_msat: u64, mut min_final_cltv_expiry_delta: u16, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::c_types::derived::CResult_BlindedPaymentPathNoneZ {
 	let mut local_intermediate_nodes = Vec::new(); for mut item in intermediate_nodes.into_rust().drain(..) { local_intermediate_nodes.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::new(local_intermediate_nodes, payee_node_id.into_rust(), *unsafe { Box::from_raw(payee_tlvs.take_inner()) }, htlc_maximum_msat, min_final_cltv_expiry_delta, entropy_source, secp256k1::global::SECP256K1);
+	let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::new(local_intermediate_nodes, payee_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, *unsafe { Box::from_raw(payee_tlvs.take_inner()) }, htlc_maximum_msat, min_final_cltv_expiry_delta, entropy_source, secp256k1::global::SECP256K1);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
@@ -431,11 +431,23 @@ pub extern "C" fn BlindedPaymentPath_from_blinded_path_and_payinfo(mut introduct
 	crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
+mod sealed {
+
+use alloc::str::FromStr;
+use alloc::string::String;
+use core::ffi::c_void;
+use core::convert::Infallible;
+use bitcoin::hashes::Hash;
+use crate::c_types::*;
+#[cfg(feature="no-std")]
+use alloc::{vec::Vec, boxed::Box};
+
+}
 
 use lightning::blinded_path::payment::PaymentForwardNode as nativePaymentForwardNodeImport;
 pub(crate) type nativePaymentForwardNode = nativePaymentForwardNodeImport;
 
-/// An intermediate node, its outbound channel, and relay parameters.
+/// An intermediate node for a regular (non-trampoline) [`BlindedPaymentPath`].
 #[must_use]
 #[repr(C)]
 pub struct PaymentForwardNode {
@@ -891,13 +903,138 @@ pub extern "C" fn TrampolineForwardTlvs_clone(orig: &TrampolineForwardTlvs) -> T
 pub extern "C" fn TrampolineForwardTlvs_debug_str_void(o: *const c_void) -> Str {
 	alloc::format!("{:?}", unsafe { o as *const crate::lightning::blinded_path::payment::TrampolineForwardTlvs }).into()}
 
+use lightning::blinded_path::payment::DummyTlvs as nativeDummyTlvsImport;
+pub(crate) type nativeDummyTlvs = nativeDummyTlvsImport;
+
+/// TLVs carried by a dummy hop within a blinded payment path.
+///
+/// Dummy hops do not correspond to real forwarding decisions, but are processed
+/// identically to real hops at the protocol level. The TLVs contained here define
+/// the relay requirements and constraints that must be satisfied for the payment
+/// to continue through this hop.
+///
+/// By enforcing realistic relay semantics on dummy hops, the payment path remains
+/// indistinguishable from a fully real route with respect to fees, CLTV deltas, and
+/// validation behavior.
+#[must_use]
+#[repr(C)]
+pub struct DummyTlvs {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativeDummyTlvs,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for DummyTlvs {
+	type Target = nativeDummyTlvs;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for DummyTlvs { }
+unsafe impl core::marker::Sync for DummyTlvs { }
+impl Drop for DummyTlvs {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativeDummyTlvs>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the DummyTlvs, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn DummyTlvs_free(this_obj: DummyTlvs) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn DummyTlvs_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeDummyTlvs) };
+}
+#[allow(unused)]
+impl DummyTlvs {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeDummyTlvs {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeDummyTlvs {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativeDummyTlvs {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+/// Relay requirements (fees and CLTV delta) that must be satisfied when
+/// processing this dummy hop.
+#[no_mangle]
+pub extern "C" fn DummyTlvs_get_payment_relay(this_ptr: &DummyTlvs) -> crate::lightning::blinded_path::payment::PaymentRelay {
+	let mut inner_val = &mut DummyTlvs::get_native_mut_ref(this_ptr).payment_relay;
+	crate::lightning::blinded_path::payment::PaymentRelay { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::blinded_path::payment::PaymentRelay<>) as *mut _) }, is_owned: false }
+}
+/// Relay requirements (fees and CLTV delta) that must be satisfied when
+/// processing this dummy hop.
+#[no_mangle]
+pub extern "C" fn DummyTlvs_set_payment_relay(this_ptr: &mut DummyTlvs, mut val: crate::lightning::blinded_path::payment::PaymentRelay) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_relay = *unsafe { Box::from_raw(val.take_inner()) };
+}
+/// Constraints that apply to the payment when relaying over this dummy hop.
+#[no_mangle]
+pub extern "C" fn DummyTlvs_get_payment_constraints(this_ptr: &DummyTlvs) -> crate::lightning::blinded_path::payment::PaymentConstraints {
+	let mut inner_val = &mut DummyTlvs::get_native_mut_ref(this_ptr).payment_constraints;
+	crate::lightning::blinded_path::payment::PaymentConstraints { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::blinded_path::payment::PaymentConstraints<>) as *mut _) }, is_owned: false }
+}
+/// Constraints that apply to the payment when relaying over this dummy hop.
+#[no_mangle]
+pub extern "C" fn DummyTlvs_set_payment_constraints(this_ptr: &mut DummyTlvs, mut val: crate::lightning::blinded_path::payment::PaymentConstraints) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_constraints = *unsafe { Box::from_raw(val.take_inner()) };
+}
+/// Constructs a new DummyTlvs given each field
+#[must_use]
+#[no_mangle]
+pub extern "C" fn DummyTlvs_new(mut payment_relay_arg: crate::lightning::blinded_path::payment::PaymentRelay, mut payment_constraints_arg: crate::lightning::blinded_path::payment::PaymentConstraints) -> DummyTlvs {
+	DummyTlvs { inner: ObjOps::heap_alloc(nativeDummyTlvs {
+		payment_relay: *unsafe { Box::from_raw(payment_relay_arg.take_inner()) },
+		payment_constraints: *unsafe { Box::from_raw(payment_constraints_arg.take_inner()) },
+	}), is_owned: true }
+}
+impl Clone for DummyTlvs {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeDummyTlvs>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn DummyTlvs_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeDummyTlvs) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the DummyTlvs
+pub extern "C" fn DummyTlvs_clone(orig: &DummyTlvs) -> DummyTlvs {
+	Clone::clone(orig)
+}
+/// Creates a "default" DummyTlvs. See struct and individual field documentaiton for details on which values are used.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn DummyTlvs_default() -> DummyTlvs {
+	DummyTlvs { inner: ObjOps::heap_alloc(Default::default()), is_owned: true }
+}
+
 use lightning::blinded_path::payment::ReceiveTlvs as nativeReceiveTlvsImport;
 pub(crate) type nativeReceiveTlvs = nativeReceiveTlvsImport;
 
 /// Data to construct a [`BlindedHop`] for receiving a payment. This payload is custom to LDK and
 /// may not be valid if received by another lightning implementation.
-///
-/// Can only be constructed by calling [`UnauthenticatedReceiveTlvs::authenticate`].
 #[must_use]
 #[repr(C)]
 pub struct ReceiveTlvs {
@@ -953,6 +1090,49 @@ impl ReceiveTlvs {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
+/// Used to authenticate the sender of a payment to the receiver and tie MPP HTLCs together.
+#[no_mangle]
+pub extern "C" fn ReceiveTlvs_get_payment_secret(this_ptr: &ReceiveTlvs) -> *const [u8; 32] {
+	let mut inner_val = &mut ReceiveTlvs::get_native_mut_ref(this_ptr).payment_secret;
+	&inner_val.0
+}
+/// Used to authenticate the sender of a payment to the receiver and tie MPP HTLCs together.
+#[no_mangle]
+pub extern "C" fn ReceiveTlvs_set_payment_secret(this_ptr: &mut ReceiveTlvs, mut val: crate::c_types::ThirtyTwoBytes) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_secret = ::lightning::types::payment::PaymentSecret(val.data);
+}
+/// Constraints for the receiver of this payment.
+#[no_mangle]
+pub extern "C" fn ReceiveTlvs_get_payment_constraints(this_ptr: &ReceiveTlvs) -> crate::lightning::blinded_path::payment::PaymentConstraints {
+	let mut inner_val = &mut ReceiveTlvs::get_native_mut_ref(this_ptr).payment_constraints;
+	crate::lightning::blinded_path::payment::PaymentConstraints { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::blinded_path::payment::PaymentConstraints<>) as *mut _) }, is_owned: false }
+}
+/// Constraints for the receiver of this payment.
+#[no_mangle]
+pub extern "C" fn ReceiveTlvs_set_payment_constraints(this_ptr: &mut ReceiveTlvs, mut val: crate::lightning::blinded_path::payment::PaymentConstraints) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_constraints = *unsafe { Box::from_raw(val.take_inner()) };
+}
+/// Context for the receiver of this payment.
+#[no_mangle]
+pub extern "C" fn ReceiveTlvs_get_payment_context(this_ptr: &ReceiveTlvs) -> crate::lightning::blinded_path::payment::PaymentContext {
+	let mut inner_val = &mut ReceiveTlvs::get_native_mut_ref(this_ptr).payment_context;
+	crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)
+}
+/// Context for the receiver of this payment.
+#[no_mangle]
+pub extern "C" fn ReceiveTlvs_set_payment_context(this_ptr: &mut ReceiveTlvs, mut val: crate::lightning::blinded_path::payment::PaymentContext) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_context = val.into_native();
+}
+/// Constructs a new ReceiveTlvs given each field
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ReceiveTlvs_new(mut payment_secret_arg: crate::c_types::ThirtyTwoBytes, mut payment_constraints_arg: crate::lightning::blinded_path::payment::PaymentConstraints, mut payment_context_arg: crate::lightning::blinded_path::payment::PaymentContext) -> ReceiveTlvs {
+	ReceiveTlvs { inner: ObjOps::heap_alloc(nativeReceiveTlvs {
+		payment_secret: ::lightning::types::payment::PaymentSecret(payment_secret_arg.data),
+		payment_constraints: *unsafe { Box::from_raw(payment_constraints_arg.take_inner()) },
+		payment_context: payment_context_arg.into_native(),
+	}), is_owned: true }
+}
 impl Clone for ReceiveTlvs {
 	fn clone(&self) -> Self {
 		Self {
@@ -975,148 +1155,6 @@ pub extern "C" fn ReceiveTlvs_clone(orig: &ReceiveTlvs) -> ReceiveTlvs {
 /// Get a string which allows debug introspection of a ReceiveTlvs object
 pub extern "C" fn ReceiveTlvs_debug_str_void(o: *const c_void) -> Str {
 	alloc::format!("{:?}", unsafe { o as *const crate::lightning::blinded_path::payment::ReceiveTlvs }).into()}
-/// Returns the underlying TLVs.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn ReceiveTlvs_tlvs(this_arg: &crate::lightning::blinded_path::payment::ReceiveTlvs) -> crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.tlvs();
-	crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs { inner: unsafe { ObjOps::nonnull_ptr_to_inner((ret as *const lightning::blinded_path::payment::UnauthenticatedReceiveTlvs<>) as *mut _) }, is_owned: false }
-}
-
-
-use lightning::blinded_path::payment::UnauthenticatedReceiveTlvs as nativeUnauthenticatedReceiveTlvsImport;
-pub(crate) type nativeUnauthenticatedReceiveTlvs = nativeUnauthenticatedReceiveTlvsImport;
-
-/// An unauthenticated [`ReceiveTlvs`].
-#[must_use]
-#[repr(C)]
-pub struct UnauthenticatedReceiveTlvs {
-	/// A pointer to the opaque Rust object.
-
-	/// Nearly everywhere, inner must be non-null, however in places where
-	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
-	pub inner: *mut nativeUnauthenticatedReceiveTlvs,
-	/// Indicates that this is the only struct which contains the same pointer.
-
-	/// Rust functions which take ownership of an object provided via an argument require
-	/// this to be true and invalidate the object pointed to by inner.
-	pub is_owned: bool,
-}
-
-impl core::ops::Deref for UnauthenticatedReceiveTlvs {
-	type Target = nativeUnauthenticatedReceiveTlvs;
-	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
-}
-unsafe impl core::marker::Send for UnauthenticatedReceiveTlvs { }
-unsafe impl core::marker::Sync for UnauthenticatedReceiveTlvs { }
-impl Drop for UnauthenticatedReceiveTlvs {
-	fn drop(&mut self) {
-		if self.is_owned && !<*mut nativeUnauthenticatedReceiveTlvs>::is_null(self.inner) {
-			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
-		}
-	}
-}
-/// Frees any resources used by the UnauthenticatedReceiveTlvs, if is_owned is set and inner is non-NULL.
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_free(this_obj: UnauthenticatedReceiveTlvs) { }
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn UnauthenticatedReceiveTlvs_free_void(this_ptr: *mut c_void) {
-	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeUnauthenticatedReceiveTlvs) };
-}
-#[allow(unused)]
-impl UnauthenticatedReceiveTlvs {
-	pub(crate) fn get_native_ref(&self) -> &'static nativeUnauthenticatedReceiveTlvs {
-		unsafe { &*ObjOps::untweak_ptr(self.inner) }
-	}
-	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeUnauthenticatedReceiveTlvs {
-		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
-	}
-	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
-	pub(crate) fn take_inner(mut self) -> *mut nativeUnauthenticatedReceiveTlvs {
-		assert!(self.is_owned);
-		let ret = ObjOps::untweak_ptr(self.inner);
-		self.inner = core::ptr::null_mut();
-		ret
-	}
-	pub(crate) fn as_ref_to(&self) -> Self {
-		Self { inner: self.inner, is_owned: false }
-	}
-}
-/// Used to authenticate the sender of a payment to the receiver and tie MPP HTLCs together.
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_get_payment_secret(this_ptr: &UnauthenticatedReceiveTlvs) -> *const [u8; 32] {
-	let mut inner_val = &mut UnauthenticatedReceiveTlvs::get_native_mut_ref(this_ptr).payment_secret;
-	&inner_val.0
-}
-/// Used to authenticate the sender of a payment to the receiver and tie MPP HTLCs together.
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_set_payment_secret(this_ptr: &mut UnauthenticatedReceiveTlvs, mut val: crate::c_types::ThirtyTwoBytes) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_secret = ::lightning::types::payment::PaymentSecret(val.data);
-}
-/// Constraints for the receiver of this payment.
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_get_payment_constraints(this_ptr: &UnauthenticatedReceiveTlvs) -> crate::lightning::blinded_path::payment::PaymentConstraints {
-	let mut inner_val = &mut UnauthenticatedReceiveTlvs::get_native_mut_ref(this_ptr).payment_constraints;
-	crate::lightning::blinded_path::payment::PaymentConstraints { inner: unsafe { ObjOps::nonnull_ptr_to_inner((inner_val as *const lightning::blinded_path::payment::PaymentConstraints<>) as *mut _) }, is_owned: false }
-}
-/// Constraints for the receiver of this payment.
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_set_payment_constraints(this_ptr: &mut UnauthenticatedReceiveTlvs, mut val: crate::lightning::blinded_path::payment::PaymentConstraints) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_constraints = *unsafe { Box::from_raw(val.take_inner()) };
-}
-/// Context for the receiver of this payment.
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_get_payment_context(this_ptr: &UnauthenticatedReceiveTlvs) -> crate::lightning::blinded_path::payment::PaymentContext {
-	let mut inner_val = &mut UnauthenticatedReceiveTlvs::get_native_mut_ref(this_ptr).payment_context;
-	crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)
-}
-/// Context for the receiver of this payment.
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_set_payment_context(this_ptr: &mut UnauthenticatedReceiveTlvs, mut val: crate::lightning::blinded_path::payment::PaymentContext) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_context = val.into_native();
-}
-/// Constructs a new UnauthenticatedReceiveTlvs given each field
-#[must_use]
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_new(mut payment_secret_arg: crate::c_types::ThirtyTwoBytes, mut payment_constraints_arg: crate::lightning::blinded_path::payment::PaymentConstraints, mut payment_context_arg: crate::lightning::blinded_path::payment::PaymentContext) -> UnauthenticatedReceiveTlvs {
-	UnauthenticatedReceiveTlvs { inner: ObjOps::heap_alloc(nativeUnauthenticatedReceiveTlvs {
-		payment_secret: ::lightning::types::payment::PaymentSecret(payment_secret_arg.data),
-		payment_constraints: *unsafe { Box::from_raw(payment_constraints_arg.take_inner()) },
-		payment_context: payment_context_arg.into_native(),
-	}), is_owned: true }
-}
-impl Clone for UnauthenticatedReceiveTlvs {
-	fn clone(&self) -> Self {
-		Self {
-			inner: if <*mut nativeUnauthenticatedReceiveTlvs>::is_null(self.inner) { core::ptr::null_mut() } else {
-				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
-			is_owned: true,
-		}
-	}
-}
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn UnauthenticatedReceiveTlvs_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeUnauthenticatedReceiveTlvs) }))) as *mut c_void
-}
-#[no_mangle]
-/// Creates a copy of the UnauthenticatedReceiveTlvs
-pub extern "C" fn UnauthenticatedReceiveTlvs_clone(orig: &UnauthenticatedReceiveTlvs) -> UnauthenticatedReceiveTlvs {
-	Clone::clone(orig)
-}
-/// Get a string which allows debug introspection of a UnauthenticatedReceiveTlvs object
-pub extern "C" fn UnauthenticatedReceiveTlvs_debug_str_void(o: *const c_void) -> Str {
-	alloc::format!("{:?}", unsafe { o as *const crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs }).into()}
-/// Creates an authenticated [`ReceiveTlvs`], which includes an HMAC and the provide [`Nonce`]
-/// that can be use later to verify it authenticity.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn UnauthenticatedReceiveTlvs_authenticate(mut this_arg: crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs, mut nonce: crate::lightning::offers::nonce::Nonce, expanded_key: &crate::lightning::ln::inbound_payment::ExpandedKey) -> crate::lightning::blinded_path::payment::ReceiveTlvs {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).authenticate(*unsafe { Box::from_raw(nonce.take_inner()) }, expanded_key.get_native_ref());
-	crate::lightning::blinded_path::payment::ReceiveTlvs { inner: ObjOps::heap_alloc(ret), is_owned: true }
-}
-
 
 use lightning::blinded_path::payment::PaymentRelay as nativePaymentRelayImport;
 pub(crate) type nativePaymentRelay = nativePaymentRelayImport;
@@ -1521,6 +1559,19 @@ pub extern "C" fn PaymentContext_debug_str_void(o: *const c_void) -> Str {
 pub extern "C" fn PaymentContext_eq(a: &PaymentContext, b: &PaymentContext) -> bool {
 	if &a.to_native() == &b.to_native() { true } else { false }
 }
+/// Returns the additional payment metadata stored alongside this payment context, if any.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn PaymentContext_payment_metadata(this_arg: &crate::lightning::blinded_path::payment::PaymentContext) -> crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	let mut ret = this_arg.to_native().payment_metadata();
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None } else { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some( { let mut local_ret_0 = Vec::new(); for mut item in ret.unwrap().into_iter() { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = item; let mut local_orig_ret_0_0_1 = Vec::new(); for mut item in orig_ret_0_0_1.drain(..) { local_orig_ret_0_0_1.push( { item }); }; let mut local_ret_0_0 = (orig_ret_0_0_0, local_orig_ret_0_0_1.into()).into(); local_ret_0_0 }); }; local_ret_0.into() }) };
+	local_ret
+}
+
 
 use lightning::blinded_path::payment::Bolt12OfferContext as nativeBolt12OfferContextImport;
 pub(crate) type nativeBolt12OfferContext = nativeBolt12OfferContextImport;
@@ -1615,13 +1666,66 @@ pub extern "C" fn Bolt12OfferContext_get_invoice_request(this_ptr: &Bolt12OfferC
 pub extern "C" fn Bolt12OfferContext_set_invoice_request(this_ptr: &mut Bolt12OfferContext, mut val: crate::lightning::offers::invoice_request::InvoiceRequestFields) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.invoice_request = *unsafe { Box::from_raw(val.take_inner()) };
 }
+/// Additional data about this payment which is not used in LDK and can be used for any
+/// purpose.
+///
+/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+/// them with the payment.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys. For the sake of conflict
+/// reduction, those features will attempt to use keys in the range 128-256.
+///
+/// Note that because this is included in the payment onion, its size must be tightly
+/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+/// limited routing options as size increases).
+///
+/// [`RecipientOnionFields::payment_metadata`]: crate::ln::outbound_payment::RecipientOnionFields::payment_metadata
+/// [`Bolt11Invoice::payment_metadata`]: lightning_invoice::Bolt11Invoice::payment_metadata
+///
+/// Returns a copy of the field.
+#[no_mangle]
+pub extern "C" fn Bolt12OfferContext_get_payment_metadata(this_ptr: &Bolt12OfferContext) -> crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	let mut inner_val = Bolt12OfferContext::get_native_mut_ref(this_ptr).payment_metadata.clone();
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None } else { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some( { let mut local_inner_val_0 = Vec::new(); for mut item in inner_val.unwrap().into_iter() { local_inner_val_0.push( { let (mut orig_inner_val_0_0_0, mut orig_inner_val_0_0_1) = item; let mut local_orig_inner_val_0_0_1 = Vec::new(); for mut item in orig_inner_val_0_0_1.drain(..) { local_orig_inner_val_0_0_1.push( { item }); }; let mut local_inner_val_0_0 = (orig_inner_val_0_0_0, local_orig_inner_val_0_0_1.into()).into(); local_inner_val_0_0 }); }; local_inner_val_0.into() }) };
+	local_inner_val
+}
+/// Additional data about this payment which is not used in LDK and can be used for any
+/// purpose.
+///
+/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+/// them with the payment.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys. For the sake of conflict
+/// reduction, those features will attempt to use keys in the range 128-256.
+///
+/// Note that because this is included in the payment onion, its size must be tightly
+/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+/// limited routing options as size increases).
+///
+/// [`RecipientOnionFields::payment_metadata`]: crate::ln::outbound_payment::RecipientOnionFields::payment_metadata
+/// [`Bolt11Invoice::payment_metadata`]: lightning_invoice::Bolt11Invoice::payment_metadata
+#[no_mangle]
+pub extern "C" fn Bolt12OfferContext_set_payment_metadata(this_ptr: &mut Bolt12OfferContext, mut val: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ) {
+	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { let mut local_val_0 = { val_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_val_0_0_0, mut orig_val_0_0_1) = item.to_rust(); let mut local_orig_val_0_0_1 = Vec::new(); for mut item in orig_val_0_0_1.into_rust().drain(..) { local_orig_val_0_0_1.push( { item }); }; let mut local_val_0_0 = (orig_val_0_0_0, local_orig_val_0_0_1); local_val_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_val_0 }})} };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_metadata = local_val;
+}
 /// Constructs a new Bolt12OfferContext given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Bolt12OfferContext_new(mut offer_id_arg: crate::lightning::offers::offer::OfferId, mut invoice_request_arg: crate::lightning::offers::invoice_request::InvoiceRequestFields) -> Bolt12OfferContext {
+pub extern "C" fn Bolt12OfferContext_new(mut offer_id_arg: crate::lightning::offers::offer::OfferId, mut invoice_request_arg: crate::lightning::offers::invoice_request::InvoiceRequestFields, mut payment_metadata_arg: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ) -> Bolt12OfferContext {
+	let mut local_payment_metadata_arg = { /*payment_metadata_arg*/ let payment_metadata_arg_opt = payment_metadata_arg; if payment_metadata_arg_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_arg_0 = { payment_metadata_arg_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_payment_metadata_arg_0_0_0, mut orig_payment_metadata_arg_0_0_1) = item.to_rust(); let mut local_orig_payment_metadata_arg_0_0_1 = Vec::new(); for mut item in orig_payment_metadata_arg_0_0_1.into_rust().drain(..) { local_orig_payment_metadata_arg_0_0_1.push( { item }); }; let mut local_payment_metadata_arg_0_0 = (orig_payment_metadata_arg_0_0_0, local_orig_payment_metadata_arg_0_0_1); local_payment_metadata_arg_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_payment_metadata_arg_0 }})} };
 	Bolt12OfferContext { inner: ObjOps::heap_alloc(nativeBolt12OfferContext {
 		offer_id: *unsafe { Box::from_raw(offer_id_arg.take_inner()) },
 		invoice_request: *unsafe { Box::from_raw(invoice_request_arg.take_inner()) },
+		payment_metadata: local_payment_metadata_arg,
 	}), is_owned: true }
 }
 impl Clone for Bolt12OfferContext {
@@ -1734,12 +1838,65 @@ pub extern "C" fn AsyncBolt12OfferContext_get_offer_nonce(this_ptr: &AsyncBolt12
 pub extern "C" fn AsyncBolt12OfferContext_set_offer_nonce(this_ptr: &mut AsyncBolt12OfferContext, mut val: crate::lightning::offers::nonce::Nonce) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.offer_nonce = *unsafe { Box::from_raw(val.take_inner()) };
 }
+/// Additional data about this payment which is not used in LDK and can be used for any
+/// purpose.
+///
+/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+/// them with the payment.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys. For the sake of conflict
+/// reduction, those features will attempt to use keys in the range 128-256.
+///
+/// Note that because this is included in the payment onion, its size must be tightly
+/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+/// limited routing options as size increases).
+///
+/// [`RecipientOnionFields::payment_metadata`]: crate::ln::outbound_payment::RecipientOnionFields::payment_metadata
+/// [`Bolt11Invoice::payment_metadata`]: lightning_invoice::Bolt11Invoice::payment_metadata
+///
+/// Returns a copy of the field.
+#[no_mangle]
+pub extern "C" fn AsyncBolt12OfferContext_get_payment_metadata(this_ptr: &AsyncBolt12OfferContext) -> crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	let mut inner_val = AsyncBolt12OfferContext::get_native_mut_ref(this_ptr).payment_metadata.clone();
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None } else { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some( { let mut local_inner_val_0 = Vec::new(); for mut item in inner_val.unwrap().into_iter() { local_inner_val_0.push( { let (mut orig_inner_val_0_0_0, mut orig_inner_val_0_0_1) = item; let mut local_orig_inner_val_0_0_1 = Vec::new(); for mut item in orig_inner_val_0_0_1.drain(..) { local_orig_inner_val_0_0_1.push( { item }); }; let mut local_inner_val_0_0 = (orig_inner_val_0_0_0, local_orig_inner_val_0_0_1.into()).into(); local_inner_val_0_0 }); }; local_inner_val_0.into() }) };
+	local_inner_val
+}
+/// Additional data about this payment which is not used in LDK and can be used for any
+/// purpose.
+///
+/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+/// them with the payment.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys. For the sake of conflict
+/// reduction, those features will attempt to use keys in the range 128-256.
+///
+/// Note that because this is included in the payment onion, its size must be tightly
+/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+/// limited routing options as size increases).
+///
+/// [`RecipientOnionFields::payment_metadata`]: crate::ln::outbound_payment::RecipientOnionFields::payment_metadata
+/// [`Bolt11Invoice::payment_metadata`]: lightning_invoice::Bolt11Invoice::payment_metadata
+#[no_mangle]
+pub extern "C" fn AsyncBolt12OfferContext_set_payment_metadata(this_ptr: &mut AsyncBolt12OfferContext, mut val: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ) {
+	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { let mut local_val_0 = { val_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_val_0_0_0, mut orig_val_0_0_1) = item.to_rust(); let mut local_orig_val_0_0_1 = Vec::new(); for mut item in orig_val_0_0_1.into_rust().drain(..) { local_orig_val_0_0_1.push( { item }); }; let mut local_val_0_0 = (orig_val_0_0_0, local_orig_val_0_0_1); local_val_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_val_0 }})} };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_metadata = local_val;
+}
 /// Constructs a new AsyncBolt12OfferContext given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn AsyncBolt12OfferContext_new(mut offer_nonce_arg: crate::lightning::offers::nonce::Nonce) -> AsyncBolt12OfferContext {
+pub extern "C" fn AsyncBolt12OfferContext_new(mut offer_nonce_arg: crate::lightning::offers::nonce::Nonce, mut payment_metadata_arg: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ) -> AsyncBolt12OfferContext {
+	let mut local_payment_metadata_arg = { /*payment_metadata_arg*/ let payment_metadata_arg_opt = payment_metadata_arg; if payment_metadata_arg_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_arg_0 = { payment_metadata_arg_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_payment_metadata_arg_0_0_0, mut orig_payment_metadata_arg_0_0_1) = item.to_rust(); let mut local_orig_payment_metadata_arg_0_0_1 = Vec::new(); for mut item in orig_payment_metadata_arg_0_0_1.into_rust().drain(..) { local_orig_payment_metadata_arg_0_0_1.push( { item }); }; let mut local_payment_metadata_arg_0_0 = (orig_payment_metadata_arg_0_0_0, local_orig_payment_metadata_arg_0_0_1); local_payment_metadata_arg_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_payment_metadata_arg_0 }})} };
 	AsyncBolt12OfferContext { inner: ObjOps::heap_alloc(nativeAsyncBolt12OfferContext {
 		offer_nonce: *unsafe { Box::from_raw(offer_nonce_arg.take_inner()) },
+		payment_metadata: local_payment_metadata_arg,
 	}), is_owned: true }
 }
 impl Clone for AsyncBolt12OfferContext {
@@ -1835,11 +1992,64 @@ impl Bolt12RefundContext {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
+/// Additional data about this payment which is not used in LDK and can be used for any
+/// purpose.
+///
+/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+/// them with the payment.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys. For the sake of conflict
+/// reduction, those features will attempt to use keys in the range 128-256.
+///
+/// Note that because this is included in the payment onion, its size must be tightly
+/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+/// limited routing options as size increases).
+///
+/// [`RecipientOnionFields::payment_metadata`]: crate::ln::outbound_payment::RecipientOnionFields::payment_metadata
+/// [`Bolt11Invoice::payment_metadata`]: lightning_invoice::Bolt11Invoice::payment_metadata
+///
+/// Returns a copy of the field.
+#[no_mangle]
+pub extern "C" fn Bolt12RefundContext_get_payment_metadata(this_ptr: &Bolt12RefundContext) -> crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
+	let mut inner_val = Bolt12RefundContext::get_native_mut_ref(this_ptr).payment_metadata.clone();
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None } else { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some( { let mut local_inner_val_0 = Vec::new(); for mut item in inner_val.unwrap().into_iter() { local_inner_val_0.push( { let (mut orig_inner_val_0_0_0, mut orig_inner_val_0_0_1) = item; let mut local_orig_inner_val_0_0_1 = Vec::new(); for mut item in orig_inner_val_0_0_1.drain(..) { local_orig_inner_val_0_0_1.push( { item }); }; let mut local_inner_val_0_0 = (orig_inner_val_0_0_0, local_orig_inner_val_0_0_1.into()).into(); local_inner_val_0_0 }); }; local_inner_val_0.into() }) };
+	local_inner_val
+}
+/// Additional data about this payment which is not used in LDK and can be used for any
+/// purpose.
+///
+/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+/// them with the payment.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys. For the sake of conflict
+/// reduction, those features will attempt to use keys in the range 128-256.
+///
+/// Note that because this is included in the payment onion, its size must be tightly
+/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+/// limited routing options as size increases).
+///
+/// [`RecipientOnionFields::payment_metadata`]: crate::ln::outbound_payment::RecipientOnionFields::payment_metadata
+/// [`Bolt11Invoice::payment_metadata`]: lightning_invoice::Bolt11Invoice::payment_metadata
+#[no_mangle]
+pub extern "C" fn Bolt12RefundContext_set_payment_metadata(this_ptr: &mut Bolt12RefundContext, mut val: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ) {
+	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { let mut local_val_0 = { val_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_val_0_0_0, mut orig_val_0_0_1) = item.to_rust(); let mut local_orig_val_0_0_1 = Vec::new(); for mut item in orig_val_0_0_1.into_rust().drain(..) { local_orig_val_0_0_1.push( { item }); }; let mut local_val_0_0 = (orig_val_0_0_0, local_orig_val_0_0_1); local_val_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_val_0 }})} };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_metadata = local_val;
+}
 /// Constructs a new Bolt12RefundContext given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Bolt12RefundContext_new() -> Bolt12RefundContext {
+pub extern "C" fn Bolt12RefundContext_new(mut payment_metadata_arg: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ) -> Bolt12RefundContext {
+	let mut local_payment_metadata_arg = { /*payment_metadata_arg*/ let payment_metadata_arg_opt = payment_metadata_arg; if payment_metadata_arg_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_arg_0 = { payment_metadata_arg_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_payment_metadata_arg_0_0_0, mut orig_payment_metadata_arg_0_0_1) = item.to_rust(); let mut local_orig_payment_metadata_arg_0_0_1 = Vec::new(); for mut item in orig_payment_metadata_arg_0_0_1.into_rust().drain(..) { local_orig_payment_metadata_arg_0_0_1.push( { item }); }; let mut local_payment_metadata_arg_0_0 = (orig_payment_metadata_arg_0_0_0, local_orig_payment_metadata_arg_0_0_1); local_payment_metadata_arg_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_payment_metadata_arg_0 }})} };
 	Bolt12RefundContext { inner: ObjOps::heap_alloc(nativeBolt12RefundContext {
+		payment_metadata: local_payment_metadata_arg,
 	}), is_owned: true }
 }
 impl Clone for Bolt12RefundContext {
@@ -1892,6 +2102,15 @@ pub(crate) extern "C" fn TrampolineForwardTlvs_write_void(obj: *const c_void) ->
 	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::blinded_path::payment::nativeTrampolineForwardTlvs) })
 }
 #[no_mangle]
+/// Serialize the DummyTlvs object into a byte array which can be read by DummyTlvs_read
+pub extern "C" fn DummyTlvs_write(obj: &crate::lightning::blinded_path::payment::DummyTlvs) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn DummyTlvs_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::blinded_path::payment::nativeDummyTlvs) })
+}
+#[no_mangle]
 /// Serialize the ReceiveTlvs object into a byte array which can be read by ReceiveTlvs_read
 pub extern "C" fn ReceiveTlvs_write(obj: &crate::lightning::blinded_path::payment::ReceiveTlvs) -> crate::c_types::derived::CVec_u8Z {
 	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
@@ -1899,15 +2118,6 @@ pub extern "C" fn ReceiveTlvs_write(obj: &crate::lightning::blinded_path::paymen
 #[allow(unused)]
 pub(crate) extern "C" fn ReceiveTlvs_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
 	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::blinded_path::payment::nativeReceiveTlvs) })
-}
-#[no_mangle]
-/// Serialize the UnauthenticatedReceiveTlvs object into a byte array which can be read by UnauthenticatedReceiveTlvs_read
-pub extern "C" fn UnauthenticatedReceiveTlvs_write(obj: &crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs) -> crate::c_types::derived::CVec_u8Z {
-	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
-}
-#[allow(unused)]
-pub(crate) extern "C" fn UnauthenticatedReceiveTlvs_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
-	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::blinded_path::payment::nativeUnauthenticatedReceiveTlvs) })
 }
 #[no_mangle]
 /// Serialize the PaymentRelay object into a byte array which can be read by PaymentRelay_read

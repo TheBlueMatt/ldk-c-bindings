@@ -18,7 +18,7 @@ use crate::c_types::*;
 use alloc::{vec::Vec, boxed::Box};
 
 
-use lightning_persister::fs_store::FilesystemStore as nativeFilesystemStoreImport;
+use lightning_persister::fs_store::v1::FilesystemStore as nativeFilesystemStoreImport;
 pub(crate) type nativeFilesystemStore = nativeFilesystemStoreImport;
 
 /// A [`KVStore`] and [`KVStoreSync`] implementation that writes to and reads from the file system.
@@ -101,22 +101,22 @@ pub extern "C" fn FilesystemStore_clone(orig: &FilesystemStore) -> FilesystemSto
 /// Constructs a new [`FilesystemStore`].
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FilesystemStore_new(mut data_dir: crate::c_types::Str) -> crate::lightning_persister::fs_store::FilesystemStore {
-	let mut ret = lightning_persister::fs_store::FilesystemStore::new(data_dir.into_pathbuf());
-	crate::lightning_persister::fs_store::FilesystemStore { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn FilesystemStore_new(mut data_dir: crate::c_types::Str) -> crate::lightning_persister::fs_store::v1::FilesystemStore {
+	let mut ret = lightning_persister::fs_store::v1::FilesystemStore::new(data_dir.into_pathbuf());
+	crate::lightning_persister::fs_store::v1::FilesystemStore { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 /// Returns the data directory.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FilesystemStore_get_data_dir(this_arg: &crate::lightning_persister::fs_store::FilesystemStore) -> crate::c_types::Str {
+pub extern "C" fn FilesystemStore_get_data_dir(this_arg: &crate::lightning_persister::fs_store::v1::FilesystemStore) -> crate::c_types::Str {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.get_data_dir();
 	ret.into()
 }
 
 impl From<nativeFilesystemStore> for crate::lightning::util::persist::KVStoreSync {
 	fn from(obj: nativeFilesystemStore) -> Self {
-		let rust_obj = crate::lightning_persister::fs_store::FilesystemStore { inner: ObjOps::heap_alloc(obj), is_owned: true };
+		let rust_obj = crate::lightning_persister::fs_store::v1::FilesystemStore { inner: ObjOps::heap_alloc(obj), is_owned: true };
 		let mut ret = FilesystemStore_as_KVStoreSync(&rust_obj);
 		// We want to free rust_obj when ret gets drop()'d, not rust_obj, so forget it and set ret's free() fn
 		core::mem::forget(rust_obj);
@@ -169,24 +169,24 @@ extern "C" fn KVStoreSync_FilesystemStore_cloned(new_obj: &mut crate::lightning:
 	new_obj.free = Some(FilesystemStore_free_void);
 }
 
-impl From<nativeFilesystemStore> for crate::lightning::util::persist::MigratableKVStore {
+impl From<nativeFilesystemStore> for crate::lightning::util::persist::MigratableKVStoreSync {
 	fn from(obj: nativeFilesystemStore) -> Self {
-		let rust_obj = crate::lightning_persister::fs_store::FilesystemStore { inner: ObjOps::heap_alloc(obj), is_owned: true };
-		let mut ret = FilesystemStore_as_MigratableKVStore(&rust_obj);
+		let rust_obj = crate::lightning_persister::fs_store::v1::FilesystemStore { inner: ObjOps::heap_alloc(obj), is_owned: true };
+		let mut ret = FilesystemStore_as_MigratableKVStoreSync(&rust_obj);
 		// We want to free rust_obj when ret gets drop()'d, not rust_obj, so forget it and set ret's free() fn
 		core::mem::forget(rust_obj);
 		ret.free = Some(FilesystemStore_free_void);
 		ret
 	}
 }
-/// Constructs a new MigratableKVStore which calls the relevant methods on this_arg.
-/// This copies the `inner` pointer in this_arg and thus the returned MigratableKVStore must be freed before this_arg is
+/// Constructs a new MigratableKVStoreSync which calls the relevant methods on this_arg.
+/// This copies the `inner` pointer in this_arg and thus the returned MigratableKVStoreSync must be freed before this_arg is
 #[no_mangle]
-pub extern "C" fn FilesystemStore_as_MigratableKVStore(this_arg: &FilesystemStore) -> crate::lightning::util::persist::MigratableKVStore {
-	crate::lightning::util::persist::MigratableKVStore {
+pub extern "C" fn FilesystemStore_as_MigratableKVStoreSync(this_arg: &FilesystemStore) -> crate::lightning::util::persist::MigratableKVStoreSync {
+	crate::lightning::util::persist::MigratableKVStoreSync {
 		this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
 		free: None,
-		list_all_keys: FilesystemStore_MigratableKVStore_list_all_keys,
+		list_all_keys: FilesystemStore_MigratableKVStoreSync_list_all_keys,
 		KVStoreSync: crate::lightning::util::persist::KVStoreSync {
 			this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
 			free: None,
@@ -196,17 +196,17 @@ pub extern "C" fn FilesystemStore_as_MigratableKVStore(this_arg: &FilesystemStor
 			list: FilesystemStore_KVStoreSync_list,
 		cloned: Some(KVStoreSync_FilesystemStore_cloned),
 		},
-		cloned: Some(MigratableKVStore_FilesystemStore_cloned),
+		cloned: Some(MigratableKVStoreSync_FilesystemStore_cloned),
 	}
 }
 
 #[must_use]
-extern "C" fn FilesystemStore_MigratableKVStore_list_all_keys(this_arg: *const c_void) -> crate::c_types::derived::CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
-	let mut ret = <nativeFilesystemStore as lightning::util::persist::MigratableKVStore>::list_all_keys(unsafe { &mut *(this_arg as *mut nativeFilesystemStore) }, );
+extern "C" fn FilesystemStore_MigratableKVStoreSync_list_all_keys(this_arg: *const c_void) -> crate::c_types::derived::CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ {
+	let mut ret = <nativeFilesystemStore as lightning::util::persist::MigratableKVStoreSync>::list_all_keys(unsafe { &mut *(this_arg as *mut nativeFilesystemStore) }, );
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1, mut orig_ret_0_0_2) = item; let mut local_ret_0_0 = (orig_ret_0_0_0.into(), orig_ret_0_0_1.into(), orig_ret_0_0_2.into()).into(); local_ret_0_0 }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
 }
-extern "C" fn MigratableKVStore_FilesystemStore_cloned(new_obj: &mut crate::lightning::util::persist::MigratableKVStore) {
+extern "C" fn MigratableKVStoreSync_FilesystemStore_cloned(new_obj: &mut crate::lightning::util::persist::MigratableKVStoreSync) {
 	new_obj.this_arg = FilesystemStore_clone_void(new_obj.this_arg);
 	new_obj.free = Some(FilesystemStore_free_void);
 	new_obj.KVStoreSync.this_arg = new_obj.this_arg;

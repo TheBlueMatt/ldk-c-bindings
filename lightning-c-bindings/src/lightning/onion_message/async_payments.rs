@@ -91,42 +91,6 @@ pub(crate) fn AsyncPaymentsMessageHandler_clone_fields(orig: &AsyncPaymentsMessa
 }
 
 use lightning::onion_message::async_payments::AsyncPaymentsMessageHandler as rustAsyncPaymentsMessageHandler;
-impl rustAsyncPaymentsMessageHandler for AsyncPaymentsMessageHandler {
-	fn handle_offer_paths_request(&self, mut message: lightning::onion_message::async_payments::OfferPathsRequest, mut context: lightning::blinded_path::message::AsyncPaymentsContext, mut responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::OfferPaths, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut local_responder = crate::lightning::onion_message::messenger::Responder { inner: if responder.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((responder.unwrap())) } }, is_owned: true };
-		let mut ret = (self.handle_offer_paths_request)(self.this_arg, crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: ObjOps::heap_alloc(message), is_owned: true }, crate::lightning::blinded_path::message::AsyncPaymentsContext::native_into(context), local_responder);
-		let mut local_ret = if ret.is_some() { Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = ret.take().to_rust(); let mut local_ret_0 = (*unsafe { Box::from_raw(orig_ret_0_0.take_inner()) }, *unsafe { Box::from_raw(orig_ret_0_1.take_inner()) }); local_ret_0 }) } else { None };
-		local_ret
-	}
-	fn handle_offer_paths(&self, mut message: lightning::onion_message::async_payments::OfferPaths, mut context: lightning::blinded_path::message::AsyncPaymentsContext, mut responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ServeStaticInvoice, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut local_responder = crate::lightning::onion_message::messenger::Responder { inner: if responder.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((responder.unwrap())) } }, is_owned: true };
-		let mut ret = (self.handle_offer_paths)(self.this_arg, crate::lightning::onion_message::async_payments::OfferPaths { inner: ObjOps::heap_alloc(message), is_owned: true }, crate::lightning::blinded_path::message::AsyncPaymentsContext::native_into(context), local_responder);
-		let mut local_ret = if ret.is_some() { Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = ret.take().to_rust(); let mut local_ret_0 = (*unsafe { Box::from_raw(orig_ret_0_0.take_inner()) }, *unsafe { Box::from_raw(orig_ret_0_1.take_inner()) }); local_ret_0 }) } else { None };
-		local_ret
-	}
-	fn handle_serve_static_invoice(&self, mut message: lightning::onion_message::async_payments::ServeStaticInvoice, mut context: lightning::blinded_path::message::AsyncPaymentsContext, mut responder: Option<lightning::onion_message::messenger::Responder>) {
-		let mut local_responder = crate::lightning::onion_message::messenger::Responder { inner: if responder.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((responder.unwrap())) } }, is_owned: true };
-		(self.handle_serve_static_invoice)(self.this_arg, crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: ObjOps::heap_alloc(message), is_owned: true }, crate::lightning::blinded_path::message::AsyncPaymentsContext::native_into(context), local_responder)
-	}
-	fn handle_static_invoice_persisted(&self, mut message: lightning::onion_message::async_payments::StaticInvoicePersisted, mut context: lightning::blinded_path::message::AsyncPaymentsContext) {
-		(self.handle_static_invoice_persisted)(self.this_arg, crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: ObjOps::heap_alloc(message), is_owned: true }, crate::lightning::blinded_path::message::AsyncPaymentsContext::native_into(context))
-	}
-	fn handle_held_htlc_available(&self, mut message: lightning::onion_message::async_payments::HeldHtlcAvailable, mut context: lightning::blinded_path::message::AsyncPaymentsContext, mut responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ReleaseHeldHtlc, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut local_responder = crate::lightning::onion_message::messenger::Responder { inner: if responder.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((responder.unwrap())) } }, is_owned: true };
-		let mut ret = (self.handle_held_htlc_available)(self.this_arg, crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: ObjOps::heap_alloc(message), is_owned: true }, crate::lightning::blinded_path::message::AsyncPaymentsContext::native_into(context), local_responder);
-		let mut local_ret = if ret.is_some() { Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = ret.take().to_rust(); let mut local_ret_0 = (*unsafe { Box::from_raw(orig_ret_0_0.take_inner()) }, *unsafe { Box::from_raw(orig_ret_0_1.take_inner()) }); local_ret_0 }) } else { None };
-		local_ret
-	}
-	fn handle_release_held_htlc(&self, mut message: lightning::onion_message::async_payments::ReleaseHeldHtlc, mut context: lightning::blinded_path::message::AsyncPaymentsContext) {
-		(self.handle_release_held_htlc)(self.this_arg, crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: ObjOps::heap_alloc(message), is_owned: true }, crate::lightning::blinded_path::message::AsyncPaymentsContext::native_into(context))
-	}
-	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::async_payments::AsyncPaymentsMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = (self.release_pending_messages)(self.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = item.to_rust(); let mut local_ret_0 = (orig_ret_0_0.into_native(), orig_ret_0_1.into_native()); local_ret_0 }); };
-		local_ret
-	}
-}
-
 pub struct AsyncPaymentsMessageHandlerRef(AsyncPaymentsMessageHandler);
 impl rustAsyncPaymentsMessageHandler for AsyncPaymentsMessageHandlerRef {
 	fn handle_offer_paths_request(&self, mut message: lightning::onion_message::async_payments::OfferPathsRequest, mut context: lightning::blinded_path::message::AsyncPaymentsContext, mut responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::OfferPaths, lightning::onion_message::messenger::ResponseInstruction)> {

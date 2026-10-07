@@ -290,14 +290,6 @@ pub(crate) fn NodeIdLookUp_clone_fields(orig: &NodeIdLookUp) -> NodeIdLookUp {
 }
 
 use lightning::blinded_path::NodeIdLookUp as rustNodeIdLookUp;
-impl rustNodeIdLookUp for NodeIdLookUp {
-	fn next_node_id(&self, mut short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = (self.next_node_id)(self.this_arg, short_channel_id);
-		let mut local_ret = if ret.is_null() { None } else { Some( { ret.into_rust() }) };
-		local_ret
-	}
-}
-
 pub struct NodeIdLookUpRef(NodeIdLookUp);
 impl rustNodeIdLookUp for NodeIdLookUpRef {
 	fn next_node_id(&self, mut short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {

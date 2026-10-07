@@ -282,6 +282,22 @@ pub extern "C" fn UntrustedString_read(ser: crate::c_types::u8slice) -> crate::c
 	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning_types::string::UntrustedString { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }
+#[no_mangle]
+/// Serialize the Bolt11Invoice object into a byte array which can be read by Bolt11Invoice_read
+pub extern "C" fn Bolt11Invoice_write(obj: &crate::lightning_invoice::Bolt11Invoice) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn Bolt11Invoice_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning_invoice::nativeBolt11Invoice) })
+}
+#[no_mangle]
+/// Read a Bolt11Invoice from a byte array, created by Bolt11Invoice_write
+pub extern "C" fn Bolt11Invoice_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_Bolt11InvoiceDecodeErrorZ {
+	let res: Result<lightning_invoice::Bolt11Invoice, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning_invoice::Bolt11Invoice { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	local_res
+}
 
 use lightning::util::ser::Hostname as nativeHostnameImport;
 pub(crate) type nativeHostname = nativeHostnameImport;

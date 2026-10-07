@@ -231,7 +231,8 @@ pub extern "C" fn Record_get_level(this_ptr: &Record) -> crate::lightning::util:
 pub extern "C" fn Record_set_level(this_ptr: &mut Record, mut val: crate::lightning::util::logger::Level) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.level = val.into_native();
 }
-/// The node id of the peer pertaining to the logged record.
+/// The node id of the peer pertaining to the logged record. Since peer_id is not repeated in the message body,
+/// include it in the log output so entries remain clear.
 ///
 /// Note that in some cases a [`Self::channel_id`] may be filled in but this may still be
 /// `None`, depending on if the peer information is readily available in LDK when the log is
@@ -244,7 +245,8 @@ pub extern "C" fn Record_get_peer_id(this_ptr: &Record) -> crate::c_types::Publi
 	let mut local_inner_val = if inner_val.is_none() { crate::c_types::PublicKey::null() } else {  { crate::c_types::PublicKey::from_rust(&(inner_val.unwrap())) } };
 	local_inner_val
 }
-/// The node id of the peer pertaining to the logged record.
+/// The node id of the peer pertaining to the logged record. Since peer_id is not repeated in the message body,
+/// include it in the log output so entries remain clear.
 ///
 /// Note that in some cases a [`Self::channel_id`] may be filled in but this may still be
 /// `None`, depending on if the peer information is readily available in LDK when the log is
@@ -257,7 +259,8 @@ pub extern "C" fn Record_set_peer_id(this_ptr: &mut Record, mut val: crate::c_ty
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.peer_id = local_val;
 }
 /// The channel id of the channel pertaining to the logged record. May be a temporary id before
-/// the channel has been funded.
+/// the channel has been funded. Since channel_id is not repeated in the message body,
+/// include it in the log output so entries remain clear.
 ///
 /// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[no_mangle]
@@ -267,7 +270,8 @@ pub extern "C" fn Record_get_channel_id(this_ptr: &Record) -> crate::lightning::
 	local_inner_val
 }
 /// The channel id of the channel pertaining to the logged record. May be a temporary id before
-/// the channel has been funded.
+/// the channel has been funded. Since channel_id is not repeated in the message body,
+/// include it in the log output so entries remain clear.
 ///
 /// Note that val (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[no_mangle]
@@ -321,8 +325,13 @@ pub extern "C" fn Record_set_line(this_ptr: &mut Record, mut val: u32) {
 }
 /// The payment hash.
 ///
-/// Note that this is only filled in for logs pertaining to a specific payment, and will be
-/// `None` for logs which are not directly related to a payment.
+/// Since payment_hash is generally not repeated in the message body, you should ensure you log
+/// it so that entries remain clear.
+///
+/// Note that payments don't always have a [`PaymentHash`] immediately - when paying BOLT 12
+/// offers the [`PaymentHash`] is only selected a ways into the payment process. Thus, when
+/// searching your logs for specific payments you should also search for the relevant
+/// [`Self::payment_id`].
 #[no_mangle]
 pub extern "C" fn Record_get_payment_hash(this_ptr: &Record) -> crate::c_types::derived::COption_ThirtyTwoBytesZ {
 	let mut inner_val = &mut Record::get_native_mut_ref(this_ptr).payment_hash;
@@ -331,12 +340,30 @@ pub extern "C" fn Record_get_payment_hash(this_ptr: &Record) -> crate::c_types::
 }
 /// The payment hash.
 ///
-/// Note that this is only filled in for logs pertaining to a specific payment, and will be
-/// `None` for logs which are not directly related to a payment.
+/// Since payment_hash is generally not repeated in the message body, you should ensure you log
+/// it so that entries remain clear.
+///
+/// Note that payments don't always have a [`PaymentHash`] immediately - when paying BOLT 12
+/// offers the [`PaymentHash`] is only selected a ways into the payment process. Thus, when
+/// searching your logs for specific payments you should also search for the relevant
+/// [`Self::payment_id`].
 #[no_mangle]
 pub extern "C" fn Record_set_payment_hash(this_ptr: &mut Record, mut val: crate::c_types::derived::COption_ThirtyTwoBytesZ) {
 	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { ::lightning::types::payment::PaymentHash({ val_opt.take() }.data) }})} };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_hash = local_val;
+}
+/// The payment id if the log pertained to a payment with an ID.
+#[no_mangle]
+pub extern "C" fn Record_get_payment_id(this_ptr: &Record) -> crate::c_types::derived::COption_ThirtyTwoBytesZ {
+	let mut inner_val = &mut Record::get_native_mut_ref(this_ptr).payment_id;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_ThirtyTwoBytesZ::None } else { crate::c_types::derived::COption_ThirtyTwoBytesZ::Some(/* WARNING: CLONING CONVERSION HERE! &Option<Enum> is otherwise un-expressable. */ { crate::c_types::ThirtyTwoBytes { data: (*inner_val.as_ref().unwrap()).clone().0 } }) };
+	local_inner_val
+}
+/// The payment id if the log pertained to a payment with an ID.
+#[no_mangle]
+pub extern "C" fn Record_set_payment_id(this_ptr: &mut Record, mut val: crate::c_types::derived::COption_ThirtyTwoBytesZ) {
+	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { ::lightning::ln::channelmanager::PaymentId({ val_opt.take() }.data) }})} };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_id = local_val;
 }
 /// Constructs a new Record given each field
 ///
@@ -344,10 +371,11 @@ pub extern "C" fn Record_set_payment_hash(this_ptr: &mut Record, mut val: crate:
 /// Note that channel_id_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Record_new(mut level_arg: crate::lightning::util::logger::Level, mut peer_id_arg: crate::c_types::PublicKey, mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut args_arg: crate::c_types::Str, mut module_path_arg: crate::c_types::Str, mut file_arg: crate::c_types::Str, mut line_arg: u32, mut payment_hash_arg: crate::c_types::derived::COption_ThirtyTwoBytesZ) -> Record {
+pub extern "C" fn Record_new(mut level_arg: crate::lightning::util::logger::Level, mut peer_id_arg: crate::c_types::PublicKey, mut channel_id_arg: crate::lightning::ln::types::ChannelId, mut args_arg: crate::c_types::Str, mut module_path_arg: crate::c_types::Str, mut file_arg: crate::c_types::Str, mut line_arg: u32, mut payment_hash_arg: crate::c_types::derived::COption_ThirtyTwoBytesZ, mut payment_id_arg: crate::c_types::derived::COption_ThirtyTwoBytesZ) -> Record {
 	let mut local_peer_id_arg = if peer_id_arg.is_null() { None } else { Some( { peer_id_arg.into_rust() }) };
 	let mut local_channel_id_arg = if channel_id_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(channel_id_arg.take_inner()) } }) };
 	let mut local_payment_hash_arg = { /*payment_hash_arg*/ let payment_hash_arg_opt = payment_hash_arg; if payment_hash_arg_opt.is_none() { None } else { Some({ { ::lightning::types::payment::PaymentHash({ payment_hash_arg_opt.take() }.data) }})} };
+	let mut local_payment_id_arg = { /*payment_id_arg*/ let payment_id_arg_opt = payment_id_arg; if payment_id_arg_opt.is_none() { None } else { Some({ { ::lightning::ln::channelmanager::PaymentId({ payment_id_arg_opt.take() }.data) }})} };
 	Record { inner: ObjOps::heap_alloc(nativeRecord {
 		level: level_arg.into_native(),
 		peer_id: local_peer_id_arg,
@@ -357,6 +385,7 @@ pub extern "C" fn Record_new(mut level_arg: crate::lightning::util::logger::Leve
 		file: file_arg.into_str(),
 		line: line_arg,
 		payment_hash: local_payment_hash_arg,
+		payment_id: local_payment_id_arg,
 	}), is_owned: true }
 }
 impl Clone for Record {
@@ -381,13 +410,21 @@ pub extern "C" fn Record_clone(orig: &Record) -> Record {
 /// Get a string which allows debug introspection of a Record object
 pub extern "C" fn Record_debug_str_void(o: *const c_void) -> Str {
 	alloc::format!("{:?}", unsafe { o as *const crate::lightning::util::logger::Record }).into()}
-/// A trait encapsulating the operations required of a logger.
+#[no_mangle]
+/// Get the string representation of a Record object
+pub extern "C" fn Record_to_str(o: &crate::lightning::util::logger::Record) -> Str {
+	alloc::format!("{}", o.get_native_ref()).into()
+}
+/// A trait encapsulating the operations required of a logger. Keep in mind that log messages might not be entirely
+/// self-explanatory and may need accompanying context fields to be fully understood.
 #[repr(C)]
 pub struct Logger {
 	/// An opaque pointer which is passed to your function implementations as an argument.
 	/// This has no meaning in the LDK, and can be NULL or any other value.
 	pub this_arg: *mut c_void,
-	/// Logs the [`Record`].
+	/// Logs the [`Record`]. Since [`Record::channel_id`], [`Record::peer_id`] and [`Record::payment_hash`] are not
+	/// embedded in the message body, log implementations should print those alongside the message to keep entries
+	/// clear.
 	pub log: extern "C" fn (this_arg: *const c_void, record: crate::lightning::util::logger::Record),
 	/// Called, if set, after this Logger has been cloned into a duplicate object.
 	/// The new Logger is provided, and should be mutated as needed to perform a
@@ -427,12 +464,6 @@ impl Clone for LoggerRef {
 }
 
 use lightning::util::logger::Logger as rustLogger;
-impl rustLogger for Logger {
-	fn log(&self, mut record: lightning::util::logger::Record) {
-		(self.log)(self.this_arg, crate::lightning::util::logger::Record { inner: ObjOps::heap_alloc(record), is_owned: true })
-	}
-}
-
 pub struct LoggerRef(Logger);
 impl rustLogger for LoggerRef {
 	fn log(&self, mut record: lightning::util::logger::Record) {

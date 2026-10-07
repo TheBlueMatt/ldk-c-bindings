@@ -6,7 +6,7 @@
 // license as that which applies to the original source files from which this
 // source was automatically generated.
 
-//! Utilities to send payments and manage outbound payment information.
+//! This module contains various types which are used to configure or process outbound payments.
 
 use alloc::str::FromStr;
 use alloc::string::String;
@@ -293,7 +293,12 @@ pub extern "C" fn RetryableSendFailure_eq(a: &RetryableSendFailure, b: &Retryabl
 #[repr(C)]
 pub enum Bolt11PaymentError {
 	/// Incorrect amount was provided to [`ChannelManager::pay_for_bolt11_invoice`].
-	/// This happens when the user-provided amount is less than an amount specified in the [`Bolt11Invoice`].
+	///
+	/// This happens when the payment amount (either the [`ChannelManager::pay_for_bolt11_invoice`]
+	/// `amount` or [`OptionalBolt11PaymentParams::declared_total_mpp_value_msat_override`]) is less than
+	/// [`Bolt11Invoice::amount_milli_satoshis`] or the amount set at
+	/// [`OptionalBolt11PaymentParams::declared_total_mpp_value_msat_override`] was lower than the
+	/// explicit amount provided to [`ChannelManager::pay_for_bolt11_invoice`].
 	///
 	/// [`Bolt11Invoice`]: lightning_invoice::Bolt11Invoice
 	/// [`ChannelManager::pay_for_bolt11_invoice`]: crate::ln::channelmanager::ChannelManager::pay_for_bolt11_invoice
@@ -646,6 +651,112 @@ pub extern "C" fn ProbeSendFailure_eq(a: &ProbeSendFailure, b: &ProbeSendFailure
 	if &a.to_native() == &b.to_native() { true } else { false }
 }
 
+use lightning::ln::outbound_payment::RecipientCustomTlvs as nativeRecipientCustomTlvsImport;
+pub(crate) type nativeRecipientCustomTlvs = nativeRecipientCustomTlvsImport;
+
+/// A validated, sorted set of custom TLVs for payment recipient onion fields.
+#[must_use]
+#[repr(C)]
+pub struct RecipientCustomTlvs {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativeRecipientCustomTlvs,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for RecipientCustomTlvs {
+	type Target = nativeRecipientCustomTlvs;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for RecipientCustomTlvs { }
+unsafe impl core::marker::Sync for RecipientCustomTlvs { }
+impl Drop for RecipientCustomTlvs {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativeRecipientCustomTlvs>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the RecipientCustomTlvs, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn RecipientCustomTlvs_free(this_obj: RecipientCustomTlvs) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn RecipientCustomTlvs_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeRecipientCustomTlvs) };
+}
+#[allow(unused)]
+impl RecipientCustomTlvs {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeRecipientCustomTlvs {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeRecipientCustomTlvs {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativeRecipientCustomTlvs {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+impl Clone for RecipientCustomTlvs {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeRecipientCustomTlvs>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn RecipientCustomTlvs_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeRecipientCustomTlvs) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the RecipientCustomTlvs
+pub extern "C" fn RecipientCustomTlvs_clone(orig: &RecipientCustomTlvs) -> RecipientCustomTlvs {
+	Clone::clone(orig)
+}
+/// Each TLV is provided as a `(u64, Vec<u8>)` for the type number and
+/// serialized value respectively. TLV type numbers must be unique and
+/// within the range reserved for custom types, i.e. >= 2^16, otherwise
+/// this method will return `Err(())`.
+///
+/// This method will also error for TLV types in the experimental range
+/// which have since been standardized within the protocol. This currently
+/// includes 5482373484 (keysend) and 77_777 (invoice requests for async
+/// payments).
+#[must_use]
+#[no_mangle]
+pub extern "C" fn RecipientCustomTlvs_new(mut tlvs: crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ) -> crate::c_types::derived::CResult_RecipientCustomTlvsNoneZ {
+	let mut local_tlvs = Vec::new(); for mut item in tlvs.into_rust().drain(..) { local_tlvs.push( { let (mut orig_tlvs_0_0, mut orig_tlvs_0_1) = item.to_rust(); let mut local_orig_tlvs_0_1 = Vec::new(); for mut item in orig_tlvs_0_1.into_rust().drain(..) { local_orig_tlvs_0_1.push( { item }); }; let mut local_tlvs_0 = (orig_tlvs_0_0, local_orig_tlvs_0_1); local_tlvs_0 }); };
+	let mut ret = lightning::ln::outbound_payment::RecipientCustomTlvs::new(local_tlvs);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::outbound_payment::RecipientCustomTlvs { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
+	local_ret
+}
+
+/// Borrow the inner TLV list.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn RecipientCustomTlvs_as_slice(this_arg: &crate::lightning::ln::outbound_payment::RecipientCustomTlvs) -> crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.as_slice();
+	let mut local_ret = Vec::new(); for item in ret.iter() { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = Clone::clone(item); let mut local_orig_ret_0_1 = Vec::new(); for mut item in orig_ret_0_1.drain(..) { local_orig_ret_0_1.push( { item }); }; let mut local_ret_0 = (orig_ret_0_0, local_orig_ret_0_1.into()).into(); local_ret_0 }); };
+	local_ret.into()
+}
+
+
 use lightning::ln::outbound_payment::RecipientOnionFields as nativeRecipientOnionFieldsImport;
 pub(crate) type nativeRecipientOnionFields = nativeRecipientOnionFieldsImport;
 
@@ -778,6 +889,29 @@ pub extern "C" fn RecipientOnionFields_set_payment_metadata(this_ptr: &mut Recip
 	let mut local_val = { /*val*/ let val_opt = val; if val_opt.is_none() { None } else { Some({ { let mut local_val_0 = Vec::new(); for mut item in { val_opt.take() }.into_rust().drain(..) { local_val_0.push( { item }); }; local_val_0 }})} };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.payment_metadata = local_val;
 }
+/// The total payment amount which is being sent.
+///
+/// This is communicated to the recipient as an indication that they should delay claiming the
+/// payment until they've received multiple payment parts totaling at least this amount.
+///
+/// Note that in order to properly communicate this, the recipient must either be paid using
+/// blinded paths or a [`Self::payment_secret`] must be set.
+#[no_mangle]
+pub extern "C" fn RecipientOnionFields_get_total_mpp_amount_msat(this_ptr: &RecipientOnionFields) -> u64 {
+	let mut inner_val = &mut RecipientOnionFields::get_native_mut_ref(this_ptr).total_mpp_amount_msat;
+	*inner_val
+}
+/// The total payment amount which is being sent.
+///
+/// This is communicated to the recipient as an indication that they should delay claiming the
+/// payment until they've received multiple payment parts totaling at least this amount.
+///
+/// Note that in order to properly communicate this, the recipient must either be paid using
+/// blinded paths or a [`Self::payment_secret`] must be set.
+#[no_mangle]
+pub extern "C" fn RecipientOnionFields_set_total_mpp_amount_msat(this_ptr: &mut RecipientOnionFields, mut val: u64) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.total_mpp_amount_msat = val;
+}
 impl Clone for RecipientOnionFields {
 	fn clone(&self) -> Self {
 		Self {
@@ -820,52 +954,51 @@ pub(crate) extern "C" fn RecipientOnionFields_write_void(obj: *const c_void) -> 
 }
 #[no_mangle]
 /// Read a RecipientOnionFields from a byte array, created by RecipientOnionFields_write
-pub extern "C" fn RecipientOnionFields_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_RecipientOnionFieldsDecodeErrorZ {
-	let res: Result<lightning::ln::outbound_payment::RecipientOnionFields, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+pub extern "C" fn RecipientOnionFields_read(ser: crate::c_types::u8slice, arg: u64) -> crate::c_types::derived::CResult_RecipientOnionFieldsDecodeErrorZ {
+	let arg_conv = arg;
+	let res: Result<lightning::ln::outbound_payment::RecipientOnionFields, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj_arg(ser, arg_conv);
 	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }
-/// Creates a [`RecipientOnionFields`] from only a [`PaymentSecret`]. This is the most common
-/// set of onion fields for today's BOLT11 invoices - most nodes require a [`PaymentSecret`]
-/// but do not require or provide any further data.
+/// Creates a [`RecipientOnionFields`] from only a [`PaymentSecret`] and total MPP amount. This
+/// is the most common set of onion fields for today's BOLT11 invoices - most nodes require a
+/// [`PaymentSecret`] but do not require or provide any further data.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RecipientOnionFields_secret_only(mut payment_secret: crate::c_types::ThirtyTwoBytes) -> crate::lightning::ln::outbound_payment::RecipientOnionFields {
-	let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::secret_only(::lightning::types::payment::PaymentSecret(payment_secret.data));
+pub extern "C" fn RecipientOnionFields_secret_only(mut payment_secret: crate::c_types::ThirtyTwoBytes, mut total_mpp_amount_msat: u64) -> crate::lightning::ln::outbound_payment::RecipientOnionFields {
+	let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::secret_only(::lightning::types::payment::PaymentSecret(payment_secret.data), total_mpp_amount_msat);
 	crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
-/// Creates a new [`RecipientOnionFields`] with no fields. This generally does not create
-/// payable HTLCs except for single-path spontaneous payments, i.e. this should generally
-/// only be used for calls to [`ChannelManager::send_spontaneous_payment`]. If you are sending
-/// a spontaneous MPP this will not work as all MPP require payment secrets; you may
-/// instead want to use [`RecipientOnionFields::secret_only`].
+/// Creates a new [`RecipientOnionFields`] with no fields but the total MPP amount. This is
+/// useful when paying a blinded path, where the `payment_secret` and `payment_metadata` are
+/// not provided but rather stored transparently in the blinded path itself.
+///
+/// Otherwise, this generally does not create payable HTLCs except for single-path spontaneous
+/// payments, i.e. those for calls to [`ChannelManager::send_spontaneous_payment`].
+///
+/// Note that due to protocol limitations, in non-blinded-path cases, you cannot make an MPP
+/// payment without a `payment_secret`. Thus, in such cases `total_mpp_amount_msat` is ignored.
+/// If you intend to send a spontaneous MPP you may instead want to use
+/// [`RecipientOnionFields::secret_only`].
 ///
 /// [`ChannelManager::send_spontaneous_payment`]: super::channelmanager::ChannelManager::send_spontaneous_payment
 /// [`RecipientOnionFields::secret_only`]: RecipientOnionFields::secret_only
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RecipientOnionFields_spontaneous_empty() -> crate::lightning::ln::outbound_payment::RecipientOnionFields {
-	let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::spontaneous_empty();
+pub extern "C" fn RecipientOnionFields_spontaneous_empty(mut total_mpp_amount_msat: u64) -> crate::lightning::ln::outbound_payment::RecipientOnionFields {
+	let mut ret = lightning::ln::outbound_payment::RecipientOnionFields::spontaneous_empty(total_mpp_amount_msat);
 	crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
-/// Creates a new [`RecipientOnionFields`] from an existing one, adding custom TLVs. Each
-/// TLV is provided as a `(u64, Vec<u8>)` for the type number and serialized value
-/// respectively. TLV type numbers must be unique and within the range
-/// reserved for custom types, i.e. >= 2^16, otherwise this method will return `Err(())`.
-///
-/// This method will also error for types in the experimental range which have been
-/// standardized within the protocol, which only includes 5482373484 (keysend) for now.
+/// Creates a new [`RecipientOnionFields`] from an existing one, adding validated custom TLVs.
 ///
 /// See [`Self::custom_tlvs`] for more info.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn RecipientOnionFields_with_custom_tlvs(mut this_arg: crate::lightning::ln::outbound_payment::RecipientOnionFields, mut custom_tlvs: crate::c_types::derived::CVec_C2Tuple_u64CVec_u8ZZZ) -> crate::c_types::derived::CResult_RecipientOnionFieldsNoneZ {
-	let mut local_custom_tlvs = Vec::new(); for mut item in custom_tlvs.into_rust().drain(..) { local_custom_tlvs.push( { let (mut orig_custom_tlvs_0_0, mut orig_custom_tlvs_0_1) = item.to_rust(); let mut local_orig_custom_tlvs_0_1 = Vec::new(); for mut item in orig_custom_tlvs_0_1.into_rust().drain(..) { local_orig_custom_tlvs_0_1.push( { item }); }; let mut local_custom_tlvs_0 = (orig_custom_tlvs_0_0, local_orig_custom_tlvs_0_1); local_custom_tlvs_0 }); };
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).with_custom_tlvs(local_custom_tlvs);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
-	local_ret
+pub extern "C" fn RecipientOnionFields_with_custom_tlvs(this_arg: &crate::lightning::ln::outbound_payment::RecipientOnionFields, mut custom_tlvs: crate::lightning::ln::outbound_payment::RecipientCustomTlvs) -> crate::lightning::ln::outbound_payment::RecipientOnionFields {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().with_custom_tlvs(*unsafe { Box::from_raw(custom_tlvs.take_inner()) });
+	crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 /// Gets the custom TLVs that will be sent or have been received.

@@ -303,44 +303,331 @@ pub(crate) extern "C" fn KVStoreSyncWrapper_clone_void(this_ptr: *const c_void) 
 pub extern "C" fn KVStoreSyncWrapper_clone(orig: &KVStoreSyncWrapper) -> KVStoreSyncWrapper {
 	Clone::clone(orig)
 }
-/// Provides additional interface methods that are required for [`KVStore`]-to-[`KVStore`]
-/// data migration.
+
+use lightning::util::persist::PageToken as nativePageTokenImport;
+pub(crate) type nativePageToken = nativePageTokenImport;
+
+/// An opaque token used for paginated listing operations.
+///
+/// This token should be treated as an opaque value by callers. Pass the token returned from
+/// one `list_paginated` call to the next call to continue pagination. The internal format
+/// is implementation-defined and may change between versions.
+#[must_use]
 #[repr(C)]
-pub struct MigratableKVStore {
+pub struct PageToken {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativePageToken,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for PageToken {
+	type Target = nativePageToken;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for PageToken { }
+unsafe impl core::marker::Sync for PageToken { }
+impl Drop for PageToken {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativePageToken>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the PageToken, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn PageToken_free(this_obj: PageToken) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn PageToken_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativePageToken) };
+}
+#[allow(unused)]
+impl PageToken {
+	pub(crate) fn get_native_ref(&self) -> &'static nativePageToken {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativePageToken {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativePageToken {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+/// Get a string which allows debug introspection of a PageToken object
+pub extern "C" fn PageToken_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::util::persist::PageToken }).into()}
+impl Clone for PageToken {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativePageToken>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn PageToken_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativePageToken) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the PageToken
+pub extern "C" fn PageToken_clone(orig: &PageToken) -> PageToken {
+	Clone::clone(orig)
+}
+/// Checks if two PageTokens contain equal inner contents.
+/// This ignores pointers and is_owned flags and looks at the values in fields.
+/// Two objects with NULL inner values will be considered "equal" here.
+#[no_mangle]
+pub extern "C" fn PageToken_eq(a: &PageToken, b: &PageToken) -> bool {
+	if a.inner == b.inner { return true; }
+	if a.inner.is_null() || b.inner.is_null() { return false; }
+	if a.get_native_ref() == b.get_native_ref() { true } else { false }
+}
+/// Creates a new `PageToken` from the given string.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn PageToken_new(mut token: crate::c_types::Str) -> crate::lightning::util::persist::PageToken {
+	let mut ret = lightning::util::persist::PageToken::new(token.into_string());
+	crate::lightning::util::persist::PageToken { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
+/// Returns the inner string representation of the `PageToken`.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn PageToken_as_str(this_arg: &crate::lightning::util::persist::PageToken) -> crate::c_types::Str {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.as_str();
+	ret.into()
+}
+
+#[no_mangle]
+/// Get the string representation of a PageToken object
+pub extern "C" fn PageToken_to_str(o: &crate::lightning::util::persist::PageToken) -> Str {
+	alloc::format!("{}", o.get_native_ref()).into()
+}
+
+use lightning::util::persist::PaginatedListResponse as nativePaginatedListResponseImport;
+pub(crate) type nativePaginatedListResponse = nativePaginatedListResponseImport;
+
+/// Represents the response from a paginated `list` operation.
+///
+/// Contains the list of keys and a token for retrieving the next page of results.
+#[must_use]
+#[repr(C)]
+pub struct PaginatedListResponse {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativePaginatedListResponse,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for PaginatedListResponse {
+	type Target = nativePaginatedListResponse;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for PaginatedListResponse { }
+unsafe impl core::marker::Sync for PaginatedListResponse { }
+impl Drop for PaginatedListResponse {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativePaginatedListResponse>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the PaginatedListResponse, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn PaginatedListResponse_free(this_obj: PaginatedListResponse) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn PaginatedListResponse_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativePaginatedListResponse) };
+}
+#[allow(unused)]
+impl PaginatedListResponse {
+	pub(crate) fn get_native_ref(&self) -> &'static nativePaginatedListResponse {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativePaginatedListResponse {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativePaginatedListResponse {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+/// A vector of keys, ordered from most recently created to least recently created.
+///
+/// Returns a copy of the field.
+#[no_mangle]
+pub extern "C" fn PaginatedListResponse_get_keys(this_ptr: &PaginatedListResponse) -> crate::c_types::derived::CVec_StrZ {
+	let mut inner_val = PaginatedListResponse::get_native_mut_ref(this_ptr).keys.clone();
+	let mut local_inner_val = Vec::new(); for mut item in inner_val.drain(..) { local_inner_val.push( { item.into() }); };
+	local_inner_val.into()
+}
+/// A vector of keys, ordered from most recently created to least recently created.
+#[no_mangle]
+pub extern "C" fn PaginatedListResponse_set_keys(this_ptr: &mut PaginatedListResponse, mut val: crate::c_types::derived::CVec_StrZ) {
+	let mut local_val = Vec::new(); for mut item in val.into_rust().drain(..) { local_val.push( { item.into_string() }); };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.keys = local_val;
+}
+/// A token that can be passed to the next call to continue pagination.
+///
+/// Is `None` if there are no more pages to retrieve.
+///
+/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn PaginatedListResponse_get_next_page_token(this_ptr: &PaginatedListResponse) -> crate::lightning::util::persist::PageToken {
+	let mut inner_val = &mut PaginatedListResponse::get_native_mut_ref(this_ptr).next_page_token;
+	let mut local_inner_val = crate::lightning::util::persist::PageToken { inner: unsafe { (if inner_val.is_none() { core::ptr::null() } else { ObjOps::nonnull_ptr_to_inner( { (inner_val.as_ref().unwrap()) }) } as *const lightning::util::persist::PageToken<>) as *mut _ }, is_owned: false };
+	local_inner_val
+}
+/// A token that can be passed to the next call to continue pagination.
+///
+/// Is `None` if there are no more pages to retrieve.
+///
+/// Note that val (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[no_mangle]
+pub extern "C" fn PaginatedListResponse_set_next_page_token(this_ptr: &mut PaginatedListResponse, mut val: crate::lightning::util::persist::PageToken) {
+	let mut local_val = if val.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(val.take_inner()) } }) };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.next_page_token = local_val;
+}
+/// Constructs a new PaginatedListResponse given each field
+///
+/// Note that next_page_token_arg (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[must_use]
+#[no_mangle]
+pub extern "C" fn PaginatedListResponse_new(mut keys_arg: crate::c_types::derived::CVec_StrZ, mut next_page_token_arg: crate::lightning::util::persist::PageToken) -> PaginatedListResponse {
+	let mut local_keys_arg = Vec::new(); for mut item in keys_arg.into_rust().drain(..) { local_keys_arg.push( { item.into_string() }); };
+	let mut local_next_page_token_arg = if next_page_token_arg.inner.is_null() { None } else { Some( { *unsafe { Box::from_raw(next_page_token_arg.take_inner()) } }) };
+	PaginatedListResponse { inner: ObjOps::heap_alloc(nativePaginatedListResponse {
+		keys: local_keys_arg,
+		next_page_token: local_next_page_token_arg,
+	}), is_owned: true }
+}
+/// Get a string which allows debug introspection of a PaginatedListResponse object
+pub extern "C" fn PaginatedListResponse_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::util::persist::PaginatedListResponse }).into()}
+impl Clone for PaginatedListResponse {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativePaginatedListResponse>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn PaginatedListResponse_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativePaginatedListResponse) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the PaginatedListResponse
+pub extern "C" fn PaginatedListResponse_clone(orig: &PaginatedListResponse) -> PaginatedListResponse {
+	Clone::clone(orig)
+}
+/// Checks if two PaginatedListResponses contain equal inner contents.
+/// This ignores pointers and is_owned flags and looks at the values in fields.
+/// Two objects with NULL inner values will be considered "equal" here.
+#[no_mangle]
+pub extern "C" fn PaginatedListResponse_eq(a: &PaginatedListResponse, b: &PaginatedListResponse) -> bool {
+	if a.inner == b.inner { return true; }
+	if a.inner.is_null() || b.inner.is_null() { return false; }
+	if a.get_native_ref() == b.get_native_ref() { true } else { false }
+}
+/// Extends [`KVStoreSync`] with paginated key listing in reverse creation order.
+///
+/// While [`KVStoreSync::list`] returns all keys at once in arbitrary order, this trait adds a
+/// [`list_paginated`] method that returns keys in pages ordered from newest to oldest. This is
+/// useful when a namespace may contain a large number of keys that would be expensive to retrieve
+/// in a single call.
+///
+/// Namespace and key requirements are inherited from [`KVStoreSync`].
+///
+/// For an asynchronous version of this trait, see [`PaginatedKVStore`].
+///
+/// [`list_paginated`]: Self::list_paginated
+#[repr(C)]
+pub struct PaginatedKVStoreSync {
 	/// An opaque pointer which is passed to your function implementations as an argument.
 	/// This has no meaning in the LDK, and can be NULL or any other value.
 	pub this_arg: *mut c_void,
-	/// Returns *all* known keys as a list of `primary_namespace`, `secondary_namespace`, `key` tuples.
+	/// Returns a paginated list of keys that are stored under the given `secondary_namespace` in
+	/// `primary_namespace`, ordered from most recently created to least recently created.
 	///
-	/// This is useful for migrating data from [`KVStoreSync`] implementation to [`KVStoreSync`]
-	/// implementation.
+	/// Implementations must return keys in reverse creation order (newest first). How creation
+	/// order is tracked is implementation-defined (e.g., storing creation timestamps, using an
+	/// incrementing ID, or another mechanism). Creation order (not last-updated order) is used
+	/// to prevent race conditions during pagination: if keys were ordered by update time, a key
+	/// updated mid-pagination could shift position, causing it to be skipped or returned twice
+	/// across pages.
 	///
-	/// Must exhaustively return all entries known to the store to ensure no data is missed, but
-	/// may return the items in arbitrary order.
-	pub list_all_keys: extern "C" fn (this_arg: *const c_void) -> crate::c_types::derived::CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ,
+	/// If `page_token` is provided, listing continues from where the previous page left off.
+	/// If `None`, listing starts from the most recently created entry. The `next_page_token`
+	/// in the returned [`PaginatedListResponse`] can be passed to subsequent calls to fetch
+	/// the next page.
+	///
+	/// Implementations must generate a [`PageToken`] that encodes enough information to resume
+	/// listing from the correct position. Tokens must remain valid across  multiple calls within
+	/// a reasonable timeframe. If the entry referenced by a token has been  deleted,
+	/// implementations should resume from the next valid position rather than failing.
+	/// Tokens are scoped to a specific `(primary_namespace, secondary_namespace)` pair and should
+	/// not be used across different namespace pairs.
+	///
+	/// Returns an empty list if `primary_namespace` or `secondary_namespace` is unknown or if
+	/// there are no more keys to return.
+	///
+	/// Note that page_token (or a relevant inner pointer) may be NULL or all-0s to represent None
+	pub list_paginated: extern "C" fn (this_arg: *const c_void, primary_namespace: crate::c_types::Str, secondary_namespace: crate::c_types::Str, page_token: crate::lightning::util::persist::PageToken) -> crate::c_types::derived::CResult_PaginatedListResponseIOErrorZ,
 	/// Implementation of KVStoreSync for this object.
 	pub KVStoreSync: crate::lightning::util::persist::KVStoreSync,
-	/// Called, if set, after this MigratableKVStore has been cloned into a duplicate object.
-	/// The new MigratableKVStore is provided, and should be mutated as needed to perform a
+	/// Called, if set, after this PaginatedKVStoreSync has been cloned into a duplicate object.
+	/// The new PaginatedKVStoreSync is provided, and should be mutated as needed to perform a
 	/// deep copy of the object pointed to by this_arg or avoid any double-freeing.
-	pub cloned: Option<extern "C" fn (new_MigratableKVStore: &mut MigratableKVStore)>,
+	pub cloned: Option<extern "C" fn (new_PaginatedKVStoreSync: &mut PaginatedKVStoreSync)>,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
 }
-unsafe impl Send for MigratableKVStore {}
-unsafe impl Sync for MigratableKVStore {}
+unsafe impl Send for PaginatedKVStoreSync {}
+unsafe impl Sync for PaginatedKVStoreSync {}
 #[allow(unused)]
-pub(crate) fn MigratableKVStore_clone_fields(orig: &MigratableKVStore) -> MigratableKVStore {
-	MigratableKVStore {
+pub(crate) fn PaginatedKVStoreSync_clone_fields(orig: &PaginatedKVStoreSync) -> PaginatedKVStoreSync {
+	PaginatedKVStoreSync {
 		this_arg: orig.this_arg,
-		list_all_keys: Clone::clone(&orig.list_all_keys),
+		list_paginated: Clone::clone(&orig.list_paginated),
 		KVStoreSync: crate::lightning::util::persist::KVStoreSync_clone_fields(&orig.KVStoreSync),
 		cloned: Clone::clone(&orig.cloned),
 		free: Clone::clone(&orig.free),
 	}
 }
-impl lightning::util::persist::KVStoreSync for MigratableKVStore {
+impl lightning::util::persist::KVStoreSync for PaginatedKVStoreSync {
 	fn read(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str) -> Result<Vec<u8>, lightning::io::Error> {
 		let mut ret = (self.KVStoreSync.read)(self.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into());
 		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { item }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
@@ -363,7 +650,7 @@ impl lightning::util::persist::KVStoreSync for MigratableKVStore {
 		local_ret
 	}
 }
-impl lightning::util::persist::KVStoreSync for MigratableKVStoreRef {
+impl lightning::util::persist::KVStoreSync for PaginatedKVStoreSyncRef {
 	fn read(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str) -> Result<Vec<u8>, lightning::io::Error> {
 		let mut ret = (self.0.KVStoreSync.read)(self.0.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into());
 		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { item }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
@@ -387,25 +674,266 @@ impl lightning::util::persist::KVStoreSync for MigratableKVStoreRef {
 	}
 }
 #[no_mangle]
-/// Creates a copy of a MigratableKVStore
-pub extern "C" fn MigratableKVStore_clone(orig: &MigratableKVStore) -> MigratableKVStore {
-	let mut res = MigratableKVStore_clone_fields(orig);
+/// Creates a copy of a PaginatedKVStoreSync
+pub extern "C" fn PaginatedKVStoreSync_clone(orig: &PaginatedKVStoreSync) -> PaginatedKVStoreSync {
+	let mut res = PaginatedKVStoreSync_clone_fields(orig);
 	if let Some(f) = orig.cloned { (f)(&mut res) };
 	res
 }
-impl Clone for MigratableKVStore {
+impl Clone for PaginatedKVStoreSync {
 	fn clone(&self) -> Self {
-		MigratableKVStore_clone(self)
+		PaginatedKVStoreSync_clone(self)
 	}
 }
-impl Clone for MigratableKVStoreRef {
+impl Clone for PaginatedKVStoreSyncRef {
 	fn clone(&self) -> Self {
-		Self(MigratableKVStore_clone(&self.0))
+		Self(PaginatedKVStoreSync_clone(&self.0))
 	}
 }
 
-use lightning::util::persist::MigratableKVStore as rustMigratableKVStore;
-impl rustMigratableKVStore for MigratableKVStore {
+use lightning::util::persist::PaginatedKVStoreSync as rustPaginatedKVStoreSync;
+impl rustPaginatedKVStoreSync for PaginatedKVStoreSync {
+	fn list_paginated(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut page_token: Option<lightning::util::persist::PageToken>) -> Result<lightning::util::persist::PaginatedListResponse, lightning::io::Error> {
+		let mut local_page_token = crate::lightning::util::persist::PageToken { inner: if page_token.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((page_token.unwrap())) } }, is_owned: true };
+		let mut ret = (self.list_paginated)(self.this_arg, primary_namespace.into(), secondary_namespace.into(), local_page_token);
+		let mut local_ret = match ret.result_ok { true => Ok( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take_inner()) } }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+}
+
+pub struct PaginatedKVStoreSyncRef(PaginatedKVStoreSync);
+impl rustPaginatedKVStoreSync for PaginatedKVStoreSyncRef {
+	fn list_paginated(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut page_token: Option<lightning::util::persist::PageToken>) -> Result<lightning::util::persist::PaginatedListResponse, lightning::io::Error> {
+		let mut local_page_token = crate::lightning::util::persist::PageToken { inner: if page_token.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((page_token.unwrap())) } }, is_owned: true };
+		let mut ret = (self.0.list_paginated)(self.0.this_arg, primary_namespace.into(), secondary_namespace.into(), local_page_token);
+		let mut local_ret = match ret.result_ok { true => Ok( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take_inner()) } }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+}
+
+// We're essentially a pointer already, or at least a set of pointers, so allow us to be used
+// directly as a Deref trait in higher-level structs:
+impl core::ops::Deref for PaginatedKVStoreSync {
+	type Target = PaginatedKVStoreSyncRef;
+	fn deref(&self) -> &Self::Target {
+		unsafe { &*(self as *const _ as *const PaginatedKVStoreSyncRef) }
+	}
+}
+impl core::ops::DerefMut for PaginatedKVStoreSync {
+	fn deref_mut(&mut self) -> &mut PaginatedKVStoreSyncRef {
+		unsafe { &mut *(self as *mut _ as *mut PaginatedKVStoreSyncRef) }
+	}
+}
+/// Calls the free function if one is set
+#[no_mangle]
+pub extern "C" fn PaginatedKVStoreSync_free(this_ptr: PaginatedKVStoreSync) { }
+impl Drop for PaginatedKVStoreSync {
+	fn drop(&mut self) {
+		if let Some(f) = self.free {
+			f(self.this_arg);
+		}
+	}
+}
+
+use lightning::util::persist::PaginatedKVStoreSyncWrapper as nativePaginatedKVStoreSyncWrapperImport;
+pub(crate) type nativePaginatedKVStoreSyncWrapper = nativePaginatedKVStoreSyncWrapperImport<crate::lightning::util::persist::PaginatedKVStoreSync, >;
+
+/// A wrapper around a [`PaginatedKVStoreSync`] that implements the [`PaginatedKVStore`] trait.
+/// It is not necessary to use this type directly.
+#[must_use]
+#[repr(C)]
+pub struct PaginatedKVStoreSyncWrapper {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativePaginatedKVStoreSyncWrapper,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for PaginatedKVStoreSyncWrapper {
+	type Target = nativePaginatedKVStoreSyncWrapper;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for PaginatedKVStoreSyncWrapper { }
+unsafe impl core::marker::Sync for PaginatedKVStoreSyncWrapper { }
+impl Drop for PaginatedKVStoreSyncWrapper {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativePaginatedKVStoreSyncWrapper>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the PaginatedKVStoreSyncWrapper, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn PaginatedKVStoreSyncWrapper_free(this_obj: PaginatedKVStoreSyncWrapper) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn PaginatedKVStoreSyncWrapper_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativePaginatedKVStoreSyncWrapper) };
+}
+#[allow(unused)]
+impl PaginatedKVStoreSyncWrapper {
+	pub(crate) fn get_native_ref(&self) -> &'static nativePaginatedKVStoreSyncWrapper {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativePaginatedKVStoreSyncWrapper {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativePaginatedKVStoreSyncWrapper {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+#[no_mangle]
+pub extern "C" fn PaginatedKVStoreSyncWrapper_get_a(this_ptr: &PaginatedKVStoreSyncWrapper) -> *const crate::lightning::util::persist::PaginatedKVStoreSync {
+	let mut inner_val = &mut PaginatedKVStoreSyncWrapper::get_native_mut_ref(this_ptr).0;
+	inner_val
+}
+#[no_mangle]
+pub extern "C" fn PaginatedKVStoreSyncWrapper_set_a(this_ptr: &mut PaginatedKVStoreSyncWrapper, mut val: crate::lightning::util::persist::PaginatedKVStoreSync) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.0 = val;
+}
+/// Constructs a new PaginatedKVStoreSyncWrapper given each field
+#[must_use]
+#[no_mangle]
+pub extern "C" fn PaginatedKVStoreSyncWrapper_new(mut a_arg: crate::lightning::util::persist::PaginatedKVStoreSync) -> PaginatedKVStoreSyncWrapper {
+	PaginatedKVStoreSyncWrapper { inner: ObjOps::heap_alloc(lightning::util::persist::PaginatedKVStoreSyncWrapper (
+		a_arg,
+	)), is_owned: true }
+}
+impl Clone for PaginatedKVStoreSyncWrapper {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativePaginatedKVStoreSyncWrapper>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn PaginatedKVStoreSyncWrapper_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativePaginatedKVStoreSyncWrapper) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the PaginatedKVStoreSyncWrapper
+pub extern "C" fn PaginatedKVStoreSyncWrapper_clone(orig: &PaginatedKVStoreSyncWrapper) -> PaginatedKVStoreSyncWrapper {
+	Clone::clone(orig)
+}
+/// Provides additional interface methods that are required for [`KVStoreSync`]-to-[`KVStoreSync`]
+/// data migration.
+#[repr(C)]
+pub struct MigratableKVStoreSync {
+	/// An opaque pointer which is passed to your function implementations as an argument.
+	/// This has no meaning in the LDK, and can be NULL or any other value.
+	pub this_arg: *mut c_void,
+	/// Returns *all* known keys as a list of `primary_namespace`, `secondary_namespace`, `key` tuples.
+	///
+	/// This is useful for migrating data from [`KVStoreSync`] implementation to [`KVStoreSync`]
+	/// implementation.
+	///
+	/// Must exhaustively return all entries known to the store to ensure no data is missed, but
+	/// may return the items in arbitrary order.
+	pub list_all_keys: extern "C" fn (this_arg: *const c_void) -> crate::c_types::derived::CResult_CVec_C3Tuple_StrStrStrZZIOErrorZ,
+	/// Implementation of KVStoreSync for this object.
+	pub KVStoreSync: crate::lightning::util::persist::KVStoreSync,
+	/// Called, if set, after this MigratableKVStoreSync has been cloned into a duplicate object.
+	/// The new MigratableKVStoreSync is provided, and should be mutated as needed to perform a
+	/// deep copy of the object pointed to by this_arg or avoid any double-freeing.
+	pub cloned: Option<extern "C" fn (new_MigratableKVStoreSync: &mut MigratableKVStoreSync)>,
+	/// Frees any resources associated with this object given its this_arg pointer.
+	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
+}
+unsafe impl Send for MigratableKVStoreSync {}
+unsafe impl Sync for MigratableKVStoreSync {}
+#[allow(unused)]
+pub(crate) fn MigratableKVStoreSync_clone_fields(orig: &MigratableKVStoreSync) -> MigratableKVStoreSync {
+	MigratableKVStoreSync {
+		this_arg: orig.this_arg,
+		list_all_keys: Clone::clone(&orig.list_all_keys),
+		KVStoreSync: crate::lightning::util::persist::KVStoreSync_clone_fields(&orig.KVStoreSync),
+		cloned: Clone::clone(&orig.cloned),
+		free: Clone::clone(&orig.free),
+	}
+}
+impl lightning::util::persist::KVStoreSync for MigratableKVStoreSync {
+	fn read(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str) -> Result<Vec<u8>, lightning::io::Error> {
+		let mut ret = (self.KVStoreSync.read)(self.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into());
+		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { item }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+	fn write(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str, mut buf: Vec<u8>) -> Result<(), lightning::io::Error> {
+		let mut local_buf = Vec::new(); for mut item in buf.drain(..) { local_buf.push( { item }); };
+		let mut ret = (self.KVStoreSync.write)(self.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into(), local_buf.into());
+		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+	fn remove(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str, mut lazy: bool) -> Result<(), lightning::io::Error> {
+		let mut ret = (self.KVStoreSync.remove)(self.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into(), lazy);
+		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+	fn list(&self, mut primary_namespace: &str, mut secondary_namespace: &str) -> Result<Vec<String>, lightning::io::Error> {
+		let mut ret = (self.KVStoreSync.list)(self.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into());
+		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { item.into_string() }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+}
+impl lightning::util::persist::KVStoreSync for MigratableKVStoreSyncRef {
+	fn read(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str) -> Result<Vec<u8>, lightning::io::Error> {
+		let mut ret = (self.0.KVStoreSync.read)(self.0.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into());
+		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { item }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+	fn write(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str, mut buf: Vec<u8>) -> Result<(), lightning::io::Error> {
+		let mut local_buf = Vec::new(); for mut item in buf.drain(..) { local_buf.push( { item }); };
+		let mut ret = (self.0.KVStoreSync.write)(self.0.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into(), local_buf.into());
+		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+	fn remove(&self, mut primary_namespace: &str, mut secondary_namespace: &str, mut key: &str, mut lazy: bool) -> Result<(), lightning::io::Error> {
+		let mut ret = (self.0.KVStoreSync.remove)(self.0.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into(), key.into(), lazy);
+		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+	fn list(&self, mut primary_namespace: &str, mut secondary_namespace: &str) -> Result<Vec<String>, lightning::io::Error> {
+		let mut ret = (self.0.KVStoreSync.list)(self.0.KVStoreSync.this_arg, primary_namespace.into(), secondary_namespace.into());
+		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { item.into_string() }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
+		local_ret
+	}
+}
+#[no_mangle]
+/// Creates a copy of a MigratableKVStoreSync
+pub extern "C" fn MigratableKVStoreSync_clone(orig: &MigratableKVStoreSync) -> MigratableKVStoreSync {
+	let mut res = MigratableKVStoreSync_clone_fields(orig);
+	if let Some(f) = orig.cloned { (f)(&mut res) };
+	res
+}
+impl Clone for MigratableKVStoreSync {
+	fn clone(&self) -> Self {
+		MigratableKVStoreSync_clone(self)
+	}
+}
+impl Clone for MigratableKVStoreSyncRef {
+	fn clone(&self) -> Self {
+		Self(MigratableKVStoreSync_clone(&self.0))
+	}
+}
+
+use lightning::util::persist::MigratableKVStoreSync as rustMigratableKVStoreSync;
+impl rustMigratableKVStoreSync for MigratableKVStoreSync {
 	fn list_all_keys(&self) -> Result<Vec<(String, String, String)>, lightning::io::Error> {
 		let mut ret = (self.list_all_keys)(self.this_arg);
 		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1, mut orig_ret_0_0_2) = item.to_rust(); let mut local_ret_0_0 = (orig_ret_0_0_0.into_string(), orig_ret_0_0_1.into_string(), orig_ret_0_0_2.into_string()); local_ret_0_0 }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
@@ -413,8 +941,8 @@ impl rustMigratableKVStore for MigratableKVStore {
 	}
 }
 
-pub struct MigratableKVStoreRef(MigratableKVStore);
-impl rustMigratableKVStore for MigratableKVStoreRef {
+pub struct MigratableKVStoreSyncRef(MigratableKVStoreSync);
+impl rustMigratableKVStoreSync for MigratableKVStoreSyncRef {
 	fn list_all_keys(&self) -> Result<Vec<(String, String, String)>, lightning::io::Error> {
 		let mut ret = (self.0.list_all_keys)(self.0.this_arg);
 		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1, mut orig_ret_0_0_2) = item.to_rust(); let mut local_ret_0_0 = (orig_ret_0_0_0.into_string(), orig_ret_0_0_1.into_string(), orig_ret_0_0_2.into_string()); local_ret_0_0 }); }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).to_rust() })};
@@ -424,21 +952,21 @@ impl rustMigratableKVStore for MigratableKVStoreRef {
 
 // We're essentially a pointer already, or at least a set of pointers, so allow us to be used
 // directly as a Deref trait in higher-level structs:
-impl core::ops::Deref for MigratableKVStore {
-	type Target = MigratableKVStoreRef;
+impl core::ops::Deref for MigratableKVStoreSync {
+	type Target = MigratableKVStoreSyncRef;
 	fn deref(&self) -> &Self::Target {
-		unsafe { &*(self as *const _ as *const MigratableKVStoreRef) }
+		unsafe { &*(self as *const _ as *const MigratableKVStoreSyncRef) }
 	}
 }
-impl core::ops::DerefMut for MigratableKVStore {
-	fn deref_mut(&mut self) -> &mut MigratableKVStoreRef {
-		unsafe { &mut *(self as *mut _ as *mut MigratableKVStoreRef) }
+impl core::ops::DerefMut for MigratableKVStoreSync {
+	fn deref_mut(&mut self) -> &mut MigratableKVStoreSyncRef {
+		unsafe { &mut *(self as *mut _ as *mut MigratableKVStoreSyncRef) }
 	}
 }
 /// Calls the free function if one is set
 #[no_mangle]
-pub extern "C" fn MigratableKVStore_free(this_ptr: MigratableKVStore) { }
-impl Drop for MigratableKVStore {
+pub extern "C" fn MigratableKVStoreSync_free(this_ptr: MigratableKVStoreSync) { }
+impl Drop for MigratableKVStoreSync {
 	fn drop(&mut self) {
 		if let Some(f) = self.free {
 			f(self.this_arg);
@@ -454,17 +982,17 @@ impl Drop for MigratableKVStore {
 /// Will abort and return an error if any IO operation fails. Note that in this case the
 /// `target_store` might get left in an intermediate state.
 #[no_mangle]
-pub extern "C" fn migrate_kv_store_data(source_store: &mut crate::lightning::util::persist::MigratableKVStore, target_store: &mut crate::lightning::util::persist::MigratableKVStore) -> crate::c_types::derived::CResult_NoneIOErrorZ {
-	let mut ret = lightning::util::persist::migrate_kv_store_data::<crate::lightning::util::persist::MigratableKVStore, crate::lightning::util::persist::MigratableKVStore, >(source_store, target_store);
+pub extern "C" fn migrate_kv_store_data(source_store: &mut crate::lightning::util::persist::MigratableKVStoreSync, target_store: &mut crate::lightning::util::persist::MigratableKVStoreSync) -> crate::c_types::derived::CResult_NoneIOErrorZ {
+	let mut ret = lightning::util::persist::migrate_kv_store_data::<crate::lightning::util::persist::MigratableKVStoreSync, crate::lightning::util::persist::MigratableKVStoreSync, >(source_store, target_store);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
 }
 
 /// Read previously persisted [`ChannelMonitor`]s from the store.
 #[no_mangle]
-pub extern "C" fn read_channel_monitors(mut kv_store: crate::lightning::util::persist::KVStoreSync, mut entropy_source: crate::lightning::sign::EntropySource, mut signer_provider: crate::lightning::sign::SignerProvider) -> crate::c_types::derived::CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
+pub extern "C" fn read_channel_monitors(mut kv_store: crate::lightning::util::persist::KVStoreSync, mut entropy_source: crate::lightning::sign::EntropySource, mut signer_provider: crate::lightning::sign::SignerProvider) -> crate::c_types::derived::CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
 	let mut ret = lightning::util::persist::read_channel_monitors::<crate::lightning::util::persist::KVStoreSync, crate::lightning::sign::EntropySource, crate::lightning::sign::SignerProvider, >(kv_store, entropy_source, signer_provider);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = item; let mut local_ret_0_0 = (crate::c_types::ThirtyTwoBytes { data: *orig_ret_0_0_0.as_ref() }, crate::lightning::chain::channelmonitor::ChannelMonitor { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = item; let mut local_ret_0_0 = (crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(orig_ret_0_0_0), is_owned: true }, crate::lightning::chain::channelmonitor::ChannelMonitor { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
 }
 
@@ -534,15 +1062,6 @@ pub(crate) type nativeMonitorUpdatingPersister = nativeMonitorUpdatingPersisterI
 /// [`MonitorUpdatingPersister::read_all_channel_monitors_with_updates`]. Alternatively, users can
 /// list channel monitors themselves and load channels individually using
 /// [`MonitorUpdatingPersister::read_channel_monitor_with_updates`].
-///
-/// ## EXTREMELY IMPORTANT
-///
-/// It is extremely important that your [`KVStoreSync::read`] implementation uses the
-/// [`io::ErrorKind::NotFound`] variant correctly: that is, when a file is not found, and _only_ in
-/// that circumstance (not when there is really a permissions error, for example). This is because
-/// neither channel monitor reading function lists updates. Instead, either reads the monitor, and
-/// using its stored `update_id`, synthesizes update storage keys, and tries them in sequence until
-/// one is not found. All _other_ errors will be bubbled up in the function's [`Result`].
 ///
 /// # Pruning stale channel updates
 ///
@@ -639,23 +1158,15 @@ pub extern "C" fn MonitorUpdatingPersister_new(mut kv_store: crate::lightning::u
 }
 
 /// Reads all stored channel monitors, along with any stored updates for them.
-///
-/// It is extremely important that your [`KVStoreSync::read`] implementation uses the
-/// [`io::ErrorKind::NotFound`] variant correctly. For more information, please see the
-/// documentation for [`MonitorUpdatingPersister`].
 #[must_use]
 #[no_mangle]
-pub extern "C" fn MonitorUpdatingPersister_read_all_channel_monitors_with_updates(this_arg: &crate::lightning::util::persist::MonitorUpdatingPersister) -> crate::c_types::derived::CResult_CVec_C2Tuple_ThirtyTwoBytesChannelMonitorZZIOErrorZ {
+pub extern "C" fn MonitorUpdatingPersister_read_all_channel_monitors_with_updates(this_arg: &crate::lightning::util::persist::MonitorUpdatingPersister) -> crate::c_types::derived::CResult_CVec_C2Tuple_BlockLocatorChannelMonitorZZIOErrorZ {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.read_all_channel_monitors_with_updates();
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = item; let mut local_ret_0_0 = (crate::c_types::ThirtyTwoBytes { data: *orig_ret_0_0_0.as_ref() }, crate::lightning::chain::channelmonitor::ChannelMonitor { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = item; let mut local_ret_0_0 = (crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(orig_ret_0_0_0), is_owned: true }, crate::lightning::chain::channelmonitor::ChannelMonitor { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
 }
 
 /// Read a single channel monitor, along with any stored updates for it.
-///
-/// It is extremely important that your [`KVStoreSync::read`] implementation uses the
-/// [`io::ErrorKind::NotFound`] variant correctly. For more information, please see the
-/// documentation for [`MonitorUpdatingPersister`].
 ///
 /// For `monitor_key`, channel storage keys can be the channel's funding [`OutPoint`], with an
 /// underscore `_` between txid and index for v1 channels. For example, given:
@@ -672,9 +1183,9 @@ pub extern "C" fn MonitorUpdatingPersister_read_all_channel_monitors_with_update
 /// function to accomplish this. Take care to limit the number of parallel readers.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn MonitorUpdatingPersister_read_channel_monitor_with_updates(this_arg: &crate::lightning::util::persist::MonitorUpdatingPersister, mut monitor_key: crate::c_types::Str) -> crate::c_types::derived::CResult_C2Tuple_ThirtyTwoBytesChannelMonitorZIOErrorZ {
+pub extern "C" fn MonitorUpdatingPersister_read_channel_monitor_with_updates(this_arg: &crate::lightning::util::persist::MonitorUpdatingPersister, mut monitor_key: crate::c_types::Str) -> crate::c_types::derived::CResult_C2Tuple_BlockLocatorChannelMonitorZIOErrorZ {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.read_channel_monitor_with_updates(monitor_key.into_str());
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_ret_0_0, mut orig_ret_0_1) = o; let mut local_ret_0 = (crate::c_types::ThirtyTwoBytes { data: *orig_ret_0_0.as_ref() }, crate::lightning::chain::channelmonitor::ChannelMonitor { inner: ObjOps::heap_alloc(orig_ret_0_1), is_owned: true }).into(); local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let (mut orig_ret_0_0, mut orig_ret_0_1) = o; let mut local_ret_0 = (crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(orig_ret_0_0), is_owned: true }, crate::lightning::chain::channelmonitor::ChannelMonitor { inner: ObjOps::heap_alloc(orig_ret_0_1), is_owned: true }).into(); local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
 }
 
@@ -1016,6 +1527,15 @@ pub extern "C" fn UpdateName_set_a(this_ptr: &mut UpdateName, mut val: u64) {
 /// Get a string which allows debug introspection of a UpdateName object
 pub extern "C" fn UpdateName_debug_str_void(o: *const c_void) -> Str {
 	alloc::format!("{:?}", unsafe { o as *const crate::lightning::util::persist::UpdateName }).into()}
+/// Checks if two UpdateNames contain equal inner contents.
+/// This ignores pointers and is_owned flags and looks at the values in fields.
+/// Two objects with NULL inner values will be considered "equal" here.
+#[no_mangle]
+pub extern "C" fn UpdateName_eq(a: &UpdateName, b: &UpdateName) -> bool {
+	if a.inner == b.inner { return true; }
+	if a.inner.is_null() || b.inner.is_null() { return false; }
+	if a.get_native_ref() == b.get_native_ref() { true } else { false }
+}
 /// Constructs an [`UpdateName`], after verifying that an update sequence ID
 /// can be derived from the given `name`.
 #[must_use]

@@ -242,6 +242,8 @@ impl Future {
 }
 /// Registers a callback to be called upon completion of this future. If the future has already
 /// completed, the callback will be called immediately.
+///
+/// Note that callbacks *must not* reenter this [`Future`] or the corresponding [`Notifier`].
 #[no_mangle]
 pub extern "C" fn Future_register_callback_fn(this_arg: &crate::lightning::util::wakers::Future, mut callback: crate::lightning::util::wakers::FutureCallback) {
 	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.register_callback_fn(callback)
@@ -329,32 +331,6 @@ impl Sleeper {
 #[no_mangle]
 pub extern "C" fn Sleeper_from_single_future(future: &crate::lightning::util::wakers::Future) -> crate::lightning::util::wakers::Sleeper {
 	let mut ret = lightning::util::wakers::Sleeper::from_single_future(future.get_native_ref());
-	crate::lightning::util::wakers::Sleeper { inner: ObjOps::heap_alloc(ret), is_owned: true }
-}
-
-/// Constructs a new sleeper from two futures, allowing blocking on both at once.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn Sleeper_from_two_futures(fut_a: &crate::lightning::util::wakers::Future, fut_b: &crate::lightning::util::wakers::Future) -> crate::lightning::util::wakers::Sleeper {
-	let mut ret = lightning::util::wakers::Sleeper::from_two_futures(fut_a.get_native_ref(), fut_b.get_native_ref());
-	crate::lightning::util::wakers::Sleeper { inner: ObjOps::heap_alloc(ret), is_owned: true }
-}
-
-/// Constructs a new sleeper from three futures, allowing blocking on all three at once.
-///
-#[must_use]
-#[no_mangle]
-pub extern "C" fn Sleeper_from_three_futures(fut_a: &crate::lightning::util::wakers::Future, fut_b: &crate::lightning::util::wakers::Future, fut_c: &crate::lightning::util::wakers::Future) -> crate::lightning::util::wakers::Sleeper {
-	let mut ret = lightning::util::wakers::Sleeper::from_three_futures(fut_a.get_native_ref(), fut_b.get_native_ref(), fut_c.get_native_ref());
-	crate::lightning::util::wakers::Sleeper { inner: ObjOps::heap_alloc(ret), is_owned: true }
-}
-
-/// Constructs a new sleeper from four futures, allowing blocking on all four at once.
-///
-#[must_use]
-#[no_mangle]
-pub extern "C" fn Sleeper_from_four_futures(fut_a: &crate::lightning::util::wakers::Future, fut_b: &crate::lightning::util::wakers::Future, fut_c: &crate::lightning::util::wakers::Future, fut_d: &crate::lightning::util::wakers::Future) -> crate::lightning::util::wakers::Sleeper {
-	let mut ret = lightning::util::wakers::Sleeper::from_four_futures(fut_a.get_native_ref(), fut_b.get_native_ref(), fut_c.get_native_ref(), fut_d.get_native_ref());
 	crate::lightning::util::wakers::Sleeper { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 

@@ -136,31 +136,42 @@ pub extern "C" fn BlindedMessagePath_read(ser: crate::c_types::u8slice) -> crate
 	local_res
 }
 /// Create a one-hop blinded path for a message.
+///
+/// `compact_padding` selects between space-inefficient padding which better hides contents and
+/// a space-constrained padding which does very little to hide the contents, especially for the
+/// last hop. It should only be set when the blinded path needs to be as compact as possible.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn BlindedMessagePath_one_hop(mut recipient_node_id: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut context: crate::lightning::blinded_path::message::MessageContext, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::lightning::blinded_path::message::BlindedMessagePath {
-	let mut ret = lightning::blinded_path::message::BlindedMessagePath::one_hop(recipient_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, context.into_native(), entropy_source, secp256k1::global::SECP256K1);
+pub extern "C" fn BlindedMessagePath_one_hop(mut recipient_node_id: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut context: crate::lightning::blinded_path::message::MessageContext, mut compact_padding: bool, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::lightning::blinded_path::message::BlindedMessagePath {
+	let mut ret = lightning::blinded_path::message::BlindedMessagePath::one_hop(recipient_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, context.into_native(), compact_padding, entropy_source, secp256k1::global::SECP256K1);
 	crate::lightning::blinded_path::message::BlindedMessagePath { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 /// Create a path for an onion message, to be forwarded along `node_pks`.
+///
+/// `compact_padding` selects between space-inefficient padding which better hides contents and
+/// a space-constrained padding which does very little to hide the contents, especially for the
+/// last hop. It should only be set when the blinded path needs to be as compact as possible.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn BlindedMessagePath_new(mut intermediate_nodes: crate::c_types::derived::CVec_MessageForwardNodeZ, mut recipient_node_id: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut context: crate::lightning::blinded_path::message::MessageContext, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::lightning::blinded_path::message::BlindedMessagePath {
+pub extern "C" fn BlindedMessagePath_new(mut intermediate_nodes: crate::c_types::derived::CVec_MessageForwardNodeZ, mut recipient_node_id: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut context: crate::lightning::blinded_path::message::MessageContext, mut compact_padding: bool, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::lightning::blinded_path::message::BlindedMessagePath {
 	let mut local_intermediate_nodes = Vec::new(); for mut item in intermediate_nodes.into_rust().drain(..) { local_intermediate_nodes.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = lightning::blinded_path::message::BlindedMessagePath::new(&local_intermediate_nodes[..], recipient_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, context.into_native(), entropy_source, secp256k1::global::SECP256K1);
+	let mut ret = lightning::blinded_path::message::BlindedMessagePath::new(&local_intermediate_nodes[..], recipient_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, context.into_native(), compact_padding, entropy_source, secp256k1::global::SECP256K1);
 	crate::lightning::blinded_path::message::BlindedMessagePath { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 /// Same as [`BlindedMessagePath::new`], but allows specifying a number of dummy hops.
 ///
-/// Note:
-/// At most [`MAX_DUMMY_HOPS_COUNT`] dummy hops can be added to the blinded path.
+/// `compact_padding` selects between space-inefficient padding which better hides contents and
+/// a space-constrained padding which does very little to hide the contents, especially for the
+/// last hop. It should only be set when the blinded path needs to be as compact as possible.
+///
+/// Note: At most [`MAX_DUMMY_HOPS_COUNT`] dummy hops can be added to the blinded path.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn BlindedMessagePath_new_with_dummy_hops(mut intermediate_nodes: crate::c_types::derived::CVec_MessageForwardNodeZ, mut recipient_node_id: crate::c_types::PublicKey, mut dummy_hop_count: usize, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut context: crate::lightning::blinded_path::message::MessageContext, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::lightning::blinded_path::message::BlindedMessagePath {
+pub extern "C" fn BlindedMessagePath_new_with_dummy_hops(mut intermediate_nodes: crate::c_types::derived::CVec_MessageForwardNodeZ, mut recipient_node_id: crate::c_types::PublicKey, mut dummy_hop_count: usize, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut context: crate::lightning::blinded_path::message::MessageContext, mut compact_padding: bool, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::lightning::blinded_path::message::BlindedMessagePath {
 	let mut local_intermediate_nodes = Vec::new(); for mut item in intermediate_nodes.into_rust().drain(..) { local_intermediate_nodes.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = lightning::blinded_path::message::BlindedMessagePath::new_with_dummy_hops(&local_intermediate_nodes[..], recipient_node_id.into_rust(), dummy_hop_count, *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, context.into_native(), entropy_source, secp256k1::global::SECP256K1);
+	let mut ret = lightning::blinded_path::message::BlindedMessagePath::new_with_dummy_hops(&local_intermediate_nodes[..], recipient_node_id.into_rust(), dummy_hop_count, *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, context.into_native(), compact_padding, entropy_source, secp256k1::global::SECP256K1);
 	crate::lightning::blinded_path::message::BlindedMessagePath { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -371,6 +382,22 @@ pub extern "C" fn NextMessageHop_hash(o: &NextMessageHop) -> u64 {
 #[no_mangle]
 pub extern "C" fn NextMessageHop_eq(a: &NextMessageHop, b: &NextMessageHop) -> bool {
 	if &a.to_native() == &b.to_native() { true } else { false }
+}
+#[no_mangle]
+/// Serialize the NextMessageHop object into a byte array which can be read by NextMessageHop_read
+pub extern "C" fn NextMessageHop_write(obj: &crate::lightning::blinded_path::message::NextMessageHop) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(&unsafe { &*obj }.to_native())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn NextMessageHop_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	NextMessageHop_write(unsafe { &*(obj as *const NextMessageHop) })
+}
+#[no_mangle]
+/// Read a NextMessageHop from a byte array, created by NextMessageHop_write
+pub extern "C" fn NextMessageHop_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_NextMessageHopDecodeErrorZ {
+	let res: Result<lightning::blinded_path::message::NextMessageHop, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::blinded_path::message::NextMessageHop::native_into(o) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	local_res
 }
 
 use lightning::blinded_path::message::MessageForwardNode as nativeMessageForwardNodeImport;
@@ -727,6 +754,27 @@ pub enum OffersContext {
 		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 		/// [`Offer`]: crate::offers::offer::Offer
 		nonce: crate::lightning::offers::nonce::Nonce,
+		/// Additional data about this payment which is not used in LDK and can be used for any
+		/// purpose.
+		///
+		/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+		/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+		/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+		/// them with the payment.
+		///
+		/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+		/// This allows for several types of metadata to be stored attached to a single payment. In the
+		/// future some optional features of LDK may use some keys. For the sake of conflict
+		/// reduction, those features will attempt to use keys in the range 128-256.
+		///
+		/// Note that because this is included in the payment onion, its size must be tightly
+		/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+		/// limited routing options as size increases). Further, any data placed here will increase
+		/// the size of the offer which may make it difficult to fit in QR codes.
+		///
+		/// [`RecipientOnionFields::payment_metadata`]: crate::ln::outbound_payment::RecipientOnionFields::payment_metadata
+		/// [`Bolt11Invoice::payment_metadata`]: lightning_invoice::Bolt11Invoice::payment_metadata
+		payment_metadata: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ,
 	},
 	/// Context used by a [`BlindedMessagePath`] within the [`Offer`] of an async recipient.
 	///
@@ -763,29 +811,51 @@ pub enum OffersContext {
 		/// Useful to timeout async recipients that are no longer supported as clients.
 		path_absolute_expiry: u64,
 	},
-	/// Context used by a [`BlindedMessagePath`] within a [`Refund`] or as a reply path for an
-	/// [`InvoiceRequest`].
+	/// Context used by a [`BlindedMessagePath`] within a [`Refund`].
 	///
 	/// This variant is intended to be received when handling a [`Bolt12Invoice`] or an
 	/// [`InvoiceError`].
 	///
 	/// [`Refund`]: crate::offers::refund::Refund
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
+	OutboundPaymentForRefund {
+		/// Payment ID used when creating a [`Refund`].
+		///
+		/// When a [`Bolt12Invoice`] is received, the payment id recovered from its payer metadata
+		/// must equal this one, confirming the invoice arrived over the blinded path included in the
+		/// refund for this payment. Without that check, an attacker holding that path could deliver
+		/// a different payment's invoice over it, and our paying it would reveal that both payments
+		/// came from us. That the invoice is for a refund we created is verified by
+		/// [`Bolt12Invoice::verify_using_metadata`] using its payer metadata.
+		///
+		/// [`Refund`]: crate::offers::refund::Refund
+		/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+		/// [`Bolt12Invoice::verify_using_metadata`]: crate::offers::invoice::Bolt12Invoice::verify_using_metadata
+		payment_id: crate::c_types::ThirtyTwoBytes,
+	},
+	/// Context used by a [`BlindedMessagePath`] as a reply path for an [`InvoiceRequest`].
+	///
+	/// This variant is intended to be received when handling a [`Bolt12Invoice`] or an
+	/// [`InvoiceError`].
+	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
-	OutboundPayment {
-		/// Payment ID used when creating a [`Refund`] or [`InvoiceRequest`].
+	OutboundPaymentForOffer {
+		/// Payment ID used when creating an [`InvoiceRequest`].
 		///
-		/// [`Refund`]: crate::offers::refund::Refund
+		/// When a [`Bolt12Invoice`] is received, the payment id recovered from its payer metadata
+		/// must equal this one, confirming the invoice arrived over the reply path created for this
+		/// payment. Without that check, an attacker holding this reply path could deliver a
+		/// different payment's invoice over it, and our paying it would reveal that both payments
+		/// came from us. That the invoice is for an invoice request we created is verified by
+		/// [`Bolt12Invoice::verify_using_metadata`] using its payer metadata.
+		///
 		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
-		payment_id: crate::c_types::ThirtyTwoBytes,
-		/// A nonce used for authenticating that a [`Bolt12Invoice`] is for a valid [`Refund`] or
-		/// [`InvoiceRequest`] and for deriving their signing keys.
-		///
 		/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
-		/// [`Refund`]: crate::offers::refund::Refund
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
-		nonce: crate::lightning::offers::nonce::Nonce,
+		/// [`Bolt12Invoice::verify_using_metadata`]: crate::offers::invoice::Bolt12Invoice::verify_using_metadata
+		payment_id: crate::c_types::ThirtyTwoBytes,
 	},
 	/// Context used by a [`BlindedMessagePath`] as a reply path for a [`Bolt12Invoice`].
 	///
@@ -807,10 +877,13 @@ impl OffersContext {
 	#[allow(unused)]
 	pub(crate) fn to_native(&self) -> nativeOffersContext {
 		match self {
-			OffersContext::InvoiceRequest {ref nonce, } => {
+			OffersContext::InvoiceRequest {ref nonce, ref payment_metadata, } => {
 				let mut nonce_nonref = Clone::clone(nonce);
+				let mut payment_metadata_nonref = Clone::clone(payment_metadata);
+				let mut local_payment_metadata_nonref = { /*payment_metadata_nonref*/ let payment_metadata_nonref_opt = payment_metadata_nonref; if payment_metadata_nonref_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_nonref_0 = { payment_metadata_nonref_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_payment_metadata_nonref_0_0_0, mut orig_payment_metadata_nonref_0_0_1) = item.to_rust(); let mut local_orig_payment_metadata_nonref_0_0_1 = Vec::new(); for mut item in orig_payment_metadata_nonref_0_0_1.into_rust().drain(..) { local_orig_payment_metadata_nonref_0_0_1.push( { item }); }; let mut local_payment_metadata_nonref_0_0 = (orig_payment_metadata_nonref_0_0_0, local_orig_payment_metadata_nonref_0_0_1); local_payment_metadata_nonref_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_payment_metadata_nonref_0 }})} };
 				nativeOffersContext::InvoiceRequest {
 					nonce: *unsafe { Box::from_raw(nonce_nonref.take_inner()) },
+					payment_metadata: local_payment_metadata_nonref,
 				}
 			},
 			OffersContext::StaticInvoiceRequested {ref recipient_id, ref invoice_slot, ref path_absolute_expiry, } => {
@@ -824,12 +897,16 @@ impl OffersContext {
 					path_absolute_expiry: core::time::Duration::from_secs(path_absolute_expiry_nonref),
 				}
 			},
-			OffersContext::OutboundPayment {ref payment_id, ref nonce, } => {
+			OffersContext::OutboundPaymentForRefund {ref payment_id, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
-				let mut nonce_nonref = Clone::clone(nonce);
-				nativeOffersContext::OutboundPayment {
+				nativeOffersContext::OutboundPaymentForRefund {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id_nonref.data),
-					nonce: *unsafe { Box::from_raw(nonce_nonref.take_inner()) },
+				}
+			},
+			OffersContext::OutboundPaymentForOffer {ref payment_id, } => {
+				let mut payment_id_nonref = Clone::clone(payment_id);
+				nativeOffersContext::OutboundPaymentForOffer {
+					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id_nonref.data),
 				}
 			},
 			OffersContext::InboundPayment {ref payment_hash, } => {
@@ -843,9 +920,11 @@ impl OffersContext {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> nativeOffersContext {
 		match self {
-			OffersContext::InvoiceRequest {mut nonce, } => {
+			OffersContext::InvoiceRequest {mut nonce, mut payment_metadata, } => {
+				let mut local_payment_metadata = { /*payment_metadata*/ let payment_metadata_opt = payment_metadata; if payment_metadata_opt.is_none() { None } else { Some({ { let mut local_payment_metadata_0 = { payment_metadata_opt.take() }.into_rust().drain(..).map(|mut item|  { let (mut orig_payment_metadata_0_0_0, mut orig_payment_metadata_0_0_1) = item.to_rust(); let mut local_orig_payment_metadata_0_0_1 = Vec::new(); for mut item in orig_payment_metadata_0_0_1.into_rust().drain(..) { local_orig_payment_metadata_0_0_1.push( { item }); }; let mut local_payment_metadata_0_0 = (orig_payment_metadata_0_0_0, local_orig_payment_metadata_0_0_1); local_payment_metadata_0_0 }).collect::<alloc::collections::BTreeMap<_, _>>(); local_payment_metadata_0 }})} };
 				nativeOffersContext::InvoiceRequest {
 					nonce: *unsafe { Box::from_raw(nonce.take_inner()) },
+					payment_metadata: local_payment_metadata,
 				}
 			},
 			OffersContext::StaticInvoiceRequested {mut recipient_id, mut invoice_slot, mut path_absolute_expiry, } => {
@@ -856,10 +935,14 @@ impl OffersContext {
 					path_absolute_expiry: core::time::Duration::from_secs(path_absolute_expiry),
 				}
 			},
-			OffersContext::OutboundPayment {mut payment_id, mut nonce, } => {
-				nativeOffersContext::OutboundPayment {
+			OffersContext::OutboundPaymentForRefund {mut payment_id, } => {
+				nativeOffersContext::OutboundPaymentForRefund {
 					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id.data),
-					nonce: *unsafe { Box::from_raw(nonce.take_inner()) },
+				}
+			},
+			OffersContext::OutboundPaymentForOffer {mut payment_id, } => {
+				nativeOffersContext::OutboundPaymentForOffer {
+					payment_id: ::lightning::ln::channelmanager::PaymentId(payment_id.data),
 				}
 			},
 			OffersContext::InboundPayment {mut payment_hash, } => {
@@ -873,10 +956,13 @@ impl OffersContext {
 	pub(crate) fn from_native(native: &OffersContextImport) -> Self {
 		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeOffersContext) };
 		match native {
-			nativeOffersContext::InvoiceRequest {ref nonce, } => {
+			nativeOffersContext::InvoiceRequest {ref nonce, ref payment_metadata, } => {
 				let mut nonce_nonref = Clone::clone(nonce);
+				let mut payment_metadata_nonref = Clone::clone(payment_metadata);
+				let mut local_payment_metadata_nonref = if payment_metadata_nonref.is_none() { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None } else { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some( { let mut local_payment_metadata_nonref_0 = Vec::new(); for mut item in payment_metadata_nonref.unwrap().into_iter() { local_payment_metadata_nonref_0.push( { let (mut orig_payment_metadata_nonref_0_0_0, mut orig_payment_metadata_nonref_0_0_1) = item; let mut local_orig_payment_metadata_nonref_0_0_1 = Vec::new(); for mut item in orig_payment_metadata_nonref_0_0_1.drain(..) { local_orig_payment_metadata_nonref_0_0_1.push( { item }); }; let mut local_payment_metadata_nonref_0_0 = (orig_payment_metadata_nonref_0_0_0, local_orig_payment_metadata_nonref_0_0_1.into()).into(); local_payment_metadata_nonref_0_0 }); }; local_payment_metadata_nonref_0.into() }) };
 				OffersContext::InvoiceRequest {
 					nonce: crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce_nonref), is_owned: true },
+					payment_metadata: local_payment_metadata_nonref,
 				}
 			},
 			nativeOffersContext::StaticInvoiceRequested {ref recipient_id, ref invoice_slot, ref path_absolute_expiry, } => {
@@ -890,12 +976,16 @@ impl OffersContext {
 					path_absolute_expiry: path_absolute_expiry_nonref.as_secs(),
 				}
 			},
-			nativeOffersContext::OutboundPayment {ref payment_id, ref nonce, } => {
+			nativeOffersContext::OutboundPaymentForRefund {ref payment_id, } => {
 				let mut payment_id_nonref = Clone::clone(payment_id);
-				let mut nonce_nonref = Clone::clone(nonce);
-				OffersContext::OutboundPayment {
+				OffersContext::OutboundPaymentForRefund {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id_nonref.0 },
-					nonce: crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce_nonref), is_owned: true },
+				}
+			},
+			nativeOffersContext::OutboundPaymentForOffer {ref payment_id, } => {
+				let mut payment_id_nonref = Clone::clone(payment_id);
+				OffersContext::OutboundPaymentForOffer {
+					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id_nonref.0 },
 				}
 			},
 			nativeOffersContext::InboundPayment {ref payment_hash, } => {
@@ -909,9 +999,11 @@ impl OffersContext {
 	#[allow(unused)]
 	pub(crate) fn native_into(native: nativeOffersContext) -> Self {
 		match native {
-			nativeOffersContext::InvoiceRequest {mut nonce, } => {
+			nativeOffersContext::InvoiceRequest {mut nonce, mut payment_metadata, } => {
+				let mut local_payment_metadata = if payment_metadata.is_none() { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None } else { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some( { let mut local_payment_metadata_0 = Vec::new(); for mut item in payment_metadata.unwrap().into_iter() { local_payment_metadata_0.push( { let (mut orig_payment_metadata_0_0_0, mut orig_payment_metadata_0_0_1) = item; let mut local_orig_payment_metadata_0_0_1 = Vec::new(); for mut item in orig_payment_metadata_0_0_1.drain(..) { local_orig_payment_metadata_0_0_1.push( { item }); }; let mut local_payment_metadata_0_0 = (orig_payment_metadata_0_0_0, local_orig_payment_metadata_0_0_1.into()).into(); local_payment_metadata_0_0 }); }; local_payment_metadata_0.into() }) };
 				OffersContext::InvoiceRequest {
 					nonce: crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce), is_owned: true },
+					payment_metadata: local_payment_metadata,
 				}
 			},
 			nativeOffersContext::StaticInvoiceRequested {mut recipient_id, mut invoice_slot, mut path_absolute_expiry, } => {
@@ -922,10 +1014,14 @@ impl OffersContext {
 					path_absolute_expiry: path_absolute_expiry.as_secs(),
 				}
 			},
-			nativeOffersContext::OutboundPayment {mut payment_id, mut nonce, } => {
-				OffersContext::OutboundPayment {
+			nativeOffersContext::OutboundPaymentForRefund {mut payment_id, } => {
+				OffersContext::OutboundPaymentForRefund {
 					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id.0 },
-					nonce: crate::lightning::offers::nonce::Nonce { inner: ObjOps::heap_alloc(nonce), is_owned: true },
+				}
+			},
+			nativeOffersContext::OutboundPaymentForOffer {mut payment_id, } => {
+				OffersContext::OutboundPaymentForOffer {
+					payment_id: crate::c_types::ThirtyTwoBytes { data: payment_id.0 },
 				}
 			},
 			nativeOffersContext::InboundPayment {mut payment_hash, } => {
@@ -956,9 +1052,10 @@ pub(crate) extern "C" fn OffersContext_free_void(this_ptr: *mut c_void) {
 }
 #[no_mangle]
 /// Utility method to constructs a new InvoiceRequest-variant OffersContext
-pub extern "C" fn OffersContext_invoice_request(nonce: crate::lightning::offers::nonce::Nonce) -> OffersContext {
+pub extern "C" fn OffersContext_invoice_request(nonce: crate::lightning::offers::nonce::Nonce, payment_metadata: crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ) -> OffersContext {
 	OffersContext::InvoiceRequest {
 		nonce,
+		payment_metadata,
 	}
 }
 #[no_mangle]
@@ -971,11 +1068,17 @@ pub extern "C" fn OffersContext_static_invoice_requested(recipient_id: crate::c_
 	}
 }
 #[no_mangle]
-/// Utility method to constructs a new OutboundPayment-variant OffersContext
-pub extern "C" fn OffersContext_outbound_payment(payment_id: crate::c_types::ThirtyTwoBytes, nonce: crate::lightning::offers::nonce::Nonce) -> OffersContext {
-	OffersContext::OutboundPayment {
+/// Utility method to constructs a new OutboundPaymentForRefund-variant OffersContext
+pub extern "C" fn OffersContext_outbound_payment_for_refund(payment_id: crate::c_types::ThirtyTwoBytes) -> OffersContext {
+	OffersContext::OutboundPaymentForRefund {
 		payment_id,
-		nonce,
+	}
+}
+#[no_mangle]
+/// Utility method to constructs a new OutboundPaymentForOffer-variant OffersContext
+pub extern "C" fn OffersContext_outbound_payment_for_offer(payment_id: crate::c_types::ThirtyTwoBytes) -> OffersContext {
+	OffersContext::OutboundPaymentForOffer {
+		payment_id,
 	}
 }
 #[no_mangle]

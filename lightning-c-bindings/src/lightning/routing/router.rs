@@ -84,6 +84,10 @@ impl DefaultRouter {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
+/// The number of dummy hops included in [`BlindedPaymentPath`]s created by [`DefaultRouter`].
+
+#[no_mangle]
+pub static DEFAULT_PAYMENT_DUMMY_HOPS: usize = lightning::routing::router::DEFAULT_PAYMENT_DUMMY_HOPS;
 /// Creates a new router.
 #[must_use]
 #[no_mangle]
@@ -130,10 +134,10 @@ extern "C" fn DefaultRouter_Router_find_route_with_id(this_arg: *const c_void, m
 	local_ret
 }
 #[must_use]
-extern "C" fn DefaultRouter_Router_create_blinded_payment_paths(this_arg: *const c_void, mut recipient: crate::c_types::PublicKey, mut first_hops: crate::c_types::derived::CVec_ChannelDetailsZ, mut tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, mut amount_msats: crate::c_types::derived::COption_u64Z) -> crate::c_types::derived::CResult_CVec_BlindedPaymentPathZNoneZ {
+extern "C" fn DefaultRouter_Router_create_blinded_payment_paths(this_arg: *const c_void, mut recipient: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut first_hops: crate::c_types::derived::CVec_ChannelDetailsZ, mut tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, mut amount_msats: crate::c_types::derived::COption_u64Z) -> crate::c_types::derived::CResult_CVec_BlindedPaymentPathZNoneZ {
 	let mut local_first_hops = Vec::new(); for mut item in first_hops.into_rust().drain(..) { local_first_hops.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
 	let mut local_amount_msats = if amount_msats.is_some() { Some( { amount_msats.take() }) } else { None };
-	let mut ret = <nativeDefaultRouter as lightning::routing::router::Router>::create_blinded_payment_paths(unsafe { &mut *(this_arg as *mut nativeDefaultRouter) }, recipient.into_rust(), local_first_hops, *unsafe { Box::from_raw(tlvs.take_inner()) }, local_amount_msats, secp256k1::global::SECP256K1);
+	let mut ret = <nativeDefaultRouter as lightning::routing::router::Router>::create_blinded_payment_paths(unsafe { &mut *(this_arg as *mut nativeDefaultRouter) }, recipient.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, local_first_hops, *unsafe { Box::from_raw(tlvs.take_inner()) }, local_amount_msats, secp256k1::global::SECP256K1);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: ObjOps::heap_alloc(item), is_owned: true } }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
@@ -163,8 +167,14 @@ pub struct Router {
 	pub find_route_with_id: extern "C" fn (this_arg: *const c_void, payer: crate::c_types::PublicKey, route_params: &crate::lightning::routing::router::RouteParameters, first_hops: *mut crate::c_types::derived::CVec_ChannelDetailsZ, inflight_htlcs: crate::lightning::routing::router::InFlightHtlcs, _payment_hash: crate::c_types::ThirtyTwoBytes, _payment_id: crate::c_types::ThirtyTwoBytes) -> crate::c_types::derived::CResult_RouteStrZ,
 	/// Creates [`BlindedPaymentPath`]s for payment to the `recipient` node. The channels in `first_hops`
 	/// are assumed to be with the `recipient`'s peers. The payment secret and any constraints are
-	/// given in `tlvs`.
-	pub create_blinded_payment_paths: extern "C" fn (this_arg: *const c_void, recipient: crate::c_types::PublicKey, first_hops: crate::c_types::derived::CVec_ChannelDetailsZ, tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, amount_msats: crate::c_types::derived::COption_u64Z) -> crate::c_types::derived::CResult_CVec_BlindedPaymentPathZNoneZ,
+	/// given in `tlvs`. The `local_node_receive_key` is required to authenticate the blinded payment paths.
+	///
+	/// While payments will fail if most of `tlvs` is modified, modifying
+	/// [`ReceiveTlvs::payment_context`]'s [`PaymentContext::payment_metadata`] fields prior to
+	/// blinded path construction is allowed.
+	///
+	/// [`PaymentContext::payment_metadata`]: crate::blinded_path::payment::PaymentContext::payment_metadata
+	pub create_blinded_payment_paths: extern "C" fn (this_arg: *const c_void, recipient: crate::c_types::PublicKey, local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, first_hops: crate::c_types::derived::CVec_ChannelDetailsZ, tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, amount_msats: crate::c_types::derived::COption_u64Z) -> crate::c_types::derived::CResult_CVec_BlindedPaymentPathZNoneZ,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -183,28 +193,6 @@ pub(crate) fn Router_clone_fields(orig: &Router) -> Router {
 }
 
 use lightning::routing::router::Router as rustRouter;
-impl rustRouter for Router {
-	fn find_route(&self, mut payer: &bitcoin::secp256k1::PublicKey, mut route_params: &lightning::routing::router::RouteParameters, mut first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, mut inflight_htlcs: lightning::routing::router::InFlightHtlcs) -> Result<lightning::routing::router::Route, &'static str> {
-		let mut local_first_hops_base = if first_hops.is_none() { SmartPtr::null() } else { SmartPtr::from_obj( { let mut local_first_hops_0 = Vec::new(); for item in (first_hops.unwrap()).iter() { local_first_hops_0.push( { crate::lightning::ln::channel_state::ChannelDetails { inner: unsafe { ObjOps::nonnull_ptr_to_inner(((*item) as *const lightning::ln::channel_state::ChannelDetails<>) as *mut _) }, is_owned: false } }); }; local_first_hops_0.into() }) }; let mut local_first_hops = *local_first_hops_base;
-		let mut ret = (self.find_route)(self.this_arg, crate::c_types::PublicKey::from_rust(&payer), &crate::lightning::routing::router::RouteParameters { inner: unsafe { ObjOps::nonnull_ptr_to_inner((route_params as *const lightning::routing::router::RouteParameters<>) as *mut _) }, is_owned: false }, local_first_hops, crate::lightning::routing::router::InFlightHtlcs { inner: ObjOps::heap_alloc(inflight_htlcs), is_owned: true });
-		let mut local_ret = match ret.result_ok { true => Ok( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take_inner()) } }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).into_str() })};
-		local_ret
-	}
-	fn find_route_with_id(&self, mut payer: &bitcoin::secp256k1::PublicKey, mut route_params: &lightning::routing::router::RouteParameters, mut first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, mut inflight_htlcs: lightning::routing::router::InFlightHtlcs, mut _payment_hash: lightning_types::payment::PaymentHash, mut _payment_id: lightning::ln::channelmanager::PaymentId) -> Result<lightning::routing::router::Route, &'static str> {
-		let mut local_first_hops_base = if first_hops.is_none() { SmartPtr::null() } else { SmartPtr::from_obj( { let mut local_first_hops_0 = Vec::new(); for item in (first_hops.unwrap()).iter() { local_first_hops_0.push( { crate::lightning::ln::channel_state::ChannelDetails { inner: unsafe { ObjOps::nonnull_ptr_to_inner(((*item) as *const lightning::ln::channel_state::ChannelDetails<>) as *mut _) }, is_owned: false } }); }; local_first_hops_0.into() }) }; let mut local_first_hops = *local_first_hops_base;
-		let mut ret = (self.find_route_with_id)(self.this_arg, crate::c_types::PublicKey::from_rust(&payer), &crate::lightning::routing::router::RouteParameters { inner: unsafe { ObjOps::nonnull_ptr_to_inner((route_params as *const lightning::routing::router::RouteParameters<>) as *mut _) }, is_owned: false }, local_first_hops, crate::lightning::routing::router::InFlightHtlcs { inner: ObjOps::heap_alloc(inflight_htlcs), is_owned: true }, crate::c_types::ThirtyTwoBytes { data: _payment_hash.0 }, crate::c_types::ThirtyTwoBytes { data: _payment_id.0 });
-		let mut local_ret = match ret.result_ok { true => Ok( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take_inner()) } }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).into_str() })};
-		local_ret
-	}
-	fn create_blinded_payment_paths<T:bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, mut recipient: bitcoin::secp256k1::PublicKey, mut first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, mut tlvs: lightning::blinded_path::payment::ReceiveTlvs, mut amount_msats: Option<u64>, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
-		let mut local_first_hops = Vec::new(); for mut item in first_hops.drain(..) { local_first_hops.push( { crate::lightning::ln::channel_state::ChannelDetails { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
-		let mut local_amount_msats = if amount_msats.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { amount_msats.unwrap() }) };
-		let mut ret = (self.create_blinded_payment_paths)(self.this_arg, crate::c_types::PublicKey::from_rust(&recipient), local_first_hops.into(), crate::lightning::blinded_path::payment::ReceiveTlvs { inner: ObjOps::heap_alloc(tlvs), is_owned: true }, local_amount_msats);
-		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { *unsafe { Box::from_raw(item.take_inner()) } }); }; local_ret_0 }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
-
 pub struct RouterRef(Router);
 impl rustRouter for RouterRef {
 	fn find_route(&self, mut payer: &bitcoin::secp256k1::PublicKey, mut route_params: &lightning::routing::router::RouteParameters, mut first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, mut inflight_htlcs: lightning::routing::router::InFlightHtlcs) -> Result<lightning::routing::router::Route, &'static str> {
@@ -219,10 +207,10 @@ impl rustRouter for RouterRef {
 		let mut local_ret = match ret.result_ok { true => Ok( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take_inner()) } }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).into_str() })};
 		local_ret
 	}
-	fn create_blinded_payment_paths<T:bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, mut recipient: bitcoin::secp256k1::PublicKey, mut first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, mut tlvs: lightning::blinded_path::payment::ReceiveTlvs, mut amount_msats: Option<u64>, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
+	fn create_blinded_payment_paths<T:bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, mut recipient: bitcoin::secp256k1::PublicKey, mut local_node_receive_key: lightning::sign::ReceiveAuthKey, mut first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, mut tlvs: lightning::blinded_path::payment::ReceiveTlvs, mut amount_msats: Option<u64>, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
 		let mut local_first_hops = Vec::new(); for mut item in first_hops.drain(..) { local_first_hops.push( { crate::lightning::ln::channel_state::ChannelDetails { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
 		let mut local_amount_msats = if amount_msats.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { amount_msats.unwrap() }) };
-		let mut ret = (self.0.create_blinded_payment_paths)(self.0.this_arg, crate::c_types::PublicKey::from_rust(&recipient), local_first_hops.into(), crate::lightning::blinded_path::payment::ReceiveTlvs { inner: ObjOps::heap_alloc(tlvs), is_owned: true }, local_amount_msats);
+		let mut ret = (self.0.create_blinded_payment_paths)(self.0.this_arg, crate::c_types::PublicKey::from_rust(&recipient), crate::lightning::sign::ReceiveAuthKey { inner: ObjOps::heap_alloc(local_node_receive_key), is_owned: true }, local_first_hops.into(), crate::lightning::blinded_path::payment::ReceiveTlvs { inner: ObjOps::heap_alloc(tlvs), is_owned: true }, local_amount_msats);
 		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { *unsafe { Box::from_raw(item.take_inner()) } }); }; local_ret_0 }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
 		local_ret
 	}
@@ -462,22 +450,15 @@ pub extern "C" fn InFlightHtlcs_used_liquidity_msat(this_arg: &crate::lightning:
 	local_ret
 }
 
+/// Returns liquidity in msat given the blinded path introduction point and blinding point.
+#[must_use]
 #[no_mangle]
-/// Serialize the InFlightHtlcs object into a byte array which can be read by InFlightHtlcs_read
-pub extern "C" fn InFlightHtlcs_write(obj: &crate::lightning::routing::router::InFlightHtlcs) -> crate::c_types::derived::CVec_u8Z {
-	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
+pub extern "C" fn InFlightHtlcs_used_blinded_liquidity_msat(this_arg: &crate::lightning::routing::router::InFlightHtlcs, mut introduction_point: crate::lightning::routing::gossip::NodeId, mut blinding_point: crate::c_types::PublicKey) -> crate::c_types::derived::COption_u64Z {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.used_blinded_liquidity_msat(*unsafe { Box::from_raw(introduction_point.take_inner()) }, blinding_point.into_rust());
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { ret.unwrap() }) };
+	local_ret
 }
-#[allow(unused)]
-pub(crate) extern "C" fn InFlightHtlcs_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
-	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::routing::router::nativeInFlightHtlcs) })
-}
-#[no_mangle]
-/// Read a InFlightHtlcs from a byte array, created by InFlightHtlcs_write
-pub extern "C" fn InFlightHtlcs_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_InFlightHtlcsDecodeErrorZ {
-	let res: Result<lightning::routing::router::InFlightHtlcs, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
-	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::routing::router::InFlightHtlcs { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
-	local_res
-}
+
 
 use lightning::routing::router::RouteHop as nativeRouteHopImport;
 pub(crate) type nativeRouteHop = nativeRouteHopImport;
@@ -588,6 +569,7 @@ pub extern "C" fn RouteHop_set_channel_features(this_ptr: &mut RouteHop, mut val
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.channel_features = *unsafe { Box::from_raw(val.take_inner()) };
 }
 /// The fee taken on this hop (for paying for the use of the *next* channel in the path).
+///
 /// If this is the last hop in [`Path::hops`]:
 /// * if we're sending to a [`BlindedPaymentPath`], this is the fee paid for use of the entire
 ///   blinded path (including any Trampoline hops)
@@ -598,6 +580,7 @@ pub extern "C" fn RouteHop_get_fee_msat(this_ptr: &RouteHop) -> u64 {
 	*inner_val
 }
 /// The fee taken on this hop (for paying for the use of the *next* channel in the path).
+///
 /// If this is the last hop in [`Path::hops`]:
 /// * if we're sending to a [`BlindedPaymentPath`], this is the fee paid for use of the entire
 ///   blinded path (including any Trampoline hops)
@@ -608,8 +591,12 @@ pub extern "C" fn RouteHop_set_fee_msat(this_ptr: &mut RouteHop, mut val: u64) {
 }
 /// The CLTV delta added for this hop.
 /// If this is the last hop in [`Path::hops`]:
-/// * if we're sending to a [`BlindedPaymentPath`], this is the CLTV delta for the entire blinded
-///   path (including any Trampoline hops)
+/// * if we're sending to a [`BlindedPaymentPath`] *with* trampoline hops, this is the CLTV
+///   delta for the entire blinded path including the trampoline hops, and is thus equal to the
+///   sum of [`TrampolineHop::cltv_expiry_delta`] for all the [`BlindedTail::trampoline_hops`].
+/// * if we're sending to a [`BlindedPaymentPath`], *without* trampoline hops, this is the CLTV
+///   delta for the entire blinded path (including
+///   [`BlindedTail::excess_final_cltv_expiry_delta`]).
 /// * otherwise, this is the CLTV delta expected at the destination
 #[no_mangle]
 pub extern "C" fn RouteHop_get_cltv_expiry_delta(this_ptr: &RouteHop) -> u32 {
@@ -618,8 +605,12 @@ pub extern "C" fn RouteHop_get_cltv_expiry_delta(this_ptr: &RouteHop) -> u32 {
 }
 /// The CLTV delta added for this hop.
 /// If this is the last hop in [`Path::hops`]:
-/// * if we're sending to a [`BlindedPaymentPath`], this is the CLTV delta for the entire blinded
-///   path (including any Trampoline hops)
+/// * if we're sending to a [`BlindedPaymentPath`] *with* trampoline hops, this is the CLTV
+///   delta for the entire blinded path including the trampoline hops, and is thus equal to the
+///   sum of [`TrampolineHop::cltv_expiry_delta`] for all the [`BlindedTail::trampoline_hops`].
+/// * if we're sending to a [`BlindedPaymentPath`], *without* trampoline hops, this is the CLTV
+///   delta for the entire blinded path (including
+///   [`BlindedTail::excess_final_cltv_expiry_delta`]).
 /// * otherwise, this is the CLTV delta expected at the destination
 #[no_mangle]
 pub extern "C" fn RouteHop_set_cltv_expiry_delta(this_ptr: &mut RouteHop, mut val: u32) {
@@ -821,16 +812,18 @@ pub extern "C" fn TrampolineHop_set_fee_msat(this_ptr: &mut TrampolineHop, mut v
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.fee_msat = val;
 }
 /// The CLTV delta added for this hop.
+///
 /// If this is the last Trampoline hop within [`BlindedTail`], this is the CLTV delta for the entire
-/// blinded path.
+/// blinded path (including the [`BlindedTail::excess_final_cltv_expiry_delta`]).
 #[no_mangle]
 pub extern "C" fn TrampolineHop_get_cltv_expiry_delta(this_ptr: &TrampolineHop) -> u32 {
 	let mut inner_val = &mut TrampolineHop::get_native_mut_ref(this_ptr).cltv_expiry_delta;
 	*inner_val
 }
 /// The CLTV delta added for this hop.
+///
 /// If this is the last Trampoline hop within [`BlindedTail`], this is the CLTV delta for the entire
-/// blinded path.
+/// blinded path (including the [`BlindedTail::excess_final_cltv_expiry_delta`]).
 #[no_mangle]
 pub extern "C" fn TrampolineHop_set_cltv_expiry_delta(this_ptr: &mut TrampolineHop, mut val: u32) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.cltv_expiry_delta = val;
@@ -1267,13 +1260,22 @@ pub extern "C" fn Path_final_value_msat(this_arg: &crate::lightning::routing::ro
 	ret
 }
 
-/// Gets the final hop's CLTV expiry delta.
+/// Gets the final hop's CLTV expiry delta, if there's a final non-blinded hop.
 #[must_use]
 #[no_mangle]
 pub extern "C" fn Path_final_cltv_expiry_delta(this_arg: &crate::lightning::routing::router::Path) -> crate::c_types::derived::COption_u32Z {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.final_cltv_expiry_delta();
 	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_u32Z::None } else { crate::c_types::derived::COption_u32Z::Some( { ret.unwrap() }) };
 	local_ret
+}
+
+/// Gets the total CLTV expiry delta which will be added to the current block height (plus some
+/// extra headroom) when sending the HTLC
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Path_total_cltv_expiry_delta(this_arg: &crate::lightning::routing::router::Path) -> u32 {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.total_cltv_expiry_delta();
+	ret
 }
 
 /// True if this [`Path`] has at least one Trampoline hop.
@@ -1284,6 +1286,22 @@ pub extern "C" fn Path_has_trampoline_hops(this_arg: &crate::lightning::routing:
 	ret
 }
 
+#[no_mangle]
+/// Serialize the Path object into a byte array which can be read by Path_read
+pub extern "C" fn Path_write(obj: &crate::lightning::routing::router::Path) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
+}
+#[allow(unused)]
+pub(crate) extern "C" fn Path_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::routing::router::nativePath) })
+}
+#[no_mangle]
+/// Read a Path from a byte array, created by Path_write
+pub extern "C" fn Path_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_PathDecodeErrorZ {
+	let res: Result<lightning::routing::router::Path, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::routing::router::Path { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+	local_res
+}
 
 use lightning::routing::router::Route as nativeRouteImport;
 pub(crate) type nativeRoute = nativeRouteImport;
@@ -1366,7 +1384,8 @@ pub extern "C" fn Route_set_paths(this_ptr: &mut Route, mut val: crate::c_types:
 ///
 /// This is used by `ChannelManager` to track information which may be required for retries.
 ///
-/// Will be `None` for objects serialized with LDK versions prior to 0.0.117.
+/// Will be `None` for objects serialized with LDK versions prior to 0.0.117. This field will
+/// soon move to being required and must always be set.
 ///
 /// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[no_mangle]
@@ -1379,7 +1398,8 @@ pub extern "C" fn Route_get_route_params(this_ptr: &Route) -> crate::lightning::
 ///
 /// This is used by `ChannelManager` to track information which may be required for retries.
 ///
-/// Will be `None` for objects serialized with LDK versions prior to 0.0.117.
+/// Will be `None` for objects serialized with LDK versions prior to 0.0.117. This field will
+/// soon move to being required and must always be set.
 ///
 /// Note that val (or a relevant inner pointer) may be NULL or all-0s to represent None
 #[no_mangle]
@@ -1989,8 +2009,6 @@ pub extern "C" fn PaymentParameters_from_node_id(mut payee_pubkey: crate::c_type
 /// whether your router will be allowed to find a multi-part route for this payment. If you
 /// set `allow_mpp` to true, you should ensure a payment secret is set on send, likely via
 /// [`RecipientOnionFields::secret_only`].
-///
-/// [`RecipientOnionFields::secret_only`]: crate::ln::channelmanager::RecipientOnionFields::secret_only
 #[must_use]
 #[no_mangle]
 pub extern "C" fn PaymentParameters_for_keysend(mut payee_pubkey: crate::c_types::PublicKey, mut final_cltv_expiry_delta: u32, mut allow_mpp: bool) -> crate::lightning::routing::router::PaymentParameters {

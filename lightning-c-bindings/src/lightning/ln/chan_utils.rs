@@ -224,6 +224,9 @@ pub extern "C" fn HTLCClaim_revocation() -> HTLCClaim {
 pub extern "C" fn HTLCClaim_eq(a: &HTLCClaim, b: &HTLCClaim) -> bool {
 	if &a.to_native() == &b.to_native() { true } else { false }
 }
+/// Get a string which allows debug introspection of a HTLCClaim object
+pub extern "C" fn HTLCClaim_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::ln::chan_utils::HTLCClaim }).into()}
 /// Check if a given input witness attempts to claim a HTLC.
 #[must_use]
 #[no_mangle]
@@ -817,6 +820,17 @@ pub extern "C" fn TxCreationKeys_from_channel_static_keys(mut per_commitment_poi
 
 #[no_mangle]
 pub static REVOKEABLE_REDEEMSCRIPT_MAX_LENGTH: usize = lightning::ln::chan_utils::REVOKEABLE_REDEEMSCRIPT_MAX_LENGTH;
+/// The exact length of the script returned by [`get_revokeable_redeemscript`] for a given
+/// `contest_delay`.
+///
+/// This is always at most [`REVOKEABLE_REDEEMSCRIPT_MAX_LENGTH`], and shorter when `contest_delay`
+/// encodes to fewer than the maximum 4 bytes.
+#[no_mangle]
+pub extern "C" fn revokeable_redeemscript_len(mut contest_delay: u16) -> usize {
+	let mut ret = lightning::ln::chan_utils::revokeable_redeemscript_len(contest_delay);
+	ret
+}
+
 /// A script either spendable by the revocation
 /// key or the broadcaster_delayed_payment_key and satisfying the relative-locktime OP_CSV constrain.
 /// Encumbering a `to_holder` output on a commitment transaction or 2nd-stage HTLC transactions.

@@ -368,8 +368,8 @@ pub extern "C" fn UnsignedStaticInvoice_offer_message_paths(this_arg: &crate::li
 /// come online.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn UnsignedStaticInvoice_message_paths(this_arg: &crate::lightning::offers::static_invoice::UnsignedStaticInvoice) -> crate::c_types::derived::CVec_BlindedMessagePathZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.message_paths();
+pub extern "C" fn UnsignedStaticInvoice_held_htlc_available_paths(this_arg: &crate::lightning::offers::static_invoice::UnsignedStaticInvoice) -> crate::c_types::derived::CVec_BlindedMessagePathZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.held_htlc_available_paths();
 	let mut local_ret_clone = Vec::new(); local_ret_clone.extend_from_slice(ret); let mut ret = local_ret_clone; let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { crate::lightning::blinded_path::message::BlindedMessagePath { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
 	local_ret.into()
 }
@@ -641,8 +641,8 @@ pub extern "C" fn StaticInvoice_offer_message_paths(this_arg: &crate::lightning:
 /// come online.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn StaticInvoice_message_paths(this_arg: &crate::lightning::offers::static_invoice::StaticInvoice) -> crate::c_types::derived::CVec_BlindedMessagePathZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.message_paths();
+pub extern "C" fn StaticInvoice_held_htlc_available_paths(this_arg: &crate::lightning::offers::static_invoice::StaticInvoice) -> crate::c_types::derived::CVec_BlindedMessagePathZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.held_htlc_available_paths();
 	let mut local_ret_clone = Vec::new(); local_ret_clone.extend_from_slice(ret); let mut ret = local_ret_clone; let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { crate::lightning::blinded_path::message::BlindedMessagePath { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
 	local_ret.into()
 }

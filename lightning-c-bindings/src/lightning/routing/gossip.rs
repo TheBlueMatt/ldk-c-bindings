@@ -547,6 +547,7 @@ impl P2PGossipSync {
 }
 /// Creates a new tracker of the actual state of the network of channels and nodes,
 /// assuming an existing [`NetworkGraph`].
+///
 /// UTXO lookup is used to make sure announced channels exist on-chain, channel data is
 /// correct, and the announcement is signed with channel owners' keys.
 #[must_use]
@@ -557,13 +558,18 @@ pub extern "C" fn P2PGossipSync_new(network_graph: &crate::lightning::routing::g
 	crate::lightning::routing::gossip::P2PGossipSync { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
-/// Adds a provider used to check new announcements. Does not affect
-/// existing announcements unless they are updated.
-/// Add, update or remove the provider would replace the current one.
+/// Gets a [`Future`] which will resolve the next time an async validation of gossip data
+/// completes.
+///
+/// If the [`UtxoLookup`] provided in [`P2PGossipSync::new`] does not return
+/// [`UtxoResult::Async`] values, the returned [`Future`] will never resolve
+///
+/// [`UtxoResult::Async`]: crate::routing::utxo::UtxoResult::Async
+#[must_use]
 #[no_mangle]
-pub extern "C" fn P2PGossipSync_add_utxo_lookup(this_arg: &crate::lightning::routing::gossip::P2PGossipSync, mut utxo_lookup: crate::c_types::derived::COption_UtxoLookupZ) {
-	let mut local_utxo_lookup = { /*utxo_lookup*/ let utxo_lookup_opt = utxo_lookup; if utxo_lookup_opt.is_none() { None } else { Some({ { { utxo_lookup_opt.take() } }})} };
-	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.add_utxo_lookup(local_utxo_lookup)
+pub extern "C" fn P2PGossipSync_validation_completion_future(this_arg: &crate::lightning::routing::gossip::P2PGossipSync) -> crate::lightning::util::wakers::Future {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.validation_completion_future();
+	crate::lightning::util::wakers::Future { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 /// Handles any network updates originating from [`Event`]s.
@@ -656,10 +662,10 @@ extern "C" fn P2PGossipSync_RoutingMessageHandler_handle_channel_announcement(th
 	local_ret
 }
 #[must_use]
-extern "C" fn P2PGossipSync_RoutingMessageHandler_handle_channel_update(this_arg: *const c_void, mut their_node_id: crate::c_types::PublicKey, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_boolLightningErrorZ {
+extern "C" fn P2PGossipSync_RoutingMessageHandler_handle_channel_update(this_arg: *const c_void, mut their_node_id: crate::c_types::PublicKey, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
 	let mut local_their_node_id = if their_node_id.is_null() { None } else { Some( { their_node_id.into_rust() }) };
 	let mut ret = <nativeP2PGossipSync as lightning::ln::msgs::RoutingMessageHandler>::handle_channel_update(unsafe { &mut *(this_arg as *mut nativeP2PGossipSync) }, local_their_node_id, msg.get_native_ref());
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { o }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = if o.is_none() { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::None } else { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::Some( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = (o.unwrap()); let mut local_ret_0_0 = (crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_0), is_owned: true }, crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }) }; local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
 	local_ret
 }
 #[must_use]
@@ -2262,17 +2268,17 @@ pub extern "C" fn NetworkGraph_read(ser: crate::c_types::u8slice, arg: crate::li
 pub extern "C" fn NetworkGraph_to_str(o: &crate::lightning::routing::gossip::NetworkGraph) -> Str {
 	alloc::format!("{}", o.get_native_ref()).into()
 }
-/// In Jan, 2025 there were about 49K channels.
+/// In Jan, 2026 there were about 54K channels.
 ///
-/// We over-allocate by a bit because 20% more is better than the double we get if we're slightly
-/// too low
+/// We over-allocate by a bit because ~15% more is better than the double we get if we're slightly
+/// too low.
 
 #[no_mangle]
 pub static CHAN_COUNT_ESTIMATE: usize = lightning::routing::gossip::CHAN_COUNT_ESTIMATE;
-/// In Jan, 2025 there were about 15K nodes
+/// In Jan, 2026 there were about 17K nodes
 ///
-/// We over-allocate by a bit because 33% more is better than the double we get if we're slightly
-/// too low
+/// We over-allocate by a bit because 15% more is better than the double we get if we're slightly
+/// too low.
 
 #[no_mangle]
 pub static NODE_COUNT_ESTIMATE: usize = lightning::routing::gossip::NODE_COUNT_ESTIMATE;
@@ -2460,11 +2466,13 @@ pub extern "C" fn NetworkGraph_remove_stale_channels_and_tracking_with_time(this
 ///
 /// If not built with `std`, any updates with a timestamp more than two weeks in the past or
 /// materially in the future will be rejected.
+///
+/// Returns the [`NodeId`]s of both sides of the channel if it was applied.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn NetworkGraph_update_channel(this_arg: &crate::lightning::routing::gossip::NetworkGraph, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_NoneLightningErrorZ {
+pub extern "C" fn NetworkGraph_update_channel(this_arg: &crate::lightning::routing::gossip::NetworkGraph, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.update_channel(msg.get_native_ref());
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = if o.is_none() { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::None } else { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::Some( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = (o.unwrap()); let mut local_ret_0_0 = (crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_0), is_owned: true }, crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }) }; local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
 	local_ret
 }
 
@@ -2474,11 +2482,13 @@ pub extern "C" fn NetworkGraph_update_channel(this_arg: &crate::lightning::routi
 ///
 /// If not built with `std`, any updates with a timestamp more than two weeks in the past or
 /// materially in the future will be rejected.
+///
+/// Returns the [`NodeId`]s of both sides of the channel if it was applied.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn NetworkGraph_update_channel_unsigned(this_arg: &crate::lightning::routing::gossip::NetworkGraph, msg: &crate::lightning::ln::msgs::UnsignedChannelUpdate) -> crate::c_types::derived::CResult_NoneLightningErrorZ {
+pub extern "C" fn NetworkGraph_update_channel_unsigned(this_arg: &crate::lightning::routing::gossip::NetworkGraph, msg: &crate::lightning::ln::msgs::UnsignedChannelUpdate) -> crate::c_types::derived::CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.update_channel_unsigned(msg.get_native_ref());
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = if o.is_none() { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::None } else { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::Some( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = (o.unwrap()); let mut local_ret_0_0 = (crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_0), is_owned: true }, crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }) }; local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
 	local_ret
 }
 

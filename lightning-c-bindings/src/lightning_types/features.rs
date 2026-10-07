@@ -88,6 +88,9 @@
 //!   vulnerable (see this
 //!   [mailing list post](https://lists.linuxfoundation.org/pipermail/lightning-dev/2020-September/002796.html)
 //!   for more information).
+//! - `AnchorZeroFeeCommitmentsStaging` - this is equivalent to `ZeroFeeCommitments` but was used
+//!   prior to spec finalization. New channels cannot be established with this feature but existing
+//!   channels of this type can be read and are silently converted to `ZeroFeeCommitments`.
 //!
 //! [BOLT #9]: https://github.com/lightning/bolts/blob/master/09-features.md
 
@@ -1499,6 +1502,108 @@ pub extern "C" fn NodeFeatures_requires_onion_messages(this_arg: &crate::lightni
 
 /// Set this feature as optional.
 #[no_mangle]
+pub extern "C" fn InitFeatures_set_anchor_zero_fee_commitments_optional(this_arg: &mut crate::lightning_types::features::InitFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_anchor_zero_fee_commitments_optional()
+}
+
+/// Set this feature as required.
+#[no_mangle]
+pub extern "C" fn InitFeatures_set_anchor_zero_fee_commitments_required(this_arg: &mut crate::lightning_types::features::InitFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_anchor_zero_fee_commitments_required()
+}
+
+/// Unsets this feature.
+#[no_mangle]
+pub extern "C" fn InitFeatures_clear_anchor_zero_fee_commitments(this_arg: &mut crate::lightning_types::features::InitFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.clear_anchor_zero_fee_commitments()
+}
+
+/// Checks if this feature is supported.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InitFeatures_supports_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_anchor_zero_fee_commitments();
+	ret
+}
+
+/// Set this feature as optional.
+#[no_mangle]
+pub extern "C" fn NodeFeatures_set_anchor_zero_fee_commitments_optional(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_anchor_zero_fee_commitments_optional()
+}
+
+/// Set this feature as required.
+#[no_mangle]
+pub extern "C" fn NodeFeatures_set_anchor_zero_fee_commitments_required(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_anchor_zero_fee_commitments_required()
+}
+
+/// Unsets this feature.
+#[no_mangle]
+pub extern "C" fn NodeFeatures_clear_anchor_zero_fee_commitments(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.clear_anchor_zero_fee_commitments()
+}
+
+/// Checks if this feature is supported.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn NodeFeatures_supports_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_anchor_zero_fee_commitments();
+	ret
+}
+
+/// Set this feature as optional.
+#[no_mangle]
+pub extern "C" fn ChannelTypeFeatures_set_anchor_zero_fee_commitments_optional(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.set_anchor_zero_fee_commitments_optional()
+}
+
+/// Set this feature as required.
+#[no_mangle]
+pub extern "C" fn ChannelTypeFeatures_set_anchor_zero_fee_commitments_required(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.set_anchor_zero_fee_commitments_required()
+}
+
+/// Unsets this feature.
+#[no_mangle]
+pub extern "C" fn ChannelTypeFeatures_clear_anchor_zero_fee_commitments(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.clear_anchor_zero_fee_commitments()
+}
+
+/// Checks if this feature is supported.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelTypeFeatures_supports_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::ChannelTypeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_anchor_zero_fee_commitments();
+	ret
+}
+
+/// Checks if this feature is required.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InitFeatures_requires_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_anchor_zero_fee_commitments();
+	ret
+}
+
+/// Checks if this feature is required.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn NodeFeatures_requires_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_anchor_zero_fee_commitments();
+	ret
+}
+
+/// Checks if this feature is required.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelTypeFeatures_requires_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::ChannelTypeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_anchor_zero_fee_commitments();
+	ret
+}
+
+/// Set this feature as optional.
+#[no_mangle]
 pub extern "C" fn InitFeatures_set_provide_storage_optional(this_arg: &mut crate::lightning_types::features::InitFeatures) {
 	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_provide_storage_optional()
 }
@@ -2111,171 +2216,103 @@ pub extern "C" fn NodeFeatures_requires_simple_close(this_arg: &crate::lightning
 
 /// Set this feature as optional.
 #[no_mangle]
-pub extern "C" fn InitFeatures_set_splicing_production_optional(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_splicing_production_optional()
+pub extern "C" fn InitFeatures_set_splicing_optional(this_arg: &mut crate::lightning_types::features::InitFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_splicing_optional()
 }
 
 /// Set this feature as required.
 #[no_mangle]
-pub extern "C" fn InitFeatures_set_splicing_production_required(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_splicing_production_required()
+pub extern "C" fn InitFeatures_set_splicing_required(this_arg: &mut crate::lightning_types::features::InitFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_splicing_required()
 }
 
 /// Unsets this feature.
 #[no_mangle]
-pub extern "C" fn InitFeatures_clear_splicing_production(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.clear_splicing_production()
+pub extern "C" fn InitFeatures_clear_splicing(this_arg: &mut crate::lightning_types::features::InitFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.clear_splicing()
 }
 
 /// Checks if this feature is supported.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InitFeatures_supports_splicing_production(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_splicing_production();
+pub extern "C" fn InitFeatures_supports_splicing(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_splicing();
 	ret
 }
 
 /// Set this feature as optional.
 #[no_mangle]
-pub extern "C" fn NodeFeatures_set_splicing_production_optional(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_splicing_production_optional()
+pub extern "C" fn NodeFeatures_set_splicing_optional(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_splicing_optional()
 }
 
 /// Set this feature as required.
 #[no_mangle]
-pub extern "C" fn NodeFeatures_set_splicing_production_required(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_splicing_production_required()
+pub extern "C" fn NodeFeatures_set_splicing_required(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_splicing_required()
 }
 
 /// Unsets this feature.
 #[no_mangle]
-pub extern "C" fn NodeFeatures_clear_splicing_production(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.clear_splicing_production()
+pub extern "C" fn NodeFeatures_clear_splicing(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.clear_splicing()
 }
 
 /// Checks if this feature is supported.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn NodeFeatures_supports_splicing_production(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_splicing_production();
+pub extern "C" fn NodeFeatures_supports_splicing(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_splicing();
 	ret
 }
 
 /// Checks if this feature is required.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InitFeatures_requires_splicing_production(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_splicing_production();
+pub extern "C" fn InitFeatures_requires_splicing(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_splicing();
 	ret
 }
 
 /// Checks if this feature is required.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn NodeFeatures_requires_splicing_production(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_splicing_production();
+pub extern "C" fn NodeFeatures_requires_splicing(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_splicing();
 	ret
 }
 
 /// Set this feature as optional.
 #[no_mangle]
-pub extern "C" fn InitFeatures_set_anchor_zero_fee_commitments_optional(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_anchor_zero_fee_commitments_optional()
+pub extern "C" fn ChannelTypeFeatures_set_anchor_zero_fee_commitments_staging_optional(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.set_anchor_zero_fee_commitments_staging_optional()
 }
 
 /// Set this feature as required.
 #[no_mangle]
-pub extern "C" fn InitFeatures_set_anchor_zero_fee_commitments_required(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_anchor_zero_fee_commitments_required()
+pub extern "C" fn ChannelTypeFeatures_set_anchor_zero_fee_commitments_staging_required(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.set_anchor_zero_fee_commitments_staging_required()
 }
 
 /// Unsets this feature.
 #[no_mangle]
-pub extern "C" fn InitFeatures_clear_anchor_zero_fee_commitments(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.clear_anchor_zero_fee_commitments()
+pub extern "C" fn ChannelTypeFeatures_clear_anchor_zero_fee_commitments_staging(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.clear_anchor_zero_fee_commitments_staging()
 }
 
 /// Checks if this feature is supported.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InitFeatures_supports_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_anchor_zero_fee_commitments();
-	ret
-}
-
-/// Set this feature as optional.
-#[no_mangle]
-pub extern "C" fn NodeFeatures_set_anchor_zero_fee_commitments_optional(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_anchor_zero_fee_commitments_optional()
-}
-
-/// Set this feature as required.
-#[no_mangle]
-pub extern "C" fn NodeFeatures_set_anchor_zero_fee_commitments_required(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_anchor_zero_fee_commitments_required()
-}
-
-/// Unsets this feature.
-#[no_mangle]
-pub extern "C" fn NodeFeatures_clear_anchor_zero_fee_commitments(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.clear_anchor_zero_fee_commitments()
-}
-
-/// Checks if this feature is supported.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn NodeFeatures_supports_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_anchor_zero_fee_commitments();
-	ret
-}
-
-/// Set this feature as optional.
-#[no_mangle]
-pub extern "C" fn ChannelTypeFeatures_set_anchor_zero_fee_commitments_optional(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.set_anchor_zero_fee_commitments_optional()
-}
-
-/// Set this feature as required.
-#[no_mangle]
-pub extern "C" fn ChannelTypeFeatures_set_anchor_zero_fee_commitments_required(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.set_anchor_zero_fee_commitments_required()
-}
-
-/// Unsets this feature.
-#[no_mangle]
-pub extern "C" fn ChannelTypeFeatures_clear_anchor_zero_fee_commitments(this_arg: &mut crate::lightning_types::features::ChannelTypeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeChannelTypeFeatures)) }.clear_anchor_zero_fee_commitments()
-}
-
-/// Checks if this feature is supported.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn ChannelTypeFeatures_supports_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::ChannelTypeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_anchor_zero_fee_commitments();
+pub extern "C" fn ChannelTypeFeatures_supports_anchor_zero_fee_commitments_staging(this_arg: &crate::lightning_types::features::ChannelTypeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_anchor_zero_fee_commitments_staging();
 	ret
 }
 
 /// Checks if this feature is required.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn InitFeatures_requires_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_anchor_zero_fee_commitments();
-	ret
-}
-
-/// Checks if this feature is required.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn NodeFeatures_requires_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_anchor_zero_fee_commitments();
-	ret
-}
-
-/// Checks if this feature is required.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn ChannelTypeFeatures_requires_anchor_zero_fee_commitments(this_arg: &crate::lightning_types::features::ChannelTypeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_anchor_zero_fee_commitments();
+pub extern "C" fn ChannelTypeFeatures_requires_anchor_zero_fee_commitments_staging(this_arg: &crate::lightning_types::features::ChannelTypeFeatures) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_anchor_zero_fee_commitments_staging();
 	ret
 }
 
@@ -2344,74 +2381,6 @@ pub extern "C" fn InitFeatures_requires_htlc_hold(this_arg: &crate::lightning_ty
 #[no_mangle]
 pub extern "C" fn NodeFeatures_requires_htlc_hold(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_htlc_hold();
-	ret
-}
-
-/// Set this feature as optional.
-#[no_mangle]
-pub extern "C" fn InitFeatures_set_splicing_optional(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_splicing_optional()
-}
-
-/// Set this feature as required.
-#[no_mangle]
-pub extern "C" fn InitFeatures_set_splicing_required(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.set_splicing_required()
-}
-
-/// Unsets this feature.
-#[no_mangle]
-pub extern "C" fn InitFeatures_clear_splicing(this_arg: &mut crate::lightning_types::features::InitFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeInitFeatures)) }.clear_splicing()
-}
-
-/// Checks if this feature is supported.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn InitFeatures_supports_splicing(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_splicing();
-	ret
-}
-
-/// Set this feature as optional.
-#[no_mangle]
-pub extern "C" fn NodeFeatures_set_splicing_optional(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_splicing_optional()
-}
-
-/// Set this feature as required.
-#[no_mangle]
-pub extern "C" fn NodeFeatures_set_splicing_required(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.set_splicing_required()
-}
-
-/// Unsets this feature.
-#[no_mangle]
-pub extern "C" fn NodeFeatures_clear_splicing(this_arg: &mut crate::lightning_types::features::NodeFeatures) {
-	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning_types::features::nativeNodeFeatures)) }.clear_splicing()
-}
-
-/// Checks if this feature is supported.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn NodeFeatures_supports_splicing(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.supports_splicing();
-	ret
-}
-
-/// Checks if this feature is required.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn InitFeatures_requires_splicing(this_arg: &crate::lightning_types::features::InitFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_splicing();
-	ret
-}
-
-/// Checks if this feature is required.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn NodeFeatures_requires_splicing(this_arg: &crate::lightning_types::features::NodeFeatures) -> bool {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.requires_splicing();
 	ret
 }
 

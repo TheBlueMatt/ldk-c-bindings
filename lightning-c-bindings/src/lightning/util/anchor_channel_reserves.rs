@@ -97,6 +97,19 @@ impl AnchorChannelReserveContext {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
+/// An upper bound fee rate estimate used to calculate the anchor channel reserve that is
+/// sufficient to provide fees for all required transactions.
+#[no_mangle]
+pub extern "C" fn AnchorChannelReserveContext_get_upper_bound_fee_rate(this_ptr: &AnchorChannelReserveContext) -> u64 {
+	let mut inner_val = &mut AnchorChannelReserveContext::get_native_mut_ref(this_ptr).upper_bound_fee_rate;
+	inner_val.to_sat_per_kwu()
+}
+/// An upper bound fee rate estimate used to calculate the anchor channel reserve that is
+/// sufficient to provide fees for all required transactions.
+#[no_mangle]
+pub extern "C" fn AnchorChannelReserveContext_set_upper_bound_fee_rate(this_ptr: &mut AnchorChannelReserveContext, mut val: u64) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.upper_bound_fee_rate = ::bitcoin::FeeRate::from_sat_per_kwu(val);
+}
 /// The expected number of accepted in-flight HTLCs per channel.
 ///
 /// Note that malicious counterparties can saturate the number of accepted in-flight HTLCs up to
@@ -140,6 +153,16 @@ pub extern "C" fn AnchorChannelReserveContext_get_taproot_wallet(this_ptr: &Anch
 #[no_mangle]
 pub extern "C" fn AnchorChannelReserveContext_set_taproot_wallet(this_ptr: &mut AnchorChannelReserveContext, mut val: bool) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.taproot_wallet = val;
+}
+/// Constructs a new AnchorChannelReserveContext given each field
+#[must_use]
+#[no_mangle]
+pub extern "C" fn AnchorChannelReserveContext_new(mut upper_bound_fee_rate_arg: u64, mut expected_accepted_htlcs_arg: u16, mut taproot_wallet_arg: bool) -> AnchorChannelReserveContext {
+	AnchorChannelReserveContext { inner: ObjOps::heap_alloc(nativeAnchorChannelReserveContext {
+		upper_bound_fee_rate: ::bitcoin::FeeRate::from_sat_per_kwu(upper_bound_fee_rate_arg),
+		expected_accepted_htlcs: expected_accepted_htlcs_arg,
+		taproot_wallet: taproot_wallet_arg,
+	}), is_owned: true }
 }
 impl Clone for AnchorChannelReserveContext {
 	fn clone(&self) -> Self {

@@ -90,14 +90,6 @@ pub(crate) fn CustomMessageHandler_clone_fields(orig: &CustomMessageHandler) -> 
 		free: Clone::clone(&orig.free),
 	}
 }
-impl lightning::ln::wire::CustomMessageReader for CustomMessageHandler {
-	type CustomMessage = crate::lightning::ln::wire::Type;
-	fn read<R:crate::c_types::io::Read>(&self, mut message_type: u16, mut buffer: &mut R) -> Result<Option<crate::lightning::ln::wire::Type>, lightning::ln::msgs::DecodeError> {
-		let mut ret = (self.CustomMessageReader.read)(self.CustomMessageReader.this_arg, message_type, crate::c_types::u8slice::from_vec(&crate::c_types::reader_to_vec(buffer)));
-		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = { /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ let ret_0_opt = (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }); if ret_0_opt.is_none() { None } else { Some({ { { ret_0_opt.take() } }})} }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).into_native() })};
-		local_ret
-	}
-}
 impl lightning::ln::wire::CustomMessageReader for CustomMessageHandlerRef {
 	type CustomMessage = crate::lightning::ln::wire::Type;
 	fn read<R:crate::c_types::io::Read>(&self, mut message_type: u16, mut buffer: &mut R) -> Result<Option<crate::lightning::ln::wire::Type>, lightning::ln::msgs::DecodeError> {
@@ -108,35 +100,6 @@ impl lightning::ln::wire::CustomMessageReader for CustomMessageHandlerRef {
 }
 
 use lightning::ln::peer_handler::CustomMessageHandler as rustCustomMessageHandler;
-impl rustCustomMessageHandler for CustomMessageHandler {
-	fn handle_custom_message(&self, mut msg: crate::lightning::ln::wire::Type, mut sender_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = (self.handle_custom_message)(self.this_arg, Into::into(msg), crate::c_types::PublicKey::from_rust(&sender_node_id));
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).take_inner()) } })};
-		local_ret
-	}
-	fn get_and_clear_pending_msg(&self) -> Vec<(bitcoin::secp256k1::PublicKey, crate::lightning::ln::wire::Type)> {
-		let mut ret = (self.get_and_clear_pending_msg)(self.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = item.to_rust(); let mut local_ret_0 = (orig_ret_0_0.into_rust(), orig_ret_0_1); local_ret_0 }); };
-		local_ret
-	}
-	fn peer_disconnected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) {
-		(self.peer_disconnected)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id))
-	}
-	fn peer_connected(&self, mut their_node_id: bitcoin::secp256k1::PublicKey, mut msg: &lightning::ln::msgs::Init, mut inbound: bool) -> Result<(), ()> {
-		let mut ret = (self.peer_connected)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id), &crate::lightning::ln::msgs::Init { inner: unsafe { ObjOps::nonnull_ptr_to_inner((msg as *const lightning::ln::msgs::Init<>) as *mut _) }, is_owned: false }, inbound);
-		let mut local_ret = match ret.result_ok { true => Ok( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = (self.provided_node_features)(self.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn provided_init_features(&self, mut their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = (self.provided_init_features)(self.this_arg, crate::c_types::PublicKey::from_rust(&their_node_id));
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-}
-
 pub struct CustomMessageHandlerRef(CustomMessageHandler);
 impl rustCustomMessageHandler for CustomMessageHandlerRef {
 	fn handle_custom_message(&self, mut msg: crate::lightning::ln::wire::Type, mut sender_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), lightning::ln::msgs::LightningError> {
@@ -363,10 +326,10 @@ extern "C" fn IgnoringMessageHandler_RoutingMessageHandler_handle_channel_announ
 	local_ret
 }
 #[must_use]
-extern "C" fn IgnoringMessageHandler_RoutingMessageHandler_handle_channel_update(this_arg: *const c_void, mut their_node_id: crate::c_types::PublicKey, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_boolLightningErrorZ {
+extern "C" fn IgnoringMessageHandler_RoutingMessageHandler_handle_channel_update(this_arg: *const c_void, mut their_node_id: crate::c_types::PublicKey, msg: &crate::lightning::ln::msgs::ChannelUpdate) -> crate::c_types::derived::CResult_COption_C2Tuple_NodeIdNodeIdZZLightningErrorZ {
 	let mut local_their_node_id = if their_node_id.is_null() { None } else { Some( { their_node_id.into_rust() }) };
 	let mut ret = <nativeIgnoringMessageHandler as lightning::ln::msgs::RoutingMessageHandler>::handle_channel_update(unsafe { &mut *(this_arg as *mut nativeIgnoringMessageHandler) }, local_their_node_id, msg.get_native_ref());
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { o }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = if o.is_none() { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::None } else { crate::c_types::derived::COption_C2Tuple_NodeIdNodeIdZZ::Some( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = (o.unwrap()); let mut local_ret_0_0 = (crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_0), is_owned: true }, crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(orig_ret_0_0_1), is_owned: true }).into(); local_ret_0_0 }) }; local_ret_0 }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::LightningError { inner: ObjOps::heap_alloc(e), is_owned: true } }).into() };
 	local_ret
 }
 #[must_use]

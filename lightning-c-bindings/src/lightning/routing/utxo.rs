@@ -224,8 +224,11 @@ pub struct UtxoLookup {
 	/// Returns an error if `chain_hash` is for a different chain or if such a transaction output is
 	/// unknown.
 	///
+	/// An `async_completion_notifier` is provided which should be [`Notifier::notify`]ed upon
+	/// resolution of the [`UtxoFuture`] in case this method returns [`UtxoResult::Async`].
+	///
 	/// [`short_channel_id`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#definition-of-short_channel_id
-	pub get_utxo: extern "C" fn (this_arg: *const c_void, chain_hash: *const [u8; 32], short_channel_id: u64) -> crate::lightning::routing::utxo::UtxoResult,
+	pub get_utxo: extern "C" fn (this_arg: *const c_void, chain_hash: *const [u8; 32], short_channel_id: u64, async_completion_notifier: crate::lightning::routing::utxo::UtxoCompletionNotifier) -> crate::lightning::routing::utxo::UtxoResult,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -242,17 +245,10 @@ pub(crate) fn UtxoLookup_clone_fields(orig: &UtxoLookup) -> UtxoLookup {
 }
 
 use lightning::routing::utxo::UtxoLookup as rustUtxoLookup;
-impl rustUtxoLookup for UtxoLookup {
-	fn get_utxo(&self, mut chain_hash: &bitcoin::constants::ChainHash, mut short_channel_id: u64) -> lightning::routing::utxo::UtxoResult {
-		let mut ret = (self.get_utxo)(self.this_arg, chain_hash.as_ref(), short_channel_id);
-		ret.into_native()
-	}
-}
-
 pub struct UtxoLookupRef(UtxoLookup);
 impl rustUtxoLookup for UtxoLookupRef {
-	fn get_utxo(&self, mut chain_hash: &bitcoin::constants::ChainHash, mut short_channel_id: u64) -> lightning::routing::utxo::UtxoResult {
-		let mut ret = (self.0.get_utxo)(self.0.this_arg, chain_hash.as_ref(), short_channel_id);
+	fn get_utxo(&self, mut chain_hash: &bitcoin::constants::ChainHash, mut short_channel_id: u64, mut async_completion_notifier: lightning::routing::utxo::UtxoCompletionNotifier) -> lightning::routing::utxo::UtxoResult {
+		let mut ret = (self.0.get_utxo)(self.0.this_arg, chain_hash.as_ref(), short_channel_id, crate::lightning::routing::utxo::UtxoCompletionNotifier { inner: ObjOps::heap_alloc(async_completion_notifier), is_owned: true });
 		ret.into_native()
 	}
 }
@@ -280,6 +276,94 @@ impl Drop for UtxoLookup {
 		}
 	}
 }
+
+use lightning::routing::utxo::UtxoCompletionNotifier as nativeUtxoCompletionNotifierImport;
+pub(crate) type nativeUtxoCompletionNotifier = nativeUtxoCompletionNotifierImport;
+
+/// A handle which should be notified when a [`UtxoFuture`] returned from
+/// [`UtxoLookup::get_utxo`] is resolved.
+///
+/// This is notified for you when you call [`UtxoFuture::resolve`].
+#[must_use]
+#[repr(C)]
+pub struct UtxoCompletionNotifier {
+	/// A pointer to the opaque Rust object.
+
+	/// Nearly everywhere, inner must be non-null, however in places where
+	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
+	pub inner: *mut nativeUtxoCompletionNotifier,
+	/// Indicates that this is the only struct which contains the same pointer.
+
+	/// Rust functions which take ownership of an object provided via an argument require
+	/// this to be true and invalidate the object pointed to by inner.
+	pub is_owned: bool,
+}
+
+impl core::ops::Deref for UtxoCompletionNotifier {
+	type Target = nativeUtxoCompletionNotifier;
+	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
+}
+unsafe impl core::marker::Send for UtxoCompletionNotifier { }
+unsafe impl core::marker::Sync for UtxoCompletionNotifier { }
+impl Drop for UtxoCompletionNotifier {
+	fn drop(&mut self) {
+		if self.is_owned && !<*mut nativeUtxoCompletionNotifier>::is_null(self.inner) {
+			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
+		}
+	}
+}
+/// Frees any resources used by the UtxoCompletionNotifier, if is_owned is set and inner is non-NULL.
+#[no_mangle]
+pub extern "C" fn UtxoCompletionNotifier_free(this_obj: UtxoCompletionNotifier) { }
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn UtxoCompletionNotifier_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeUtxoCompletionNotifier) };
+}
+#[allow(unused)]
+impl UtxoCompletionNotifier {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeUtxoCompletionNotifier {
+		unsafe { &*ObjOps::untweak_ptr(self.inner) }
+	}
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeUtxoCompletionNotifier {
+		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
+	}
+	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
+	pub(crate) fn take_inner(mut self) -> *mut nativeUtxoCompletionNotifier {
+		assert!(self.is_owned);
+		let ret = ObjOps::untweak_ptr(self.inner);
+		self.inner = core::ptr::null_mut();
+		ret
+	}
+	pub(crate) fn as_ref_to(&self) -> Self {
+		Self { inner: self.inner, is_owned: false }
+	}
+}
+impl Clone for UtxoCompletionNotifier {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeUtxoCompletionNotifier>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn UtxoCompletionNotifier_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeUtxoCompletionNotifier) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the UtxoCompletionNotifier
+pub extern "C" fn UtxoCompletionNotifier_clone(orig: &UtxoCompletionNotifier) -> UtxoCompletionNotifier {
+	Clone::clone(orig)
+}
+/// Notifies any waiters that the pending [`UtxoFuture`] has been resolved.
+#[no_mangle]
+pub extern "C" fn UtxoCompletionNotifier_notify(this_arg: &crate::lightning::routing::utxo::UtxoCompletionNotifier) {
+	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.notify()
+}
+
 
 use lightning::routing::utxo::UtxoFuture as nativeUtxoFutureImport;
 pub(crate) type nativeUtxoFuture = nativeUtxoFutureImport;
@@ -364,42 +448,15 @@ pub extern "C" fn UtxoFuture_clone(orig: &UtxoFuture) -> UtxoFuture {
 /// Builds a new future for later resolution.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn UtxoFuture_new() -> crate::lightning::routing::utxo::UtxoFuture {
-	let mut ret = lightning::routing::utxo::UtxoFuture::new();
+pub extern "C" fn UtxoFuture_new(mut notifier: crate::lightning::routing::utxo::UtxoCompletionNotifier) -> crate::lightning::routing::utxo::UtxoFuture {
+	let mut ret = lightning::routing::utxo::UtxoFuture::new(*unsafe { Box::from_raw(notifier.take_inner()) });
 	crate::lightning::routing::utxo::UtxoFuture { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
-/// Resolves this future against the given `graph` and with the given `result`.
-///
-/// This is identical to calling [`UtxoFuture::resolve`] with a dummy `gossip`, disabling
-/// forwarding the validated gossip message onwards to peers.
-///
-/// Because this may cause the [`NetworkGraph`]'s [`processing_queue_high`] to flip, in order
-/// to allow us to interact with peers again, you should call [`PeerManager::process_events`]
-/// after this.
-///
-/// [`processing_queue_high`]: crate::ln::msgs::RoutingMessageHandler::processing_queue_high
-/// [`PeerManager::process_events`]: crate::ln::peer_handler::PeerManager::process_events
+/// Resolves this future with the given result.
 #[no_mangle]
-pub extern "C" fn UtxoFuture_resolve_without_forwarding(this_arg: &crate::lightning::routing::utxo::UtxoFuture, graph: &crate::lightning::routing::gossip::NetworkGraph, mut result: crate::c_types::derived::CResult_TxOutUtxoLookupErrorZ) {
+pub extern "C" fn UtxoFuture_resolve(this_arg: &crate::lightning::routing::utxo::UtxoFuture, mut result: crate::c_types::derived::CResult_TxOutUtxoLookupErrorZ) {
 	let mut local_result = match result.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut result.contents.result)) }).into_rust() }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut result.contents.err)) }).into_native() })};
-	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.resolve_without_forwarding(graph.get_native_ref(), local_result)
-}
-
-/// Resolves this future against the given `graph` and with the given `result`.
-///
-/// The given `gossip` is used to broadcast any validated messages onwards to all peers which
-/// have available buffer space.
-///
-/// Because this may cause the [`NetworkGraph`]'s [`processing_queue_high`] to flip, in order
-/// to allow us to interact with peers again, you should call [`PeerManager::process_events`]
-/// after this.
-///
-/// [`processing_queue_high`]: crate::ln::msgs::RoutingMessageHandler::processing_queue_high
-/// [`PeerManager::process_events`]: crate::ln::peer_handler::PeerManager::process_events
-#[no_mangle]
-pub extern "C" fn UtxoFuture_resolve(this_arg: &crate::lightning::routing::utxo::UtxoFuture, graph: &crate::lightning::routing::gossip::NetworkGraph, gossip: &crate::lightning::routing::gossip::P2PGossipSync, mut result: crate::c_types::derived::CResult_TxOutUtxoLookupErrorZ) {
-	let mut local_result = match result.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut result.contents.result)) }).into_rust() }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut result.contents.err)) }).into_native() })};
-	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.resolve(graph.get_native_ref(), gossip.get_native_ref(), local_result)
+	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.resolve(local_result)
 }
 

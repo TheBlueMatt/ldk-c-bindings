@@ -77,27 +77,6 @@ pub(crate) fn DNSResolverMessageHandler_clone_fields(orig: &DNSResolverMessageHa
 }
 
 use lightning::onion_message::dns_resolution::DNSResolverMessageHandler as rustDNSResolverMessageHandler;
-impl rustDNSResolverMessageHandler for DNSResolverMessageHandler {
-	fn handle_dnssec_query(&self, mut message: lightning::onion_message::dns_resolution::DNSSECQuery, mut responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut local_responder = crate::lightning::onion_message::messenger::Responder { inner: if responder.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((responder.unwrap())) } }, is_owned: true };
-		let mut ret = (self.handle_dnssec_query)(self.this_arg, crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: ObjOps::heap_alloc(message), is_owned: true }, local_responder);
-		let mut local_ret = if ret.is_some() { Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = ret.take().to_rust(); let mut local_ret_0 = (orig_ret_0_0.into_native(), *unsafe { Box::from_raw(orig_ret_0_1.take_inner()) }); local_ret_0 }) } else { None };
-		local_ret
-	}
-	fn handle_dnssec_proof(&self, mut message: lightning::onion_message::dns_resolution::DNSSECProof, mut context: lightning::blinded_path::message::DNSResolverContext) {
-		(self.handle_dnssec_proof)(self.this_arg, crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: ObjOps::heap_alloc(message), is_owned: true }, crate::lightning::blinded_path::message::DNSResolverContext { inner: ObjOps::heap_alloc(context), is_owned: true })
-	}
-	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = (self.provided_node_features)(self.this_arg);
-		*unsafe { Box::from_raw(ret.take_inner()) }
-	}
-	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = (self.release_pending_messages)(self.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = item.to_rust(); let mut local_ret_0 = (orig_ret_0_0.into_native(), orig_ret_0_1.into_native()); local_ret_0 }); };
-		local_ret
-	}
-}
-
 pub struct DNSResolverMessageHandlerRef(DNSResolverMessageHandler);
 impl rustDNSResolverMessageHandler for DNSResolverMessageHandlerRef {
 	fn handle_dnssec_query(&self, mut message: lightning::onion_message::dns_resolution::DNSSECQuery, mut responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::ResponseInstruction)> {
@@ -564,8 +543,8 @@ pub(crate) type nativeHumanReadableName = nativeHumanReadableNameImport;
 
 /// A struct containing the two parts of a BIP 353 Human Readable Name - the user and domain parts.
 ///
-/// The `user` and `domain` parts, together, cannot exceed 231 bytes in length, and both must be
-/// non-empty.
+/// The `user` and `domain` parts combined cannot exceed 231 bytes in length;
+/// each DNS label within them must be non-empty and no longer than 63 bytes.
 ///
 /// If you intend to handle non-ASCII `user` or `domain` parts, you must handle [Homograph Attacks]
 /// and do punycode en-/de-coding yourself. This struct will always handle only plain ASCII `user`

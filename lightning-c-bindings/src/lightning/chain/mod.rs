@@ -46,18 +46,19 @@ use alloc::{vec::Vec, boxed::Box};
 
 }
 
-use lightning::chain::BestBlock as nativeBestBlockImport;
-pub(crate) type nativeBestBlock = nativeBestBlockImport;
+use lightning::chain::BlockLocator as nativeBlockLocatorImport;
+pub(crate) type nativeBlockLocator = nativeBlockLocatorImport;
 
-/// The best known block as identified by its hash and height.
+/// Identifies a position in the chain by its block hash and height, along with recent ancestor
+/// hashes used to locate the fork point of a reorg.
 #[must_use]
 #[repr(C)]
-pub struct BestBlock {
+pub struct BlockLocator {
 	/// A pointer to the opaque Rust object.
 
 	/// Nearly everywhere, inner must be non-null, however in places where
 	/// the Rust equivalent takes an Option, it may be set to null to indicate None.
-	pub inner: *mut nativeBestBlock,
+	pub inner: *mut nativeBlockLocator,
 	/// Indicates that this is the only struct which contains the same pointer.
 
 	/// Rust functions which take ownership of an object provided via an argument require
@@ -65,37 +66,37 @@ pub struct BestBlock {
 	pub is_owned: bool,
 }
 
-impl core::ops::Deref for BestBlock {
-	type Target = nativeBestBlock;
+impl core::ops::Deref for BlockLocator {
+	type Target = nativeBlockLocator;
 	fn deref(&self) -> &Self::Target { unsafe { &*ObjOps::untweak_ptr(self.inner) } }
 }
-unsafe impl core::marker::Send for BestBlock { }
-unsafe impl core::marker::Sync for BestBlock { }
-impl Drop for BestBlock {
+unsafe impl core::marker::Send for BlockLocator { }
+unsafe impl core::marker::Sync for BlockLocator { }
+impl Drop for BlockLocator {
 	fn drop(&mut self) {
-		if self.is_owned && !<*mut nativeBestBlock>::is_null(self.inner) {
+		if self.is_owned && !<*mut nativeBlockLocator>::is_null(self.inner) {
 			let _ = unsafe { Box::from_raw(ObjOps::untweak_ptr(self.inner)) };
 		}
 	}
 }
-/// Frees any resources used by the BestBlock, if is_owned is set and inner is non-NULL.
+/// Frees any resources used by the BlockLocator, if is_owned is set and inner is non-NULL.
 #[no_mangle]
-pub extern "C" fn BestBlock_free(this_obj: BestBlock) { }
+pub extern "C" fn BlockLocator_free(this_obj: BlockLocator) { }
 #[allow(unused)]
 /// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn BestBlock_free_void(this_ptr: *mut c_void) {
-	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeBestBlock) };
+pub(crate) extern "C" fn BlockLocator_free_void(this_ptr: *mut c_void) {
+	let _ = unsafe { Box::from_raw(this_ptr as *mut nativeBlockLocator) };
 }
 #[allow(unused)]
-impl BestBlock {
-	pub(crate) fn get_native_ref(&self) -> &'static nativeBestBlock {
+impl BlockLocator {
+	pub(crate) fn get_native_ref(&self) -> &'static nativeBlockLocator {
 		unsafe { &*ObjOps::untweak_ptr(self.inner) }
 	}
-	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeBestBlock {
+	pub(crate) fn get_native_mut_ref(&self) -> &'static mut nativeBlockLocator {
 		unsafe { &mut *ObjOps::untweak_ptr(self.inner) }
 	}
 	/// When moving out of the pointer, we have to ensure we aren't a reference, this makes that easy
-	pub(crate) fn take_inner(mut self) -> *mut nativeBestBlock {
+	pub(crate) fn take_inner(mut self) -> *mut nativeBlockLocator {
 		assert!(self.is_owned);
 		let ret = ObjOps::untweak_ptr(self.inner);
 		self.inner = core::ptr::null_mut();
@@ -105,41 +106,32 @@ impl BestBlock {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
-/// The block's hash
+/// The block's hash.
 #[no_mangle]
-pub extern "C" fn BestBlock_get_block_hash(this_ptr: &BestBlock) -> *const [u8; 32] {
-	let mut inner_val = &mut BestBlock::get_native_mut_ref(this_ptr).block_hash;
+pub extern "C" fn BlockLocator_get_block_hash(this_ptr: &BlockLocator) -> *const [u8; 32] {
+	let mut inner_val = &mut BlockLocator::get_native_mut_ref(this_ptr).block_hash;
 	inner_val.as_ref()
 }
-/// The block's hash
+/// The block's hash.
 #[no_mangle]
-pub extern "C" fn BestBlock_set_block_hash(this_ptr: &mut BestBlock, mut val: crate::c_types::ThirtyTwoBytes) {
+pub extern "C" fn BlockLocator_set_block_hash(this_ptr: &mut BlockLocator, mut val: crate::c_types::ThirtyTwoBytes) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.block_hash = ::bitcoin::hash_types::BlockHash::from_slice(&val.data[..]).unwrap();
 }
-/// The height at which the block was confirmed.
+/// The block's height.
 #[no_mangle]
-pub extern "C" fn BestBlock_get_height(this_ptr: &BestBlock) -> u32 {
-	let mut inner_val = &mut BestBlock::get_native_mut_ref(this_ptr).height;
+pub extern "C" fn BlockLocator_get_height(this_ptr: &BlockLocator) -> u32 {
+	let mut inner_val = &mut BlockLocator::get_native_mut_ref(this_ptr).height;
 	*inner_val
 }
-/// The height at which the block was confirmed.
+/// The block's height.
 #[no_mangle]
-pub extern "C" fn BestBlock_set_height(this_ptr: &mut BestBlock, mut val: u32) {
+pub extern "C" fn BlockLocator_set_height(this_ptr: &mut BlockLocator, mut val: u32) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.height = val;
 }
-/// Constructs a new BestBlock given each field
-#[must_use]
-#[no_mangle]
-pub extern "C" fn BestBlock_new(mut block_hash_arg: crate::c_types::ThirtyTwoBytes, mut height_arg: u32) -> BestBlock {
-	BestBlock { inner: ObjOps::heap_alloc(nativeBestBlock {
-		block_hash: ::bitcoin::hash_types::BlockHash::from_slice(&block_hash_arg.data[..]).unwrap(),
-		height: height_arg,
-	}), is_owned: true }
-}
-impl Clone for BestBlock {
+impl Clone for BlockLocator {
 	fn clone(&self) -> Self {
 		Self {
-			inner: if <*mut nativeBestBlock>::is_null(self.inner) { core::ptr::null_mut() } else {
+			inner: if <*mut nativeBlockLocator>::is_null(self.inner) { core::ptr::null_mut() } else {
 				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
 			is_owned: true,
 		}
@@ -147,20 +139,20 @@ impl Clone for BestBlock {
 }
 #[allow(unused)]
 /// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn BestBlock_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeBestBlock) }))) as *mut c_void
+pub(crate) extern "C" fn BlockLocator_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeBlockLocator) }))) as *mut c_void
 }
 #[no_mangle]
-/// Creates a copy of the BestBlock
-pub extern "C" fn BestBlock_clone(orig: &BestBlock) -> BestBlock {
+/// Creates a copy of the BlockLocator
+pub extern "C" fn BlockLocator_clone(orig: &BlockLocator) -> BlockLocator {
 	Clone::clone(orig)
 }
-/// Get a string which allows debug introspection of a BestBlock object
-pub extern "C" fn BestBlock_debug_str_void(o: *const c_void) -> Str {
-	alloc::format!("{:?}", unsafe { o as *const crate::lightning::chain::BestBlock }).into()}
-/// Generates a non-cryptographic 64-bit hash of the BestBlock.
+/// Get a string which allows debug introspection of a BlockLocator object
+pub extern "C" fn BlockLocator_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::chain::BlockLocator }).into()}
+/// Generates a non-cryptographic 64-bit hash of the BlockLocator.
 #[no_mangle]
-pub extern "C" fn BestBlock_hash(o: &BestBlock) -> u64 {
+pub extern "C" fn BlockLocator_hash(o: &BlockLocator) -> u64 {
 	if o.inner.is_null() { return 0; }
 	// Note that we'd love to use alloc::collections::hash_map::DefaultHasher but it's not in core
 	#[allow(deprecated)]
@@ -168,38 +160,74 @@ pub extern "C" fn BestBlock_hash(o: &BestBlock) -> u64 {
 	core::hash::Hash::hash(o.get_native_ref(), &mut hasher);
 	core::hash::Hasher::finish(&hasher)
 }
-/// Checks if two BestBlocks contain equal inner contents.
+/// Checks if two BlockLocators contain equal inner contents.
 /// This ignores pointers and is_owned flags and looks at the values in fields.
 /// Two objects with NULL inner values will be considered "equal" here.
 #[no_mangle]
-pub extern "C" fn BestBlock_eq(a: &BestBlock, b: &BestBlock) -> bool {
+pub extern "C" fn BlockLocator_eq(a: &BlockLocator, b: &BlockLocator) -> bool {
 	if a.inner == b.inner { return true; }
 	if a.inner.is_null() || b.inner.is_null() { return false; }
 	if a.get_native_ref() == b.get_native_ref() { true } else { false }
 }
-/// Constructs a `BestBlock` that represents the genesis block at height 0 of the given
+/// Constructs a `BlockLocator` that represents the genesis block at height 0 of the given
 /// network.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn BestBlock_from_network(mut network: crate::bitcoin::network::Network) -> crate::lightning::chain::BestBlock {
-	let mut ret = lightning::chain::BestBlock::from_network(network.into_bitcoin());
-	crate::lightning::chain::BestBlock { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn BlockLocator_from_network(mut network: crate::bitcoin::network::Network) -> crate::lightning::chain::BlockLocator {
+	let mut ret = lightning::chain::BlockLocator::from_network(network.into_bitcoin());
+	crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
+/// Advances to a new block at height [`Self::height`] + 1.
+#[no_mangle]
+pub extern "C" fn BlockLocator_advance(this_arg: &mut crate::lightning::chain::BlockLocator, mut new_hash: crate::c_types::ThirtyTwoBytes) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::chain::nativeBlockLocator)) }.advance(::bitcoin::hash_types::BlockHash::from_slice(&new_hash.data[..]).unwrap())
+}
+
+/// Updates this locator for a new chain tip, either delegating to [`Self::advance`] if the new
+/// block is simply one higher than the current tip and wiping [`Self::previous_blocks`] if a
+/// few blocks have been skipped.
+#[no_mangle]
+pub extern "C" fn BlockLocator_update_for_new_tip(this_arg: &mut crate::lightning::chain::BlockLocator, mut new_tip_hash: crate::c_types::ThirtyTwoBytes, mut new_tip_height: u32) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::chain::nativeBlockLocator)) }.update_for_new_tip(::bitcoin::hash_types::BlockHash::from_slice(&new_tip_hash.data[..]).unwrap(), new_tip_height)
+}
+
+/// Returns the block hash at the given height, if available in our history.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn BlockLocator_get_hash_at_height(this_arg: &crate::lightning::chain::BlockLocator, mut height: u32) -> crate::c_types::derived::COption_ThirtyTwoBytesZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.get_hash_at_height(height);
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_ThirtyTwoBytesZ::None } else { crate::c_types::derived::COption_ThirtyTwoBytesZ::Some( { crate::c_types::ThirtyTwoBytes { data: *ret.unwrap().as_ref() } }) };
+	local_ret
+}
+
+/// Finds the most recent common ancestor between two [`BlockLocator`]s by searching their
+/// ancestor hash histories.
+///
+/// Returns the common block hash and height, or None if no common block is found in the
+/// available histories.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn BlockLocator_find_common_ancestor(this_arg: &crate::lightning::chain::BlockLocator, other: &crate::lightning::chain::BlockLocator) -> crate::c_types::derived::COption_C2Tuple_ThirtyTwoBytesu32ZZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.find_common_ancestor(other.get_native_ref());
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_C2Tuple_ThirtyTwoBytesu32ZZ::None } else { crate::c_types::derived::COption_C2Tuple_ThirtyTwoBytesu32ZZ::Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = (ret.unwrap()); let mut local_ret_0 = (crate::c_types::ThirtyTwoBytes { data: *orig_ret_0_0.as_ref() }, orig_ret_0_1).into(); local_ret_0 }) };
+	local_ret
 }
 
 #[no_mangle]
-/// Serialize the BestBlock object into a byte array which can be read by BestBlock_read
-pub extern "C" fn BestBlock_write(obj: &crate::lightning::chain::BestBlock) -> crate::c_types::derived::CVec_u8Z {
+/// Serialize the BlockLocator object into a byte array which can be read by BlockLocator_read
+pub extern "C" fn BlockLocator_write(obj: &crate::lightning::chain::BlockLocator) -> crate::c_types::derived::CVec_u8Z {
 	crate::c_types::serialize_obj(unsafe { &*obj }.get_native_ref())
 }
 #[allow(unused)]
-pub(crate) extern "C" fn BestBlock_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
-	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::chain::nativeBestBlock) })
+pub(crate) extern "C" fn BlockLocator_write_void(obj: *const c_void) -> crate::c_types::derived::CVec_u8Z {
+	crate::c_types::serialize_obj(unsafe { &*(obj as *const crate::lightning::chain::nativeBlockLocator) })
 }
 #[no_mangle]
-/// Read a BestBlock from a byte array, created by BestBlock_write
-pub extern "C" fn BestBlock_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_BestBlockDecodeErrorZ {
-	let res: Result<lightning::chain::BestBlock, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
-	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::chain::BestBlock { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
+/// Read a BlockLocator from a byte array, created by BlockLocator_write
+pub extern "C" fn BlockLocator_read(ser: crate::c_types::u8slice) -> crate::c_types::derived::CResult_BlockLocatorDecodeErrorZ {
+	let res: Result<lightning::chain::BlockLocator, lightning::ln::msgs::DecodeError> = crate::c_types::deserialize_obj(ser);
+	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }
 /// The `Listen` trait is used to notify when blocks have been connected or disconnected from the
@@ -229,8 +257,8 @@ pub extern "C" fn BestBlock_read(ser: crate::c_types::u8slice) -> crate::c_types
 ///
 /// # Object Birthday
 ///
-/// Note that most implementations take a [`BestBlock`] on construction and blocks only need to be
-/// applied starting from that point.
+/// Note that most implementations take a [`BlockLocator`] on construction identifying the best
+/// block at that time, and blocks only need to be applied starting from that point.
 #[repr(C)]
 pub struct Listen {
 	/// An opaque pointer which is passed to your function implementations as an argument.
@@ -243,11 +271,11 @@ pub struct Listen {
 	pub block_connected: extern "C" fn (this_arg: *const c_void, block: crate::c_types::u8slice, height: u32),
 	/// Notifies the listener that one or more blocks were removed in anticipation of a reorg.
 	///
-	/// The provided [`BestBlock`] is the new best block after disconnecting blocks in the reorg
-	/// but before connecting new ones (i.e. the \"fork point\" block). For backwards compatibility,
-	/// you may instead walk the chain backwards, calling `blocks_disconnected` for each block
-	/// that is disconnected in a reorg.
-	pub blocks_disconnected: extern "C" fn (this_arg: *const c_void, fork_point_block: crate::lightning::chain::BestBlock),
+	/// The provided [`BlockLocator`] identifies the new best block after disconnecting blocks in
+	/// the reorg but before connecting new ones (i.e. the \"fork point\" block). For backwards
+	/// compatibility, you may instead walk the chain backwards, calling `blocks_disconnected` for
+	/// each block that is disconnected in a reorg.
+	pub blocks_disconnected: extern "C" fn (this_arg: *const c_void, fork_point_block: crate::lightning::chain::BlockLocator),
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -269,15 +297,15 @@ use lightning::chain::Listen as rustListen;
 impl rustListen for Listen {
 	fn filtered_block_connected(&self, mut header: &bitcoin::block::Header, mut txdata: &lightning::chain::transaction::TransactionData, mut height: u32) {
 		let mut local_header = { let mut s = [0u8; 80]; s[..].copy_from_slice(&::bitcoin::consensus::encode::serialize(header)); s };
-		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = item; let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
+		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = Clone::clone(item); let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
 		(self.filtered_block_connected)(self.this_arg, &local_header, local_txdata.into(), height)
 	}
 	fn block_connected(&self, mut block: &bitcoin::block::Block, mut height: u32) {
 		let mut local_block = ::bitcoin::consensus::encode::serialize(block);
 		(self.block_connected)(self.this_arg, crate::c_types::u8slice::from_slice(&local_block), height)
 	}
-	fn blocks_disconnected(&self, mut fork_point_block: lightning::chain::BestBlock) {
-		(self.blocks_disconnected)(self.this_arg, crate::lightning::chain::BestBlock { inner: ObjOps::heap_alloc(fork_point_block), is_owned: true })
+	fn blocks_disconnected(&self, mut fork_point_block: lightning::chain::BlockLocator) {
+		(self.blocks_disconnected)(self.this_arg, crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(fork_point_block), is_owned: true })
 	}
 }
 
@@ -285,15 +313,15 @@ pub struct ListenRef(Listen);
 impl rustListen for ListenRef {
 	fn filtered_block_connected(&self, mut header: &bitcoin::block::Header, mut txdata: &lightning::chain::transaction::TransactionData, mut height: u32) {
 		let mut local_header = { let mut s = [0u8; 80]; s[..].copy_from_slice(&::bitcoin::consensus::encode::serialize(header)); s };
-		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = item; let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
+		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = Clone::clone(item); let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
 		(self.0.filtered_block_connected)(self.0.this_arg, &local_header, local_txdata.into(), height)
 	}
 	fn block_connected(&self, mut block: &bitcoin::block::Block, mut height: u32) {
 		let mut local_block = ::bitcoin::consensus::encode::serialize(block);
 		(self.0.block_connected)(self.0.this_arg, crate::c_types::u8slice::from_slice(&local_block), height)
 	}
-	fn blocks_disconnected(&self, mut fork_point_block: lightning::chain::BestBlock) {
-		(self.0.blocks_disconnected)(self.0.this_arg, crate::lightning::chain::BestBlock { inner: ObjOps::heap_alloc(fork_point_block), is_owned: true })
+	fn blocks_disconnected(&self, mut fork_point_block: lightning::chain::BlockLocator) {
+		(self.0.blocks_disconnected)(self.0.this_arg, crate::lightning::chain::BlockLocator { inner: ObjOps::heap_alloc(fork_point_block), is_owned: true })
 	}
 }
 
@@ -409,6 +437,9 @@ pub struct Confirm {
 	/// given hash at the given height, they need to be unconfirmed and reconfirmed via
 	/// [`transaction_unconfirmed`] and [`transactions_confirmed`], respectively.
 	///
+	/// The returned transactions reflect this implementation's own view of the chain, which may
+	/// differ from that of other [`Confirm`] implementations watching the same transactions.
+	///
 	/// [`transactions_confirmed`]: Self::transactions_confirmed
 	/// [`transaction_unconfirmed`]: Self::transaction_unconfirmed
 	pub get_relevant_txids: extern "C" fn (this_arg: *const c_void) -> crate::c_types::derived::CVec_C3Tuple_ThirtyTwoBytesu32COption_ThirtyTwoBytesZZZ,
@@ -434,7 +465,7 @@ use lightning::chain::Confirm as rustConfirm;
 impl rustConfirm for Confirm {
 	fn transactions_confirmed(&self, mut header: &bitcoin::block::Header, mut txdata: &lightning::chain::transaction::TransactionData, mut height: u32) {
 		let mut local_header = { let mut s = [0u8; 80]; s[..].copy_from_slice(&::bitcoin::consensus::encode::serialize(header)); s };
-		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = item; let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
+		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = Clone::clone(item); let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
 		(self.transactions_confirmed)(self.this_arg, &local_header, local_txdata.into(), height)
 	}
 	fn transaction_unconfirmed(&self, mut txid: &bitcoin::hash_types::Txid) {
@@ -455,7 +486,7 @@ pub struct ConfirmRef(Confirm);
 impl rustConfirm for ConfirmRef {
 	fn transactions_confirmed(&self, mut header: &bitcoin::block::Header, mut txdata: &lightning::chain::transaction::TransactionData, mut height: u32) {
 		let mut local_header = { let mut s = [0u8; 80]; s[..].copy_from_slice(&::bitcoin::consensus::encode::serialize(header)); s };
-		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = item; let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
+		let mut local_txdata = Vec::new(); for item in txdata.iter() { local_txdata.push( { let (mut orig_txdata_0_0, mut orig_txdata_0_1) = Clone::clone(item); let mut local_txdata_0 = (orig_txdata_0_0, crate::c_types::Transaction::from_bitcoin(&orig_txdata_0_1)).into(); local_txdata_0 }); };
 		(self.0.transactions_confirmed)(self.0.this_arg, &local_header, local_txdata.into(), height)
 	}
 	fn transaction_unconfirmed(&self, mut txid: &bitcoin::hash_types::Txid) {
@@ -525,11 +556,10 @@ pub enum ChannelMonitorUpdateStatus {
 	/// This includes performing any `fsync()` calls required to ensure the update is guaranteed to
 	/// be available on restart even if the application crashes.
 	///
-	/// If you return this variant, you cannot later return [`InProgress`] from the same instance of
-	/// [`Persist`]/[`Watch`] without first restarting.
+	/// You cannot switch from [`InProgress`] to this variant for the same channel without first
+	/// restarting. However, switching from this variant to [`InProgress`] is always allowed.
 	///
 	/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
-	/// [`Persist`]: chainmonitor::Persist
 	Completed,
 	/// Indicates that the update will happen asynchronously in the background or that a transient
 	/// failure occurred which is being retried in the background and will eventually complete.
@@ -555,12 +585,7 @@ pub enum ChannelMonitorUpdateStatus {
 	/// reliable, this feature is considered beta, and a handful of edge-cases remain. Until the
 	/// remaining cases are fixed, in rare cases, *using this feature may lead to funds loss*.
 	///
-	/// If you return this variant, you cannot later return [`Completed`] from the same instance of
-	/// [`Persist`]/[`Watch`] without first restarting.
-	///
 	/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
-	/// [`Completed`]: ChannelMonitorUpdateStatus::Completed
-	/// [`Persist`]: chainmonitor::Persist
 	InProgress,
 	/// Indicates that an update has failed and will not complete at any point in the future.
 	///
@@ -694,6 +719,8 @@ pub struct Watch {
 	/// cannot be retried, the node should shut down immediately after returning
 	/// [`ChannelMonitorUpdateStatus::UnrecoverableError`], see its documentation for more info.
 	///
+	/// See [`ChannelMonitorUpdateStatus`] for requirements on when each variant may be returned.
+	///
 	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 	pub update_channel: extern "C" fn (this_arg: *const c_void, channel_id: crate::lightning::ln::types::ChannelId, update: &crate::lightning::chain::channelmonitor::ChannelMonitorUpdate) -> crate::lightning::chain::ChannelMonitorUpdateStatus,
 	/// Returns any monitor events since the last call. Subsequent calls must only return new
@@ -702,6 +729,9 @@ pub struct Watch {
 	/// Note that after any block- or transaction-connection calls to a [`ChannelMonitor`], no
 	/// further events may be returned here until the [`ChannelMonitor`] has been fully persisted
 	/// to disk.
+	///
+	/// No [`MonitorEvent::HTLCEvent`]s for failing HTLCs may be returned for a [`ChannelMonitor`]
+	/// while any [`ChannelMonitorUpdate`] applied to it has not yet been fully persisted to disk.
 	///
 	/// For details on asynchronous [`ChannelMonitor`] updating and returning
 	/// [`MonitorEvent::Completed`] here, see [`ChannelMonitorUpdateStatus::InProgress`].
@@ -724,23 +754,6 @@ pub(crate) fn Watch_clone_fields(orig: &Watch) -> Watch {
 }
 
 use lightning::chain::Watch as rustWatch;
-impl rustWatch<crate::lightning::sign::ecdsa::EcdsaChannelSigner, > for Watch {
-	fn watch_channel(&self, mut channel_id: lightning::ln::types::ChannelId, mut monitor: lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSigner>) -> Result<lightning::chain::ChannelMonitorUpdateStatus, ()> {
-		let mut ret = (self.watch_channel)(self.this_arg, crate::lightning::ln::types::ChannelId { inner: ObjOps::heap_alloc(channel_id), is_owned: true }, crate::lightning::chain::channelmonitor::ChannelMonitor { inner: ObjOps::heap_alloc(monitor), is_owned: true });
-		let mut local_ret = match ret.result_ok { true => Ok( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_native() }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn update_channel(&self, mut channel_id: lightning::ln::types::ChannelId, mut update: &lightning::chain::channelmonitor::ChannelMonitorUpdate) -> lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = (self.update_channel)(self.this_arg, crate::lightning::ln::types::ChannelId { inner: ObjOps::heap_alloc(channel_id), is_owned: true }, &crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: unsafe { ObjOps::nonnull_ptr_to_inner((update as *const lightning::chain::channelmonitor::ChannelMonitorUpdate<>) as *mut _) }, is_owned: false });
-		ret.into_native()
-	}
-	fn release_pending_monitor_events(&self) -> Vec<(lightning::chain::transaction::OutPoint, lightning::ln::types::ChannelId, Vec<lightning::chain::channelmonitor::MonitorEvent>, bitcoin::secp256k1::PublicKey)> {
-		let mut ret = (self.release_pending_monitor_events)(self.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1, mut orig_ret_0_2, mut orig_ret_0_3) = item.to_rust(); let mut local_orig_ret_0_2 = Vec::new(); for mut item in orig_ret_0_2.into_rust().drain(..) { local_orig_ret_0_2.push( { item.into_native() }); }; let mut local_ret_0 = (*unsafe { Box::from_raw(orig_ret_0_0.take_inner()) }, *unsafe { Box::from_raw(orig_ret_0_1.take_inner()) }, local_orig_ret_0_2, orig_ret_0_3.into_rust()); local_ret_0 }); };
-		local_ret
-	}
-}
-
 pub struct WatchRef(Watch);
 impl rustWatch<crate::lightning::sign::ecdsa::EcdsaChannelSigner, > for WatchRef {
 	fn watch_channel(&self, mut channel_id: lightning::ln::types::ChannelId, mut monitor: lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSigner>) -> Result<lightning::chain::ChannelMonitorUpdateStatus, ()> {
@@ -842,15 +855,6 @@ pub(crate) fn Filter_clone_fields(orig: &Filter) -> Filter {
 }
 
 use lightning::chain::Filter as rustFilter;
-impl rustFilter for Filter {
-	fn register_tx(&self, mut txid: &bitcoin::hash_types::Txid, mut script_pubkey: &bitcoin::script::Script) {
-		(self.register_tx)(self.this_arg, txid.as_ref(), crate::c_types::u8slice::from_slice(script_pubkey.as_ref()))
-	}
-	fn register_output(&self, mut output: lightning::chain::WatchedOutput) {
-		(self.register_output)(self.this_arg, crate::lightning::chain::WatchedOutput { inner: ObjOps::heap_alloc(output), is_owned: true })
-	}
-}
-
 pub struct FilterRef(Filter);
 impl rustFilter for FilterRef {
 	fn register_tx(&self, mut txid: &bitcoin::hash_types::Txid, mut script_pubkey: &bitcoin::script::Script) {

@@ -132,7 +132,7 @@ pub(crate) type nativeOnionMessenger = nativeOnionMessengerImport<crate::lightni
 /// ];
 /// let context = MessageContext::Custom(Vec::new());
 /// let receive_key = keys_manager.get_receive_auth_key();
-/// let blinded_path = BlindedMessagePath::new(&hops, your_node_id, receive_key, context, &keys_manager, &secp_ctx);
+/// let blinded_path = BlindedMessagePath::new(&hops, your_node_id, receive_key, context, false, &keys_manager, &secp_ctx);
 ///
 /// // Send a custom onion message to a blinded path.
 /// let destination = Destination::BlindedPath(blinded_path);
@@ -311,8 +311,8 @@ pub extern "C" fn Responder_read(ser: crate::c_types::u8slice) -> crate::c_types
 /// Use when the recipient doesn't need to send back a reply to us.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Responder_respond(mut this_arg: crate::lightning::onion_message::messenger::Responder) -> crate::lightning::onion_message::messenger::ResponseInstruction {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).respond();
+pub extern "C" fn Responder_respond(this_arg: &crate::lightning::onion_message::messenger::Responder) -> crate::lightning::onion_message::messenger::ResponseInstruction {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().respond();
 	crate::lightning::onion_message::messenger::ResponseInstruction { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -321,8 +321,8 @@ pub extern "C" fn Responder_respond(mut this_arg: crate::lightning::onion_messag
 /// Use when the recipient needs to send back a reply to us.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn Responder_respond_with_reply_path(mut this_arg: crate::lightning::onion_message::messenger::Responder, mut context: crate::lightning::blinded_path::message::MessageContext) -> crate::lightning::onion_message::messenger::ResponseInstruction {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).respond_with_reply_path(context.into_native());
+pub extern "C" fn Responder_respond_with_reply_path(this_arg: &crate::lightning::onion_message::messenger::Responder, mut context: crate::lightning::blinded_path::message::MessageContext) -> crate::lightning::onion_message::messenger::ResponseInstruction {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().respond_with_reply_path(context.into_native());
 	crate::lightning::onion_message::messenger::ResponseInstruction { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -409,8 +409,8 @@ pub extern "C" fn ResponseInstruction_clone(orig: &ResponseInstruction) -> Respo
 /// used to send the response via a normal message sending method.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ResponseInstruction_into_instructions(mut this_arg: crate::lightning::onion_message::messenger::ResponseInstruction) -> crate::lightning::onion_message::messenger::MessageSendInstructions {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).into_instructions();
+pub extern "C" fn ResponseInstruction_into_instructions(this_arg: &crate::lightning::onion_message::messenger::ResponseInstruction) -> crate::lightning::onion_message::messenger::MessageSendInstructions {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().into_instructions();
 	crate::lightning::onion_message::messenger::MessageSendInstructions::native_into(ret)
 }
 
@@ -689,6 +689,11 @@ pub struct MessageRouter {
 	pub find_path: extern "C" fn (this_arg: *const c_void, sender: crate::c_types::PublicKey, peers: crate::c_types::derived::CVec_PublicKeyZ, destination: crate::lightning::onion_message::messenger::Destination) -> crate::c_types::derived::CResult_OnionMessagePathNoneZ,
 	/// Creates [`BlindedMessagePath`]s to the `recipient` node. The nodes in `peers` are assumed to
 	/// be direct peers with the `recipient`.
+	///
+	/// While payments will fail if most of `context` is modified, modifying
+	/// [`OffersContext::InvoiceRequest::payment_metadata`] prior to blinded path construction is
+	/// allowed.
+	///
 	pub create_blinded_paths: extern "C" fn (this_arg: *const c_void, recipient: crate::c_types::PublicKey, local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, context: crate::lightning::blinded_path::message::MessageContext, peers: crate::c_types::derived::CVec_MessageForwardNodeZ) -> crate::c_types::derived::CResult_CVec_BlindedMessagePathZNoneZ,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
@@ -707,21 +712,6 @@ pub(crate) fn MessageRouter_clone_fields(orig: &MessageRouter) -> MessageRouter 
 }
 
 use lightning::onion_message::messenger::MessageRouter as rustMessageRouter;
-impl rustMessageRouter for MessageRouter {
-	fn find_path(&self, mut sender: bitcoin::secp256k1::PublicKey, mut peers: Vec<bitcoin::secp256k1::PublicKey>, mut destination: lightning::onion_message::messenger::Destination) -> Result<lightning::onion_message::messenger::OnionMessagePath, ()> {
-		let mut local_peers = Vec::new(); for mut item in peers.drain(..) { local_peers.push( { crate::c_types::PublicKey::from_rust(&item) }); };
-		let mut ret = (self.find_path)(self.this_arg, crate::c_types::PublicKey::from_rust(&sender), local_peers.into(), crate::lightning::onion_message::messenger::Destination::native_into(destination));
-		let mut local_ret = match ret.result_ok { true => Ok( { *unsafe { Box::from_raw((*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).take_inner()) } }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-	fn create_blinded_paths<T:bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, mut recipient: bitcoin::secp256k1::PublicKey, mut local_node_receive_key: lightning::sign::ReceiveAuthKey, mut context: lightning::blinded_path::message::MessageContext, mut peers: Vec<lightning::blinded_path::message::MessageForwardNode>, mut _secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::message::BlindedMessagePath>, ()> {
-		let mut local_peers = Vec::new(); for mut item in peers.drain(..) { local_peers.push( { crate::lightning::blinded_path::message::MessageForwardNode { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
-		let mut ret = (self.create_blinded_paths)(self.this_arg, crate::c_types::PublicKey::from_rust(&recipient), crate::lightning::sign::ReceiveAuthKey { inner: ObjOps::heap_alloc(local_node_receive_key), is_owned: true }, crate::lightning::blinded_path::message::MessageContext::native_into(context), local_peers.into());
-		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = Vec::new(); for mut item in (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }).into_rust().drain(..) { local_ret_0.push( { *unsafe { Box::from_raw(item.take_inner()) } }); }; local_ret_0 }), false => Err( { () /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) })*/ })};
-		local_ret
-	}
-}
-
 pub struct MessageRouterRef(MessageRouter);
 impl rustMessageRouter for MessageRouterRef {
 	fn find_path(&self, mut sender: bitcoin::secp256k1::PublicKey, mut peers: Vec<bitcoin::secp256k1::PublicKey>, mut destination: lightning::onion_message::messenger::Destination) -> Result<lightning::onion_message::messenger::OnionMessagePath, ()> {
@@ -767,9 +757,11 @@ pub(crate) type nativeDefaultMessageRouter = nativeDefaultMessageRouterImport<&'
 
 /// A [`MessageRouter`] that can only route to a directly connected [`Destination`].
 ///
-/// [`DefaultMessageRouter`] constructs compact [`BlindedMessagePath`]s on a best-effort basis.
-/// That is, if appropriate SCID information is available for the intermediate peers, it will
-/// default to creating compact paths.
+/// [`DefaultMessageRouter`] tries to construct compact or private [`BlindedMessagePath`]s based on
+/// the [`MessageContext`] given to [`MessageRouter::create_blinded_paths`]. That is, if the
+/// provided context implies the path may be used in a BOLT 12 object which might appear in a QR
+/// code, it reduces the amount of padding and dummy hops and prefers building compact paths when
+/// short channel IDs (SCIDs) are available for intermediate peers.
 ///
 /// # Compact Blinded Paths
 ///
@@ -788,7 +780,8 @@ pub(crate) type nativeDefaultMessageRouter = nativeDefaultMessageRouterImport<&'
 /// Creating [`BlindedMessagePath`]s may affect privacy since, if a suitable path cannot be found,
 /// it will create a one-hop path using the recipient as the introduction node if it is an announced
 /// node. Otherwise, there is no way to find a path to the introduction node in order to send a
-/// message, and thus an `Err` is returned.
+/// message, and thus an `Err` is returned. The impact of this may be somewhat muted when
+/// additional dummy hops are added to the blinded path, but this protection is not complete.
 #[must_use]
 #[repr(C)]
 pub struct DefaultMessageRouter {
@@ -894,7 +887,12 @@ use lightning::onion_message::messenger::NodeIdMessageRouter as nativeNodeIdMess
 pub(crate) type nativeNodeIdMessageRouter = nativeNodeIdMessageRouterImport<&'static lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::Logger>, crate::lightning::util::logger::Logger, crate::lightning::sign::EntropySource, >;
 
 /// This message router is similar to [`DefaultMessageRouter`], but it always creates
-/// full-length blinded paths, using the peer's [`NodeId`].
+/// non-compact blinded paths, using the peer's [`NodeId`]. It uses the same heuristics as
+/// [`DefaultMessageRouter`] for deciding when to add additional dummy hops to the generated blinded
+/// paths.
+///
+/// This may be useful in cases where you want a long-lived blinded path and anticipate channel(s)
+/// may close, but connections to specific peers will remain stable.
 ///
 /// This message router can only route to a directly connected [`Destination`].
 ///
@@ -903,7 +901,8 @@ pub(crate) type nativeNodeIdMessageRouter = nativeNodeIdMessageRouterImport<&'st
 /// Creating [`BlindedMessagePath`]s may affect privacy since, if a suitable path cannot be found,
 /// it will create a one-hop path using the recipient as the introduction node if it is an announced
 /// node. Otherwise, there is no way to find a path to the introduction node in order to send a
-/// message, and thus an `Err` is returned.
+/// message, and thus an `Err` is returned. The impact of this may be somewhat muted when
+/// additional dummy hops are added to the blinded path, but this protection is not complete.
 #[must_use]
 #[repr(C)]
 pub struct NodeIdMessageRouter {
@@ -1793,27 +1792,6 @@ pub(crate) fn CustomOnionMessageHandler_clone_fields(orig: &CustomOnionMessageHa
 }
 
 use lightning::onion_message::messenger::CustomOnionMessageHandler as rustCustomOnionMessageHandler;
-impl rustCustomOnionMessageHandler for CustomOnionMessageHandler {
-	type CustomMessage = crate::lightning::onion_message::packet::OnionMessageContents;
-	fn handle_custom_message(&self, mut message: crate::lightning::onion_message::packet::OnionMessageContents, mut context: Option<Vec<u8>>, mut responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(crate::lightning::onion_message::packet::OnionMessageContents, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut local_context = if context.is_none() { crate::c_types::derived::COption_CVec_u8ZZ::None } else { crate::c_types::derived::COption_CVec_u8ZZ::Some( { let mut local_context_0 = Vec::new(); for mut item in context.unwrap().drain(..) { local_context_0.push( { item }); }; local_context_0.into() }) };
-		let mut local_responder = crate::lightning::onion_message::messenger::Responder { inner: if responder.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((responder.unwrap())) } }, is_owned: true };
-		let mut ret = (self.handle_custom_message)(self.this_arg, Into::into(message), local_context, local_responder);
-		let mut local_ret = if ret.is_some() { Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = ret.take().to_rust(); let mut local_ret_0 = (orig_ret_0_0, *unsafe { Box::from_raw(orig_ret_0_1.take_inner()) }); local_ret_0 }) } else { None };
-		local_ret
-	}
-	fn read_custom_message<R:crate::c_types::io::Read>(&self, mut message_type: u64, mut buffer: &mut R) -> Result<Option<crate::lightning::onion_message::packet::OnionMessageContents>, lightning::ln::msgs::DecodeError> {
-		let mut ret = (self.read_custom_message)(self.this_arg, message_type, crate::c_types::u8slice::from_vec(&crate::c_types::reader_to_vec(buffer)));
-		let mut local_ret = match ret.result_ok { true => Ok( { let mut local_ret_0 = { /*(*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) })*/ let ret_0_opt = (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.result)) }); if ret_0_opt.is_none() { None } else { Some({ { { ret_0_opt.take() } }})} }; local_ret_0 }), false => Err( { (*unsafe { Box::from_raw(<*mut _>::take_ptr(&mut ret.contents.err)) }).into_native() })};
-		local_ret
-	}
-	fn release_pending_custom_messages(&self) -> Vec<(crate::lightning::onion_message::packet::OnionMessageContents, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = (self.release_pending_custom_messages)(self.this_arg);
-		let mut local_ret = Vec::new(); for mut item in ret.into_rust().drain(..) { local_ret.push( { let (mut orig_ret_0_0, mut orig_ret_0_1) = item.to_rust(); let mut local_ret_0 = (orig_ret_0_0, orig_ret_0_1.into_native()); local_ret_0 }); };
-		local_ret
-	}
-}
-
 pub struct CustomOnionMessageHandlerRef(CustomOnionMessageHandler);
 impl rustCustomOnionMessageHandler for CustomOnionMessageHandlerRef {
 	type CustomMessage = crate::lightning::onion_message::packet::OnionMessageContents;
@@ -2225,11 +2203,18 @@ pub extern "C" fn OnionMessenger_new(mut entropy_source: crate::lightning::sign:
 /// intended to be forwarded to offline peers, we will intercept them for
 /// later forwarding.
 ///
+/// If `intercept_for_unknown_scids` is set, we will additionally intercept onion messages whose
+/// next hop is a [`NextMessageHop::ShortChannelId`] that cannot be resolved to a connected
+/// peer, generating an [`Event::OnionMessageIntercepted`] with a
+/// [`NextMessageHop::ShortChannelId`] next hop. This variant of the event was introduced in
+/// LDK 0.3, so users who persist [`Event::OnionMessageIntercepted`] events and may need to
+/// downgrade to LDK 0.2 must leave this disabled.
+///
 /// Interception flow:
-/// 1. If an onion message for an offline peer is received, `OnionMessenger` will
-///    generate an [`Event::OnionMessageIntercepted`]. Event handlers can
-///    then choose to persist this onion message for later forwarding, or drop
-///    it.
+/// 1. If an onion message for an offline peer or (if `intercept_for_unknown_scids` is set) an
+///    unknown SCID is received, `OnionMessenger` will generate an
+///    [`Event::OnionMessageIntercepted`]. Event handlers can then choose to persist this
+///    onion message for later forwarding, or drop it.
 /// 2. When the offline peer later comes back online, `OnionMessenger` will
 ///    generate an [`Event::OnionMessagePeerConnected`]. Event handlers will
 ///    then fetch all previously intercepted onion messages for this peer.
@@ -2244,8 +2229,8 @@ pub extern "C" fn OnionMessenger_new(mut entropy_source: crate::lightning::sign:
 /// peers.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn OnionMessenger_new_with_offline_peer_interception(mut entropy_source: crate::lightning::sign::EntropySource, mut node_signer: crate::lightning::sign::NodeSigner, mut logger: crate::lightning::util::logger::Logger, mut node_id_lookup: crate::lightning::blinded_path::NodeIdLookUp, mut message_router: crate::lightning::onion_message::messenger::MessageRouter, mut offers_handler: crate::lightning::onion_message::offers::OffersMessageHandler, mut async_payments_handler: crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandler, mut dns_resolver: crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler, mut custom_handler: crate::lightning::onion_message::messenger::CustomOnionMessageHandler) -> crate::lightning::onion_message::messenger::OnionMessenger {
-	let mut ret = lightning::onion_message::messenger::OnionMessenger::new_with_offline_peer_interception(entropy_source, node_signer, logger, node_id_lookup, message_router, offers_handler, async_payments_handler, dns_resolver, custom_handler);
+pub extern "C" fn OnionMessenger_new_with_offline_peer_interception(mut entropy_source: crate::lightning::sign::EntropySource, mut node_signer: crate::lightning::sign::NodeSigner, mut logger: crate::lightning::util::logger::Logger, mut node_id_lookup: crate::lightning::blinded_path::NodeIdLookUp, mut message_router: crate::lightning::onion_message::messenger::MessageRouter, mut offers_handler: crate::lightning::onion_message::offers::OffersMessageHandler, mut async_payments_handler: crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandler, mut dns_resolver: crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandler, mut custom_handler: crate::lightning::onion_message::messenger::CustomOnionMessageHandler, mut intercept_for_unknown_scids: bool) -> crate::lightning::onion_message::messenger::OnionMessenger {
+	let mut ret = lightning::onion_message::messenger::OnionMessenger::new_with_offline_peer_interception(entropy_source, node_signer, logger, node_id_lookup, message_router, offers_handler, async_payments_handler, dns_resolver, custom_handler, intercept_for_unknown_scids);
 	crate::lightning::onion_message::messenger::OnionMessenger { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
