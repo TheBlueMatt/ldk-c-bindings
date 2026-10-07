@@ -54,7 +54,9 @@ iteratively. Currently mapped:
    despite uniffi objects always being shared: `&self` methods take the read lock, setters and
    native `&mut self` methods take the write lock, and native methods consuming `self` operate
    on a clone of the native object (leaving the wrapper usable, unlike the native semantics;
-   only mapped for `Clone` native types). Generic (`Arc`-shared) objects remain `&self`-only.
+   only mapped for `Clone` native types). Generic (`Arc`-shared) objects remain `&self`-only,
+   except that their consuming methods are likewise mapped when the instantiation is `Clone`
+   (the `SyncFundingBuilder` builder methods).
  * `new` constructors taking each field, for structs where every field is public and mappable.
  * Inherent `&self` methods and free-standing functions whose argument and return types are all
    mappable (including `&T` arguments, `&[T]` slices, and `Result`s - errors are currently
@@ -236,7 +238,13 @@ optionally with the channel signers themselves implemented in the foreign langua
    `Sequence`, the secp `Message` digest, `PubkeyHash`/`WPubkeyHash`/`ScriptHash`/`WScriptHash`,
    `WitnessVersion`/`WitnessProgram` (version byte + program) - mapping invoice fallback
    addresses, `ShutdownScript::new_*`, `tx_input_witness`, `TaggedHash::as_digest` (for custom
-   BOLT12 signers), and the `OutputSpender` trait (exported on `KeysManager`).
+   BOLT12 signers), and the `OutputSpender` trait (exported on `KeysManager`). LDK 0.3 adds
+   `SignedAmount` (a signed sat count), `Keypair` (its 32-byte secret key) and the taproot
+   `TweakedPublicKey` (32 bytes) - `FundingContribution::net_value`,
+   `VerifiedInvoiceRequest::keys`, `Utxo::new_v1_p2tr`.
+ * `BTreeMap<K, V>` fields, arguments and returns with an integer/bool/`String` key and any
+   mappable value map as uniffi `HashMap`s (`dict`s in Python), eg the BOLT12 payment
+   contexts' `payment_metadata`.
  * Generic enums whose type parameters resolve like a generic struct's (`GossipSync`,
    `PeeledOnion`, `ParsedOnionMessageContents`) mirror as plain uniffi enums at that
    instantiation, their parameter-typed fields holding the substituted objects or trait
@@ -259,7 +267,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    interfaces, plus `OnionMessenger::send_onion_message`. `MessageHandler`'s and
    `OnionMessenger`'s custom-handler slots take an `Option`-al handler, defaulting to the
    native `IgnoringMessageHandler` (whose own exported trait impls would collide with each
-   other, so the default uses private newtypes implementing the uniffi traits). Verified from
+   other, so the default uses private newtypes implementing the uniffi traits), whether the
+   slot's parameter is bounded through `Deref` or directly by the trait. Verified from
    Python: two nodes exchange an application-defined p2p message type.
 
 Not yet mapped (roughly in planned order):
@@ -270,8 +279,11 @@ Not yet mapped (roughly in planned order):
  * Consuming (`self`) methods on non-`Clone` types (`BackgroundProcessor::stop`/`join` - `Drop`
    stops the processor - and the peer-storage encrypt/decrypt methods), methods taking a
    `DirectedChannelTransactionParameters` (produced by two methods, so ambiguous as a guard
-   argument), traits taking references to non-`Clone` objects (`SignStaticInvoiceFn`), and
-   `Result` fields whose error type is foreign (`OnionPacket::public_key`).
+   argument), traits taking references to non-`Clone` objects (`SignStaticInvoiceFn`,
+   `SignPayerProofFn`), `Result` fields whose error type is foreign
+   (`OnionPacket::public_key`), in-out `&mut [u8]` arguments
+   (`ChannelManager::get_payment_preimage_decrypt_metadata`), and references to non-`Clone`
+   objects returned from accessors (`CombinedScorer::scorer`).
  * `&mut self` methods on mirrored enums (the mirrored value is passed by value, so mutations
    would be discarded) and object-level exports of traits whose method names collide with an
    already-exported trait on the same object (eg `ChannelManager` as `ChannelMessageHandler`;

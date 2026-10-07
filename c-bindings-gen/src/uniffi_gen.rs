@@ -284,6 +284,12 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::WitnessProgram", "WitnessProgram")),
 		"bitcoin::WitnessVersion"|"bitcoin::script::WitnessVersion"|"bitcoin::witness_version::WitnessVersion"|"bitcoin::blockdata::script::witness_version::WitnessVersion" =>
 			Some(("bitcoin::WitnessVersion", "WitnessVersion")),
+		"bitcoin::SignedAmount"|"bitcoin::amount::SignedAmount" =>
+			Some(("bitcoin::amount::SignedAmount", "SignedAmount")),
+		"bitcoin::secp256k1::Keypair"|"secp256k1::Keypair" =>
+			Some(("bitcoin::secp256k1::Keypair", "Keypair")),
+		"bitcoin::TweakedPublicKey"|"bitcoin::key::TweakedPublicKey"|"bitcoin::crypto::key::TweakedPublicKey" =>
+			Some(("bitcoin::key::TweakedPublicKey", "TweakedPublicKey")),
 		_ => None,
 	}
 }
@@ -296,7 +302,8 @@ fn well_known_custom_type_names() -> &'static [&'static str] {
 	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
 	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
 	  "RecoverableSignature", "Address", "Witness", "Sequence", "Message", "PubkeyHash", "WPubkeyHash",
-	  "ScriptHash", "WScriptHash", "WitnessProgram", "WitnessVersion"]
+	  "ScriptHash", "WScriptHash", "WitnessProgram", "WitnessVersion", "SignedAmount", "Keypair",
+	  "TweakedPublicKey"]
 }
 
 // ***********************************************************************************
@@ -451,14 +458,15 @@ fn secp_only_generics(generics: &syn::Generics, resolver: &ImportResolver) -> Op
 /// mapped (foreign-implementable, substituted with its adapter), or exactly one mapped shared
 /// object implements it natively (eg chain::Watch, implemented by ChainMonitor), in which case
 /// that object is substituted (shared with the object's wrapper).
-fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>, pending_structs: &HashSet<String>) -> Option<ParamSubst> {
-	// A trait whose unique (mapped) native implementor is an empty struct (IgnoringMessageHandler
-	// for the custom message handler traits) can default to it. Like the implementor fallbacks
-	// below, this must wait for any implementor which may still be decided in a later round,
-	// so decisions and later re-derivations never disagree.
+/// Finds the empty struct (eg IgnoringMessageHandler for the custom message handler traits)
+/// which is the given trait's unique mapped native implementor, if any: a parameter bounded by
+/// such a trait can default to it. Like the implementor fallbacks in trait_bound_subst, this
+/// must wait for any implementor which may still be decided in a later round (the first
+/// returned bool), so decisions and later re-derivations never disagree.
+fn empty_implementor(trait_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_structs: &HashSet<String>) -> (bool, Option<(String, String)>) {
 	let implementors_pending = crate_types.traits_impld.get(trait_path)
 		.map(|implementors| implementors.iter().any(|imp| pending_structs.contains(imp))).unwrap_or(false);
-	let empty_implementor = crate_types.traits_impld.get(trait_path).and_then(|implementors| {
+	let empty = crate_types.traits_impld.get(trait_path).and_then(|implementors| {
 		if implementors_pending { return None; }
 		let unique: HashSet<&String> = implementors.iter().collect();
 		if unique.iter().any(|imp| uniffi.objects.get(*imp).map(|(inst, _)| inst.is_some()).unwrap_or(false)) {
@@ -472,6 +480,11 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 			_ => None,
 		}
 	});
+	(implementors_pending, empty)
+}
+
+fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>, pending_structs: &HashSet<String>) -> Option<ParamSubst> {
+	let (implementors_pending, empty_implementor) = empty_implementor(trait_path, crate_types, uniffi, pending_structs);
 	if let Some(mt) = uniffi.traits.get(trait_path) {
 		// Flattened traits (those with exported-trait supertraits, eg the message-handler
 		// family) are not substituted for Deref-bound parameters: existing machinery (eg
@@ -564,7 +577,10 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 /// Arc of the trait's adapter struct. Parameters `Deref` bound with their `Target` bound to
 /// (an instantiation of) an already-mapped generic type (`P: Deref<Target = Ty<...>>`) are
 /// substituted with the Arc shared with the object wrapping that type.
-fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>, pending_structs: &HashSet<String>) -> Option<Vec<(String, ParamSubst)>> {
+/// `allow_empty_defaults` is set for type-level parameters (of structs, enums, traits and
+/// their impl blocks), whose foreign-implementable-trait slots may default to the trait's
+/// empty native implementor; a function's own parameters are values which must be passed.
+fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>, pending_structs: &HashSet<String>, allow_empty_defaults: bool) -> Option<Vec<(String, ParamSubst)>> {
 	// First learn any `where P::Target: Trait` bounds
 	let mut where_target_traits = HashMap::new();
 	if let Some(wc) = &generics.where_clause {
@@ -610,12 +626,26 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 			let trait_bound = if let syn::TypeParamBound::Trait(t) = bound { t } else { continue; };
 			if format!("{}", trait_bound.path.segments.last().unwrap().ident) != "Deref" {
 				if let Some(resolved) = resolver.maybe_resolve_path(&trait_bound.path, None) {
-					if uniffi.traits.get(&resolved).map(|mt| mt.has_adapter).unwrap_or(false) {
+					if let Some(mt) = uniffi.traits.get(&resolved).filter(|mt| mt.has_adapter) {
 						// Parameters directly bounded by a mapped trait (eg
 						// Descriptor: SocketDescriptor, Signer: EcdsaChannelSigner) are
-						// substituted with the trait's adapter struct itself
+						// substituted with the trait's adapter struct itself. Like Deref
+						// bounds, a foreign-implementable trait whose only native implementor
+						// is an empty struct (eg MessageHandler's CustomM) defaults to it.
 						if !pending_traits.contains(&resolved) {
-							subst = Some(ParamSubst::DirectAdapter(resolved));
+							// (Only type-level parameters are slots which may default: a
+							// method's own parameters are values, eg send_onion_message's
+							// contents, which must be passed)
+							let (implementors_pending, empty) = if allow_empty_defaults && mt.foreign_implementable {
+								empty_implementor(&resolved, crate_types, uniffi, pending_structs)
+							} else { (false, None) };
+							if implementors_pending {
+								subst = None;
+							} else if let Some((empty_path, suffix)) = empty {
+								subst = Some(ParamSubst::DirectAdapterOrEmpty(resolved, empty_path, suffix));
+							} else {
+								subst = Some(ParamSubst::DirectAdapter(resolved));
+							}
 						}
 					} else if resolved == "lightning::routing::scoring::WriteableScore" ||
 							resolved == "lightning::routing::scoring::LockableScore" {
@@ -1092,7 +1122,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let substs = if t.generics.params.is_empty() {
 				Some(Vec::new())
 			} else {
-				resolve_generic_params(&t.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs)
+				resolve_generic_params(&t.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs, true)
 			};
 			let mut mappable = substs.is_some();
 			let mut assoc_substs = Vec::new();
@@ -1190,7 +1220,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let items = &ast_storage.modules.get(&module).unwrap().items;
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
-			match resolve_generic_params(&s.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs) {
+			match resolve_generic_params(&s.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs, true) {
 				Some(substs) => {
 					let mut instantiation = format!("{}<", path);
 					for (idx, (_, subst)) in substs.iter().enumerate() {
@@ -1240,7 +1270,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let items = &ast_storage.modules.get(&module).unwrap().items;
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
-			match resolve_generic_params(&e.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs) {
+			match resolve_generic_params(&e.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs, true) {
 				Some(substs) => {
 					let instantiation = format!("{}<{}>", path,
 						substs.iter().map(|(_, subst)| subst.native_ty()).collect::<Vec<_>>().join(", "));
@@ -1414,6 +1444,9 @@ enum FieldConv {
 	Opt(Box<FieldConv>),
 	/// A Vec of a convertible type
 	List(Box<FieldConv>),
+	/// A BTreeMap with a primitive (integer, bool or String) key type and a convertible value
+	/// type, mapped as a uniffi HashMap
+	Map(Box<FieldConv>, Box<FieldConv>),
 	/// A native tuple of convertible types, mapped as a synthesized uniffi Record (see
 	/// UniffiTypes::tuples) with the elements as fields lettered a, b, c... The string is the
 	/// record's name.
@@ -1476,6 +1509,7 @@ impl FieldConv {
 			FieldConv::SharedObj(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
+			FieldConv::Map(k, v) => format!("std::collections::HashMap<{}, {}>", k.uniffi_ty(), v.uniffi_ty()),
 			FieldConv::Tuple(_, name) => format!("crate::tuples::{}", name),
 			FieldConv::DisplayStr(_) => "String".to_owned(),
 			FieldConv::ByRef(inner) => inner.uniffi_ty(),
@@ -1495,6 +1529,7 @@ impl FieldConv {
 		match self {
 			FieldConv::ByRef(_) => true,
 			FieldConv::Opt(inner)|FieldConv::List(inner)|FieldConv::ListRef(inner)|FieldConv::DerefClone(_, inner) => inner.contains_by_ref(),
+			FieldConv::Map(k, v) => k.contains_by_ref() || v.contains_by_ref(),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.contains_by_ref()),
 			FieldConv::Result(ok, err, _) => ok.contains_by_ref() || err.contains_by_ref(),
 			_ => false,
@@ -1505,6 +1540,7 @@ impl FieldConv {
 		match self {
 			FieldConv::TraitObj(p) => p == trait_path,
 			FieldConv::Opt(inner)|FieldConv::List(inner)|FieldConv::ListRef(inner)|FieldConv::DerefClone(_, inner)|FieldConv::ByRef(inner) => inner.contains_trait_obj_of(trait_path),
+			FieldConv::Map(k, v) => k.contains_trait_obj_of(trait_path) || v.contains_trait_obj_of(trait_path),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.contains_trait_obj_of(trait_path)),
 			FieldConv::Result(ok, err, _) => ok.contains_trait_obj_of(trait_path) || err.contains_trait_obj_of(trait_path),
 			_ => false,
@@ -1517,6 +1553,7 @@ impl FieldConv {
 			FieldConv::TraitObj(p) if p == trait_path => replacement.clone(),
 			FieldConv::Opt(inner) => FieldConv::Opt(Box::new(inner.subst_trait_obj(trait_path, replacement))),
 			FieldConv::List(inner) => FieldConv::List(Box::new(inner.subst_trait_obj(trait_path, replacement))),
+			FieldConv::Map(k, v) => FieldConv::Map(Box::new(k.subst_trait_obj(trait_path, replacement)), Box::new(v.subst_trait_obj(trait_path, replacement))),
 			FieldConv::ListRef(inner) => FieldConv::ListRef(Box::new(inner.subst_trait_obj(trait_path, replacement))),
 			FieldConv::ByRef(inner) => FieldConv::ByRef(Box::new(inner.subst_trait_obj(trait_path, replacement))),
 			FieldConv::Tuple(elems, name) => FieldConv::Tuple(elems.iter().map(|e| e.subst_trait_obj(trait_path, replacement)).collect(), name.clone()),
@@ -1530,6 +1567,7 @@ impl FieldConv {
 			FieldConv::DisplayStr(_)|FieldConv::DerefClone(_, _) => true,
 			FieldConv::ByRef(inner) => inner.ret_only(),
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.ret_only(),
+			FieldConv::Map(k, v) => k.ret_only() || v.ret_only(),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.ret_only()),
 			FieldConv::Result(ok, err, _) => ok.ret_only() || err.ret_only(),
 			FieldConv::ListRef(_)|FieldConv::StaticStr => true,
@@ -1558,6 +1596,7 @@ impl FieldConv {
 			},
 			FieldConv::Opt(inner) => format!("{}.as_ref().map(|inner_val| {})", expr, inner.conv_expr("inner_val")),
 			FieldConv::List(inner) => format!("{}.iter().map(|inner_val| {}).collect()", expr, inner.conv_expr("inner_val")),
+			FieldConv::Map(k, v) => format!("{}.iter().map(|(map_key, map_val)| ({}, {})).collect()", expr, k.conv_expr("map_key"), v.conv_expr("map_val")),
 			FieldConv::Tuple(elems, name) => {
 				let mut fields = String::new();
 				for (idx, elem) in elems.iter().enumerate() {
@@ -1597,6 +1636,7 @@ impl FieldConv {
 			FieldConv::SharedObj(_, instantiation, _) => instantiation.clone(),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.native_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.native_ty()),
+			FieldConv::Map(k, v) => format!("std::collections::BTreeMap<{}, {}>", k.native_ty(), v.native_ty()),
 			FieldConv::Tuple(elems, _) =>
 				format!("({})", elems.iter().map(|e| e.native_ty()).collect::<Vec<_>>().join(", ")),
 			FieldConv::DisplayStr(path) => path.clone(),
@@ -1635,6 +1675,7 @@ impl FieldConv {
 			},
 			FieldConv::Opt(inner) => format!("{}.map(|inner_ret| {})", expr, inner.to_owned_expr("inner_ret")),
 			FieldConv::List(inner) => format!("{}.into_iter().map(|inner_ret| {}).collect()", expr, inner.to_owned_expr("inner_ret")),
+			FieldConv::Map(k, v) => format!("{}.into_iter().map(|(map_key, map_val)| ({}, {})).collect()", expr, k.to_owned_expr("map_key"), v.to_owned_expr("map_val")),
 			FieldConv::Tuple(elems, name) => {
 				let mut pat = String::new();
 				let mut fields = String::new();
@@ -1668,6 +1709,7 @@ impl FieldConv {
 			FieldConv::ByteArr(_) => true,
 			FieldConv::MirrorEnum(_, fallible) => *fallible,
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.from_conv_fallible(),
+			FieldConv::Map(k, v) => k.from_conv_fallible() || v.from_conv_fallible(),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.from_conv_fallible()),
 			FieldConv::Result(ok, err, _) => ok.from_conv_fallible() || err.from_conv_fallible(),
 			FieldConv::PrimArr(_, _) => true,
@@ -1700,6 +1742,13 @@ impl FieldConv {
 			FieldConv::List(inner) => {
 				if inner.from_conv_fallible() {
 					format!("{}.into_iter().map(|inner_arg| {}).collect()", expr, inner.from_conv_expr_or_panic("inner_arg"))
+				} else {
+					self.from_conv_expr(expr)
+				}
+			},
+			FieldConv::Map(k, v) => {
+				if self.from_conv_fallible() {
+					format!("{}.into_iter().map(|(map_key, map_val)| ({}, {})).collect()", expr, k.from_conv_expr_or_panic("map_key"), v.from_conv_expr_or_panic("map_val"))
 				} else {
 					self.from_conv_expr(expr)
 				}
@@ -1762,6 +1811,13 @@ impl FieldConv {
 					format!("{}.into_iter().map(|inner_arg| {}).collect()", expr, inner.from_conv_expr("inner_arg"))
 				}
 			},
+			FieldConv::Map(k, v) => {
+				if self.from_conv_fallible() {
+					format!("{}.into_iter().map(|(map_key, map_val)| -> Result<_, crate::LdkError> {{ Ok(({}, {})) }}).collect::<Result<std::collections::BTreeMap<_, _>, crate::LdkError>>()?", expr, k.from_conv_expr("map_key"), v.from_conv_expr("map_val"))
+				} else {
+					format!("{}.into_iter().map(|(map_key, map_val)| ({}, {})).collect()", expr, k.from_conv_expr("map_key"), v.from_conv_expr("map_val"))
+				}
+			},
 			FieldConv::Tuple(elems, _) => {
 				let mut tup = String::new();
 				for (idx, elem) in elems.iter().enumerate() {
@@ -1805,6 +1861,7 @@ impl FieldConv {
 			FieldConv::MirrorEnum(path, _) => path.rsplitn(2, "::").next().unwrap().to_owned(),
 			FieldConv::Opt(inner) => format!("Option{}", inner.name_token()),
 			FieldConv::List(inner) => format!("Vec{}", inner.name_token()),
+			FieldConv::Map(k, v) => format!("Map{}{}", k.name_token(), v.name_token()),
 			FieldConv::Tuple(_, name) => name.clone(),
 			FieldConv::DisplayStr(_) => "String".to_owned(),
 			FieldConv::ByRef(inner)|FieldConv::DerefClone(_, inner) => inner.name_token(),
@@ -1904,6 +1961,18 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 						if tup.elems.is_empty() { return Some(FieldConv::OptUnit); }
 					}
 					map_field_ty(inner, resolver, crate_types, uniffi, require_clonable_objs).map(|c| FieldConv::Opt(Box::new(c)))
+				},
+				// BTreeMaps (which the resolver canonicalizes, like Vec) map as uniffi HashMaps,
+				// whose keys must be integers, bools or Strings
+				"BTreeMap" => {
+					let key = map_field_ty(nth_type_arg(&p.path, 0)?, resolver, crate_types, uniffi, require_clonable_objs)?;
+					match &key {
+						FieldConv::Prim(prim) if prim != "u128" && !prim.starts_with("f") && !prim.starts_with("std::") => {},
+						FieldConv::UsizeAsU64|FieldConv::Str => {},
+						_ => return None,
+					}
+					let val = map_field_ty(nth_type_arg(&p.path, 1)?, resolver, crate_types, uniffi, require_clonable_objs)?;
+					Some(FieldConv::Map(Box::new(key), Box::new(val)))
 				},
 				// Results in fields/arguments (eg UtxoResult::Sync's Result<TxOut, UtxoLookupError>)
 				// map as synthesized uniffi enums (function returns are mapped separately, with
@@ -2034,6 +2103,11 @@ pub enum ParamSubst {
 	/// mapped object's - possibly unexported - impl of the uniffi trait). Contains the trait's
 	/// path, the empty implementor's path, and its construction suffix.
 	TraitAdapterOrEmpty(String, String, String),
+	/// Like DirectAdapter, for a foreign-implementable trait whose only native implementor is
+	/// an empty struct (see TraitAdapterOrEmpty): taken as an Option-al trait object,
+	/// defaulting to the empty implementor. Contains the trait's path, the empty implementor's
+	/// path, and its construction suffix.
+	DirectAdapterOrEmpty(String, String, String),
 }
 
 impl ParamSubst {
@@ -2044,7 +2118,8 @@ impl ParamSubst {
 				format!("std::sync::Arc<crate::{}>", adapter_path(trait_path)),
 			ParamSubst::SharedObjParam(_, instantiation) =>
 				format!("std::sync::Arc<{}>", instantiation),
-			ParamSubst::DirectAdapter(trait_path) => format!("crate::{}", adapter_path(trait_path)),
+			ParamSubst::DirectAdapter(trait_path)|ParamSubst::DirectAdapterOrEmpty(trait_path, _, _) =>
+				format!("crate::{}", adapter_path(trait_path)),
 			ParamSubst::EmptyArc(path, _) => format!("std::sync::Arc<{}>", path),
 		}
 	}
@@ -2111,7 +2186,7 @@ impl ParamSubst {
 		match self {
 			ParamSubst::TraitAdapter(trait_path)|ParamSubst::DirectAdapter(trait_path) =>
 				format!("std::sync::Arc<dyn crate::{}>", trait_path),
-			ParamSubst::TraitAdapterOrEmpty(trait_path, _, _) =>
+			ParamSubst::TraitAdapterOrEmpty(trait_path, _, _)|ParamSubst::DirectAdapterOrEmpty(trait_path, _, _) =>
 				format!("Option<std::sync::Arc<dyn crate::{}>>", trait_path),
 			ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
 				format!("std::sync::Arc<crate::{}>", path),
@@ -2123,7 +2198,7 @@ impl ParamSubst {
 		match self {
 			// (Arc-held and by-value adapters both reach `inner` by auto-deref)
 			ParamSubst::TraitAdapter(_)|ParamSubst::DirectAdapter(_) => format!("std::sync::Arc::clone(&{}.inner)", expr),
-			ParamSubst::TraitAdapterOrEmpty(_, _, _) => format!("Some(std::sync::Arc::clone(&{}.inner))", expr),
+			ParamSubst::TraitAdapterOrEmpty(_, _, _)|ParamSubst::DirectAdapterOrEmpty(_, _, _) => format!("Some(std::sync::Arc::clone(&{}.inner))", expr),
 			ParamSubst::SharedObjParam(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::clone({}) }})", path, expr),
 			// (A fresh instance of the stateless empty struct stands in for the passed one)
 			ParamSubst::EmptyArc(path, suffix) =>
@@ -2136,6 +2211,7 @@ impl ParamSubst {
 			ParamSubst::TraitAdapter(_) => format!("std::sync::Arc::clone(&{}.inner)", expr),
 			ParamSubst::DirectAdapter(_) => format!("{}.inner", expr),
 			ParamSubst::TraitAdapterOrEmpty(_, _, _) => format!("Some(std::sync::Arc::clone(&{}.inner))", expr),
+			ParamSubst::DirectAdapterOrEmpty(_, _, _) => format!("Some({}.inner)", expr),
 			ParamSubst::SharedObjParam(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, expr),
 			ParamSubst::EmptyArc(path, suffix) =>
 				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
@@ -2145,7 +2221,7 @@ impl ParamSubst {
 	fn name_token(&self) -> String {
 		match self {
 			ParamSubst::TraitAdapter(path)|ParamSubst::DirectAdapter(path)|ParamSubst::TraitAdapterOrEmpty(path, _, _)|
-			ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
+			ParamSubst::DirectAdapterOrEmpty(path, _, _)|ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
 				path.rsplitn(2, "::").next().unwrap().to_owned(),
 		}
 	}
@@ -2161,6 +2237,9 @@ impl ParamSubst {
 			// instance is constructed for the native side
 			ParamSubst::TraitAdapterOrEmpty(trait_path, empty_path, suffix) =>
 				format!("std::sync::Arc::new(crate::{} {{ inner: {}.unwrap_or_else(|| std::sync::Arc::new(crate::{}As{} {{ inner: std::sync::RwLock::new({}{}) }}) as std::sync::Arc<dyn crate::{}>) }})",
+					adapter_path(trait_path), arg, empty_path, trait_path.rsplitn(2, "::").next().unwrap(), empty_path, suffix, trait_path),
+			ParamSubst::DirectAdapterOrEmpty(trait_path, empty_path, suffix) =>
+				format!("crate::{} {{ inner: {}.unwrap_or_else(|| std::sync::Arc::new(crate::{}As{} {{ inner: std::sync::RwLock::new({}{}) }}) as std::sync::Arc<dyn crate::{}>) }}",
 					adapter_path(trait_path), arg, empty_path, trait_path.rsplitn(2, "::").next().unwrap(), empty_path, suffix, trait_path),
 			ParamSubst::EmptyArc(path, suffix) =>
 				format!("{{ let _ = {}; std::sync::Arc::new({}{}) }}", arg, path, suffix),
@@ -2889,7 +2968,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 		match secp_only_generics(&sig.generics, resolver) {
 			Some(generics_str) if sig.generics.where_clause.is_none() => generics_str,
 			_ => {
-				match resolve_generic_params(&sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+				match resolve_generic_params(&sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 					Some(substs) => {
 						method_substs = substs.into_iter().collect();
 						String::new()
@@ -4095,7 +4174,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	let param_substs = match secp_only_generics(&m.sig.generics, resolver) {
 		Some(_) if m.sig.generics.where_clause.is_none() => param_substs,
 		_ => {
-			match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+			match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 				Some(substs) => {
 					merged_substs = param_substs.clone();
 					for (name, subst) in substs {
@@ -4122,8 +4201,9 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 			syn::FnArg::Receiver(recv) => {
 				if recv.reference.is_none() {
 					// Consuming methods are mapped by consuming a clone of the native object
-					// (the wrapper remains usable, unlike the native semantics)
-					if shared || !crate_types.is_clonable(&format!("crate::{}", native_path)) {
+					// (the wrapper remains usable, unlike the native semantics). Lock-shared
+					// scorers are only ever accessed through their lock.
+					if locked || !crate_types.is_clonable(&format!("crate::{}", native_path)) {
 						return None;
 					}
 					receiver = 3;
@@ -4207,6 +4287,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 		1 if !shared => writeln!(methods, "\t\tlet mut this_lock = self.inner.read().unwrap();").unwrap(),
 		2 if locked => writeln!(methods, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);").unwrap(),
 		2 => writeln!(methods, "\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap(),
+		3 if shared => writeln!(methods, "\t\tlet mut this = Clone::clone(&*self.inner);").unwrap(),
 		3 => writeln!(methods, "\t\tlet mut this = Clone::clone(&*self.inner.read().unwrap());").unwrap(),
 		_ => {},
 	}
@@ -4284,7 +4365,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 		if f.sig.generics.where_clause.is_some() { return; }
 		HashMap::new()
 	} else {
-		match resolve_generic_params(&f.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+		match resolve_generic_params(&f.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 			Some(substs) => substs.into_iter().collect(),
 			None => return,
 		}
@@ -4464,7 +4545,7 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 		generics.params.iter().any(|p| if let syn::GenericParam::Type(_) = p { true } else { false })
 	}
 	let param_substs: HashMap<String, ParamSubst> = if has_type_params(generics) {
-		match resolve_generic_params(generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+		match resolve_generic_params(generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
 			Some(substs) => substs.into_iter().collect(),
 			None => return,
 		}
@@ -4511,7 +4592,7 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 			if let syn::Visibility::Public(_) = m.vis {} else { return; }
 			if !m.sig.generics.params.is_empty() { return; }
 			let new_substs: HashMap<String, ParamSubst> = if has_type_params(&ai.generics) {
-				match resolve_generic_params(&ai.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+				match resolve_generic_params(&ai.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
 					Some(substs) => substs.into_iter().collect(),
 					None => return,
 				}
@@ -4565,7 +4646,7 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantiation: &str, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, s.ident);
 	let substs: HashMap<String, ParamSubst> =
-		resolve_generic_params(&s.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new())
+		resolve_generic_params(&s.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true)
 			.expect("consumable aggregates have resolvable parameters").into_iter().collect();
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &s.attrs, "", 4000);
@@ -5774,6 +5855,25 @@ uniffi::custom_type!(SecretKey, Vec<u8>, {{
 	try_lift: |v| Ok(bitcoin::secp256k1::SecretKey::from_slice(&v[..])?),
 }});
 
+/// A secp256k1 keypair, passed across the FFI as its 32-byte secret key (from which the public
+/// key is re-derived).
+pub use bitcoin::secp256k1::Keypair;
+uniffi::custom_type!(Keypair, Vec<u8>, {{
+	remote,
+	lower: |keypair| keypair.secret_key().secret_bytes().to_vec(),
+	try_lift: |v| Ok(bitcoin::secp256k1::Keypair::from_secret_key(&bitcoin::secp256k1::global::SECP256K1,
+		&bitcoin::secp256k1::SecretKey::from_slice(&v[..])?)),
+}});
+
+/// A (taproot) tweaked x-only public key, passed across the FFI as 32 bytes.
+pub use bitcoin::key::TweakedPublicKey;
+uniffi::custom_type!(TweakedPublicKey, Vec<u8>, {{
+	remote,
+	lower: |key| key.serialize().to_vec(),
+	try_lift: |v| Ok(bitcoin::key::TweakedPublicKey::dangerous_assume_tweaked(
+		bitcoin::secp256k1::XOnlyPublicKey::from_slice(&v[..])?)),
+}});
+
 /// A secp256k1 ECDSA signature, passed across the FFI in its 64-byte compact encoding.
 pub use bitcoin::secp256k1::ecdsa::Signature as ECDSASignature;
 uniffi::custom_type!(ECDSASignature, Vec<u8>, {{
@@ -5918,6 +6018,14 @@ uniffi::custom_type!(SatAmount, u64, {{
 	remote,
 	lower: |amount| amount.to_sat(),
 	try_lift: |v| Ok(bitcoin::amount::Amount::from_sat(v)),
+}});
+
+/// A signed bitcoin amount, passed across the FFI as a (signed) count of satoshis.
+pub use bitcoin::amount::SignedAmount;
+uniffi::custom_type!(SignedAmount, i64, {{
+	remote,
+	lower: |amount| amount.to_sat(),
+	try_lift: |v| Ok(bitcoin::amount::SignedAmount::from_sat(v)),
 }});
 
 /// A bitcoin transaction weight, passed across the FFI as a count of weight units.
@@ -6350,7 +6458,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							let param_substs = if i.generics.params.is_empty() {
 								HashMap::new()
 							} else {
-								match resolve_generic_params(&i.generics, &resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+								match resolve_generic_params(&i.generics, &resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
 									Some(substs) => substs.into_iter().collect(),
 									None => continue,
 								}
@@ -6371,7 +6479,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						let param_substs = if i.generics.params.is_empty() {
 							HashMap::new()
 						} else {
-							match resolve_generic_params(&i.generics, &resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new()) {
+							match resolve_generic_params(&i.generics, &resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
 								Some(substs) => substs.into_iter().collect(),
 								None => {
 									eprintln!("Skipping uniffi mapping of methods in a generic impl block for {}", resolved);
