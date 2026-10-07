@@ -34,6 +34,13 @@ pub enum FundingInfo {
 		/// The outpoint of the funding
 		outpoint: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>,
 	},
+	/// The contributions used for a dual funding or splice funding transaction.
+	Contribution {
+		/// UTXOs spent as inputs contributed to the funding transaction.
+		inputs: Vec<bitcoin::transaction::OutPoint>,
+		/// Output scripts contributed to the funding transaction.
+		outputs: Vec<bitcoin::script::ScriptBuf>,
+	},
 }
 impl FundingInfo {
 	#[allow(unused)]
@@ -44,6 +51,10 @@ impl FundingInfo {
 			},
 			lightning::events::FundingInfo::OutPoint { outpoint, .. } => FundingInfo::OutPoint {
 				outpoint: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(outpoint)) }),
+			},
+			lightning::events::FundingInfo::Contribution { inputs, outputs, .. } => FundingInfo::Contribution {
+				inputs: inputs.iter().map(|inner_val| Clone::clone(inner_val)).collect(),
+				outputs: outputs.iter().map(|inner_val| Clone::clone(inner_val)).collect(),
 			},
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of FundingInfo are mapped"),
@@ -57,6 +68,10 @@ impl FundingInfo {
 			},
 			FundingInfo::OutPoint { outpoint, } => lightning::events::FundingInfo::OutPoint {
 				outpoint: { let inner_lock = outpoint.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			},
+			FundingInfo::Contribution { inputs, outputs, } => lightning::events::FundingInfo::Contribution {
+				inputs: inputs.into_iter().map(|inner_arg| inner_arg).collect(),
+				outputs: outputs.into_iter().map(|inner_arg| inner_arg).collect(),
 			},
 		}
 	}
@@ -75,6 +90,189 @@ pub fn funding_info_read(ser: Vec<u8>) -> Result<crate::lightning::events::Fundi
 		Ok(res) => Ok(crate::lightning::events::FundingInfo::from_native(&res)),
 		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
+}
+
+/// The funding contribution from a failed splice negotiation round, see
+/// [`Event::SpliceNegotiationFailed`].
+#[derive(uniffi::Object)]
+pub struct FailedSpliceContribution {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::events::FailedSpliceContribution>,
+}
+#[uniffi::export]
+impl FailedSpliceContribution {
+	/// The funding contribution from the failed negotiation round. This can be fed back to
+	/// [`ChannelManager::funding_contributed`] to retry with the same parameters. Alternatively,
+	/// call [`ChannelManager::splice_channel`] to obtain a fresh [`FundingTemplate`] and build a
+	/// new contribution.
+	///
+	/// The [`Event::DiscardFunding`] for the failure releases the inputs and outputs this
+	/// contribution reserved for itself, [`FundingContribution::reserved_inputs`] and
+	/// [`FundingContribution::reserved_outputs`]. Anything else it holds was inherited from a
+	/// splice attempt that remains pending and stays reserved by that attempt. Before retrying,
+	/// reserve the released ones again, confirming they are still free:
+	/// [`ChannelManager::funding_contributed`] requires everything a contribution holds to be
+	/// reserved for it alone, other than what it inherited. If the channel has since closed,
+	/// retrying is refused and the same inputs and outputs are released again.
+	///
+	/// Check [`NegotiationFailureReason::is_retriable`] before retrying; it is `false` for
+	/// [`NegotiationFailureReason::ChannelClosing`]. If the counterparty had already signed the
+	/// splice transaction when the channel closed, it may still confirm. No
+	/// [`Event::DiscardFunding`] is emitted for it until the closing transaction confirms, and a
+	/// refused retry would release its inputs and outputs before then.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn contribution(&self) -> std::sync::Arc<crate::lightning::ln::funding::FundingContribution> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.contribution();
+		std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Consumes this, returning the funding contribution from the failed negotiation round, see
+	/// [`Self::contribution`].
+	pub fn into_contribution(&self) -> std::sync::Arc<crate::lightning::ln::funding::FundingContribution> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_contribution();
+		std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(ret) })
+	}
+}
+
+/// The reason a funding negotiation round failed.
+///
+/// Each negotiation attempt (initial or RBF) resolves to either success or failure. This enum
+/// indicates what caused the failure. It is reported through [`Event::SpliceNegotiationFailed`],
+/// or through [`SpliceContributionError::NegotiationFailed`] when
+/// [`ChannelManager::funding_contributed`] refuses the contribution outright. Use
+/// [`is_retriable`] to determine whether the splice can be reattempted on this channel by calling
+/// [`ChannelManager::splice_channel`].
+///
+/// [`is_retriable`]: Self::is_retriable
+/// [`SpliceContributionError::NegotiationFailed`]: crate::ln::channelmanager::SpliceContributionError::NegotiationFailed
+/// [`ChannelManager::funding_contributed`]: crate::ln::channelmanager::ChannelManager::funding_contributed
+/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+#[derive(Clone, uniffi::Enum)]
+pub enum NegotiationFailureReason {
+	/// The reason was not available (e.g., from an older serialization).
+	Unknown,
+	/// The peer disconnected during negotiation. Wait for the peer to reconnect, then retry.
+	PeerDisconnected,
+	/// The counterparty explicitly aborted the negotiation by sending `tx_abort`. Retrying with
+	/// the same parameters is unlikely to succeed — consider adjusting the contribution or
+	/// waiting for the counterparty to initiate.
+	CounterpartyAborted {
+		/// The counterparty's abort message.
+		///
+		/// This is counterparty-provided data. Use `Display` on [`UntrustedString`] for safe
+		/// logging.
+		msg: std::sync::Arc<crate::lightning_types::string::UntrustedString>,
+	},
+	/// An error occurred during interactive transaction negotiation (e.g., the counterparty sent
+	/// an invalid message). The negotiation was aborted.
+	NegotiationError {
+		/// A developer-readable error message.
+		msg: String,
+	},
+	/// The funding contribution was invalid (e.g., insufficient balance for the splice amount).
+	/// Call [`ChannelManager::splice_channel`] for a fresh [`FundingTemplate`] and build a new
+	/// contribution with adjusted parameters.
+	///
+	/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+	/// [`FundingTemplate`]: crate::ln::funding::FundingTemplate
+	ContributionInvalid,
+	/// The negotiation was locally canceled via [`ChannelManager::cancel_funding_contributed`].
+	///
+	/// [`ChannelManager::cancel_funding_contributed`]: crate::ln::channelmanager::ChannelManager::cancel_funding_contributed
+	LocallyCanceled,
+	/// The channel is closing, so the negotiation cannot continue. See [`Event::ChannelClosed`]
+	/// for the closure reason.
+	ChannelClosing,
+	/// The contribution's feerate was too low for RBF. Call [`ChannelManager::splice_channel`]
+	/// for a fresh [`FundingTemplate`] (which includes the updated minimum feerate) and build a
+	/// new contribution with a higher feerate.
+	///
+	/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+	/// [`FundingTemplate`]: crate::ln::funding::FundingTemplate
+	FeeRateTooLow,
+	/// An RBF attempt could not be initiated (e.g., a prior splice transaction already
+	/// confirmed). The channel remains operational — start a new splice with
+	/// [`ChannelManager::splice_channel`] if further changes are needed.
+	///
+	/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+	CannotInitiateRbf,
+}
+impl NegotiationFailureReason {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::NegotiationFailureReason) -> Self {
+		match native {
+			lightning::events::NegotiationFailureReason::Unknown => NegotiationFailureReason::Unknown,
+			lightning::events::NegotiationFailureReason::PeerDisconnected => NegotiationFailureReason::PeerDisconnected,
+			lightning::events::NegotiationFailureReason::CounterpartyAborted { msg, .. } => NegotiationFailureReason::CounterpartyAborted {
+				msg: std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
+			},
+			lightning::events::NegotiationFailureReason::NegotiationError { msg, .. } => NegotiationFailureReason::NegotiationError {
+				msg: msg.clone(),
+			},
+			lightning::events::NegotiationFailureReason::ContributionInvalid => NegotiationFailureReason::ContributionInvalid,
+			lightning::events::NegotiationFailureReason::LocallyCanceled => NegotiationFailureReason::LocallyCanceled,
+			lightning::events::NegotiationFailureReason::ChannelClosing => NegotiationFailureReason::ChannelClosing,
+			lightning::events::NegotiationFailureReason::FeeRateTooLow => NegotiationFailureReason::FeeRateTooLow,
+			lightning::events::NegotiationFailureReason::CannotInitiateRbf => NegotiationFailureReason::CannotInitiateRbf,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of NegotiationFailureReason are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::NegotiationFailureReason {
+		match self {
+			NegotiationFailureReason::Unknown => lightning::events::NegotiationFailureReason::Unknown,
+			NegotiationFailureReason::PeerDisconnected => lightning::events::NegotiationFailureReason::PeerDisconnected,
+			NegotiationFailureReason::CounterpartyAborted { msg, } => lightning::events::NegotiationFailureReason::CounterpartyAborted {
+				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			},
+			NegotiationFailureReason::NegotiationError { msg, } => lightning::events::NegotiationFailureReason::NegotiationError {
+				msg: msg,
+			},
+			NegotiationFailureReason::ContributionInvalid => lightning::events::NegotiationFailureReason::ContributionInvalid,
+			NegotiationFailureReason::LocallyCanceled => lightning::events::NegotiationFailureReason::LocallyCanceled,
+			NegotiationFailureReason::ChannelClosing => lightning::events::NegotiationFailureReason::ChannelClosing,
+			NegotiationFailureReason::FeeRateTooLow => lightning::events::NegotiationFailureReason::FeeRateTooLow,
+			NegotiationFailureReason::CannotInitiateRbf => lightning::events::NegotiationFailureReason::CannotInitiateRbf,
+		}
+	}
+}
+
+/// Serialize the NegotiationFailureReason into a byte array which can be read by negotiation_failure_reason_read
+#[uniffi::export]
+pub fn negotiation_failure_reason_write(obj: crate::lightning::events::NegotiationFailureReason) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a NegotiationFailureReason from a byte array, created by negotiation_failure_reason_write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn negotiation_failure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::NegotiationFailureReason>, crate::LdkError> {
+	match <lightning::events::NegotiationFailureReason as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| crate::lightning::events::NegotiationFailureReason::from_native(&res))),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Get the string representation of a NegotiationFailureReason
+#[uniffi::export]
+pub fn negotiation_failure_reason_to_str(obj: crate::lightning::events::NegotiationFailureReason) -> String {
+	format!("{}", obj.into_native())
+}
+
+/// Whether the splice negotiation is likely to succeed if retried on this channel. When `true`,
+/// call [`ChannelManager::splice_channel`] to obtain a fresh [`FundingTemplate`] and retry.
+///
+/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+/// [`FundingTemplate`]: crate::ln::funding::FundingTemplate
+#[uniffi::export]
+pub fn negotiation_failure_reason_is_retriable(this: crate::lightning::events::NegotiationFailureReason) -> bool {
+	let this_native = this.into_native();
+	let mut ret = lightning::events::NegotiationFailureReason::is_retriable(&this_native);
+	ret
 }
 
 /// Some information provided on receipt of payment depends on whether the payment received is a
@@ -279,9 +477,7 @@ impl ClaimedHTLC {
 	}
 	/// The `user_channel_id` of the channel over which the HTLC was received. This is the value
 	/// passed in to [`ChannelManager::create_channel`] for outbound channels, or to
-	/// [`ChannelManager::accept_inbound_channel`] for inbound channels if
-	/// [`UserConfig::manually_accept_inbound_channels`] config flag is set to true. Otherwise
-	/// `user_channel_id` will be randomized for an inbound channel.
+	/// [`ChannelManager::accept_inbound_channel`] for inbound channels.
 	///
 	/// This field will be zero for a payment that was serialized prior to LDK version 0.0.117. (This
 	/// should only happen in the case that a payment was claimable prior to LDK version 0.0.117, but
@@ -289,8 +485,6 @@ impl ClaimedHTLC {
 	///
 	/// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	///
-	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_user_channel_id(&self) -> u128 {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.user_channel_id;
@@ -298,9 +492,7 @@ impl ClaimedHTLC {
 	}
 	/// The `user_channel_id` of the channel over which the HTLC was received. This is the value
 	/// passed in to [`ChannelManager::create_channel`] for outbound channels, or to
-	/// [`ChannelManager::accept_inbound_channel`] for inbound channels if
-	/// [`UserConfig::manually_accept_inbound_channels`] config flag is set to true. Otherwise
-	/// `user_channel_id` will be randomized for an inbound channel.
+	/// [`ChannelManager::accept_inbound_channel`] for inbound channels.
 	///
 	/// This field will be zero for a payment that was serialized prior to LDK version 0.0.117. (This
 	/// should only happen in the case that a payment was claimable prior to LDK version 0.0.117, but
@@ -308,8 +500,6 @@ impl ClaimedHTLC {
 	///
 	/// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	///
-	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_user_channel_id(&self, val: u128) {
 		self.inner.write().unwrap().user_channel_id = val;
 	}
@@ -675,6 +865,11 @@ pub enum HTLCHandlingFailureType {
 		/// The payment hash of the payment we attempted to process.
 		payment_hash: lightning_types::payment::PaymentHash,
 	},
+	/// We were responsible for pathfinding and forwarding of a trampoline payment, but failed to
+	/// do so. An example of such an instance is when we can't find a route to the specified
+	/// trampoline destination.
+	TrampolineForward {
+	},
 }
 impl HTLCHandlingFailureType {
 	#[allow(unused)]
@@ -693,6 +888,8 @@ impl HTLCHandlingFailureType {
 			lightning::events::HTLCHandlingFailureType::InvalidOnion => HTLCHandlingFailureType::InvalidOnion,
 			lightning::events::HTLCHandlingFailureType::Receive { payment_hash, .. } => HTLCHandlingFailureType::Receive {
 				payment_hash: Clone::clone(payment_hash),
+			},
+			lightning::events::HTLCHandlingFailureType::TrampolineForward { .. } => HTLCHandlingFailureType::TrampolineForward {
 			},
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of HTLCHandlingFailureType are mapped"),
@@ -714,6 +911,8 @@ impl HTLCHandlingFailureType {
 			HTLCHandlingFailureType::InvalidOnion => lightning::events::HTLCHandlingFailureType::InvalidOnion,
 			HTLCHandlingFailureType::Receive { payment_hash, } => lightning::events::HTLCHandlingFailureType::Receive {
 				payment_hash: payment_hash,
+			},
+			HTLCHandlingFailureType::TrampolineForward { } => lightning::events::HTLCHandlingFailureType::TrampolineForward {
 			},
 		}
 	}
@@ -810,7 +1009,7 @@ pub enum PaymentFailureReason {
 	/// If at any point a retry attempt failed while being forwarded along the path, an [`Event::PaymentPathFailed`] will
 	/// have come before this.
 	///
-	///[`Retry::Timeout`]: crate::ln::channelmanager::Retry::Timeout
+	///[`Retry::Timeout`]: crate::ln::outbound_payment::Retry::Timeout
 	RetriesExhausted,
 	/// Either the BOLT 12 invoice was expired by the time we received it or the payment expired while
 	/// retrying based on the provided [`PaymentParameters::expiry_time`].
@@ -931,6 +1130,187 @@ impl InboundChannelFunds {
 	}
 }
 
+/// Identifies the channel and specific HTLC for the inbound edge of a forwarded payment.
+#[derive(uniffi::Object)]
+pub struct InboundHTLCLocator {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::events::InboundHTLCLocator>,
+}
+#[uniffi::export]
+impl InboundHTLCLocator {
+	/// Constructs a new InboundHTLCLocator given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, htlc_id_arg: Option<u64>, amount_msat_arg: Option<u64>, user_channel_id_arg: Option<u128>, node_id_arg: Option<bitcoin::secp256k1::PublicKey>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::events::InboundHTLCLocator {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			htlc_id: htlc_id_arg.map(|inner_arg| inner_arg),
+			amount_msat: amount_msat_arg.map(|inner_arg| inner_arg),
+			user_channel_id: user_channel_id_arg.map(|inner_arg| inner_arg),
+			node_id: node_id_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
+	/// Serialize the InboundHTLCLocator object into a byte array which can be read by InboundHTLCLocator::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a InboundHTLCLocator from a byte array, created by InboundHTLCLocator::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::events::InboundHTLCLocator as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(InboundHTLCLocator { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel that the HTLC was received on.
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The channel that the HTLC was received on.
+	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
+		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// The HTLC ID within the channel `channel_id`.
+	///
+	/// This is only `None` for events serialized by versions prior to 0.3.
+	pub fn get_htlc_id(&self) -> Option<u64> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.htlc_id;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The HTLC ID within the channel `channel_id`.
+	///
+	/// This is only `None` for events serialized by versions prior to 0.3.
+	pub fn set_htlc_id(&self, val: Option<u64>) {
+		self.inner.write().unwrap().htlc_id = val.map(|inner_arg| inner_arg);
+	}
+	/// The amount, in milli-satoshis, of the HTLC that was received, if known.
+	pub fn get_amount_msat(&self) -> Option<u64> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.amount_msat;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The amount, in milli-satoshis, of the HTLC that was received, if known.
+	pub fn set_amount_msat(&self, val: Option<u64>) {
+		self.inner.write().unwrap().amount_msat = val.map(|inner_arg| inner_arg);
+	}
+	/// The `user_channel_id` for `channel_id`.
+	///
+	/// This will be `None` if the payment was settled via an on-chain transaction. It will also
+	/// be `None` for events serialized by versions prior to 0.0.122.
+	pub fn get_user_channel_id(&self) -> Option<u128> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.user_channel_id;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The `user_channel_id` for `channel_id`.
+	///
+	/// This will be `None` if the payment was settled via an on-chain transaction. It will also
+	/// be `None` for events serialized by versions prior to 0.0.122.
+	pub fn set_user_channel_id(&self, val: Option<u128>) {
+		self.inner.write().unwrap().user_channel_id = val.map(|inner_arg| inner_arg);
+	}
+	/// The public key identity of the node that the HTLC was received from.
+	///
+	/// This is only `None` for HTLCs received prior to 0.1 or for events serialized by versions
+	/// prior to 0.1.
+	pub fn get_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.node_id;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The public key identity of the node that the HTLC was received from.
+	///
+	/// This is only `None` for HTLCs received prior to 0.1 or for events serialized by versions
+	/// prior to 0.1.
+	pub fn set_node_id(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
+		self.inner.write().unwrap().node_id = val.map(|inner_arg| inner_arg);
+	}
+}
+
+/// Identifies the channel and HTLC for the outbound edge of a forwarded payment.
+#[derive(uniffi::Object)]
+pub struct OutboundHTLCLocator {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::events::OutboundHTLCLocator>,
+}
+#[uniffi::export]
+impl OutboundHTLCLocator {
+	/// Constructs a new OutboundHTLCLocator given each field
+	#[uniffi::constructor]
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, amount_msat_arg: Option<u64>, user_channel_id_arg: Option<u128>, node_id_arg: Option<bitcoin::secp256k1::PublicKey>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::events::OutboundHTLCLocator {
+			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			amount_msat: amount_msat_arg.map(|inner_arg| inner_arg),
+			user_channel_id: user_channel_id_arg.map(|inner_arg| inner_arg),
+			node_id: node_id_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
+	/// Serialize the OutboundHTLCLocator object into a byte array which can be read by OutboundHTLCLocator::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a OutboundHTLCLocator from a byte array, created by OutboundHTLCLocator::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::events::OutboundHTLCLocator as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(OutboundHTLCLocator { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The channel that the HTLC was sent on.
+	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.channel_id;
+		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// The channel that the HTLC was sent on.
+	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
+		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// The amount, in milli-satoshis, of the HTLC that was sent, if known.
+	pub fn get_amount_msat(&self) -> Option<u64> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.amount_msat;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The amount, in milli-satoshis, of the HTLC that was sent, if known.
+	pub fn set_amount_msat(&self, val: Option<u64>) {
+		self.inner.write().unwrap().amount_msat = val.map(|inner_arg| inner_arg);
+	}
+	/// The `user_channel_id` for `channel_id`.
+	///
+	/// This will be `None` if the payment was settled via an on-chain transaction. It will also
+	/// be `None` for events serialized by versions prior to 0.0.122.
+	pub fn get_user_channel_id(&self) -> Option<u128> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.user_channel_id;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The `user_channel_id` for `channel_id`.
+	///
+	/// This will be `None` if the payment was settled via an on-chain transaction. It will also
+	/// be `None` for events serialized by versions prior to 0.0.122.
+	pub fn set_user_channel_id(&self, val: Option<u128>) {
+		self.inner.write().unwrap().user_channel_id = val.map(|inner_arg| inner_arg);
+	}
+	/// The public key identity of the node that the HTLC was sent to.
+	///
+	/// This is only `None` for events serialized by versions prior to 0.1.
+	pub fn get_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.node_id;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The public key identity of the node that the HTLC was sent to.
+	///
+	/// This is only `None` for events serialized by versions prior to 0.1.
+	pub fn set_node_id(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
+		self.inner.write().unwrap().node_id = val.map(|inner_arg| inner_arg);
+	}
+}
+
 /// An Event which you should probably take some action in response to.
 ///
 /// Note that while Writeable and Readable are implemented for Event, you probably shouldn't use
@@ -1017,7 +1397,7 @@ pub enum Event {
 		payment_hash: lightning_types::payment::PaymentHash,
 		amount_msat: Option<u64>,
 		fee_paid_msat: Option<u64>,
-		bolt12_invoice: Option<crate::lightning::events::PaidBolt12Invoice>,
+		bolt12_invoice: Option<crate::lightning::offers::payer_proof::PaidBolt12Invoice>,
 	},
 	/// Indicates an outbound payment failed. Individual [`Event::PaymentPathFailed`] events
 	///
@@ -1081,6 +1461,7 @@ pub enum Event {
 		payment_hash: lightning_types::payment::PaymentHash,
 		inbound_amount_msat: u64,
 		expected_outbound_amount_msat: u64,
+		outgoing_htlc_expiry_block_height: Option<u32>,
 	},
 	/// Used to indicate that an output which you should know how to spend was confirmed on chain
 	/// and is now spendable.
@@ -1090,6 +1471,7 @@ pub enum Event {
 	SpendableOutputs {
 		outputs: Vec<crate::lightning::sign::SpendableOutputDescriptor>,
 		channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>,
+		counterparty_node_id: Option<bitcoin::secp256k1::PublicKey>,
 	},
 	/// This event is generated when a payment has been successfully forwarded through us and a
 	/// forwarding fee earned.
@@ -1097,16 +1479,12 @@ pub enum Event {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	PaymentForwarded {
-		prev_channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>,
-		next_channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>,
-		prev_user_channel_id: Option<u128>,
-		next_user_channel_id: Option<u128>,
-		prev_node_id: Option<bitcoin::secp256k1::PublicKey>,
-		next_node_id: Option<bitcoin::secp256k1::PublicKey>,
+		prev_htlcs: Vec<std::sync::Arc<crate::lightning::events::InboundHTLCLocator>>,
+		next_htlcs: Vec<std::sync::Arc<crate::lightning::events::OutboundHTLCLocator>>,
 		total_fee_earned_msat: Option<u64>,
 		skimmed_fee_msat: Option<u64>,
 		claim_from_onchain_tx: bool,
-		outbound_amount_forwarded_msat: Option<u64>,
+		outbound_amount_forwarded_msat: u64,
 	},
 	/// Used to indicate that a channel with the given `channel_id` is being opened and pending
 	/// confirmation on-chain.
@@ -1145,12 +1523,10 @@ pub enum Event {
 		channel_funding_txo: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>,
 		last_local_balance_msat: Option<u64>,
 	},
-	/// Used to indicate that a splice for the given `channel_id` has been negotiated and its
-	/// funding transaction has been broadcast.
-	///
+	/// Used to indicate that a splice for the given `channel_id` has been negotiated, its
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	SplicePending {
+	SpliceNegotiated {
 		channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
 		user_channel_id: u128,
 		counterparty_node_id: bitcoin::secp256k1::PublicKey,
@@ -1158,18 +1534,16 @@ pub enum Event {
 		channel_type: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>,
 		new_funding_redeem_script: bitcoin::script::ScriptBuf,
 	},
-	/// Used to indicate that a splice for the given `channel_id` has failed.
+	/// Used to indicate that a splice negotiation round for the given `channel_id` has failed.
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	SpliceFailed {
+	SpliceNegotiationFailed {
 		channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
 		user_channel_id: u128,
 		counterparty_node_id: bitcoin::secp256k1::PublicKey,
-		abandoned_funding_txo: Option<bitcoin::transaction::OutPoint>,
-		channel_type: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>,
-		contributed_inputs: Vec<bitcoin::transaction::OutPoint>,
-		contributed_outputs: Vec<bitcoin::transaction::TxOut>,
+		reason: crate::lightning::events::NegotiationFailureReason,
+		contribution: Option<std::sync::Arc<crate::lightning::events::FailedSpliceContribution>>,
 	},
 	/// Used to indicate to the user that they can abandon the funding transaction and recycle the
 	/// inputs for another purpose.
@@ -1182,6 +1556,7 @@ pub enum Event {
 	},
 	/// Indicates a request to open a new channel by a peer.
 	///
+	/// This event is triggered for all inbound requests to open a new channel.
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	OpenChannelRequest {
@@ -1199,7 +1574,7 @@ pub enum Event {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	HTLCHandlingFailed {
-		prev_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
+		prev_channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>,
 		failure_type: crate::lightning::events::HTLCHandlingFailureType,
 		failure_reason: Option<crate::lightning::events::HTLCHandlingFailureReason>,
 	},
@@ -1208,11 +1583,11 @@ pub enum Event {
 	/// (documentation truncated - see the rust-lightning documentation)
 	BumpTransaction(crate::lightning::events::bump_transaction::BumpTransactionEvent),
 	/// We received an onion message that is intended to be forwarded to a peer
-	/// that is currently offline. This event will only be generated if the
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	OnionMessageIntercepted {
-		peer_node_id: bitcoin::secp256k1::PublicKey,
+		prev_hop: Option<bitcoin::secp256k1::PublicKey>,
+		next_hop: crate::lightning::blinded_path::message::NextMessageHop,
 		message: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>,
 	},
 	/// Indicates that an onion message supporting peer has come online and any messages previously
@@ -1305,7 +1680,7 @@ impl Event {
 				payment_hash: Clone::clone(payment_hash),
 				amount_msat: amount_msat.as_ref().map(|inner_val| *inner_val),
 				fee_paid_msat: fee_paid_msat.as_ref().map(|inner_val| *inner_val),
-				bolt12_invoice: bolt12_invoice.as_ref().map(|inner_val| crate::lightning::events::PaidBolt12Invoice::from_native(inner_val)),
+				bolt12_invoice: bolt12_invoice.as_ref().map(|inner_val| crate::lightning::offers::payer_proof::PaidBolt12Invoice::from_native(inner_val)),
 			},
 			lightning::events::Event::PaymentFailed { payment_id, payment_hash, reason, .. } => Event::PaymentFailed {
 				payment_id: Clone::clone(payment_id),
@@ -1338,28 +1713,26 @@ impl Event {
 				path: std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }),
 				short_channel_id: short_channel_id.as_ref().map(|inner_val| *inner_val),
 			},
-			lightning::events::Event::HTLCIntercepted { intercept_id, requested_next_hop_scid, payment_hash, inbound_amount_msat, expected_outbound_amount_msat, .. } => Event::HTLCIntercepted {
+			lightning::events::Event::HTLCIntercepted { intercept_id, requested_next_hop_scid, payment_hash, inbound_amount_msat, expected_outbound_amount_msat, outgoing_htlc_expiry_block_height, .. } => Event::HTLCIntercepted {
 				intercept_id: Clone::clone(intercept_id),
 				requested_next_hop_scid: *requested_next_hop_scid,
 				payment_hash: Clone::clone(payment_hash),
 				inbound_amount_msat: *inbound_amount_msat,
 				expected_outbound_amount_msat: *expected_outbound_amount_msat,
+				outgoing_htlc_expiry_block_height: outgoing_htlc_expiry_block_height.as_ref().map(|inner_val| *inner_val),
 			},
-			lightning::events::Event::SpendableOutputs { outputs, channel_id, .. } => Event::SpendableOutputs {
+			lightning::events::Event::SpendableOutputs { outputs, channel_id, counterparty_node_id, .. } => Event::SpendableOutputs {
 				outputs: outputs.iter().map(|inner_val| crate::lightning::sign::SpendableOutputDescriptor::from_native(inner_val)).collect(),
 				channel_id: channel_id.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
+				counterparty_node_id: counterparty_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)),
 			},
-			lightning::events::Event::PaymentForwarded { prev_channel_id, next_channel_id, prev_user_channel_id, next_user_channel_id, prev_node_id, next_node_id, total_fee_earned_msat, skimmed_fee_msat, claim_from_onchain_tx, outbound_amount_forwarded_msat, .. } => Event::PaymentForwarded {
-				prev_channel_id: prev_channel_id.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
-				next_channel_id: next_channel_id.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
-				prev_user_channel_id: prev_user_channel_id.as_ref().map(|inner_val| *inner_val),
-				next_user_channel_id: next_user_channel_id.as_ref().map(|inner_val| *inner_val),
-				prev_node_id: prev_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)),
-				next_node_id: next_node_id.as_ref().map(|inner_val| Clone::clone(inner_val)),
+			lightning::events::Event::PaymentForwarded { prev_htlcs, next_htlcs, total_fee_earned_msat, skimmed_fee_msat, claim_from_onchain_tx, outbound_amount_forwarded_msat, .. } => Event::PaymentForwarded {
+				prev_htlcs: prev_htlcs.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::events::InboundHTLCLocator { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
+				next_htlcs: next_htlcs.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::events::OutboundHTLCLocator { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
 				total_fee_earned_msat: total_fee_earned_msat.as_ref().map(|inner_val| *inner_val),
 				skimmed_fee_msat: skimmed_fee_msat.as_ref().map(|inner_val| *inner_val),
 				claim_from_onchain_tx: *claim_from_onchain_tx,
-				outbound_amount_forwarded_msat: outbound_amount_forwarded_msat.as_ref().map(|inner_val| *inner_val),
+				outbound_amount_forwarded_msat: *outbound_amount_forwarded_msat,
 			},
 			lightning::events::Event::ChannelPending { channel_id, user_channel_id, former_temporary_channel_id, counterparty_node_id, funding_txo, channel_type, funding_redeem_script, .. } => Event::ChannelPending {
 				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
@@ -1386,7 +1759,7 @@ impl Event {
 				channel_funding_txo: channel_funding_txo.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
 				last_local_balance_msat: last_local_balance_msat.as_ref().map(|inner_val| *inner_val),
 			},
-			lightning::events::Event::SplicePending { channel_id, user_channel_id, counterparty_node_id, new_funding_txo, channel_type, new_funding_redeem_script, .. } => Event::SplicePending {
+			lightning::events::Event::SpliceNegotiated { channel_id, user_channel_id, counterparty_node_id, new_funding_txo, channel_type, new_funding_redeem_script, .. } => Event::SpliceNegotiated {
 				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
 				user_channel_id: *user_channel_id,
 				counterparty_node_id: Clone::clone(counterparty_node_id),
@@ -1394,14 +1767,12 @@ impl Event {
 				channel_type: std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(channel_type)) }),
 				new_funding_redeem_script: Clone::clone(new_funding_redeem_script),
 			},
-			lightning::events::Event::SpliceFailed { channel_id, user_channel_id, counterparty_node_id, abandoned_funding_txo, channel_type, contributed_inputs, contributed_outputs, .. } => Event::SpliceFailed {
+			lightning::events::Event::SpliceNegotiationFailed { channel_id, user_channel_id, counterparty_node_id, reason, contribution, .. } => Event::SpliceNegotiationFailed {
 				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
 				user_channel_id: *user_channel_id,
 				counterparty_node_id: Clone::clone(counterparty_node_id),
-				abandoned_funding_txo: abandoned_funding_txo.as_ref().map(|inner_val| Clone::clone(inner_val)),
-				channel_type: channel_type.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
-				contributed_inputs: contributed_inputs.iter().map(|inner_val| Clone::clone(inner_val)).collect(),
-				contributed_outputs: contributed_outputs.iter().map(|inner_val| Clone::clone(inner_val)).collect(),
+				reason: crate::lightning::events::NegotiationFailureReason::from_native(reason),
+				contribution: contribution.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::events::FailedSpliceContribution { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
 			},
 			lightning::events::Event::DiscardFunding { channel_id, funding_info, .. } => Event::DiscardFunding {
 				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
@@ -1416,14 +1787,15 @@ impl Event {
 				is_announced: *is_announced,
 				params: std::sync::Arc::new(crate::lightning::ln::msgs::ChannelParameters { inner: std::sync::RwLock::new(Clone::clone(params)) }),
 			},
-			lightning::events::Event::HTLCHandlingFailed { prev_channel_id, failure_type, failure_reason, .. } => Event::HTLCHandlingFailed {
-				prev_channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(prev_channel_id)) }),
+			lightning::events::Event::HTLCHandlingFailed { prev_channel_ids, failure_type, failure_reason, .. } => Event::HTLCHandlingFailed {
+				prev_channel_ids: prev_channel_ids.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect(),
 				failure_type: crate::lightning::events::HTLCHandlingFailureType::from_native(failure_type),
 				failure_reason: failure_reason.as_ref().map(|inner_val| crate::lightning::events::HTLCHandlingFailureReason::from_native(inner_val)),
 			},
 			lightning::events::Event::BumpTransaction(orig_a, ..) => Event::BumpTransaction(crate::lightning::events::bump_transaction::BumpTransactionEvent::from_native(orig_a)),
-			lightning::events::Event::OnionMessageIntercepted { peer_node_id, message, .. } => Event::OnionMessageIntercepted {
-				peer_node_id: Clone::clone(peer_node_id),
+			lightning::events::Event::OnionMessageIntercepted { prev_hop, next_hop, message, .. } => Event::OnionMessageIntercepted {
+				prev_hop: prev_hop.as_ref().map(|inner_val| Clone::clone(inner_val)),
+				next_hop: crate::lightning::blinded_path::message::NextMessageHop::from_native(next_hop),
 				message: std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(Clone::clone(message)) }),
 			},
 			lightning::events::Event::OnionMessagePeerConnected { peer_node_id, .. } => Event::OnionMessagePeerConnected {
@@ -1539,28 +1911,26 @@ impl Event {
 				path: { let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				short_channel_id: short_channel_id.map(|inner_arg| inner_arg),
 			}),
-			Event::HTLCIntercepted { intercept_id, requested_next_hop_scid, payment_hash, inbound_amount_msat, expected_outbound_amount_msat, } => Ok(lightning::events::Event::HTLCIntercepted {
+			Event::HTLCIntercepted { intercept_id, requested_next_hop_scid, payment_hash, inbound_amount_msat, expected_outbound_amount_msat, outgoing_htlc_expiry_block_height, } => Ok(lightning::events::Event::HTLCIntercepted {
 				intercept_id: intercept_id,
 				requested_next_hop_scid: requested_next_hop_scid,
 				payment_hash: payment_hash,
 				inbound_amount_msat: inbound_amount_msat,
 				expected_outbound_amount_msat: expected_outbound_amount_msat,
+				outgoing_htlc_expiry_block_height: outgoing_htlc_expiry_block_height.map(|inner_arg| inner_arg),
 			}),
-			Event::SpendableOutputs { outputs, channel_id, } => Ok(lightning::events::Event::SpendableOutputs {
+			Event::SpendableOutputs { outputs, channel_id, counterparty_node_id, } => Ok(lightning::events::Event::SpendableOutputs {
 				outputs: outputs.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?,
 				channel_id: channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+				counterparty_node_id: counterparty_node_id.map(|inner_arg| inner_arg),
 			}),
-			Event::PaymentForwarded { prev_channel_id, next_channel_id, prev_user_channel_id, next_user_channel_id, prev_node_id, next_node_id, total_fee_earned_msat, skimmed_fee_msat, claim_from_onchain_tx, outbound_amount_forwarded_msat, } => Ok(lightning::events::Event::PaymentForwarded {
-				prev_channel_id: prev_channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-				next_channel_id: next_channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-				prev_user_channel_id: prev_user_channel_id.map(|inner_arg| inner_arg),
-				next_user_channel_id: next_user_channel_id.map(|inner_arg| inner_arg),
-				prev_node_id: prev_node_id.map(|inner_arg| inner_arg),
-				next_node_id: next_node_id.map(|inner_arg| inner_arg),
+			Event::PaymentForwarded { prev_htlcs, next_htlcs, total_fee_earned_msat, skimmed_fee_msat, claim_from_onchain_tx, outbound_amount_forwarded_msat, } => Ok(lightning::events::Event::PaymentForwarded {
+				prev_htlcs: prev_htlcs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+				next_htlcs: next_htlcs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				total_fee_earned_msat: total_fee_earned_msat.map(|inner_arg| inner_arg),
 				skimmed_fee_msat: skimmed_fee_msat.map(|inner_arg| inner_arg),
 				claim_from_onchain_tx: claim_from_onchain_tx,
-				outbound_amount_forwarded_msat: outbound_amount_forwarded_msat.map(|inner_arg| inner_arg),
+				outbound_amount_forwarded_msat: outbound_amount_forwarded_msat,
 			}),
 			Event::ChannelPending { channel_id, user_channel_id, former_temporary_channel_id, counterparty_node_id, funding_txo, channel_type, funding_redeem_script, } => Ok(lightning::events::Event::ChannelPending {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
@@ -1587,7 +1957,7 @@ impl Event {
 				channel_funding_txo: channel_funding_txo.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				last_local_balance_msat: last_local_balance_msat.map(|inner_arg| inner_arg),
 			}),
-			Event::SplicePending { channel_id, user_channel_id, counterparty_node_id, new_funding_txo, channel_type, new_funding_redeem_script, } => Ok(lightning::events::Event::SplicePending {
+			Event::SpliceNegotiated { channel_id, user_channel_id, counterparty_node_id, new_funding_txo, channel_type, new_funding_redeem_script, } => Ok(lightning::events::Event::SpliceNegotiated {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				counterparty_node_id: counterparty_node_id,
@@ -1595,14 +1965,12 @@ impl Event {
 				channel_type: { let inner_lock = channel_type.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				new_funding_redeem_script: new_funding_redeem_script,
 			}),
-			Event::SpliceFailed { channel_id, user_channel_id, counterparty_node_id, abandoned_funding_txo, channel_type, contributed_inputs, contributed_outputs, } => Ok(lightning::events::Event::SpliceFailed {
+			Event::SpliceNegotiationFailed { channel_id, user_channel_id, counterparty_node_id, reason, contribution, } => Ok(lightning::events::Event::SpliceNegotiationFailed {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				counterparty_node_id: counterparty_node_id,
-				abandoned_funding_txo: abandoned_funding_txo.map(|inner_arg| inner_arg),
-				channel_type: channel_type.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-				contributed_inputs: contributed_inputs.into_iter().map(|inner_arg| inner_arg).collect(),
-				contributed_outputs: contributed_outputs.into_iter().map(|inner_arg| inner_arg).collect(),
+				reason: reason.into_native(),
+				contribution: contribution.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			}),
 			Event::DiscardFunding { channel_id, funding_info, } => Ok(lightning::events::Event::DiscardFunding {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
@@ -1617,14 +1985,15 @@ impl Event {
 				is_announced: is_announced,
 				params: { let inner_lock = params.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			}),
-			Event::HTLCHandlingFailed { prev_channel_id, failure_type, failure_reason, } => Ok(lightning::events::Event::HTLCHandlingFailed {
-				prev_channel_id: { let inner_lock = prev_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			Event::HTLCHandlingFailed { prev_channel_ids, failure_type, failure_reason, } => Ok(lightning::events::Event::HTLCHandlingFailed {
+				prev_channel_ids: prev_channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				failure_type: failure_type.into_native(),
 				failure_reason: failure_reason.map(|inner_arg| inner_arg.into_native()),
 			}),
 			Event::BumpTransaction(orig_a) => Ok(lightning::events::Event::BumpTransaction(orig_a.into_native())),
-			Event::OnionMessageIntercepted { peer_node_id, message, } => Ok(lightning::events::Event::OnionMessageIntercepted {
-				peer_node_id: peer_node_id,
+			Event::OnionMessageIntercepted { prev_hop, next_hop, message, } => Ok(lightning::events::Event::OnionMessageIntercepted {
+				prev_hop: prev_hop.map(|inner_arg| inner_arg),
+				next_hop: next_hop.into_native(),
 				message: { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			}),
 			Event::OnionMessagePeerConnected { peer_node_id, } => Ok(lightning::events::Event::OnionMessagePeerConnected {
@@ -1764,49 +2133,5 @@ impl lightning::events::EventHandler for EventHandlerAdapter {
 			Ok(res) => Ok(res),
 			Err(_) => Err(lightning::events::ReplayEvent()),
 		}
-	}
-}
-
-/// The BOLT 12 invoice that was paid, surfaced in [`Event::PaymentSent::bolt12_invoice`].
-#[derive(Clone, uniffi::Enum)]
-pub enum PaidBolt12Invoice {
-	/// The BOLT 12 invoice specified by the BOLT 12 specification,
-	/// allowing the user to perform proof of payment.
-	Bolt12Invoice(std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>),
-	/// The Static invoice, used in the async payment specification update proposal,
-	/// where the user cannot perform proof of payment.
-	StaticInvoice(std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>),
-}
-impl PaidBolt12Invoice {
-	#[allow(unused)]
-	pub(crate) fn from_native(native: &lightning::events::PaidBolt12Invoice) -> Self {
-		match native {
-			lightning::events::PaidBolt12Invoice::Bolt12Invoice(orig_a, ..) => PaidBolt12Invoice::Bolt12Invoice(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::events::PaidBolt12Invoice::StaticInvoice(orig_a, ..) => PaidBolt12Invoice::StaticInvoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			#[allow(unreachable_patterns)]
-			_ => unreachable!("all variants of PaidBolt12Invoice are mapped"),
-		}
-	}
-	#[allow(unused)]
-	pub(crate) fn into_native(self) -> lightning::events::PaidBolt12Invoice {
-		match self {
-			PaidBolt12Invoice::Bolt12Invoice(orig_a) => lightning::events::PaidBolt12Invoice::Bolt12Invoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			PaidBolt12Invoice::StaticInvoice(orig_a) => lightning::events::PaidBolt12Invoice::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-		}
-	}
-}
-
-/// Serialize the PaidBolt12Invoice into a byte array which can be read by paid_bolt12_invoice_read
-#[uniffi::export]
-pub fn paid_bolt12_invoice_write(obj: crate::lightning::events::PaidBolt12Invoice) -> Vec<u8> {
-	lightning::util::ser::Writeable::encode(&obj.into_native())
-}
-
-/// Read a PaidBolt12Invoice from a byte array, created by paid_bolt12_invoice_write
-#[uniffi::export]
-pub fn paid_bolt12_invoice_read(ser: Vec<u8>) -> Result<crate::lightning::events::PaidBolt12Invoice, crate::LdkError> {
-	match <lightning::events::PaidBolt12Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-		Ok(res) => Ok(crate::lightning::events::PaidBolt12Invoice::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }

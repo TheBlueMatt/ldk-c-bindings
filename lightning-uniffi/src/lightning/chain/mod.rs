@@ -12,60 +12,83 @@ pub mod chainmonitor;
 pub mod channelmonitor;
 pub mod transaction;
 
-/// The best known block as identified by its hash and height.
+/// Identifies a position in the chain by its block hash and height, along with recent ancestor
+/// hashes used to locate the fork point of a reorg.
 #[derive(uniffi::Object)]
-pub struct BestBlock {
+pub struct BlockLocator {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::chain::BestBlock>,
+	pub(crate) inner: std::sync::RwLock<lightning::chain::BlockLocator>,
 }
 #[uniffi::export]
-impl BestBlock {
-	/// Constructs a new BestBlock given each field
-	#[uniffi::constructor]
-	pub fn new(block_hash_arg: bitcoin::hash_types::BlockHash, height_arg: u32) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::chain::BestBlock {
-			block_hash: block_hash_arg,
-			height: height_arg,
-		}) }
-	}
-	/// Serialize the BestBlock object into a byte array which can be read by BestBlock::read
+impl BlockLocator {
+	/// Serialize the BlockLocator object into a byte array which can be read by BlockLocator::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
-	/// Read a BestBlock from a byte array, created by BestBlock::write
+	/// Read a BlockLocator from a byte array, created by BlockLocator::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::chain::BestBlock as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BestBlock { inner: std::sync::RwLock::new(res) }),
+		match <lightning::chain::BlockLocator as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(BlockLocator { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
-	/// The block's hash
+	/// The block's hash.
 	pub fn get_block_hash(&self) -> bitcoin::hash_types::BlockHash {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.block_hash;
 		Clone::clone(inner_val)
 	}
-	/// The block's hash
+	/// The block's hash.
 	pub fn set_block_hash(&self, val: bitcoin::hash_types::BlockHash) {
 		self.inner.write().unwrap().block_hash = val;
 	}
-	/// The height at which the block was confirmed.
+	/// The block's height.
 	pub fn get_height(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.height;
 		*inner_val
 	}
-	/// The height at which the block was confirmed.
+	/// The block's height.
 	pub fn set_height(&self, val: u32) {
 		self.inner.write().unwrap().height = val;
 	}
-	/// Constructs a `BestBlock` that represents the genesis block at height 0 of the given
+	/// Constructs a `BlockLocator` that represents the genesis block at height 0 of the given
 	/// network.
 	#[uniffi::constructor]
 	pub fn from_network(network: bitcoin::network::Network) -> Self {
-		let mut ret = <lightning::chain::BestBlock>::from_network(network);
+		let mut ret = <lightning::chain::BlockLocator>::from_network(network);
 		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Advances to a new block at height [`Self::height`] + 1.
+	pub fn advance(&self, new_hash: bitcoin::hash_types::BlockHash) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.advance(new_hash);
+		ret
+	}
+	/// Updates this locator for a new chain tip, either delegating to [`Self::advance`] if the new
+	/// block is simply one higher than the current tip and wiping [`Self::previous_blocks`] if a
+	/// few blocks have been skipped.
+	pub fn update_for_new_tip(&self, new_tip_hash: bitcoin::hash_types::BlockHash, new_tip_height: u32) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.update_for_new_tip(new_tip_hash, new_tip_height);
+		ret
+	}
+	/// Returns the block hash at the given height, if available in our history.
+	pub fn get_hash_at_height(&self, height: u32) -> Option<bitcoin::hash_types::BlockHash> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.get_hash_at_height(height);
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// Finds the most recent common ancestor between two [`BlockLocator`]s by searching their
+	/// ancestor hash histories.
+	///
+	/// Returns the common block hash and height, or None if no common block is found in the
+	/// available histories.
+	pub fn find_common_ancestor(&self, other: std::sync::Arc<crate::lightning::chain::BlockLocator>) -> Option<crate::tuples::TupleBlockHashU32> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.find_common_ancestor(&*other.inner.read().unwrap());
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleBlockHashU32 { a: orig_a, b: orig_b, } })
 	}
 }
 
@@ -96,8 +119,8 @@ impl BestBlock {
 ///
 /// # Object Birthday
 ///
-/// Note that most implementations take a [`BestBlock`] on construction and blocks only need to be
-/// applied starting from that point.
+/// Note that most implementations take a [`BlockLocator`] on construction identifying the best
+/// block at that time, and blocks only need to be applied starting from that point.
 #[uniffi::export(with_foreign)]
 pub trait Listen: Send + Sync {
 	/// Notifies the listener that a block was added at the given height, with the transaction data
@@ -105,11 +128,11 @@ pub trait Listen: Send + Sync {
 	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32);
 	/// Notifies the listener that one or more blocks were removed in anticipation of a reorg.
 	///
-	/// The provided [`BestBlock`] is the new best block after disconnecting blocks in the reorg
-	/// but before connecting new ones (i.e. the \"fork point\" block). For backwards compatibility,
-	/// you may instead walk the chain backwards, calling `blocks_disconnected` for each block
-	/// that is disconnected in a reorg.
-	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BestBlock>);
+	/// The provided [`BlockLocator`] identifies the new best block after disconnecting blocks in
+	/// the reorg but before connecting new ones (i.e. the \"fork point\" block). For backwards
+	/// compatibility, you may instead walk the chain backwards, calling `blocks_disconnected` for
+	/// each block that is disconnected in a reorg.
+	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BlockLocator>);
 }
 
 /// A holder for a (possibly foreign-language) implementation of Listen,
@@ -124,8 +147,8 @@ impl lightning::chain::Listen for ListenAdapter {
 		let mut ret = self.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
 		ret
 	}
-	fn blocks_disconnected(&self, fork_point_block: lightning::chain::BestBlock) {
-		let mut ret = self.inner.blocks_disconnected(std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(fork_point_block) }));
+	fn blocks_disconnected(&self, fork_point_block: lightning::chain::BlockLocator) {
+		let mut ret = self.inner.blocks_disconnected(std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(fork_point_block) }));
 		ret
 	}
 }
@@ -271,11 +294,10 @@ pub enum ChannelMonitorUpdateStatus {
 	/// This includes performing any `fsync()` calls required to ensure the update is guaranteed to
 	/// be available on restart even if the application crashes.
 	///
-	/// If you return this variant, you cannot later return [`InProgress`] from the same instance of
-	/// [`Persist`]/[`Watch`] without first restarting.
+	/// You cannot switch from [`InProgress`] to this variant for the same channel without first
+	/// restarting. However, switching from this variant to [`InProgress`] is always allowed.
 	///
 	/// [`InProgress`]: ChannelMonitorUpdateStatus::InProgress
-	/// [`Persist`]: chainmonitor::Persist
 	Completed,
 	/// Indicates that the update will happen asynchronously in the background or that a transient
 	/// failure occurred which is being retried in the background and will eventually complete.
@@ -373,6 +395,9 @@ pub trait Watch: Send + Sync {
 	/// Note that after any block- or transaction-connection calls to a [`ChannelMonitor`], no
 	/// further events may be returned here until the [`ChannelMonitor`] has been fully persisted
 	/// to disk.
+	///
+	/// No [`MonitorEvent::HTLCEvent`]s for failing HTLCs may be returned for a [`ChannelMonitor`]
+	/// while any [`ChannelMonitorUpdate`] applied to it has not yet been fully persisted to disk.
 	///
 	/// For details on asynchronous [`ChannelMonitor`] updating and returning
 	/// [`MonitorEvent::Completed`] here, see [`ChannelMonitorUpdateStatus::InProgress`].

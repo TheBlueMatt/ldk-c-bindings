@@ -106,14 +106,14 @@ pub fn graph_sync_error_from_lightning_error(value: std::sync::Arc<crate::lightn
 #[derive(uniffi::Object)]
 pub struct RapidGossipSync {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+	pub(crate) inner: std::sync::Arc<lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>,
 }
 #[uniffi::export]
 impl RapidGossipSync {
 	/// Instantiate a new [`RapidGossipSync`] instance.
 	#[uniffi::constructor]
 	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new(std::sync::Arc::clone(&network_graph.inner), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		let mut ret = <lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>::new(std::sync::Arc::clone(&network_graph.inner), crate::lightning::util::logger::LoggerAdapter { inner: logger });
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Sync gossip data from a file.

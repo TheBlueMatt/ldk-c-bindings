@@ -1,0 +1,522 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Utilities for wallet integration with LDK.
+
+/// An input that must be included in a transaction when performing coin selection through
+/// [`CoinSelectionSource::select_confirmed_utxos`]. It is guaranteed to be a SegWit input, so it
+/// must have an empty [`TxIn::script_sig`] when spent.
+///
+/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+#[derive(uniffi::Object)]
+pub struct Input {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::Input>,
+}
+#[uniffi::export]
+impl Input {
+	/// Constructs a new Input given each field
+	#[uniffi::constructor]
+	pub fn new(outpoint_arg: bitcoin::transaction::OutPoint, previous_utxo_arg: bitcoin::transaction::TxOut, satisfaction_weight_arg: u64) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::wallet_utils::Input {
+			outpoint: outpoint_arg,
+			previous_utxo: previous_utxo_arg,
+			satisfaction_weight: satisfaction_weight_arg,
+		}) }
+	}
+	/// The unique identifier of the input.
+	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.outpoint;
+		Clone::clone(inner_val)
+	}
+	/// The unique identifier of the input.
+	pub fn set_outpoint(&self, val: bitcoin::transaction::OutPoint) {
+		self.inner.write().unwrap().outpoint = val;
+	}
+	/// The UTXO being spent by the input.
+	pub fn get_previous_utxo(&self) -> bitcoin::transaction::TxOut {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.previous_utxo;
+		Clone::clone(inner_val)
+	}
+	/// The UTXO being spent by the input.
+	pub fn set_previous_utxo(&self, val: bitcoin::transaction::TxOut) {
+		self.inner.write().unwrap().previous_utxo = val;
+	}
+	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and
+	/// [`TxIn::witness`], each with their lengths included, required to satisfy the output's
+	/// script.
+	///
+	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+	/// [`TxIn::witness`]: bitcoin::TxIn::witness
+	pub fn get_satisfaction_weight(&self) -> u64 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.satisfaction_weight;
+		*inner_val
+	}
+	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and
+	/// [`TxIn::witness`], each with their lengths included, required to satisfy the output's
+	/// script.
+	///
+	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+	/// [`TxIn::witness`]: bitcoin::TxIn::witness
+	pub fn set_satisfaction_weight(&self, val: u64) {
+		self.inner.write().unwrap().satisfaction_weight = val;
+	}
+}
+
+/// An unspent transaction output that is available to spend resulting from a successful
+/// [`CoinSelection`] attempt.
+#[derive(uniffi::Object)]
+pub struct Utxo {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::Utxo>,
+}
+#[uniffi::export]
+impl Utxo {
+	/// Constructs a new Utxo given each field
+	#[uniffi::constructor]
+	pub fn new(outpoint_arg: bitcoin::transaction::OutPoint, output_arg: bitcoin::transaction::TxOut, satisfaction_weight_arg: u64, sequence_arg: bitcoin::Sequence) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::wallet_utils::Utxo {
+			outpoint: outpoint_arg,
+			output: output_arg,
+			satisfaction_weight: satisfaction_weight_arg,
+			sequence: sequence_arg,
+		}) }
+	}
+	/// Serialize the Utxo object into a byte array which can be read by Utxo::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a Utxo from a byte array, created by Utxo::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::util::wallet_utils::Utxo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Utxo { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The unique identifier of the output.
+	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.outpoint;
+		Clone::clone(inner_val)
+	}
+	/// The unique identifier of the output.
+	pub fn set_outpoint(&self, val: bitcoin::transaction::OutPoint) {
+		self.inner.write().unwrap().outpoint = val;
+	}
+	/// The output to spend.
+	pub fn get_output(&self) -> bitcoin::transaction::TxOut {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.output;
+		Clone::clone(inner_val)
+	}
+	/// The output to spend.
+	pub fn set_output(&self, val: bitcoin::transaction::TxOut) {
+		self.inner.write().unwrap().output = val;
+	}
+	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and [`TxIn::witness`], each
+	/// with their lengths included, required to satisfy the output's script. The weight consumed by
+	/// the input's `script_sig` must account for [`WITNESS_SCALE_FACTOR`].
+	///
+	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+	/// [`TxIn::witness`]: bitcoin::TxIn::witness
+	pub fn get_satisfaction_weight(&self) -> u64 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.satisfaction_weight;
+		*inner_val
+	}
+	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and [`TxIn::witness`], each
+	/// with their lengths included, required to satisfy the output's script. The weight consumed by
+	/// the input's `script_sig` must account for [`WITNESS_SCALE_FACTOR`].
+	///
+	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+	/// [`TxIn::witness`]: bitcoin::TxIn::witness
+	pub fn set_satisfaction_weight(&self, val: u64) {
+		self.inner.write().unwrap().satisfaction_weight = val;
+	}
+	/// The sequence number to use in the [`TxIn`] when spending the UTXO.
+	///
+	/// [`TxIn`]: bitcoin::TxIn
+	pub fn get_sequence(&self) -> bitcoin::Sequence {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.sequence;
+		Clone::clone(inner_val)
+	}
+	/// The sequence number to use in the [`TxIn`] when spending the UTXO.
+	///
+	/// [`TxIn`]: bitcoin::TxIn
+	pub fn set_sequence(&self, val: bitcoin::Sequence) {
+		self.inner.write().unwrap().sequence = val;
+	}
+	/// Returns a `Utxo` with the `satisfaction_weight` estimate for a legacy P2PKH output.
+	#[uniffi::constructor]
+	pub fn new_p2pkh(outpoint: bitcoin::transaction::OutPoint, value: crate::custom_types::SatAmount, pubkey_hash: bitcoin::PubkeyHash) -> Self {
+		let mut ret = <lightning::util::wallet_utils::Utxo>::new_p2pkh(outpoint, value, &pubkey_hash);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns a `Utxo` with the `satisfaction_weight` estimate for a keypath spend of a SegWit v1 P2TR output.
+	#[uniffi::constructor]
+	pub fn new_v1_p2tr(outpoint: bitcoin::transaction::OutPoint, value: crate::custom_types::SatAmount, tweaked_public_key: bitcoin::key::TweakedPublicKey) -> Self {
+		let mut ret = <lightning::util::wallet_utils::Utxo>::new_v1_p2tr(outpoint, value, tweaked_public_key);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+}
+
+/// An unspent transaction output with at least one confirmation.
+///
+/// Can be used as an input to contribute to a channel's funding transaction either when using the
+/// v2 channel establishment protocol or when splicing.
+#[derive(uniffi::Object)]
+pub struct ConfirmedUtxo {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::ConfirmedUtxo>,
+}
+#[uniffi::export]
+impl ConfirmedUtxo {
+	/// Serialize the ConfirmedUtxo object into a byte array which can be read by ConfirmedUtxo::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a ConfirmedUtxo from a byte array, created by ConfirmedUtxo::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::util::wallet_utils::ConfirmedUtxo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ConfirmedUtxo { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Creates an input spending a P2WPKH output from the given `prevtx` at index `vout`.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2wpkh(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wpkh(prevtx, vout);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Creates an input spending a P2WSH output from the given `prevtx` at index `vout`.
+	///
+	/// Requires passing the weight of witness needed to satisfy the output's script.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2wsh(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wsh(prevtx, vout, witness_weight);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
+	///
+	/// This is meant for inputs spending a taproot output using the key path. See
+	/// [`new_p2tr_script_spend`] for when spending using a script path.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`new_p2tr_script_spend`]: Self::new_p2tr_script_spend
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2tr_key_spend(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_key_spend(prevtx, vout);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
+	///
+	/// Requires passing the weight of witness needed to satisfy a script path of the taproot
+	/// output. See [`new_p2tr_key_spend`] for when spending using the key path.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`new_p2tr_key_spend`]: Self::new_p2tr_key_spend
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2tr_script_spend(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_script_spend(prevtx, vout, witness_weight);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The outpoint of the UTXO being spent.
+	pub fn outpoint(&self) -> bitcoin::transaction::OutPoint {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.outpoint();
+		ret
+	}
+	/// The unspent output.
+	pub fn output(&self) -> bitcoin::transaction::TxOut {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.output();
+		Clone::clone(ret)
+	}
+	/// The sequence number to use in the [`TxIn`].
+	///
+	/// [`TxIn`]: bitcoin::TxIn
+	pub fn sequence(&self) -> bitcoin::Sequence {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.sequence();
+		ret
+	}
+	/// Sets the sequence number to use in the [`TxIn`].
+	///
+	/// [`TxIn`]: bitcoin::TxIn
+	pub fn set_sequence(&self, sequence: bitcoin::Sequence) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_sequence(sequence);
+		ret
+	}
+	/// Converts the [`ConfirmedUtxo`] into a [`Utxo`].
+	pub fn into_utxo(&self) -> std::sync::Arc<crate::lightning::util::wallet_utils::Utxo> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_utxo();
+		std::sync::Arc::new(crate::lightning::util::wallet_utils::Utxo { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Converts the [`ConfirmedUtxo`] into a [`TxOut`].
+	pub fn into_output(&self) -> bitcoin::transaction::TxOut {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_output();
+		ret
+	}
+}
+
+/// The result of a successful coin selection attempt for a transaction requiring additional UTXOs
+/// to cover its fees.
+#[derive(uniffi::Object)]
+pub struct CoinSelection {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::CoinSelection>,
+}
+#[uniffi::export]
+impl CoinSelection {
+	/// Constructs a new CoinSelection given each field
+	#[uniffi::constructor]
+	pub fn new(confirmed_utxos_arg: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>, change_output_arg: Option<bitcoin::transaction::TxOut>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::wallet_utils::CoinSelection {
+			confirmed_utxos: confirmed_utxos_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+			change_output: change_output_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
+	/// The set of UTXOs (with at least 1 confirmation) to spend and use within a transaction
+	/// requiring additional fees.
+	pub fn get_confirmed_utxos(&self) -> Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.confirmed_utxos;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// The set of UTXOs (with at least 1 confirmation) to spend and use within a transaction
+	/// requiring additional fees.
+	pub fn set_confirmed_utxos(&self, val: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>) {
+		self.inner.write().unwrap().confirmed_utxos = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
+	}
+	/// An additional output tracking whether any change remained after coin selection. This output
+	/// should always have a value above dust for its given `script_pubkey`. It should not be
+	/// spent until the transaction it belongs to confirms to ensure mempool descendant limits are
+	/// not met. This implies no other party should be able to spend it except us.
+	pub fn get_change_output(&self) -> Option<bitcoin::transaction::TxOut> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.change_output;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// An additional output tracking whether any change remained after coin selection. This output
+	/// should always have a value above dust for its given `script_pubkey`. It should not be
+	/// spent until the transaction it belongs to confirms to ensure mempool descendant limits are
+	/// not met. This implies no other party should be able to spend it except us.
+	pub fn set_change_output(&self, val: Option<bitcoin::transaction::TxOut>) {
+		self.inner.write().unwrap().change_output = val.map(|inner_arg| inner_arg);
+	}
+}
+
+/// An alternative to [`CoinSelectionSourceSync`] that can be implemented and used along
+/// [`WalletSync`] to provide a default implementation to [`CoinSelectionSourceSync`].
+///
+/// For an asynchronous version of this trait, see [`WalletSource`].
+#[uniffi::export(with_foreign)]
+pub trait WalletSourceSync: Send + Sync {
+	/// Returns all UTXOs, with at least 1 confirmation each, that are available to spend.
+	fn list_confirmed_utxos(&self) -> Result<Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Utxo>>, crate::LdkError>;
+	/// Returns the previous transaction containing the UTXO referenced by the outpoint.
+	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, crate::LdkError>;
+	/// Returns a script to use for change above dust resulting from a successful coin selection
+	/// attempt.
+	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, crate::LdkError>;
+	/// Signs and provides the full [`TxIn::script_sig`] and [`TxIn::witness`] for all inputs within
+	/// the transaction known to the wallet (i.e., any provided via
+	/// [`WalletSource::list_confirmed_utxos`]).
+	///
+	/// If your wallet does not support signing PSBTs you can call `psbt.extract_tx()` to get the
+	/// unsigned transaction and then sign it with your wallet.
+	///
+	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+	/// [`TxIn::witness`]: bitcoin::TxIn::witness
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of WalletSourceSync,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct WalletSourceSyncAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn WalletSourceSync>,
+}
+impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter {
+	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
+		let mut ret = self.inner.list_confirmed_utxos();
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
+			Err(_) => Err(()),
+		}
+	}
+	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, ()> {
+		let mut ret = self.inner.get_prevtx(outpoint);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
+		let mut ret = self.inner.get_change_script();
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
+		let mut ret = self.inner.sign_psbt(psbt);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
+
+/// A wrapper over [`WalletSourceSync`] that implements [`CoinSelectionSourceSync`] by preferring
+/// UTXOs that would avoid conflicting double spends. If not enough UTXOs are available to do so,
+/// conflicting double spends may happen.
+///
+/// For an asynchronous version of this wrapper, see [`Wallet`].
+#[derive(uniffi::Object)]
+pub struct WalletSync {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::util::wallet_utils::WalletSync<std::sync::Arc<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter>, crate::lightning::util::logger::LoggerAdapter>>,
+}
+#[uniffi::export]
+impl WalletSync {
+	/// Constructs a new [`WalletSync`] instance.
+	#[uniffi::constructor]
+	pub fn new(source: std::sync::Arc<dyn crate::lightning::util::wallet_utils::WalletSourceSync>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
+		let mut ret = <lightning::util::wallet_utils::WalletSync<std::sync::Arc<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter>, crate::lightning::util::logger::LoggerAdapter>>::new(std::sync::Arc::new(crate::lightning::util::wallet_utils::WalletSourceSyncAdapter { inner: source }), crate::lightning::util::logger::LoggerAdapter { inner: logger });
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+}
+
+/// WalletSync can be used directly anywhere an implementation of CoinSelectionSourceSync is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl CoinSelectionSourceSync for WalletSync {
+	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>, crate::LdkError> {
+		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::select_confirmed_utxos(&*self.inner, claim_id.map(|inner_arg| inner_arg), must_spend.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &must_pay_to.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..], target_feerate_sat_per_1000_weight, max_tx_weight);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::util::wallet_utils::CoinSelection { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::LdkError> {
+		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::sign_psbt(&*self.inner, psbt);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+}
+
+/// An abstraction over a bitcoin wallet that can perform coin selection over a set of UTXOs and can
+/// sign for them. The coin selection method aims to mimic Bitcoin Core's `fundrawtransaction` RPC,
+/// which most wallets should be able to satisfy. Otherwise, consider implementing
+/// [`WalletSourceSync`], which can provide a default implementation of this trait when used with
+/// [`WalletSync`].
+///
+/// For an asynchronous version of this trait, see [`CoinSelectionSource`].
+#[uniffi::export(with_foreign)]
+pub trait CoinSelectionSourceSync: Send + Sync {
+	/// Performs coin selection of a set of UTXOs, with at least 1 confirmation each, that are
+	/// available to spend. Implementations are free to pick their coin selection algorithm of
+	/// choice, as long as the following requirements are met:
+	///
+	/// 1. `must_spend` contains a set of [`Input`]s that must be included in the transaction
+	///    throughout coin selection, but must not be returned as part of the result.
+	/// 2. `must_pay_to` contains a set of [`TxOut`]s that must be included in the transaction
+	///    throughout coin selection. In some cases, like when funding an anchor transaction, this
+	///    set is empty. Implementations should ensure they handle this correctly on their end,
+	///    e.g., Bitcoin Core's `fundrawtransaction` RPC requires at least one output to be
+	///    provided, in which case a zero-value empty OP_RETURN output can be used instead.
+	/// 3. Enough inputs must be selected/contributed for the resulting transaction (including the
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>, crate::LdkError>;
+	/// Signs and provides the full witness for all inputs within the transaction known to the
+	/// trait (i.e., any provided via [`CoinSelectionSourceSync::select_confirmed_utxos`]).
+	///
+	/// If your wallet does not support signing PSBTs you can call `psbt.extract_tx()` to get the
+	/// unsigned transaction and then sign it with your wallet.
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::LdkError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of CoinSelectionSourceSync,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct CoinSelectionSourceSyncAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn CoinSelectionSourceSync>,
+}
+impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSourceSyncAdapter {
+	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<lightning::util::wallet_utils::Input>, must_pay_to: &[bitcoin::transaction::TxOut], target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<lightning::util::wallet_utils::CoinSelection, ()> {
+		let mut ret = self.inner.select_confirmed_utxos(claim_id.map(|inner_ret| inner_ret), must_spend.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::Input { inner: std::sync::RwLock::new(inner_ret) })).collect(), must_pay_to.iter().map(|inner_val| Clone::clone(inner_val)).collect(), target_feerate_sat_per_1000_weight, max_tx_weight);
+		match ret {
+			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			Err(_) => Err(()),
+		}
+	}
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
+		let mut ret = self.inner.sign_psbt(psbt);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}

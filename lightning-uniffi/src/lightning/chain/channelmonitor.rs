@@ -545,15 +545,15 @@ pub fn balance_claimable_amount_satoshis(this: crate::lightning::chain::channelm
 /// You MUST ensure that no ChannelMonitors for a given channel anywhere contain out-of-date
 /// information and are actively monitoring the chain.
 ///
-/// Like the [`ChannelManager`], deserialization is implemented for `(BlockHash, ChannelMonitor)`,
-/// providing you with the last block hash which was connected before shutting down. You must begin
-/// syncing the chain from that point, disconnecting and connecting blocks as required to get to
-/// the best chain on startup. Note that all [`ChannelMonitor`]s passed to a [`ChainMonitor`] must
+/// Like the [`ChannelManager`], deserialization is implemented for `(BlockLocator, ChannelMonitor)`,
+/// providing a locator for the best chain as of the last write before shutting down. You must
+/// begin syncing the chain from that locator, disconnecting and connecting blocks as required to
+/// get to the best chain on startup. Note that all [`ChannelMonitor`]s passed to a [`ChainMonitor`] must
 /// by synced as of the same block, so syncing must happen prior to [`ChainMonitor`]
 /// initialization.
 ///
 /// For those loading potentially-ancient [`ChannelMonitor`]s, deserialization is also implemented
-/// for `Option<(BlockHash, ChannelMonitor)>`. LDK can no longer deserialize a [`ChannelMonitor`]
+/// for `Option<(BlockLocator, ChannelMonitor)>`. LDK can no longer deserialize a [`ChannelMonitor`]
 /// that was first created in LDK prior to 0.0.110 and last updated prior to LDK 0.0.119. In such
 /// cases, the `Option<(..)>` deserialization option may return `Ok(None)` rather than failing to
 /// deserialize, allowing you to differentiate between the two cases.
@@ -589,7 +589,7 @@ impl ChannelMonitor {
 	///
 	/// panics if the given update is not the next update by update_id.
 	pub fn update_monitor(&self, updates: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_monitor(&*updates.inner.read().unwrap(), &(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster })), &(std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.update_monitor(&*updates.inner.read().unwrap(), &(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), &(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -633,7 +633,7 @@ impl ChannelMonitor {
 	/// calling `chain::Filter::register_output` and `chain::Filter::register_tx` until all outputs
 	/// have been registered.
 	pub fn load_outputs_to_watch(&self, filter: std::sync::Arc<dyn crate::lightning::chain::Filter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let mut ret = self.inner.load_outputs_to_watch(&(std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: filter })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.load_outputs_to_watch(&(crate::lightning::chain::FilterAdapter { inner: filter }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret
 	}
 	/// Get the list of HTLCs who's status has been updated on chain. This should be called by
@@ -658,7 +658,7 @@ impl ChannelMonitor {
 	/// [`SpendableOutputs`]: crate::events::Event::SpendableOutputs
 	/// [`BumpTransaction`]: crate::events::Event::BumpTransaction
 	pub fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.process_pending_events(&(std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.process_pending_events(&(std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler })), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -757,7 +757,7 @@ impl ChannelMonitor {
 	///
 	/// [`Event::BumpTransaction`]: crate::events::Event::BumpTransaction
 	pub fn broadcast_latest_holder_commitment_txn(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let mut ret = self.inner.broadcast_latest_holder_commitment_txn(&(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster })), &(std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator })), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.broadcast_latest_holder_commitment_txn(&(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), &(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret
 	}
 	/// Processes transactions in a newly connected block, which may result in any of the following:
@@ -772,13 +772,13 @@ impl ChannelMonitor {
 	///
 	/// [`get_outputs_to_watch`]: #method.get_outputs_to_watch
 	pub fn block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
-		let mut ret = self.inner.block_connected(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.block_connected(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32TxOut { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32TxOut { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
 	/// Determines if the disconnected block contained any transactions of interest and updates
 	/// appropriately.
-	pub fn blocks_disconnected(&self, fork_point: std::sync::Arc<crate::lightning::chain::BestBlock>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let mut ret = self.inner.blocks_disconnected({ let inner_lock = fork_point.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+	pub fn blocks_disconnected(&self, fork_point: std::sync::Arc<crate::lightning::chain::BlockLocator>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.blocks_disconnected({ let inner_lock = fork_point.inner.read().unwrap(); Clone::clone(&*inner_lock) }, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret
 	}
 	/// Processes transactions confirmed in a block with the given header and height, returning new
@@ -789,7 +789,7 @@ impl ChannelMonitor {
 	///
 	/// [`block_connected`]: Self::block_connected
 	pub fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
-		let mut ret = self.inner.transactions_confirmed(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.transactions_confirmed(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32TxOut { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32TxOut { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
 	/// Processes a transaction that was reorganized out of the chain.
@@ -799,7 +799,7 @@ impl ChannelMonitor {
 	///
 	/// [`blocks_disconnected`]: Self::blocks_disconnected
 	pub fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let mut ret = self.inner.transaction_unconfirmed(&txid, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.transaction_unconfirmed(&txid, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret
 	}
 	/// Updates the monitor with the current best chain tip, returning new outputs to watch. See
@@ -810,19 +810,29 @@ impl ChannelMonitor {
 	///
 	/// [`block_connected`]: Self::block_connected
 	pub fn best_block_updated(&self, header: bitcoin::block::Header, height: u32, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
-		let mut ret = self.inner.best_block_updated(&header, height, std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.best_block_updated(&header, height, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32TxOut { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32TxOut { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
 	/// Returns the set of txids that should be monitored for re-organization out of the chain.
+	///
+	/// Note that any channels which reached initial confirmation prior to LDK 0.3 will not
+	/// include every relevant txid here, and any txids which the [`ChannelManager`] lists in
+	/// its [`Confirm::get_relevant_txids`] implementation must be included implicitly for such
+	/// channels.
+	///
+	/// This is equivalent to the [`Confirm::get_relevant_txids`] method.
+	///
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	/// [`Confirm::get_relevant_txids`]: crate::chain::Confirm::get_relevant_txids
 	pub fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
 		let mut ret = self.inner.get_relevant_txids();
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
 	}
 	/// Gets the latest best block which was connected either via the [`chain::Listen`] or
 	/// [`chain::Confirm`] interfaces.
-	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BestBlock> {
+	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BlockLocator> {
 		let mut ret = self.inner.current_best_block();
-		std::sync::Arc::new(crate::lightning::chain::BestBlock { inner: std::sync::RwLock::new(ret) })
+		std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Triggers rebroadcasts/fee-bumps of pending claims from a force-closed channel. This is
 	/// crucial in preventing certain classes of pinning attacks, detecting substantial mempool
@@ -830,7 +840,7 @@ impl ChannelMonitor {
 	/// invoking this every 30 seconds, or lower if running in an environment with spotty
 	/// connections, like on mobile.
 	pub fn rebroadcast_pending_claims(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let mut ret = self.inner.rebroadcast_pending_claims(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.rebroadcast_pending_claims(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret
 	}
 	/// Returns true if the monitor has pending claim requests that are not fully confirmed yet.
@@ -841,7 +851,7 @@ impl ChannelMonitor {
 	/// Triggers rebroadcasts of pending claims from a force-closed channel after a transaction
 	/// signature generation failure.
 	pub fn signer_unblocked(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let mut ret = self.inner.signer_unblocked(std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger })));
+		let mut ret = self.inner.signer_unblocked(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret
 	}
 	/// Returns the descriptors for relevant outputs (i.e., those that we can spend) within the
@@ -907,11 +917,11 @@ impl ChannelMonitor {
 /// Reads a ChannelMonitor (with the other element of the native tuple it is read with) from a byte array created
 /// by its `write` method, given the additional arguments its deserialization requires.
 #[uniffi::export]
-pub fn channel_monitor_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, arg_b: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>) -> Result<crate::tuples::TupleBlockHashChannelMonitor, crate::LdkError> {
+pub fn channel_monitor_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, arg_b: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>) -> Result<crate::tuples::TupleBlockLocatorChannelMonitor, crate::LdkError> {
 	let args = (&(crate::lightning::sign::EntropySourceAdapter { inner: arg_a }), &(crate::lightning::sign::SignerProviderAdapter { inner: arg_b }));
-	let res: Result<(bitcoin::hash_types::BlockHash, lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
+	let res: Result<(lightning::chain::BlockLocator, lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
 	match res {
-		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBlockHashChannelMonitor { a: orig_a, b: std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(orig_b) }), } }),
+		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBlockLocatorChannelMonitor { a: std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(orig_b) }), } }),
 		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }

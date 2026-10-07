@@ -30,9 +30,12 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	/// Note that the commitment number starts at `(1 << 48) - 1` and counts backwards.
 	///
-	/// This method is *not* asynchronous. This method is expected to always return `Ok`
-	/// immediately after we reconnect to peers, and returning an `Err` may lead to an immediate
-	/// `panic`. This method will be made asynchronous in a future release.
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a new
+	/// commitment point and should be retried later. Once the signer is ready to provide a new
+	/// commitment point after previously returning an `Err`, [`ChannelManager::signer_unblocked`]
+	/// must be called.
+	///
+	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
 	fn get_per_commitment_point(&self, idx: u64) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError>;
 	/// Gets the commitment secret for a specific commitment number as part of the revocation process
 	///
@@ -257,7 +260,14 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	/// `input_index`: The index of the input within the new funding transaction `tx`,
 	///    spending the previous funding transaction's output
-	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> bitcoin::secp256k1::ecdsa::Signature;
+	///
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a valid
+	/// signature and should be retried later. Once the signer is ready to provide a signature after
+	/// previously returning an `Err`, [`ChannelManager::signer_unblocked`] must be called.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::LdkError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of EcdsaChannelSigner,
@@ -373,9 +383,12 @@ impl lightning::sign::ecdsa::BaseEcdsaChannelSigner for EcdsaChannelSignerAdapte
 			Err(_) => Err(()),
 		}
 	}
-	fn sign_splice_shared_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, tx: &bitcoin::transaction::Transaction, input_index: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::ecdsa::Signature {
+	fn sign_splice_shared_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, tx: &bitcoin::transaction::Transaction, input_index: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_splice_shared_input(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(tx), input_index as u64);
-		ret
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
 	}
 }
 impl lightning::sign::ecdsa::EcdsaChannelSigner for EcdsaChannelSignerAdapter {
@@ -403,9 +416,12 @@ pub trait BaseEcdsaChannelSigner: Send + Sync {
 	///
 	/// Note that the commitment number starts at `(1 << 48) - 1` and counts backwards.
 	///
-	/// This method is *not* asynchronous. This method is expected to always return `Ok`
-	/// immediately after we reconnect to peers, and returning an `Err` may lead to an immediate
-	/// `panic`. This method will be made asynchronous in a future release.
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a new
+	/// commitment point and should be retried later. Once the signer is ready to provide a new
+	/// commitment point after previously returning an `Err`, [`ChannelManager::signer_unblocked`]
+	/// must be called.
+	///
+	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
 	fn get_per_commitment_point(&self, idx: u64) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError>;
 	/// Gets the commitment secret for a specific commitment number as part of the revocation process
 	///
@@ -630,7 +646,14 @@ pub trait BaseEcdsaChannelSigner: Send + Sync {
 	///
 	/// `input_index`: The index of the input within the new funding transaction `tx`,
 	///    spending the previous funding transaction's output
-	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> bitcoin::secp256k1::ecdsa::Signature;
+	///
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a valid
+	/// signature and should be retried later. Once the signer is ready to provide a signature after
+	/// previously returning an `Err`, [`ChannelManager::signer_unblocked`] must be called.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::LdkError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of BaseEcdsaChannelSigner,
@@ -746,8 +769,11 @@ impl lightning::sign::ecdsa::BaseEcdsaChannelSigner for BaseEcdsaChannelSignerAd
 			Err(_) => Err(()),
 		}
 	}
-	fn sign_splice_shared_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, tx: &bitcoin::transaction::Transaction, input_index: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::ecdsa::Signature {
+	fn sign_splice_shared_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, tx: &bitcoin::transaction::Transaction, input_index: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_splice_shared_input(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(tx), input_index as u64);
-		ret
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
 	}
 }

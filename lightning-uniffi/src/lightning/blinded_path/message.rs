@@ -30,24 +30,35 @@ impl BlindedMessagePath {
 		}
 	}
 	/// Create a one-hop blinded path for a message.
+	///
+	/// `compact_padding` selects between space-inefficient padding which better hides contents and
+	/// a space-constrained padding which does very little to hide the contents, especially for the
+	/// last hop. It should only be set when the blinded path needs to be as compact as possible.
 	#[uniffi::constructor]
-	pub fn one_hop(recipient_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
-		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::one_hop(recipient_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+	pub fn one_hop(recipient_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, compact_padding: bool, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
+		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::one_hop(recipient_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), compact_padding, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Create a path for an onion message, to be forwarded along `node_pks`.
+	///
+	/// `compact_padding` selects between space-inefficient padding which better hides contents and
+	/// a space-constrained padding which does very little to hide the contents, especially for the
+	/// last hop. It should only be set when the blinded path needs to be as compact as possible.
 	#[uniffi::constructor]
-	pub fn new(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, recipient_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
-		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::new(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], recipient_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+	pub fn new(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, recipient_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, compact_padding: bool, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
+		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::new(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], recipient_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), compact_padding, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Same as [`BlindedMessagePath::new`], but allows specifying a number of dummy hops.
 	///
-	/// Note:
-	/// At most [`MAX_DUMMY_HOPS_COUNT`] dummy hops can be added to the blinded path.
+	/// `compact_padding` selects between space-inefficient padding which better hides contents and
+	/// a space-constrained padding which does very little to hide the contents, especially for the
+	/// last hop. It should only be set when the blinded path needs to be as compact as possible.
+	///
+	/// Note: At most [`MAX_DUMMY_HOPS_COUNT`] dummy hops can be added to the blinded path.
 	#[uniffi::constructor]
-	pub fn new_with_dummy_hops(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, recipient_node_id: bitcoin::secp256k1::PublicKey, dummy_hop_count: u64, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
-		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::new_with_dummy_hops(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], recipient_node_id, dummy_hop_count as usize, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+	pub fn new_with_dummy_hops(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, recipient_node_id: bitcoin::secp256k1::PublicKey, dummy_hop_count: u64, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, compact_padding: bool, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
+		let mut ret = <lightning::blinded_path::message::BlindedMessagePath>::new_with_dummy_hops(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], recipient_node_id, dummy_hop_count as usize, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), compact_padding, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Attempts to a use a compact representation for the [`IntroductionNode`] by using a directed
@@ -58,7 +69,7 @@ impl BlindedMessagePath {
 	/// calling this may not be suitable for long-lived blinded paths.
 	pub fn use_compact_introduction_node(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) {
 		let mut this_lock = self.inner.write().unwrap();
-		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*network_graph.inner);
+		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.inner);
 		let mut ret = this_lock.use_compact_introduction_node(&guard_network_graph);
 		ret
 	}
@@ -66,7 +77,7 @@ impl BlindedMessagePath {
 	/// it is found in the network graph).
 	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
 		let mut this_lock = self.inner.read().unwrap();
-		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*network_graph.inner);
+		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.inner);
 		let mut ret = this_lock.public_introduction_node_id(&guard_network_graph);
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
@@ -96,7 +107,7 @@ impl BlindedMessagePath {
 	/// Will only modify `self` when returning `Ok`.
 	pub fn advance_path_by_one(&self, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>) -> Result<(), crate::LdkError> {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.advance_path_by_one(&(std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer })), &(std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup })), &bitcoin::secp256k1::global::SECP256K1);
+		let mut ret = this_lock.advance_path_by_one(&(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), &(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -143,6 +154,21 @@ impl NextMessageHop {
 			NextMessageHop::NodeId(orig_a) => lightning::blinded_path::message::NextMessageHop::NodeId(orig_a),
 			NextMessageHop::ShortChannelId(orig_a) => lightning::blinded_path::message::NextMessageHop::ShortChannelId(orig_a),
 		}
+	}
+}
+
+/// Serialize the NextMessageHop into a byte array which can be read by next_message_hop_read
+#[uniffi::export]
+pub fn next_message_hop_write(obj: crate::lightning::blinded_path::message::NextMessageHop) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a NextMessageHop from a byte array, created by next_message_hop_write
+#[uniffi::export]
+pub fn next_message_hop_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::NextMessageHop, crate::LdkError> {
+	match <lightning::blinded_path::message::NextMessageHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::blinded_path::message::NextMessageHop::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 	}
 }
 
@@ -275,6 +301,15 @@ pub enum OffersContext {
 		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 		/// [`Offer`]: crate::offers::offer::Offer
 		nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>,
+		/// Additional data about this payment which is not used in LDK and can be used for any
+		/// purpose.
+		///
+		/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+		/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+		/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
+		payment_metadata: Option<std::collections::HashMap<u64, Vec<u8>>>,
 	},
 	/// Context used by a [`BlindedMessagePath`] within the [`Offer`] of an async recipient.
 	///
@@ -304,29 +339,41 @@ pub enum OffersContext {
 		/// Useful to timeout async recipients that are no longer supported as clients.
 		path_absolute_expiry: std::time::Duration,
 	},
-	/// Context used by a [`BlindedMessagePath`] within a [`Refund`] or as a reply path for an
-	/// [`InvoiceRequest`].
+	/// Context used by a [`BlindedMessagePath`] within a [`Refund`].
 	///
 	/// This variant is intended to be received when handling a [`Bolt12Invoice`] or an
 	/// [`InvoiceError`].
 	///
 	/// [`Refund`]: crate::offers::refund::Refund
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
+	OutboundPaymentForRefund {
+		/// Payment ID used when creating a [`Refund`].
+		///
+		/// When a [`Bolt12Invoice`] is received, the payment id recovered from its payer metadata
+		/// must equal this one, confirming the invoice arrived over the blinded path included in the
+		/// refund for this payment. Without that check, an attacker holding that path could deliver
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
+		payment_id: lightning::ln::channelmanager::PaymentId,
+	},
+	/// Context used by a [`BlindedMessagePath`] as a reply path for an [`InvoiceRequest`].
+	///
+	/// This variant is intended to be received when handling a [`Bolt12Invoice`] or an
+	/// [`InvoiceError`].
+	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
-	OutboundPayment {
-		/// Payment ID used when creating a [`Refund`] or [`InvoiceRequest`].
+	OutboundPaymentForOffer {
+		/// Payment ID used when creating an [`InvoiceRequest`].
 		///
-		/// [`Refund`]: crate::offers::refund::Refund
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+		/// When a [`Bolt12Invoice`] is received, the payment id recovered from its payer metadata
+		/// must equal this one, confirming the invoice arrived over the reply path created for this
+		/// payment. Without that check, an attacker holding this reply path could deliver a
+		///
+		/// (documentation truncated - see the rust-lightning documentation)
 		payment_id: lightning::ln::channelmanager::PaymentId,
-		/// A nonce used for authenticating that a [`Bolt12Invoice`] is for a valid [`Refund`] or
-		/// [`InvoiceRequest`] and for deriving their signing keys.
-		///
-		/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
-		/// [`Refund`]: crate::offers::refund::Refund
-		/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
-		nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>,
 	},
 	/// Context used by a [`BlindedMessagePath`] as a reply path for a [`Bolt12Invoice`].
 	///
@@ -345,17 +392,20 @@ impl OffersContext {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::blinded_path::message::OffersContext) -> Self {
 		match native {
-			lightning::blinded_path::message::OffersContext::InvoiceRequest { nonce, .. } => OffersContext::InvoiceRequest {
+			lightning::blinded_path::message::OffersContext::InvoiceRequest { nonce, payment_metadata, .. } => OffersContext::InvoiceRequest {
 				nonce: std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: std::sync::RwLock::new(Clone::clone(nonce)) }),
+				payment_metadata: payment_metadata.as_ref().map(|inner_val| inner_val.iter().map(|(map_key, map_val)| (*map_key, map_val.clone())).collect()),
 			},
 			lightning::blinded_path::message::OffersContext::StaticInvoiceRequested { recipient_id, invoice_slot, path_absolute_expiry, .. } => OffersContext::StaticInvoiceRequested {
 				recipient_id: recipient_id.clone(),
 				invoice_slot: *invoice_slot,
 				path_absolute_expiry: *path_absolute_expiry,
 			},
-			lightning::blinded_path::message::OffersContext::OutboundPayment { payment_id, nonce, .. } => OffersContext::OutboundPayment {
+			lightning::blinded_path::message::OffersContext::OutboundPaymentForRefund { payment_id, .. } => OffersContext::OutboundPaymentForRefund {
 				payment_id: Clone::clone(payment_id),
-				nonce: std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: std::sync::RwLock::new(Clone::clone(nonce)) }),
+			},
+			lightning::blinded_path::message::OffersContext::OutboundPaymentForOffer { payment_id, .. } => OffersContext::OutboundPaymentForOffer {
+				payment_id: Clone::clone(payment_id),
 			},
 			lightning::blinded_path::message::OffersContext::InboundPayment { payment_hash, .. } => OffersContext::InboundPayment {
 				payment_hash: Clone::clone(payment_hash),
@@ -367,17 +417,20 @@ impl OffersContext {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::blinded_path::message::OffersContext {
 		match self {
-			OffersContext::InvoiceRequest { nonce, } => lightning::blinded_path::message::OffersContext::InvoiceRequest {
+			OffersContext::InvoiceRequest { nonce, payment_metadata, } => lightning::blinded_path::message::OffersContext::InvoiceRequest {
 				nonce: { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+				payment_metadata: payment_metadata.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect()),
 			},
 			OffersContext::StaticInvoiceRequested { recipient_id, invoice_slot, path_absolute_expiry, } => lightning::blinded_path::message::OffersContext::StaticInvoiceRequested {
 				recipient_id: recipient_id,
 				invoice_slot: invoice_slot,
 				path_absolute_expiry: path_absolute_expiry,
 			},
-			OffersContext::OutboundPayment { payment_id, nonce, } => lightning::blinded_path::message::OffersContext::OutboundPayment {
+			OffersContext::OutboundPaymentForRefund { payment_id, } => lightning::blinded_path::message::OffersContext::OutboundPaymentForRefund {
 				payment_id: payment_id,
-				nonce: { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			},
+			OffersContext::OutboundPaymentForOffer { payment_id, } => lightning::blinded_path::message::OffersContext::OutboundPaymentForOffer {
+				payment_id: payment_id,
 			},
 			OffersContext::InboundPayment { payment_hash, } => lightning::blinded_path::message::OffersContext::InboundPayment {
 				payment_hash: payment_hash,

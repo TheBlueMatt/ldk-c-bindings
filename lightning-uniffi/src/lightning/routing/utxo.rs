@@ -82,8 +82,11 @@ pub trait UtxoLookup: Send + Sync {
 	/// Returns an error if `chain_hash` is for a different chain or if such a transaction output is
 	/// unknown.
 	///
+	/// An `async_completion_notifier` is provided which should be [`Notifier::notify`]ed upon
+	/// resolution of the [`UtxoFuture`] in case this method returns [`UtxoResult::Async`].
+	///
 	/// [`short_channel_id`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#definition-of-short_channel_id
-	fn get_utxo(&self, chain_hash: bitcoin::constants::ChainHash, short_channel_id: u64) -> crate::lightning::routing::utxo::UtxoResult;
+	fn get_utxo(&self, chain_hash: bitcoin::constants::ChainHash, short_channel_id: u64, async_completion_notifier: std::sync::Arc<crate::lightning::routing::utxo::UtxoCompletionNotifier>) -> crate::lightning::routing::utxo::UtxoResult;
 }
 
 /// A holder for a (possibly foreign-language) implementation of UtxoLookup,
@@ -94,9 +97,28 @@ pub struct UtxoLookupAdapter {
 	pub inner: std::sync::Arc<dyn UtxoLookup>,
 }
 impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapter {
-	fn get_utxo(&self, chain_hash: &bitcoin::constants::ChainHash, short_channel_id: u64) -> lightning::routing::utxo::UtxoResult {
-		let mut ret = self.inner.get_utxo(Clone::clone(chain_hash), short_channel_id);
+	fn get_utxo(&self, chain_hash: &bitcoin::constants::ChainHash, short_channel_id: u64, async_completion_notifier: lightning::routing::utxo::UtxoCompletionNotifier) -> lightning::routing::utxo::UtxoResult {
+		let mut ret = self.inner.get_utxo(Clone::clone(chain_hash), short_channel_id, std::sync::Arc::new(crate::lightning::routing::utxo::UtxoCompletionNotifier { inner: std::sync::RwLock::new(async_completion_notifier) }));
 		ret.into_native()
+	}
+}
+
+/// A handle which should be notified when a [`UtxoFuture`] returned from
+/// [`UtxoLookup::get_utxo`] is resolved.
+///
+/// This is notified for you when you call [`UtxoFuture::resolve`].
+#[derive(uniffi::Object)]
+pub struct UtxoCompletionNotifier {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::routing::utxo::UtxoCompletionNotifier>,
+}
+#[uniffi::export]
+impl UtxoCompletionNotifier {
+	/// Notifies any waiters that the pending [`UtxoFuture`] has been resolved.
+	pub fn notify(&self) {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.notify();
+		ret
 	}
 }
 
@@ -112,40 +134,14 @@ pub struct UtxoFuture {
 impl UtxoFuture {
 	/// Builds a new future for later resolution.
 	#[uniffi::constructor]
-	pub fn new() -> Self {
-		let mut ret = <lightning::routing::utxo::UtxoFuture>::new();
+	pub fn new(notifier: std::sync::Arc<crate::lightning::routing::utxo::UtxoCompletionNotifier>) -> Self {
+		let mut ret = <lightning::routing::utxo::UtxoFuture>::new({ let inner_lock = notifier.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
-	/// Resolves this future against the given `graph` and with the given `result`.
-	///
-	/// This is identical to calling [`UtxoFuture::resolve`] with a dummy `gossip`, disabling
-	/// forwarding the validated gossip message onwards to peers.
-	///
-	/// Because this may cause the [`NetworkGraph`]'s [`processing_queue_high`] to flip, in order
-	/// to allow us to interact with peers again, you should call [`PeerManager::process_events`]
-	/// after this.
-	///
-	/// [`processing_queue_high`]: crate::ln::msgs::RoutingMessageHandler::processing_queue_high
-	/// [`PeerManager::process_events`]: crate::ln::peer_handler::PeerManager::process_events
-	pub fn resolve_without_forwarding(&self, graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, result: crate::tuples::ResultTxOutUtxoLookupError) {
+	/// Resolves this future with the given result.
+	pub fn resolve(&self, result: crate::tuples::ResultTxOutUtxoLookupError) {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.resolve_without_forwarding(&*graph.inner, match result { crate::tuples::ResultTxOutUtxoLookupError::Ok { value } => Ok(value), crate::tuples::ResultTxOutUtxoLookupError::Err { error } => Err(error.into_native()) });
-		ret
-	}
-	/// Resolves this future against the given `graph` and with the given `result`.
-	///
-	/// The given `gossip` is used to broadcast any validated messages onwards to all peers which
-	/// have available buffer space.
-	///
-	/// Because this may cause the [`NetworkGraph`]'s [`processing_queue_high`] to flip, in order
-	/// to allow us to interact with peers again, you should call [`PeerManager::process_events`]
-	/// after this.
-	///
-	/// [`processing_queue_high`]: crate::ln::msgs::RoutingMessageHandler::processing_queue_high
-	/// [`PeerManager::process_events`]: crate::ln::peer_handler::PeerManager::process_events
-	pub fn resolve(&self, graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, gossip: std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>, result: crate::tuples::ResultTxOutUtxoLookupError) {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.resolve(&*graph.inner, std::sync::Arc::clone(&gossip.inner), match result { crate::tuples::ResultTxOutUtxoLookupError::Ok { value } => Ok(value), crate::tuples::ResultTxOutUtxoLookupError::Err { error } => Err(error.into_native()) });
+		let mut ret = this_lock.resolve(match result { crate::tuples::ResultTxOutUtxoLookupError::Ok { value } => Ok(value), crate::tuples::ResultTxOutUtxoLookupError::Err { error } => Err(error.into_native()) });
 		ret
 	}
 }

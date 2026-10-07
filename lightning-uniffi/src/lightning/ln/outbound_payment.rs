@@ -6,7 +6,7 @@
 // license as that which applies to the original source files from which this
 // source was automatically generated.
 
-//! Utilities to send payments and manage outbound payment information.
+//! This module contains various types which are used to configure or process outbound payments.
 
 /// Strategies available to retry payment path failures.
 #[derive(Clone, uniffi::Enum)]
@@ -119,10 +119,16 @@ impl RetryableSendFailure {
 #[derive(Clone, uniffi::Enum)]
 pub enum Bolt11PaymentError {
 	/// Incorrect amount was provided to [`ChannelManager::pay_for_bolt11_invoice`].
-	/// This happens when the user-provided amount is less than an amount specified in the [`Bolt11Invoice`].
+	///
+	/// This happens when the payment amount (either the [`ChannelManager::pay_for_bolt11_invoice`]
+	/// `amount` or [`OptionalBolt11PaymentParams::declared_total_mpp_value_msat_override`]) is less than
+	/// [`Bolt11Invoice::amount_milli_satoshis`] or the amount set at
+	/// [`OptionalBolt11PaymentParams::declared_total_mpp_value_msat_override`] was lower than the
+	/// explicit amount provided to [`ChannelManager::pay_for_bolt11_invoice`].
 	///
 	/// [`Bolt11Invoice`]: lightning_invoice::Bolt11Invoice
-	/// [`ChannelManager::pay_for_bolt11_invoice`]: crate::ln::channelmanager::ChannelManager::pay_for_bolt11_invoice
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	InvalidAmount,
 	/// The invoice was valid for the corresponding [`PaymentId`], but sending the payment failed.
 	SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure),
@@ -239,6 +245,39 @@ impl ProbeSendFailure {
 	}
 }
 
+/// A validated, sorted set of custom TLVs for payment recipient onion fields.
+#[derive(uniffi::Object)]
+pub struct RecipientCustomTlvs {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::ln::outbound_payment::RecipientCustomTlvs>,
+}
+#[uniffi::export]
+impl RecipientCustomTlvs {
+	/// Each TLV is provided as a `(u64, Vec<u8>)` for the type number and
+	/// serialized value respectively. TLV type numbers must be unique and
+	/// within the range reserved for custom types, i.e. >= 2^16, otherwise
+	/// this method will return `Err(())`.
+	///
+	/// This method will also error for TLV types in the experimental range
+	/// which have since been standardized within the protocol. This currently
+	/// includes 5482373484 (keysend) and 77_777 (invoice requests for async
+	/// payments).
+	#[uniffi::constructor]
+	pub fn new(tlvs: Vec<crate::tuples::TupleU64Bytes>) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::ln::outbound_payment::RecipientCustomTlvs>::new(tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Borrow the inner TLV list.
+	pub fn as_slice(&self) -> Vec<crate::tuples::TupleU64Bytes> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.as_slice();
+		ret.iter().map(|inner_val| crate::tuples::TupleU64Bytes { a: *(&(inner_val).0), b: (&(inner_val).1).clone(), }).collect()
+	}
+}
+
 /// Information which is provided, encrypted, to the payment recipient when sending HTLCs.
 ///
 /// This should generally be constructed with data communicated to us from the recipient (via a
@@ -254,11 +293,13 @@ impl RecipientOnionFields {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
-	/// Read a RecipientOnionFields from a byte array, created by RecipientOnionFields::write
+	/// Read a RecipientOnionFields from a byte array, created by RecipientOnionFields::write, given the
+	/// additional arguments its deserialization requires.
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
-		match <lightning::ln::outbound_payment::RecipientOnionFields as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RecipientOnionFields { inner: std::sync::RwLock::new(res) }),
+	pub fn read(ser: Vec<u8>, arg_a: u64) -> Result<Self, crate::LdkError> {
+		let args = arg_a;
+		match <lightning::ln::outbound_payment::RecipientOnionFields as lightning::util::ser::ReadableArgs<u64>>::read(&mut &ser[..], args) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
 	}
@@ -324,43 +365,62 @@ impl RecipientOnionFields {
 	pub fn set_payment_metadata(&self, val: Option<Vec<u8>>) {
 		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg);
 	}
-	/// Creates a [`RecipientOnionFields`] from only a [`PaymentSecret`]. This is the most common
-	/// set of onion fields for today's BOLT11 invoices - most nodes require a [`PaymentSecret`]
-	/// but do not require or provide any further data.
+	/// The total payment amount which is being sent.
+	///
+	/// This is communicated to the recipient as an indication that they should delay claiming the
+	/// payment until they've received multiple payment parts totaling at least this amount.
+	///
+	/// Note that in order to properly communicate this, the recipient must either be paid using
+	/// blinded paths or a [`Self::payment_secret`] must be set.
+	pub fn get_total_mpp_amount_msat(&self) -> u64 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.total_mpp_amount_msat;
+		*inner_val
+	}
+	/// The total payment amount which is being sent.
+	///
+	/// This is communicated to the recipient as an indication that they should delay claiming the
+	/// payment until they've received multiple payment parts totaling at least this amount.
+	///
+	/// Note that in order to properly communicate this, the recipient must either be paid using
+	/// blinded paths or a [`Self::payment_secret`] must be set.
+	pub fn set_total_mpp_amount_msat(&self, val: u64) {
+		self.inner.write().unwrap().total_mpp_amount_msat = val;
+	}
+	/// Creates a [`RecipientOnionFields`] from only a [`PaymentSecret`] and total MPP amount. This
+	/// is the most common set of onion fields for today's BOLT11 invoices - most nodes require a
+	/// [`PaymentSecret`] but do not require or provide any further data.
 	#[uniffi::constructor]
-	pub fn secret_only(payment_secret: lightning_types::payment::PaymentSecret) -> Self {
-		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::secret_only(payment_secret);
+	pub fn secret_only(payment_secret: lightning_types::payment::PaymentSecret, total_mpp_amount_msat: u64) -> Self {
+		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::secret_only(payment_secret, total_mpp_amount_msat);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
-	/// Creates a new [`RecipientOnionFields`] with no fields. This generally does not create
-	/// payable HTLCs except for single-path spontaneous payments, i.e. this should generally
-	/// only be used for calls to [`ChannelManager::send_spontaneous_payment`]. If you are sending
-	/// a spontaneous MPP this will not work as all MPP require payment secrets; you may
-	/// instead want to use [`RecipientOnionFields::secret_only`].
+	/// Creates a new [`RecipientOnionFields`] with no fields but the total MPP amount. This is
+	/// useful when paying a blinded path, where the `payment_secret` and `payment_metadata` are
+	/// not provided but rather stored transparently in the blinded path itself.
+	///
+	/// Otherwise, this generally does not create payable HTLCs except for single-path spontaneous
+	/// payments, i.e. those for calls to [`ChannelManager::send_spontaneous_payment`].
+	///
+	/// Note that due to protocol limitations, in non-blinded-path cases, you cannot make an MPP
+	/// payment without a `payment_secret`. Thus, in such cases `total_mpp_amount_msat` is ignored.
+	/// If you intend to send a spontaneous MPP you may instead want to use
+	/// [`RecipientOnionFields::secret_only`].
 	///
 	/// [`ChannelManager::send_spontaneous_payment`]: super::channelmanager::ChannelManager::send_spontaneous_payment
 	/// [`RecipientOnionFields::secret_only`]: RecipientOnionFields::secret_only
 	#[uniffi::constructor]
-	pub fn spontaneous_empty() -> Self {
-		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::spontaneous_empty();
+	pub fn spontaneous_empty(total_mpp_amount_msat: u64) -> Self {
+		let mut ret = <lightning::ln::outbound_payment::RecipientOnionFields>::spontaneous_empty(total_mpp_amount_msat);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
-	/// Creates a new [`RecipientOnionFields`] from an existing one, adding custom TLVs. Each
-	/// TLV is provided as a `(u64, Vec<u8>)` for the type number and serialized value
-	/// respectively. TLV type numbers must be unique and within the range
-	/// reserved for custom types, i.e. >= 2^16, otherwise this method will return `Err(())`.
-	///
-	/// This method will also error for types in the experimental range which have been
-	/// standardized within the protocol, which only includes 5482373484 (keysend) for now.
+	/// Creates a new [`RecipientOnionFields`] from an existing one, adding validated custom TLVs.
 	///
 	/// See [`Self::custom_tlvs`] for more info.
-	pub fn with_custom_tlvs(&self, custom_tlvs: Vec<crate::tuples::TupleU64Bytes>) -> Result<std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, crate::LdkError> {
+	pub fn with_custom_tlvs(&self, custom_tlvs: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs>) -> std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.with_custom_tlvs(custom_tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
+		let mut ret = this.with_custom_tlvs({ let inner_lock = custom_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Gets the custom TLVs that will be sent or have been received.
 	///

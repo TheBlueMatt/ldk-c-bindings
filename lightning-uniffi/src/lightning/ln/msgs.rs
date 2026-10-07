@@ -805,13 +805,14 @@ pub struct OpenChannelV2 {
 impl OpenChannelV2 {
 	/// Constructs a new OpenChannelV2 given each field
 	#[uniffi::constructor]
-	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonOpenChannelFields>, funding_feerate_sat_per_1000_weight_arg: u32, locktime_arg: u32, second_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool) -> Self {
+	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonOpenChannelFields>, funding_feerate_sat_per_1000_weight_arg: u32, locktime_arg: u32, second_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool, disable_channel_reserve_arg: bool) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::OpenChannelV2 {
 			common_fields: { let inner_lock = common_fields_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight_arg,
 			locktime: locktime_arg,
 			second_per_commitment_point: second_per_commitment_point_arg,
 			require_confirmed_inputs: if require_confirmed_inputs_arg { Some(()) } else { None },
+			disable_channel_reserve: if disable_channel_reserve_arg { Some(()) } else { None },
 		}) }
 	}
 	/// Serialize the OpenChannelV2 object into a byte array which can be read by OpenChannelV2::read
@@ -875,6 +876,16 @@ impl OpenChannelV2 {
 	/// Optionally, a requirement that only confirmed inputs can be added
 	pub fn set_require_confirmed_inputs(&self, val: bool) {
 		self.inner.write().unwrap().require_confirmed_inputs = if val { Some(()) } else { None };
+	}
+	/// Optionally, disables the channel reserve of the receiver
+	pub fn get_disable_channel_reserve(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.disable_channel_reserve;
+		inner_val.is_some()
+	}
+	/// Optionally, disables the channel reserve of the receiver
+	pub fn set_disable_channel_reserve(&self, val: bool) {
+		self.inner.write().unwrap().disable_channel_reserve = if val { Some(()) } else { None };
 	}
 }
 
@@ -1146,12 +1157,13 @@ pub struct AcceptChannelV2 {
 impl AcceptChannelV2 {
 	/// Constructs a new AcceptChannelV2 given each field
 	#[uniffi::constructor]
-	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonAcceptChannelFields>, funding_satoshis_arg: u64, second_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool) -> Self {
+	pub fn new(common_fields_arg: std::sync::Arc<crate::lightning::ln::msgs::CommonAcceptChannelFields>, funding_satoshis_arg: u64, second_per_commitment_point_arg: bitcoin::secp256k1::PublicKey, require_confirmed_inputs_arg: bool, disable_channel_reserve_arg: bool) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::AcceptChannelV2 {
 			common_fields: { let inner_lock = common_fields_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			funding_satoshis: funding_satoshis_arg,
 			second_per_commitment_point: second_per_commitment_point_arg,
 			require_confirmed_inputs: if require_confirmed_inputs_arg { Some(()) } else { None },
+			disable_channel_reserve: if disable_channel_reserve_arg { Some(()) } else { None },
 		}) }
 	}
 	/// Serialize the AcceptChannelV2 object into a byte array which can be read by AcceptChannelV2::read
@@ -1205,6 +1217,16 @@ impl AcceptChannelV2 {
 	/// Optionally, a requirement that only confirmed inputs can be added
 	pub fn set_require_confirmed_inputs(&self, val: bool) {
 		self.inner.write().unwrap().require_confirmed_inputs = if val { Some(()) } else { None };
+	}
+	/// Optionally, disables the channel reserve of the receiver
+	pub fn get_disable_channel_reserve(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.disable_channel_reserve;
+		inner_val.is_some()
+	}
+	/// Optionally, disables the channel reserve of the receiver
+	pub fn set_disable_channel_reserve(&self, val: bool) {
+		self.inner.write().unwrap().disable_channel_reserve = if val { Some(()) } else { None };
 	}
 }
 
@@ -2763,7 +2785,7 @@ pub struct UpdateAddHTLC {
 impl UpdateAddHTLC {
 	/// Constructs a new UpdateAddHTLC given each field
 	#[uniffi::constructor]
-	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, htlc_id_arg: u64, amount_msat_arg: u64, payment_hash_arg: lightning_types::payment::PaymentHash, cltv_expiry_arg: u32, skimmed_fee_msat_arg: Option<u64>, onion_routing_packet_arg: std::sync::Arc<crate::lightning::ln::msgs::OnionPacket>, blinding_point_arg: Option<bitcoin::secp256k1::PublicKey>, hold_htlc_arg: bool) -> Self {
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, htlc_id_arg: u64, amount_msat_arg: u64, payment_hash_arg: lightning_types::payment::PaymentHash, cltv_expiry_arg: u32, skimmed_fee_msat_arg: Option<u64>, onion_routing_packet_arg: std::sync::Arc<crate::lightning::ln::msgs::OnionPacket>, blinding_point_arg: Option<bitcoin::secp256k1::PublicKey>, hold_htlc_arg: bool, accountable_arg: Option<bool>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::UpdateAddHTLC {
 			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			htlc_id: htlc_id_arg,
@@ -2774,6 +2796,7 @@ impl UpdateAddHTLC {
 			onion_routing_packet: { let inner_lock = onion_routing_packet_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			blinding_point: blinding_point_arg.map(|inner_arg| inner_arg),
 			hold_htlc: if hold_htlc_arg { Some(()) } else { None },
+			accountable: accountable_arg.map(|inner_arg| inner_arg),
 		}) }
 	}
 	/// Serialize the UpdateAddHTLC object into a byte array which can be read by UpdateAddHTLC::read
@@ -2891,6 +2914,26 @@ impl UpdateAddHTLC {
 	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
 	pub fn set_hold_htlc(&self, val: bool) {
 		self.inner.write().unwrap().hold_htlc = if val { Some(()) } else { None };
+	}
+	/// An experimental field indicating whether the receiving node's reputation would be held
+	/// accountable for the timely resolution of the HTLC.
+	///
+	/// Note that this field is [`experimental`] so should not be used for forwarding decisions.
+	///
+	/// [`experimental`]: https://github.com/lightning/blips/blob/master/blip-0004.md
+	pub fn get_accountable(&self) -> Option<bool> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.accountable;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// An experimental field indicating whether the receiving node's reputation would be held
+	/// accountable for the timely resolution of the HTLC.
+	///
+	/// Note that this field is [`experimental`] so should not be used for forwarding decisions.
+	///
+	/// [`experimental`]: https://github.com/lightning/blips/blob/master/blip-0004.md
+	pub fn set_accountable(&self, val: Option<bool>) {
+		self.inner.write().unwrap().accountable = val.map(|inner_arg| inner_arg);
 	}
 }
 
@@ -4542,9 +4585,9 @@ impl UnsignedChannelUpdate {
 	/// The number of blocks such that if:
 	/// `incoming_htlc.cltv_expiry < outgoing_htlc.cltv_expiry + cltv_expiry_delta`
 	/// then we need to fail the HTLC backwards. When forwarding an HTLC, `cltv_expiry_delta` determines
-	/// the outgoing HTLC's minimum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
+	/// the outgoing HTLC's maximum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
 	/// `cltv_expiry` of 100000, and the node we're forwarding to has a `cltv_expiry_delta` value of 10,
-	/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at least 100010 before
+	/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at most 99990 before
 	/// forwarding. Note that the HTLC sender is the one who originally sets this value when
 	/// constructing the route.
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
@@ -4555,9 +4598,9 @@ impl UnsignedChannelUpdate {
 	/// The number of blocks such that if:
 	/// `incoming_htlc.cltv_expiry < outgoing_htlc.cltv_expiry + cltv_expiry_delta`
 	/// then we need to fail the HTLC backwards. When forwarding an HTLC, `cltv_expiry_delta` determines
-	/// the outgoing HTLC's minimum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
+	/// the outgoing HTLC's maximum `cltv_expiry` value -- so, if an incoming HTLC comes in with a
 	/// `cltv_expiry` of 100000, and the node we're forwarding to has a `cltv_expiry_delta` value of 10,
-	/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at least 100010 before
+	/// then we'll check that the outgoing HTLC's `cltv_expiry` value is at most 99990 before
 	/// forwarding. Note that the HTLC sender is the one who originally sets this value when
 	/// constructing the route.
 	pub fn set_cltv_expiry_delta(&self, val: u16) {
@@ -5367,16 +5410,6 @@ pub enum MessageSendEvent {
 		node_id: bitcoin::secp256k1::PublicKey,
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingSigned>,
 	},
-	/// Used to indicate that a `closing_complete` message should be sent to the peer with the given `node_id`.
-	SendClosingComplete {
-		node_id: bitcoin::secp256k1::PublicKey,
-		msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingComplete>,
-	},
-	/// Used to indicate that a `closing_sig` message should be sent to the peer with the given `node_id`.
-	SendClosingSig {
-		node_id: bitcoin::secp256k1::PublicKey,
-		msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingSig>,
-	},
 	/// Used to indicate that a shutdown message should be sent to the peer with the given node_id.
 	SendShutdown {
 		node_id: bitcoin::secp256k1::PublicKey,
@@ -5405,6 +5438,8 @@ pub enum MessageSendEvent {
 	/// Used to indicate that a channel_update should be broadcast to all peers.
 	BroadcastChannelUpdate {
 		msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>,
+		node_id_1: std::sync::Arc<crate::lightning::routing::gossip::NodeId>,
+		node_id_2: std::sync::Arc<crate::lightning::routing::gossip::NodeId>,
 	},
 	/// Used to indicate that a node_announcement should be broadcast to all peers.
 	BroadcastNodeAnnouncement {
@@ -5560,14 +5595,6 @@ impl MessageSendEvent {
 				node_id: Clone::clone(node_id),
 				msg: std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
 			},
-			lightning::ln::msgs::MessageSendEvent::SendClosingComplete { node_id, msg, .. } => MessageSendEvent::SendClosingComplete {
-				node_id: Clone::clone(node_id),
-				msg: std::sync::Arc::new(crate::lightning::ln::msgs::ClosingComplete { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
-			},
-			lightning::ln::msgs::MessageSendEvent::SendClosingSig { node_id, msg, .. } => MessageSendEvent::SendClosingSig {
-				node_id: Clone::clone(node_id),
-				msg: std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSig { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
-			},
 			lightning::ln::msgs::MessageSendEvent::SendShutdown { node_id, msg, .. } => MessageSendEvent::SendShutdown {
 				node_id: Clone::clone(node_id),
 				msg: std::sync::Arc::new(crate::lightning::ln::msgs::Shutdown { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
@@ -5585,8 +5612,10 @@ impl MessageSendEvent {
 				msg: std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
 				update_msg: update_msg.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
 			},
-			lightning::ln::msgs::MessageSendEvent::BroadcastChannelUpdate { msg, .. } => MessageSendEvent::BroadcastChannelUpdate {
+			lightning::ln::msgs::MessageSendEvent::BroadcastChannelUpdate { msg, node_id_1, node_id_2, .. } => MessageSendEvent::BroadcastChannelUpdate {
 				msg: std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
+				node_id_1: std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(node_id_1)) }),
+				node_id_2: std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(node_id_2)) }),
 			},
 			lightning::ln::msgs::MessageSendEvent::BroadcastNodeAnnouncement { msg, .. } => MessageSendEvent::BroadcastNodeAnnouncement {
 				msg: std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }),
@@ -5727,14 +5756,6 @@ impl MessageSendEvent {
 				node_id: node_id,
 				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			},
-			MessageSendEvent::SendClosingComplete { node_id, msg, } => lightning::ln::msgs::MessageSendEvent::SendClosingComplete {
-				node_id: node_id,
-				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			},
-			MessageSendEvent::SendClosingSig { node_id, msg, } => lightning::ln::msgs::MessageSendEvent::SendClosingSig {
-				node_id: node_id,
-				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			},
 			MessageSendEvent::SendShutdown { node_id, msg, } => lightning::ln::msgs::MessageSendEvent::SendShutdown {
 				node_id: node_id,
 				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
@@ -5752,8 +5773,10 @@ impl MessageSendEvent {
 				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				update_msg: update_msg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			},
-			MessageSendEvent::BroadcastChannelUpdate { msg, } => lightning::ln::msgs::MessageSendEvent::BroadcastChannelUpdate {
+			MessageSendEvent::BroadcastChannelUpdate { msg, node_id_1, node_id_2, } => lightning::ln::msgs::MessageSendEvent::BroadcastChannelUpdate {
 				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+				node_id_1: { let inner_lock = node_id_1.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+				node_id_2: { let inner_lock = node_id_2.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			},
 			MessageSendEvent::BroadcastNodeAnnouncement { msg, } => lightning::ln::msgs::MessageSendEvent::BroadcastNodeAnnouncement {
 				msg: { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
@@ -6209,11 +6232,11 @@ pub trait RoutingMessageHandler: Send + Sync {
 	///
 	/// If `their_node_id` is `None`, the message was generated by our own local node.
 	fn handle_channel_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<bool, crate::LdkError>;
-	/// Handle an incoming `channel_update` message, returning true if it should be forwarded on,
-	/// `false` or returning an `Err` otherwise.
+	/// Handle an incoming `channel_update` message, returning the node IDs of the channel
+	/// participants if the message should be forwarded on, `None` or returning an `Err` otherwise.
 	///
 	/// If `their_node_id` is `None`, the message was generated by our own local node.
-	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<bool, crate::LdkError>;
+	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<Option<crate::tuples::TupleNodeIdNodeId>, crate::LdkError>;
 	/// Gets channel announcements and updates required to dump our routing table to a remote node,
 	/// starting at the `short_channel_id` indicated by `starting_point` and including announcements
 	/// for a single channel.
@@ -6292,10 +6315,10 @@ impl lightning::ln::msgs::RoutingMessageHandler for RoutingMessageHandlerAdapter
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
-	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: &lightning::ln::msgs::ChannelUpdate) -> Result<bool, lightning::ln::msgs::LightningError> {
+	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: &lightning::ln::msgs::ChannelUpdate) -> Result<Option<(lightning::routing::gossip::NodeId, lightning::routing::gossip::NodeId)>, lightning::ln::msgs::LightningError> {
 		let mut ret = self.inner.handle_channel_update(their_node_id.map(|inner_ret| inner_ret), std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		match ret {
-			Ok(res) => Ok(res),
+			Ok(res) => Ok(res.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}

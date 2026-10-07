@@ -130,6 +130,230 @@ impl IgnoringMessageHandler {
 	}
 }
 
+use crate::lightning::ln::msgs::RoutingMessageHandler;
+/// IgnoringMessageHandler can be used directly anywhere an implementation of RoutingMessageHandler is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl RoutingMessageHandler for IgnoringMessageHandler {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_node_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<bool, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_node_announcement(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_channel_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<bool, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_announcement(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<Option<crate::tuples::TupleNodeIdNodeId>, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_update(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleNodeIdNodeId { a: std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(orig_b) }), } })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn get_next_channel_announcement(&self, starting_point: u64) -> Option<crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_channel_announcement(&*self.inner.read().unwrap(), starting_point);
+		ret.map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate { a: std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(orig_a) }), b: orig_b.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), c: orig_c.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), } })
+	}
+	fn get_next_node_announcement(&self, starting_point: Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>>) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_node_announcement(&*self.inner.read().unwrap(), starting_point.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref());
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(inner_ret) }))
+	}
+	fn handle_reply_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyChannelRange>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_channel_range(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_reply_short_channel_ids_end(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyShortChannelIdsEnd>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_short_channel_ids_end(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_query_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryChannelRange>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_channel_range(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_query_short_channel_ids(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryShortChannelIds>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_short_channel_ids(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn processing_queue_high(&self) -> bool {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::processing_queue_high(&*self.inner.read().unwrap());
+		ret
+	}
+}
+/// A IgnoringMessageHandler used (natively, as a default) as an implementation of RoutingMessageHandler
+pub struct IgnoringMessageHandlerAsRoutingMessageHandler {
+	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
+}
+impl RoutingMessageHandler for IgnoringMessageHandlerAsRoutingMessageHandler {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_node_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<bool, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_node_announcement(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_channel_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<bool, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_announcement(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<Option<crate::tuples::TupleNodeIdNodeId>, crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_update(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleNodeIdNodeId { a: std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(orig_b) }), } })),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn get_next_channel_announcement(&self, starting_point: u64) -> Option<crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_channel_announcement(&*self.inner.read().unwrap(), starting_point);
+		ret.map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate { a: std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(orig_a) }), b: orig_b.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), c: orig_c.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), } })
+	}
+	fn get_next_node_announcement(&self, starting_point: Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>>) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_node_announcement(&*self.inner.read().unwrap(), starting_point.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref());
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(inner_ret) }))
+	}
+	fn handle_reply_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyChannelRange>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_channel_range(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_reply_short_channel_ids_end(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyShortChannelIdsEnd>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_short_channel_ids_end(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_query_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryChannelRange>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_channel_range(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_query_short_channel_ids(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryShortChannelIds>) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_short_channel_ids(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn processing_queue_high(&self) -> bool {
+		let mut ret = lightning::ln::msgs::RoutingMessageHandler::processing_queue_high(&*self.inner.read().unwrap());
+		ret
+	}
+}
+
+use crate::lightning::ln::msgs::OnionMessageHandler;
+/// A IgnoringMessageHandler used (natively, as a default) as an implementation of OnionMessageHandler
+pub struct IgnoringMessageHandlerAsOnionMessageHandler {
+	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
+}
+impl OnionMessageHandler for IgnoringMessageHandlerAsOnionMessageHandler {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>) {
+		let mut ret = lightning::ln::msgs::OnionMessageHandler::handle_onion_message(&*self.inner.read().unwrap(), peer_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn next_onion_message_for_peer(&self, peer_node_id: bitcoin::secp256k1::PublicKey) -> Option<std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>> {
+		let mut ret = lightning::ln::msgs::OnionMessageHandler::next_onion_message_for_peer(&*self.inner.read().unwrap(), peer_node_id);
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(inner_ret) }))
+	}
+	fn timer_tick_occurred(&self) {
+		let mut ret = lightning::ln::msgs::OnionMessageHandler::timer_tick_occurred(&*self.inner.read().unwrap());
+		ret
+	}
+}
+
 use crate::lightning::onion_message::offers::OffersMessageHandler;
 /// IgnoringMessageHandler can be used directly anywhere an implementation of OffersMessageHandler is expected,
 /// using its native implementation of the trait.
@@ -241,10 +465,6 @@ impl DNSResolverMessageHandler for IgnoringMessageHandler {
 		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_proof(&*self.inner.read().unwrap(), { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}
-	fn dns_resolver_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions> {
-		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::release_pending_messages(&*self.inner.read().unwrap());
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleDNSResolverMessageMessageSendInstructions { a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
-	}
 }
 /// A IgnoringMessageHandler used (natively, as a default) as an implementation of DNSResolverMessageHandler
 pub struct IgnoringMessageHandlerAsDNSResolverMessageHandler {
@@ -258,10 +478,6 @@ impl DNSResolverMessageHandler for IgnoringMessageHandlerAsDNSResolverMessageHan
 	fn handle_dnssec_proof(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>) {
 		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_proof(&*self.inner.read().unwrap(), { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
-	}
-	fn dns_resolver_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions> {
-		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::release_pending_messages(&*self.inner.read().unwrap());
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleDNSResolverMessageMessageSendInstructions { a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 	}
 }
 
@@ -305,6 +521,37 @@ impl CustomOnionMessageHandler for IgnoringMessageHandlerAsCustomOnionMessageHan
 	fn release_pending_custom_messages(&self) -> Vec<crate::tuples::TupleOnionMessageContentsMessageSendInstructions> {
 		let mut ret = lightning::onion_message::messenger::CustomOnionMessageHandler::release_pending_custom_messages(&*self.inner.read().unwrap());
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOnionMessageContentsMessageSendInstructions { a: match orig_a {}, b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
+	}
+}
+
+use crate::lightning::ln::msgs::SendOnlyMessageHandler;
+/// A IgnoringMessageHandler used (natively, as a default) as an implementation of SendOnlyMessageHandler
+pub struct IgnoringMessageHandlerAsSendOnlyMessageHandler {
+	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
+}
+impl SendOnlyMessageHandler for IgnoringMessageHandlerAsSendOnlyMessageHandler {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 
@@ -353,205 +600,11 @@ impl CustomMessageHandler for IgnoringMessageHandlerAsCustomMessageHandler {
 }
 
 use crate::lightning::ln::msgs::BaseMessageHandler;
-/// IgnoringMessageHandler can be used directly anywhere an implementation of BaseMessageHandler is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl BaseMessageHandler for IgnoringMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
-		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
-	}
-	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
-		ret
-	}
-	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
-		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-}
 /// A IgnoringMessageHandler used (natively, as a default) as an implementation of BaseMessageHandler
 pub struct IgnoringMessageHandlerAsBaseMessageHandler {
 	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
 }
 impl BaseMessageHandler for IgnoringMessageHandlerAsBaseMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
-		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
-	}
-	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
-		ret
-	}
-	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
-		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-}
-
-use crate::lightning::ln::msgs::RoutingMessageHandler;
-/// A IgnoringMessageHandler used (natively, as a default) as an implementation of RoutingMessageHandler
-pub struct IgnoringMessageHandlerAsRoutingMessageHandler {
-	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
-}
-impl RoutingMessageHandler for IgnoringMessageHandlerAsRoutingMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
-		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
-	}
-	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
-		ret
-	}
-	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
-		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn handle_node_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<bool, crate::LdkError> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_node_announcement(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn handle_channel_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>) -> Result<bool, crate::LdkError> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_announcement(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) -> Result<bool, crate::LdkError> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_channel_update(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn get_next_channel_announcement(&self, starting_point: u64) -> Option<crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_channel_announcement(&*self.inner.read().unwrap(), starting_point);
-		ret.map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleChannelAnnouncementOptionChannelUpdateOptionChannelUpdate { a: std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(orig_a) }), b: orig_b.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), c: orig_c.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(inner_ret) })), } })
-	}
-	fn get_next_node_announcement(&self, starting_point: Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>>) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::get_next_node_announcement(&*self.inner.read().unwrap(), starting_point.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref());
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(inner_ret) }))
-	}
-	fn handle_reply_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyChannelRange>) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_channel_range(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn handle_reply_short_channel_ids_end(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ReplyShortChannelIdsEnd>) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_reply_short_channel_ids_end(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn handle_query_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryChannelRange>) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_channel_range(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn handle_query_short_channel_ids(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::QueryShortChannelIds>) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_query_short_channel_ids(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn processing_queue_high(&self) -> bool {
-		let mut ret = lightning::ln::msgs::RoutingMessageHandler::processing_queue_high(&*self.inner.read().unwrap());
-		ret
-	}
-}
-
-use crate::lightning::ln::msgs::OnionMessageHandler;
-/// A IgnoringMessageHandler used (natively, as a default) as an implementation of OnionMessageHandler
-pub struct IgnoringMessageHandlerAsOnionMessageHandler {
-	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
-}
-impl OnionMessageHandler for IgnoringMessageHandlerAsOnionMessageHandler {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
-		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
-	}
-	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
-		ret
-	}
-	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
-		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>) {
-		let mut ret = lightning::ln::msgs::OnionMessageHandler::handle_onion_message(&*self.inner.read().unwrap(), peer_node_id, &*msg.inner.read().unwrap());
-		ret
-	}
-	fn next_onion_message_for_peer(&self, peer_node_id: bitcoin::secp256k1::PublicKey) -> Option<std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>> {
-		let mut ret = lightning::ln::msgs::OnionMessageHandler::next_onion_message_for_peer(&*self.inner.read().unwrap(), peer_node_id);
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(inner_ret) }))
-	}
-	fn timer_tick_occurred(&self) {
-		let mut ret = lightning::ln::msgs::OnionMessageHandler::timer_tick_occurred(&*self.inner.read().unwrap());
-		ret
-	}
-}
-
-use crate::lightning::ln::msgs::SendOnlyMessageHandler;
-/// A IgnoringMessageHandler used (natively, as a default) as an implementation of SendOnlyMessageHandler
-pub struct IgnoringMessageHandlerAsSendOnlyMessageHandler {
-	pub(crate) inner: std::sync::RwLock<lightning::ln::peer_handler::IgnoringMessageHandler>,
-}
-impl SendOnlyMessageHandler for IgnoringMessageHandlerAsSendOnlyMessageHandler {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
 		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
@@ -621,10 +674,11 @@ impl ErroringMessageHandler {
 	}
 }
 
-/// ErroringMessageHandler can be used directly anywhere an implementation of BaseMessageHandler is expected,
+use crate::lightning::ln::msgs::ChannelMessageHandler;
+/// ErroringMessageHandler can be used directly anywhere an implementation of ChannelMessageHandler is expected,
 /// using its native implementation of the trait.
 #[uniffi::export]
-impl BaseMessageHandler for ErroringMessageHandler {
+impl ChannelMessageHandler for ErroringMessageHandler {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner.read().unwrap());
 		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
@@ -648,6 +702,158 @@ impl BaseMessageHandler for ErroringMessageHandler {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
+	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_open_channel(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_open_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannelV2>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_open_channel_v2(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_accept_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::AcceptChannel>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_accept_channel(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_accept_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::AcceptChannelV2>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_accept_channel_v2(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_funding_created(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::FundingCreated>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_funding_created(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_funding_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::FundingSigned>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_funding_signed(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_channel_ready(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelReady>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_channel_ready(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_peer_storage(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::PeerStorage>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_peer_storage(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret
+	}
+	fn handle_peer_storage_retrieval(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::PeerStorageRetrieval>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_peer_storage_retrieval(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret
+	}
+	fn handle_shutdown(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Shutdown>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_shutdown(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_closing_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ClosingSigned>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_closing_signed(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_stfu(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Stfu>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_stfu(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_splice_init(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceInit>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_splice_init(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_splice_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceAck>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_splice_ack(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_splice_locked(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::SpliceLocked>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_splice_locked(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_add_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAddInput>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_add_input(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_add_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAddOutput>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_add_output(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_remove_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxRemoveInput>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_remove_input(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_remove_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxRemoveOutput>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_remove_output(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_complete(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxComplete>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_complete(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxSignatures>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_signatures(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_init_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxInitRbf>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_init_rbf(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_ack_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAckRbf>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_ack_rbf(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_tx_abort(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::TxAbort>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_tx_abort(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_update_add_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_update_add_htlc(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_update_fulfill_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFulfillHTLC>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_update_fulfill_htlc(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret
+	}
+	fn handle_update_fail_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFailHTLC>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_update_fail_htlc(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_update_fail_malformed_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFailMalformedHTLC>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_update_fail_malformed_htlc(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_commitment_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::CommitmentSigned>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_commitment_signed(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_commitment_signed_batch(&self, their_node_id: bitcoin::secp256k1::PublicKey, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, batch: Vec<std::sync::Arc<crate::lightning::ln::msgs::CommitmentSigned>>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_commitment_signed_batch(&*self.inner.read().unwrap(), their_node_id, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, batch.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		ret
+	}
+	fn handle_revoke_and_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::RevokeAndACK>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_revoke_and_ack(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_update_fee(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateFee>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_update_fee(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_announcement_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::AnnouncementSignatures>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_announcement_signatures(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_channel_reestablish(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelReestablish>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_channel_reestablish(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_channel_update(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_channel_update(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn handle_error(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::ErrorMessage>) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_error(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());
+		ret
+	}
+	fn get_chain_hashes(&self) -> Option<Vec<bitcoin::constants::ChainHash>> {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::get_chain_hashes(&*self.inner.read().unwrap());
+		ret.map(|inner_ret| inner_ret.into_iter().map(|inner_ret| inner_ret).collect())
+	}
+	fn message_received(&self) {
+		let mut ret = lightning::ln::msgs::ChannelMessageHandler::message_received(&*self.inner.read().unwrap());
+		ret
+	}
 }
 
 /// Provides references to trait impls which handle different types of messages.
@@ -657,19 +863,19 @@ impl BaseMessageHandler for ErroringMessageHandler {
 #[derive(uniffi::Object)]
 pub struct MessageHandler {
 	/// The underlying native Rust object, taken when consumed
-	pub(crate) inner: std::sync::Mutex<Option<lightning::ln::peer_handler::MessageHandler<std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<crate::lightning::chain::WatchAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter>>>, std::sync::Arc<crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter>, std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>>>>,
+	pub(crate) inner: std::sync::Mutex<Option<lightning::ln::peer_handler::MessageHandler<crate::lightning::ln::msgs::ChannelMessageHandlerAdapter, crate::lightning::ln::msgs::RoutingMessageHandlerAdapter, crate::lightning::ln::msgs::OnionMessageHandlerAdapter, crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter, crate::lightning::ln::msgs::SendOnlyMessageHandlerAdapter>>>,
 }
 #[uniffi::export]
 impl MessageHandler {
 	/// Constructs a new MessageHandler given each field
 	#[uniffi::constructor]
-	pub fn new(chan_handler: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, route_handler: std::sync::Arc<crate::lightning::routing::gossip::P2PGossipSync>, onion_message_handler: std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>, custom_message_handler: Option<std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler>>, send_only_message_handler: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>) -> Self {
+	pub fn new(chan_handler: std::sync::Arc<dyn crate::lightning::ln::msgs::ChannelMessageHandler>, route_handler: std::sync::Arc<dyn crate::lightning::ln::msgs::RoutingMessageHandler>, onion_message_handler: std::sync::Arc<dyn crate::lightning::ln::msgs::OnionMessageHandler>, custom_message_handler: Option<std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler>>, send_only_message_handler: std::sync::Arc<dyn crate::lightning::ln::msgs::SendOnlyMessageHandler>) -> Self {
 		Self { inner: std::sync::Mutex::new(Some(lightning::ln::peer_handler::MessageHandler {
-			chan_handler: std::sync::Arc::clone(&chan_handler.inner),
-			route_handler: std::sync::Arc::clone(&route_handler.inner),
-			onion_message_handler: std::sync::Arc::clone(&onion_message_handler.inner),
-			custom_message_handler: std::sync::Arc::new(crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter { inner: custom_message_handler.unwrap_or_else(|| std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandlerAsCustomMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) }) as std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler>) }),
-			send_only_message_handler: std::sync::Arc::clone(&send_only_message_handler.inner),
+			chan_handler: crate::lightning::ln::msgs::ChannelMessageHandlerAdapter { inner: chan_handler },
+			route_handler: crate::lightning::ln::msgs::RoutingMessageHandlerAdapter { inner: route_handler },
+			onion_message_handler: crate::lightning::ln::msgs::OnionMessageHandlerAdapter { inner: onion_message_handler },
+			custom_message_handler: crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter { inner: custom_message_handler.unwrap_or_else(|| std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandlerAsCustomMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) }) as std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler>) },
+			send_only_message_handler: crate::lightning::ln::msgs::SendOnlyMessageHandlerAdapter { inner: send_only_message_handler },
 		})) }
 	}
 }
@@ -863,7 +1069,7 @@ impl PeerHandleError {
 #[derive(uniffi::Object)]
 pub struct PeerManager {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::ln::peer_handler::PeerManager<crate::lightning::ln::peer_handler::SocketDescriptorAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<crate::lightning::chain::WatchAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>>>,
+	pub(crate) inner: std::sync::Arc<lightning::ln::peer_handler::PeerManager<crate::lightning::ln::peer_handler::SocketDescriptorAdapter, crate::lightning::ln::msgs::ChannelMessageHandlerAdapter, crate::lightning::ln::msgs::RoutingMessageHandlerAdapter, crate::lightning::ln::msgs::OnionMessageHandlerAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::ln::msgs::SendOnlyMessageHandlerAdapter>>,
 }
 #[uniffi::export]
 impl PeerManager {
@@ -878,7 +1084,7 @@ impl PeerManager {
 	/// minute should suffice.
 	#[uniffi::constructor]
 	pub fn new(message_handler: std::sync::Arc<crate::lightning::ln::peer_handler::MessageHandler>, current_time: u32, ephemeral_random_data: Vec<u8>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning::ln::peer_handler::PeerManager<crate::lightning::ln::peer_handler::SocketDescriptorAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<std::sync::Arc<crate::lightning::chain::WatchAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::sign::SignerProviderAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::routing::router::RouterAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::routing::utxo::UtxoLookupAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<lightning::onion_message::messenger::OnionMessenger<std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::blinded_path::NodeIdLookUpAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::MessageRouterAdapter>, std::sync::Arc<crate::lightning::onion_message::offers::OffersMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::async_payments::AsyncPaymentsMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerAdapter>, std::sync::Arc<crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter>, std::sync::Arc<crate::lightning::sign::NodeSignerAdapter>, std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>>>::new(message_handler.inner.lock().unwrap().take().expect("MessageHandler was already moved into a consumer"), current_time, &(ephemeral_random_data.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }));
+		let mut ret = <lightning::ln::peer_handler::PeerManager<crate::lightning::ln::peer_handler::SocketDescriptorAdapter, crate::lightning::ln::msgs::ChannelMessageHandlerAdapter, crate::lightning::ln::msgs::RoutingMessageHandlerAdapter, crate::lightning::ln::msgs::OnionMessageHandlerAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::ln::msgs::SendOnlyMessageHandlerAdapter>>::new(message_handler.inner.lock().unwrap().take().expect("MessageHandler was already moved into a consumer"), current_time, &(ephemeral_random_data.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?), crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::sign::NodeSignerAdapter { inner: node_signer });
 		Ok(Self { inner: std::sync::Arc::new(ret) })
 	}
 	/// Returns a list of [`PeerDetails`] for connected peers that have completed the initial

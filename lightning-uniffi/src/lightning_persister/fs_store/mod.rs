@@ -6,4 +6,6 @@
 // license as that which applies to the original source files from which this
 // source was automatically generated.
 
-//! Some utilities to make working with the standard library's [`Future`]s easier
+//! Implementations of filesystem-backed key-value stores.
+pub mod v1;
+pub mod v2;

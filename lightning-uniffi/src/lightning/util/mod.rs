@@ -9,7 +9,6 @@
 //! Some utility modules live here. See individual sub-modules for more info.
 pub mod ser_macros;
 pub mod anchor_channel_reserves;
-pub mod async_poll;
 pub mod errors;
 pub mod message_signing;
 pub mod native_async;
@@ -22,3 +21,4 @@ pub mod hash_tables;
 pub mod indexed_map;
 pub mod config;
 pub mod logger;
+pub mod wallet_utils;

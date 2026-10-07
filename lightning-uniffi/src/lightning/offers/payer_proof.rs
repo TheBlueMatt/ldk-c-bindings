@@ -1,0 +1,254 @@
+// This file is Copyright its original authors, visible in version control
+// history and in the source files from which this was generated.
+//
+// This file is licensed under the license available in the LICENSE or LICENSE.md
+// file in the root of this repository or, if no such file exists, the same
+// license as that which applies to the original source files from which this
+// source was automatically generated.
+
+//! Payer proofs for BOLT 12 invoices.
+//!
+//! A [`PayerProof`] cryptographically proves that a BOLT 12 invoice was paid by demonstrating:
+//! - Possession of the payment preimage (proving the payment occurred)
+//! - A valid invoice signature over a merkle root (proving the invoice is authentic)
+//! - The payer's signature (proving who authorized the payment)
+//!
+//! This implements the payer proof extension to BOLT 12 as specified in
+//! <https://github.com/lightning/bolts/pull/1295>.
+
+/// The BOLT 12 invoice that was paid.
+#[derive(Clone, uniffi::Enum)]
+pub enum PaidBolt12Invoice {
+	/// A standard BOLT 12 invoice, allowing proof of payment.
+	///
+	/// The payer signing key needed to build a payer proof is re-derived from the invoice's own
+	/// payer metadata, so no separate [`Nonce`] needs to be stored alongside it.
+	///
+	/// [`Nonce`]: crate::offers::nonce::Nonce
+	Bolt12Invoice(std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>),
+	/// A static invoice used in async payments, where proof of payment is not possible.
+	StaticInvoice(std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>),
+}
+impl PaidBolt12Invoice {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::offers::payer_proof::PaidBolt12Invoice) -> Self {
+		match native {
+			lightning::offers::payer_proof::PaidBolt12Invoice::Bolt12Invoice(orig_a, ..) => PaidBolt12Invoice::Bolt12Invoice(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::offers::payer_proof::PaidBolt12Invoice::StaticInvoice(orig_a, ..) => PaidBolt12Invoice::StaticInvoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of PaidBolt12Invoice are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::offers::payer_proof::PaidBolt12Invoice {
+		match self {
+			PaidBolt12Invoice::Bolt12Invoice(orig_a) => lightning::offers::payer_proof::PaidBolt12Invoice::Bolt12Invoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			PaidBolt12Invoice::StaticInvoice(orig_a) => lightning::offers::payer_proof::PaidBolt12Invoice::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}
+	}
+}
+
+/// Serialize the PaidBolt12Invoice into a byte array which can be read by paid_bolt12_invoice_read
+#[uniffi::export]
+pub fn paid_bolt12_invoice_write(obj: crate::lightning::offers::payer_proof::PaidBolt12Invoice) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a PaidBolt12Invoice from a byte array, created by paid_bolt12_invoice_write
+#[uniffi::export]
+pub fn paid_bolt12_invoice_read(ser: Vec<u8>) -> Result<crate::lightning::offers::payer_proof::PaidBolt12Invoice, crate::LdkError> {
+	match <lightning::offers::payer_proof::PaidBolt12Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::offers::payer_proof::PaidBolt12Invoice::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// Error when building or verifying a payer proof.
+#[derive(Clone, uniffi::Enum)]
+pub enum PayerProofError {
+	/// The invoice is not a [`Bolt12Invoice`] (e.g., it is a [`StaticInvoice`]).
+	///
+	/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
+	IncompatibleInvoice,
+	/// The preimage doesn't match the invoice's payment hash.
+	PreimageMismatch,
+	/// Error during merkle tree operations.
+	MerkleError(crate::lightning::offers::selective_disclosure::SelectiveDisclosureError),
+	/// The invoice signature is invalid.
+	InvalidInvoiceSignature,
+	/// Failed to re-derive the payer signing key from the invoice's payer metadata.
+	KeyDerivationFailed,
+	/// The given TLV type cannot be included in a payer proof. Carries the offending
+	/// type number. Reasons include `PAYER_METADATA_TYPE`, TLVs in `SIGNATURE_TYPES`,
+	/// or TLVs in `PAYER_PROOF_DATA_TYPES`.
+	DisallowedTlvType(u64),
+	/// Error decoding the payer proof.
+	DecodeError(std::sync::Arc<crate::lightning::ln::msgs::DecodeError>),
+}
+impl PayerProofError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::offers::payer_proof::PayerProofError) -> Self {
+		match native {
+			lightning::offers::payer_proof::PayerProofError::IncompatibleInvoice => PayerProofError::IncompatibleInvoice,
+			lightning::offers::payer_proof::PayerProofError::PreimageMismatch => PayerProofError::PreimageMismatch,
+			lightning::offers::payer_proof::PayerProofError::MerkleError(orig_a, ..) => PayerProofError::MerkleError(crate::lightning::offers::selective_disclosure::SelectiveDisclosureError::from_native(orig_a)),
+			lightning::offers::payer_proof::PayerProofError::InvalidInvoiceSignature => PayerProofError::InvalidInvoiceSignature,
+			lightning::offers::payer_proof::PayerProofError::KeyDerivationFailed => PayerProofError::KeyDerivationFailed,
+			lightning::offers::payer_proof::PayerProofError::DisallowedTlvType(orig_a, ..) => PayerProofError::DisallowedTlvType(*orig_a),
+			lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a, ..) => PayerProofError::DecodeError(std::sync::Arc::new(crate::lightning::ln::msgs::DecodeError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of PayerProofError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::offers::payer_proof::PayerProofError {
+		match self {
+			PayerProofError::IncompatibleInvoice => lightning::offers::payer_proof::PayerProofError::IncompatibleInvoice,
+			PayerProofError::PreimageMismatch => lightning::offers::payer_proof::PayerProofError::PreimageMismatch,
+			PayerProofError::MerkleError(orig_a) => lightning::offers::payer_proof::PayerProofError::MerkleError(orig_a.into_native()),
+			PayerProofError::InvalidInvoiceSignature => lightning::offers::payer_proof::PayerProofError::InvalidInvoiceSignature,
+			PayerProofError::KeyDerivationFailed => lightning::offers::payer_proof::PayerProofError::KeyDerivationFailed,
+			PayerProofError::DisallowedTlvType(orig_a) => lightning::offers::payer_proof::PayerProofError::DisallowedTlvType(orig_a),
+			PayerProofError::DecodeError(orig_a) => lightning::offers::payer_proof::PayerProofError::DecodeError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}
+	}
+}
+
+/// Constructs a PayerProofError from a SelectiveDisclosureError
+#[uniffi::export]
+pub fn payer_proof_error_from_selective_disclosure_error(value: crate::lightning::offers::selective_disclosure::SelectiveDisclosureError) -> crate::lightning::offers::payer_proof::PayerProofError {
+	crate::lightning::offers::payer_proof::PayerProofError::from_native(&lightning::offers::payer_proof::PayerProofError::from(value.into_native()))
+}
+
+/// Constructs a PayerProofError from a DecodeError
+#[uniffi::export]
+pub fn payer_proof_error_from_decode_error(value: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> crate::lightning::offers::payer_proof::PayerProofError {
+	crate::lightning::offers::payer_proof::PayerProofError::from_native(&lightning::offers::payer_proof::PayerProofError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }))
+}
+
+/// A cryptographic proof that a BOLT 12 invoice was paid.
+///
+/// Contains the payment preimage, selective disclosure of invoice fields,
+/// the invoice signature, and a payer signature proving who paid.
+#[derive(uniffi::Object)]
+pub struct PayerProof {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::offers::payer_proof::PayerProof>,
+}
+#[uniffi::export]
+impl PayerProof {
+	/// Serialize the PayerProof object into a byte array which can be read by PayerProof::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Parse a PayerProof from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+		match <lightning::offers::payer_proof::PayerProof as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Get the string representation of a PayerProof
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
+	/// The payment preimage proving the invoice was paid.
+	pub fn payment_preimage(&self) -> lightning_types::payment::PaymentPreimage {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_preimage();
+		ret
+	}
+	/// The payer's public key (who paid).
+	pub fn payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payer_signing_pubkey();
+		ret
+	}
+	/// The issuer's signing public key (the key that signed the invoice).
+	pub fn issuer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.issuer_signing_pubkey();
+		ret
+	}
+	/// The payment hash.
+	pub fn payment_hash(&self) -> lightning_types::payment::PaymentHash {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_hash();
+		ret
+	}
+	/// The invoice signature over the merkle root.
+	pub fn invoice_signature(&self) -> bitcoin::secp256k1::schnorr::Signature {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.invoice_signature();
+		ret
+	}
+	/// The payer's schnorr signature proving who authorized the payment.
+	pub fn proof_signature(&self) -> bitcoin::secp256k1::schnorr::Signature {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.proof_signature();
+		ret
+	}
+	/// The disclosed offer description, if included in the proof.
+	pub fn offer_description(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_description();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
+	/// The disclosed offer issuer, if included in the proof.
+	pub fn offer_issuer(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.offer_issuer();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
+	/// The disclosed invoice amount, if included in the proof.
+	pub fn invoice_amount_msats(&self) -> Option<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.invoice_amount_msats();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// The disclosed invoice creation time, if included in the proof.
+	pub fn invoice_created_at(&self) -> Option<std::time::Duration> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.invoice_created_at();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// A note the payer attached to this proof, if any.
+	///
+	/// This is distinct from [`InvoiceRequest::payer_note`]: the invoice-request note is
+	/// sent to the payee at payment time, while this note is scoped to the proof and is
+	/// committed to by the [`proof_signature`] alongside the invoice's merkle root.
+	///
+	/// [`InvoiceRequest::payer_note`]: crate::offers::invoice_request::InvoiceRequest::payer_note
+	/// [`proof_signature`]: Self::proof_signature
+	pub fn proof_note(&self) -> Option<String> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.proof_note();
+		ret.map(|inner_ret| format!("{}", inner_ret))
+	}
+	/// The merkle root of the original invoice.
+	pub fn merkle_root(&self) -> bitcoin::hashes::sha256::Hash {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.merkle_root();
+		ret
+	}
+	/// The raw bytes of the payer proof.
+	pub fn bytes(&self) -> Vec<u8> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.bytes();
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+}
+
+/// An unsigned [`PayerProof`] ready for signing.
+///
+/// The serialised proof is stored as two byte buffers split at the
+/// `proof_signature` TLV insertion point. [`Self::sign`] writes the freshly
+/// computed `proof_signature` TLV between them to produce the final
+/// [`PayerProof`] bytes, so no second serialisation pass is needed. The
+/// [`TaggedHash`] is computed up front over the same concatenated stream.
+#[derive(uniffi::Object)]
+pub struct UnsignedPayerProof {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::offers::payer_proof::UnsignedPayerProof>,
+}

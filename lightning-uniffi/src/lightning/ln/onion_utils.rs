@@ -69,7 +69,8 @@ pub enum LocalHTLCFailureReason {
 	///
 	/// The forwarding node has tampered with this value, or has a bug in its implementation.
 	FinalIncorrectHTLCAmount,
-	/// The channel has been marked as disabled because the channel peer is offline.
+	/// The HTLC couldn't be forwarded because the channel counterparty has been offline for some
+	/// time.
 	ChannelDisabled,
 	/// The HTLC expires too far in the future, so it is rejected to avoid the worst-case outcome
 	/// of funds being held for extended periods of time.
@@ -164,6 +165,13 @@ pub enum LocalHTLCFailureReason {
 	PeerOffline,
 	/// The HTLC was failed because the channel balance was overdrawn.
 	ChannelBalanceOverdrawn,
+	/// We have been unable to forward a payment to the next Trampoline node but may be able to
+	/// do it later.
+	TemporaryTrampolineFailure,
+	/// The amount or CLTV expiry were insufficient to route the payment to the next Trampoline.
+	TrampolineFeeOrExpiryInsufficient,
+	/// The specified next Trampoline node cannot be reached from our node.
+	UnknownNextTrampoline,
 }
 impl LocalHTLCFailureReason {
 	#[allow(unused)]
@@ -214,6 +222,9 @@ impl LocalHTLCFailureReason {
 			lightning::ln::onion_utils::LocalHTLCFailureReason::HTLCMaximum => LocalHTLCFailureReason::HTLCMaximum,
 			lightning::ln::onion_utils::LocalHTLCFailureReason::PeerOffline => LocalHTLCFailureReason::PeerOffline,
 			lightning::ln::onion_utils::LocalHTLCFailureReason::ChannelBalanceOverdrawn => LocalHTLCFailureReason::ChannelBalanceOverdrawn,
+			lightning::ln::onion_utils::LocalHTLCFailureReason::TemporaryTrampolineFailure => LocalHTLCFailureReason::TemporaryTrampolineFailure,
+			lightning::ln::onion_utils::LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient => LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient,
+			lightning::ln::onion_utils::LocalHTLCFailureReason::UnknownNextTrampoline => LocalHTLCFailureReason::UnknownNextTrampoline,
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of LocalHTLCFailureReason are mapped"),
 		}
@@ -266,6 +277,9 @@ impl LocalHTLCFailureReason {
 			LocalHTLCFailureReason::HTLCMaximum => lightning::ln::onion_utils::LocalHTLCFailureReason::HTLCMaximum,
 			LocalHTLCFailureReason::PeerOffline => lightning::ln::onion_utils::LocalHTLCFailureReason::PeerOffline,
 			LocalHTLCFailureReason::ChannelBalanceOverdrawn => lightning::ln::onion_utils::LocalHTLCFailureReason::ChannelBalanceOverdrawn,
+			LocalHTLCFailureReason::TemporaryTrampolineFailure => lightning::ln::onion_utils::LocalHTLCFailureReason::TemporaryTrampolineFailure,
+			LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient => lightning::ln::onion_utils::LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient,
+			LocalHTLCFailureReason::UnknownNextTrampoline => lightning::ln::onion_utils::LocalHTLCFailureReason::UnknownNextTrampoline,
 		}
 	}
 }

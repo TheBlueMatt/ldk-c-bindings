@@ -137,8 +137,8 @@ impl BlindedPaymentPath {
 	}
 	/// Create a one-hop blinded path for a payment.
 	#[uniffi::constructor]
-	pub fn one_hop(payee_node_id: bitcoin::secp256k1::PublicKey, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::one_hop(payee_node_id, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, min_final_cltv_expiry_delta, std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+	pub fn one_hop(payee_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::one_hop(payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -150,8 +150,8 @@ impl BlindedPaymentPath {
 	/// * [`BlindedPayInfo`] calculation results in an integer overflow
 	/// * any unknown features are required in the provided [`ForwardTlvs`]
 	#[uniffi::constructor]
-	pub fn new(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::PaymentForwardNode>>, payee_node_id: bitcoin::secp256k1::PublicKey, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, htlc_maximum_msat: u64, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::new(intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payee_node_id, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, htlc_maximum_msat, min_final_cltv_expiry_delta, std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+	pub fn new(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::PaymentForwardNode>>, payee_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, htlc_maximum_msat: u64, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<Self, crate::LdkError> {
+		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::new(intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, htlc_maximum_msat, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -161,7 +161,7 @@ impl BlindedPaymentPath {
 	/// it is found in the network graph).
 	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
 		let mut this_lock = self.inner.read().unwrap();
-		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::read_only(&*network_graph.inner);
+		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.inner);
 		let mut ret = this_lock.public_introduction_node_id(&guard_network_graph);
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
@@ -191,7 +191,7 @@ impl BlindedPaymentPath {
 	/// Will only modify `self` when returning `Ok`.
 	pub fn advance_path_by_one(&self, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>) -> Result<(), crate::LdkError> {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.advance_path_by_one(&(std::sync::Arc::new(crate::lightning::sign::NodeSignerAdapter { inner: node_signer })), &(std::sync::Arc::new(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup })), &bitcoin::secp256k1::global::SECP256K1);
+		let mut ret = this_lock.advance_path_by_one(&(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), &(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -213,7 +213,7 @@ impl BlindedPaymentPath {
 	}
 }
 
-/// An intermediate node, its outbound channel, and relay parameters.
+/// An intermediate node for a regular (non-trampoline) [`BlindedPaymentPath`].
 #[derive(uniffi::Object)]
 pub struct PaymentForwardNode {
 	/// The underlying native Rust object
@@ -430,10 +430,66 @@ impl TrampolineForwardTlvs {
 	}
 }
 
+/// TLVs carried by a dummy hop within a blinded payment path.
+///
+/// Dummy hops do not correspond to real forwarding decisions, but are processed
+/// identically to real hops at the protocol level. The TLVs contained here define
+/// the relay requirements and constraints that must be satisfied for the payment
+/// to continue through this hop.
+///
+/// By enforcing realistic relay semantics on dummy hops, the payment path remains
+/// indistinguishable from a fully real route with respect to fees, CLTV deltas, and
+/// validation behavior.
+#[derive(uniffi::Object)]
+pub struct DummyTlvs {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::DummyTlvs>,
+}
+#[uniffi::export]
+impl DummyTlvs {
+	/// Constructs a new DummyTlvs given each field
+	#[uniffi::constructor]
+	pub fn new(payment_relay_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay>, payment_constraints_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::DummyTlvs {
+			payment_relay: { let inner_lock = payment_relay_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			payment_constraints: { let inner_lock = payment_constraints_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+		}) }
+	}
+	/// Constructs a DummyTlvs with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
+	/// Serialize the DummyTlvs object into a byte array which can be read by DummyTlvs::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Relay requirements (fees and CLTV delta) that must be satisfied when
+	/// processing this dummy hop.
+	pub fn get_payment_relay(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_relay;
+		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentRelay { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Relay requirements (fees and CLTV delta) that must be satisfied when
+	/// processing this dummy hop.
+	pub fn set_payment_relay(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay>) {
+		self.inner.write().unwrap().payment_relay = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Constraints that apply to the payment when relaying over this dummy hop.
+	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_constraints;
+		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Constraints that apply to the payment when relaying over this dummy hop.
+	pub fn set_payment_constraints(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) {
+		self.inner.write().unwrap().payment_constraints = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+}
+
 /// Data to construct a [`BlindedHop`] for receiving a payment. This payload is custom to LDK and
 /// may not be valid if received by another lightning implementation.
-///
-/// Can only be constructed by calling [`UnauthenticatedReceiveTlvs::authenticate`].
 #[derive(uniffi::Object)]
 pub struct ReceiveTlvs {
 	/// The underlying native Rust object
@@ -441,36 +497,16 @@ pub struct ReceiveTlvs {
 }
 #[uniffi::export]
 impl ReceiveTlvs {
-	/// Serialize the ReceiveTlvs object into a byte array which can be read by ReceiveTlvs::read
-	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	/// Returns the underlying TLVs.
-	pub fn tlvs(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs> {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.tlvs();
-		std::sync::Arc::new(crate::lightning::blinded_path::payment::UnauthenticatedReceiveTlvs { inner: std::sync::RwLock::new(Clone::clone(ret)) })
-	}
-}
-
-/// An unauthenticated [`ReceiveTlvs`].
-#[derive(uniffi::Object)]
-pub struct UnauthenticatedReceiveTlvs {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::UnauthenticatedReceiveTlvs>,
-}
-#[uniffi::export]
-impl UnauthenticatedReceiveTlvs {
-	/// Constructs a new UnauthenticatedReceiveTlvs given each field
+	/// Constructs a new ReceiveTlvs given each field
 	#[uniffi::constructor]
 	pub fn new(payment_secret_arg: lightning_types::payment::PaymentSecret, payment_constraints_arg: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>, payment_context_arg: crate::lightning::blinded_path::payment::PaymentContext) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::UnauthenticatedReceiveTlvs {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::ReceiveTlvs {
 			payment_secret: payment_secret_arg,
 			payment_constraints: { let inner_lock = payment_constraints_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			payment_context: payment_context_arg.into_native(),
 		}) }
 	}
-	/// Serialize the UnauthenticatedReceiveTlvs object into a byte array which can be read by UnauthenticatedReceiveTlvs::read
+	/// Serialize the ReceiveTlvs object into a byte array which can be read by ReceiveTlvs::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
@@ -503,31 +539,6 @@ impl UnauthenticatedReceiveTlvs {
 	/// Context for the receiver of this payment.
 	pub fn set_payment_context(&self, val: crate::lightning::blinded_path::payment::PaymentContext) {
 		self.inner.write().unwrap().payment_context = val.into_native();
-	}
-	/// Creates an authenticated [`ReceiveTlvs`], which includes an HMAC and the provide [`Nonce`]
-	/// that can be use later to verify it authenticity.
-	pub fn authenticate(&self, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.authenticate({ let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*expanded_key.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: std::sync::RwLock::new(ret) })
-	}
-}
-
-use crate::lightning::ln::channelmanager::Verification;
-/// UnauthenticatedReceiveTlvs can be used directly anywhere an implementation of Verification is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl Verification for UnauthenticatedReceiveTlvs {
-	fn hmac_for_offer_payment(&self, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Vec<u8> {
-		let mut ret = lightning::ln::channelmanager::Verification::hmac_for_offer_payment(&*self.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*expanded_key.inner.read().unwrap());
-		ret.to_vec()
-	}
-	fn verify_for_offer_payment(&self, hmac: Vec<u8>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<(), crate::LdkError> {
-		let mut ret = lightning::ln::channelmanager::Verification::verify_for_offer_payment(&*self.inner.read().unwrap(), TryInto::<[u8; 32]>::try_into(hmac).expect("trait implementations must return the correct number of bytes"), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*expanded_key.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
 	}
 }
 
@@ -705,6 +716,18 @@ pub fn payment_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_pa
 	}
 }
 
+/// Returns the additional payment metadata stored alongside this payment context, if any.
+///
+/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+/// This allows for several types of metadata to be stored attached to a single payment. In the
+/// future some optional features of LDK may use some keys.
+#[uniffi::export]
+pub fn payment_context_payment_metadata(this: crate::lightning::blinded_path::payment::PaymentContext) -> Option<std::collections::HashMap<u64, Vec<u8>>> {
+	let this_native = this.into_native();
+	let mut ret = lightning::blinded_path::payment::PaymentContext::payment_metadata(&this_native);
+	ret.map(|inner_ret| inner_ret.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect())
+}
+
 /// The context of a payment made for an invoice requested from a BOLT 12 [`Offer`].
 ///
 /// [`Offer`]: crate::offers::offer::Offer
@@ -717,10 +740,11 @@ pub struct Bolt12OfferContext {
 impl Bolt12OfferContext {
 	/// Constructs a new Bolt12OfferContext given each field
 	#[uniffi::constructor]
-	pub fn new(offer_id_arg: std::sync::Arc<crate::lightning::offers::offer::OfferId>, invoice_request_arg: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields>) -> Self {
+	pub fn new(offer_id_arg: std::sync::Arc<crate::lightning::offers::offer::OfferId>, invoice_request_arg: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields>, payment_metadata_arg: Option<std::collections::HashMap<u64, Vec<u8>>>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::Bolt12OfferContext {
 			offer_id: { let inner_lock = offer_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			invoice_request: { let inner_lock = invoice_request_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			payment_metadata: payment_metadata_arg.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect()),
 		}) }
 	}
 	/// Serialize the Bolt12OfferContext object into a byte array which can be read by Bolt12OfferContext::read
@@ -765,6 +789,48 @@ impl Bolt12OfferContext {
 	pub fn set_invoice_request(&self, val: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields>) {
 		self.inner.write().unwrap().invoice_request = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
+	/// Additional data about this payment which is not used in LDK and can be used for any
+	/// purpose.
+	///
+	/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+	/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+	/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+	/// them with the payment.
+	///
+	/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+	/// This allows for several types of metadata to be stored attached to a single payment. In the
+	/// future some optional features of LDK may use some keys. For the sake of conflict
+	/// reduction, those features will attempt to use keys in the range 128-256.
+	///
+	/// Note that because this is included in the payment onion, its size must be tightly
+	/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn get_payment_metadata(&self) -> Option<std::collections::HashMap<u64, Vec<u8>>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_metadata;
+		inner_val.as_ref().map(|inner_val| inner_val.iter().map(|(map_key, map_val)| (*map_key, map_val.clone())).collect())
+	}
+	/// Additional data about this payment which is not used in LDK and can be used for any
+	/// purpose.
+	///
+	/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+	/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+	/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+	/// them with the payment.
+	///
+	/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+	/// This allows for several types of metadata to be stored attached to a single payment. In the
+	/// future some optional features of LDK may use some keys. For the sake of conflict
+	/// reduction, those features will attempt to use keys in the range 128-256.
+	///
+	/// Note that because this is included in the payment onion, its size must be tightly
+	/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn set_payment_metadata(&self, val: Option<std::collections::HashMap<u64, Vec<u8>>>) {
+		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect());
+	}
 }
 
 /// The context of a payment made for a static invoice requested from a BOLT 12 [`Offer`].
@@ -779,9 +845,10 @@ pub struct AsyncBolt12OfferContext {
 impl AsyncBolt12OfferContext {
 	/// Constructs a new AsyncBolt12OfferContext given each field
 	#[uniffi::constructor]
-	pub fn new(offer_nonce_arg: std::sync::Arc<crate::lightning::offers::nonce::Nonce>) -> Self {
+	pub fn new(offer_nonce_arg: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_metadata_arg: Option<std::collections::HashMap<u64, Vec<u8>>>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::AsyncBolt12OfferContext {
 			offer_nonce: { let inner_lock = offer_nonce_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			payment_metadata: payment_metadata_arg.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect()),
 		}) }
 	}
 	/// Serialize the AsyncBolt12OfferContext object into a byte array which can be read by AsyncBolt12OfferContext::read
@@ -812,6 +879,48 @@ impl AsyncBolt12OfferContext {
 	pub fn set_offer_nonce(&self, val: std::sync::Arc<crate::lightning::offers::nonce::Nonce>) {
 		self.inner.write().unwrap().offer_nonce = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
+	/// Additional data about this payment which is not used in LDK and can be used for any
+	/// purpose.
+	///
+	/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+	/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+	/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+	/// them with the payment.
+	///
+	/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+	/// This allows for several types of metadata to be stored attached to a single payment. In the
+	/// future some optional features of LDK may use some keys. For the sake of conflict
+	/// reduction, those features will attempt to use keys in the range 128-256.
+	///
+	/// Note that because this is included in the payment onion, its size must be tightly
+	/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn get_payment_metadata(&self) -> Option<std::collections::HashMap<u64, Vec<u8>>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_metadata;
+		inner_val.as_ref().map(|inner_val| inner_val.iter().map(|(map_key, map_val)| (*map_key, map_val.clone())).collect())
+	}
+	/// Additional data about this payment which is not used in LDK and can be used for any
+	/// purpose.
+	///
+	/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+	/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+	/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+	/// them with the payment.
+	///
+	/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+	/// This allows for several types of metadata to be stored attached to a single payment. In the
+	/// future some optional features of LDK may use some keys. For the sake of conflict
+	/// reduction, those features will attempt to use keys in the range 128-256.
+	///
+	/// Note that because this is included in the payment onion, its size must be tightly
+	/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn set_payment_metadata(&self, val: Option<std::collections::HashMap<u64, Vec<u8>>>) {
+		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect());
+	}
 }
 
 /// The context of a payment made for an invoice sent for a BOLT 12 [`Refund`].
@@ -826,8 +935,9 @@ pub struct Bolt12RefundContext {
 impl Bolt12RefundContext {
 	/// Constructs a new Bolt12RefundContext given each field
 	#[uniffi::constructor]
-	pub fn new() -> Self {
+	pub fn new(payment_metadata_arg: Option<std::collections::HashMap<u64, Vec<u8>>>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::blinded_path::payment::Bolt12RefundContext {
+			payment_metadata: payment_metadata_arg.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect()),
 		}) }
 	}
 	/// Serialize the Bolt12RefundContext object into a byte array which can be read by Bolt12RefundContext::read
@@ -841,5 +951,47 @@ impl Bolt12RefundContext {
 			Ok(res) => Ok(Bolt12RefundContext { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
+	}
+	/// Additional data about this payment which is not used in LDK and can be used for any
+	/// purpose.
+	///
+	/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+	/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+	/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+	/// them with the payment.
+	///
+	/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+	/// This allows for several types of metadata to be stored attached to a single payment. In the
+	/// future some optional features of LDK may use some keys. For the sake of conflict
+	/// reduction, those features will attempt to use keys in the range 128-256.
+	///
+	/// Note that because this is included in the payment onion, its size must be tightly
+	/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn get_payment_metadata(&self) -> Option<std::collections::HashMap<u64, Vec<u8>>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_metadata;
+		inner_val.as_ref().map(|inner_val| inner_val.iter().map(|(map_key, map_val)| (*map_key, map_val.clone())).collect())
+	}
+	/// Additional data about this payment which is not used in LDK and can be used for any
+	/// purpose.
+	///
+	/// This is analogous to the BOLT 11 [`RecipientOnionFields::payment_metadata`] (which is
+	/// provided to payers via [`Bolt11Invoice::payment_metadata`]) and can be used any time data
+	/// needs to be \"stored\" by a payment recipient for their own internal use, provided back to
+	/// them with the payment.
+	///
+	/// Payment metadata is stored as a map from a numeric key to an arbitrary byte array value.
+	/// This allows for several types of metadata to be stored attached to a single payment. In the
+	/// future some optional features of LDK may use some keys. For the sake of conflict
+	/// reduction, those features will attempt to use keys in the range 128-256.
+	///
+	/// Note that because this is included in the payment onion, its size must be tightly
+	/// constrained. More than a few hundred bytes and the payment will be entirely unpayable (with
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn set_payment_metadata(&self, val: Option<std::collections::HashMap<u64, Vec<u8>>>) {
+		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect());
 	}
 }

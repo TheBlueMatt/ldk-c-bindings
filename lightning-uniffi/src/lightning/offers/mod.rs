@@ -19,5 +19,7 @@ pub mod invoice_request;
 pub mod merkle;
 pub mod nonce;
 pub mod parse;
+pub mod payer_proof;
 pub mod refund;
+pub mod selective_disclosure;
 pub mod static_invoice;

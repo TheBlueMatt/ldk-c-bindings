@@ -27,6 +27,25 @@ uniffi::custom_type!(SecretKey, Vec<u8>, {
 	try_lift: |v| Ok(bitcoin::secp256k1::SecretKey::from_slice(&v[..])?),
 });
 
+/// A secp256k1 keypair, passed across the FFI as its 32-byte secret key (from which the public
+/// key is re-derived).
+pub use bitcoin::secp256k1::Keypair;
+uniffi::custom_type!(Keypair, Vec<u8>, {
+	remote,
+	lower: |keypair| keypair.secret_key().secret_bytes().to_vec(),
+	try_lift: |v| Ok(bitcoin::secp256k1::Keypair::from_secret_key(&bitcoin::secp256k1::global::SECP256K1,
+		&bitcoin::secp256k1::SecretKey::from_slice(&v[..])?)),
+});
+
+/// A (taproot) tweaked x-only public key, passed across the FFI as 32 bytes.
+pub use bitcoin::key::TweakedPublicKey;
+uniffi::custom_type!(TweakedPublicKey, Vec<u8>, {
+	remote,
+	lower: |key| key.serialize().to_vec(),
+	try_lift: |v| Ok(bitcoin::key::TweakedPublicKey::dangerous_assume_tweaked(
+		bitcoin::secp256k1::XOnlyPublicKey::from_slice(&v[..])?)),
+});
+
 /// A secp256k1 ECDSA signature, passed across the FFI in its 64-byte compact encoding.
 pub use bitcoin::secp256k1::ecdsa::Signature as ECDSASignature;
 uniffi::custom_type!(ECDSASignature, Vec<u8>, {
@@ -171,6 +190,14 @@ uniffi::custom_type!(SatAmount, u64, {
 	remote,
 	lower: |amount| amount.to_sat(),
 	try_lift: |v| Ok(bitcoin::amount::Amount::from_sat(v)),
+});
+
+/// A signed bitcoin amount, passed across the FFI as a (signed) count of satoshis.
+pub use bitcoin::amount::SignedAmount;
+uniffi::custom_type!(SignedAmount, i64, {
+	remote,
+	lower: |amount| amount.to_sat(),
+	try_lift: |v| Ok(bitcoin::amount::SignedAmount::from_sat(v)),
 });
 
 /// A bitcoin transaction weight, passed across the FFI as a count of weight units.

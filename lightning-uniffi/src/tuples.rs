@@ -20,29 +20,38 @@ pub struct TupleAsyncPaymentsMessageMessageSendInstructions {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
-pub struct TupleBestBlockOutputSweeperSync {
+pub struct TupleBlockHashU32 {
 	/// The tuple's first element
-	pub a: std::sync::Arc<crate::lightning::chain::BestBlock>,
+	pub a: bitcoin::hash_types::BlockHash,
 	/// The tuple's second element
-	pub b: std::sync::Arc<crate::lightning::util::sweep::OutputSweeperSync>,
+	pub b: u32,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
-pub struct TupleBlockHashChannelManager {
+pub struct TupleBlockLocatorChannelManager {
 	/// The tuple's first element
-	pub a: bitcoin::hash_types::BlockHash,
+	pub a: std::sync::Arc<crate::lightning::chain::BlockLocator>,
 	/// The tuple's second element
 	pub b: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
-pub struct TupleBlockHashChannelMonitor {
+pub struct TupleBlockLocatorChannelMonitor {
 	/// The tuple's first element
-	pub a: bitcoin::hash_types::BlockHash,
+	pub a: std::sync::Arc<crate::lightning::chain::BlockLocator>,
 	/// The tuple's second element
 	pub b: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleBlockLocatorOutputSweeperSync {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::chain::BlockLocator>,
+	/// The tuple's second element
+	pub b: std::sync::Arc<crate::lightning::util::sweep::OutputSweeperSync>,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -103,15 +112,6 @@ pub struct TupleChannelIdVecU64 {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
-pub struct TupleDNSResolverMessageMessageSendInstructions {
-	/// The tuple's first element
-	pub a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage,
-	/// The tuple's second element
-	pub b: crate::lightning::onion_message::messenger::MessageSendInstructions,
-}
-
-/// A mapping of a native 2-element tuple type (see the field types)
-#[derive(Clone, uniffi::Record)]
 pub struct TupleDNSResolverMessageResponseInstruction {
 	/// The tuple's first element
 	pub a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage,
@@ -148,6 +148,15 @@ pub struct TupleHumanReadableNamePaymentId {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
+pub struct TupleNodeIdNodeId {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::routing::gossip::NodeId>,
+	/// The tuple's second element
+	pub b: std::sync::Arc<crate::lightning::routing::gossip::NodeId>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
 pub struct TupleOfferBool {
 	/// The tuple's first element
 	pub a: std::sync::Arc<crate::lightning::offers::offer::Offer>,
@@ -180,15 +189,6 @@ pub struct TupleOffersMessageMessageSendInstructions {
 	pub a: crate::lightning::onion_message::offers::OffersMessage,
 	/// The tuple's second element
 	pub b: crate::lightning::onion_message::messenger::MessageSendInstructions,
-}
-
-/// A mapping of a native 2-element tuple type (see the field types)
-#[derive(Clone, uniffi::Record)]
-pub struct TupleOffersMessageOptionMessageContext {
-	/// The tuple's first element
-	pub a: crate::lightning::onion_message::offers::OffersMessage,
-	/// The tuple's second element
-	pub b: Option<crate::lightning::blinded_path::message::MessageContext>,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -249,13 +249,24 @@ pub struct TuplePaymentHashPaymentId {
 	pub b: lightning::ln::channelmanager::PaymentId,
 }
 
-/// A mapping of a native 2-element tuple type (see the field types)
+/// A mapping of a native 3-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
-pub struct TuplePaymentHashPaymentSecret {
+pub struct TuplePaymentHashPaymentSecretOptionBytes {
 	/// The tuple's first element
 	pub a: lightning_types::payment::PaymentHash,
 	/// The tuple's second element
 	pub b: lightning_types::payment::PaymentSecret,
+	/// The tuple's third element
+	pub c: Option<Vec<u8>>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TuplePaymentSecretOptionBytes {
+	/// The tuple's first element
+	pub a: lightning_types::payment::PaymentSecret,
+	/// The tuple's second element
+	pub b: Option<Vec<u8>>,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)
@@ -294,6 +305,15 @@ pub struct TuplePublicKeyType {
 	pub a: bitcoin::secp256k1::PublicKey,
 	/// The tuple's second element
 	pub b: std::sync::Arc<dyn crate::lightning::ln::wire::Type>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TuplePublicKeyVecChannelDetails {
+	/// The tuple's first element
+	pub a: bitcoin::secp256k1::PublicKey,
+	/// The tuple's second element
+	pub b: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>,
 }
 
 /// A mapping of a native 3-element tuple type (see the field types)
@@ -343,6 +363,15 @@ pub struct TupleStringStringString {
 	pub b: String,
 	/// The tuple's third element
 	pub c: String,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleTransactionTransactionType {
+	/// The tuple's first element
+	pub a: bitcoin::transaction::Transaction,
+	/// The tuple's second element
+	pub b: crate::lightning::chain::chaininterface::TransactionType,
 }
 
 /// A mapping of a native 3-element tuple type (see the field types)

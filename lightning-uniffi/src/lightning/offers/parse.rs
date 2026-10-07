@@ -33,6 +33,7 @@ impl Bolt12ParseError {
 			lightning::offers::parse::Bolt12ParseError::InvalidLeadingWhitespace => "InvalidLeadingWhitespace".to_owned(),
 			lightning::offers::parse::Bolt12ParseError::InvalidBech32Hrp => "InvalidBech32Hrp".to_owned(),
 			lightning::offers::parse::Bolt12ParseError::Bech32(..) => "Bech32".to_owned(),
+			lightning::offers::parse::Bolt12ParseError::InvalidPadding(..) => "InvalidPadding".to_owned(),
 			lightning::offers::parse::Bolt12ParseError::Decode(..) => "Decode".to_owned(),
 			lightning::offers::parse::Bolt12ParseError::InvalidSemantics(..) => "InvalidSemantics".to_owned(),
 			lightning::offers::parse::Bolt12ParseError::InvalidSignature(..) => "InvalidSignature".to_owned(),

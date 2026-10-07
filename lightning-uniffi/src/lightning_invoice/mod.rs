@@ -185,6 +185,18 @@ pub struct Bolt11Invoice {
 }
 #[uniffi::export]
 impl Bolt11Invoice {
+	/// Serialize the Bolt11Invoice object into a byte array which can be read by Bolt11Invoice::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a Bolt11Invoice from a byte array, created by Bolt11Invoice::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning_invoice::Bolt11Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(Bolt11Invoice { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
 	/// Parse a Bolt11Invoice from its string representation
 	#[uniffi::constructor]
 	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
@@ -259,10 +271,10 @@ impl Bolt11Invoice {
 		ret
 	}
 	/// Returns the hash to which we will receive the preimage on completion of the payment
-	pub fn payment_hash(&self) -> bitcoin::hashes::sha256::Hash {
+	pub fn payment_hash(&self) -> lightning_types::payment::PaymentHash {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payment_hash();
-		Clone::clone(ret)
+		ret
 	}
 	/// Get the payee's public key if one was included in the invoice
 	pub fn payee_pub_key(&self) -> Option<bitcoin::secp256k1::PublicKey> {
@@ -521,10 +533,10 @@ impl RawBolt11Invoice {
 		let mut ret = this_lock.signable_hash();
 		ret.to_vec()
 	}
-	pub fn payment_hash(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Sha256>> {
+	pub fn payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payment_hash();
-		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+		ret.map(|inner_val| Clone::clone(inner_val))
 	}
 	pub fn description(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Description>> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -741,6 +753,8 @@ pub enum Currency {
 	/// Bitcoin mainnet
 	Bitcoin,
 	/// Bitcoin testnet
+	///
+	/// Note this will also be used for invoices on [`Network::Testnet4`].
 	BitcoinTestnet,
 	/// Bitcoin regtest
 	Regtest,

@@ -77,6 +77,10 @@ pub struct Record {
 }
 #[uniffi::export]
 impl Record {
+	/// Get the string representation of a Record
+	pub fn to_str(&self) -> String {
+		format!("{}", &*self.inner.read().unwrap())
+	}
 	/// The verbosity level of the message.
 	pub fn get_level(&self) -> crate::lightning::util::logger::Level {
 		let inner_lock = self.inner.read().unwrap();
@@ -87,7 +91,8 @@ impl Record {
 	pub fn set_level(&self, val: crate::lightning::util::logger::Level) {
 		self.inner.write().unwrap().level = val.into_native();
 	}
-	/// The node id of the peer pertaining to the logged record.
+	/// The node id of the peer pertaining to the logged record. Since peer_id is not repeated in the message body,
+	/// include it in the log output so entries remain clear.
 	///
 	/// Note that in some cases a [`Self::channel_id`] may be filled in but this may still be
 	/// `None`, depending on if the peer information is readily available in LDK when the log is
@@ -97,7 +102,8 @@ impl Record {
 		let inner_val = &inner_lock.peer_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
-	/// The node id of the peer pertaining to the logged record.
+	/// The node id of the peer pertaining to the logged record. Since peer_id is not repeated in the message body,
+	/// include it in the log output so entries remain clear.
 	///
 	/// Note that in some cases a [`Self::channel_id`] may be filled in but this may still be
 	/// `None`, depending on if the peer information is readily available in LDK when the log is
@@ -106,14 +112,16 @@ impl Record {
 		self.inner.write().unwrap().peer_id = val.map(|inner_arg| inner_arg);
 	}
 	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
-	/// the channel has been funded.
+	/// the channel has been funded. Since channel_id is not repeated in the message body,
+	/// include it in the log output so entries remain clear.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.channel_id;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
-	/// the channel has been funded.
+	/// the channel has been funded. Since channel_id is not repeated in the message body,
+	/// include it in the log output so entries remain clear.
 	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
 		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -151,8 +159,13 @@ impl Record {
 	}
 	/// The payment hash.
 	///
-	/// Note that this is only filled in for logs pertaining to a specific payment, and will be
-	/// `None` for logs which are not directly related to a payment.
+	/// Since payment_hash is generally not repeated in the message body, you should ensure you log
+	/// it so that entries remain clear.
+	///
+	/// Note that payments don't always have a [`PaymentHash`] immediately - when paying BOLT 12
+	/// offers the [`PaymentHash`] is only selected a ways into the payment process. Thus, when
+	/// searching your logs for specific payments you should also search for the relevant
+	/// [`Self::payment_id`].
 	pub fn get_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.payment_hash;
@@ -160,17 +173,35 @@ impl Record {
 	}
 	/// The payment hash.
 	///
-	/// Note that this is only filled in for logs pertaining to a specific payment, and will be
-	/// `None` for logs which are not directly related to a payment.
+	/// Since payment_hash is generally not repeated in the message body, you should ensure you log
+	/// it so that entries remain clear.
+	///
+	/// Note that payments don't always have a [`PaymentHash`] immediately - when paying BOLT 12
+	/// offers the [`PaymentHash`] is only selected a ways into the payment process. Thus, when
+	/// searching your logs for specific payments you should also search for the relevant
+	/// [`Self::payment_id`].
 	pub fn set_payment_hash(&self, val: Option<lightning_types::payment::PaymentHash>) {
 		self.inner.write().unwrap().payment_hash = val.map(|inner_arg| inner_arg);
 	}
+	/// The payment id if the log pertained to a payment with an ID.
+	pub fn get_payment_id(&self) -> Option<lightning::ln::channelmanager::PaymentId> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.payment_id;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The payment id if the log pertained to a payment with an ID.
+	pub fn set_payment_id(&self, val: Option<lightning::ln::channelmanager::PaymentId>) {
+		self.inner.write().unwrap().payment_id = val.map(|inner_arg| inner_arg);
+	}
 }
 
-/// A trait encapsulating the operations required of a logger.
+/// A trait encapsulating the operations required of a logger. Keep in mind that log messages might not be entirely
+/// self-explanatory and may need accompanying context fields to be fully understood.
 #[uniffi::export(with_foreign)]
 pub trait Logger: Send + Sync {
-	/// Logs the [`Record`].
+	/// Logs the [`Record`]. Since [`Record::channel_id`], [`Record::peer_id`] and [`Record::payment_hash`] are not
+	/// embedded in the message body, log implementations should print those alongside the message to keep entries
+	/// clear.
 	fn log(&self, record: std::sync::Arc<crate::lightning::util::logger::Record>);
 }
 

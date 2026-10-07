@@ -142,6 +142,20 @@ impl DelayedPaymentOutputDescriptor {
 	pub fn set_channel_transaction_parameters(&self, val: Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>>) {
 		self.inner.write().unwrap().channel_transaction_parameters = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
+	/// The maximum length a well-formed witness spending one of these should have.
+	///
+	/// This depends on the descriptor's [`to_self_delay`], whose `OP_CSV` push in the revocable
+	/// redeemscript varies in length.
+	///
+	/// Note: If you have the `grind_signatures` feature enabled, this will be at least 1 byte
+	/// shorter.
+	///
+	/// [`to_self_delay`]: Self::to_self_delay
+	pub fn max_witness_length(&self) -> u64 {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.max_witness_length();
+		ret
+	}
 }
 
 /// Information about a spendable output to our \"payment key\".
@@ -655,9 +669,12 @@ pub trait ChannelSigner: Send + Sync {
 	///
 	/// Note that the commitment number starts at `(1 << 48) - 1` and counts backwards.
 	///
-	/// This method is *not* asynchronous. This method is expected to always return `Ok`
-	/// immediately after we reconnect to peers, and returning an `Err` may lead to an immediate
-	/// `panic`. This method will be made asynchronous in a future release.
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a new
+	/// commitment point and should be retried later. Once the signer is ready to provide a new
+	/// commitment point after previously returning an `Err`, [`ChannelManager::signer_unblocked`]
+	/// must be called.
+	///
+	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
 	fn get_per_commitment_point(&self, idx: u64) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError>;
 	/// Gets the commitment secret for a specific commitment number as part of the revocation process
 	///
@@ -891,6 +908,13 @@ impl lightning::sign::EntropySource for EntropySourceAdapter {
 }
 
 /// A trait that can handle cryptographic operations at the scope level of a node.
+///
+/// Instantiations of this trait should generally be shared by reference across the lightning
+/// node's components, e.g. the [`NodeSigner`]s provided to [`PeerManager`] and [`ChannelManager`],
+/// etc. MUST all return the same value for a given input.
+///
+/// [`PeerManager`]: crate::ln::peer_handler::PeerManager
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 #[uniffi::export(with_foreign)]
 pub trait NodeSigner: Send + Sync {
 	/// Get the [`ExpandedKey`] which provides cryptographic material for various Lightning Network operations.
@@ -1088,6 +1112,13 @@ impl lightning::sign::OutputSpender for OutputSpenderAdapter {
 }
 
 /// A trait that can return signer instances for individual channels.
+///
+/// Instantiations of this trait should generally be shared by reference across the lightning
+/// node's components. E.g., it would be unsafe to provide a different [`SignerProvider`] to
+/// [`ChannelManager`] vs [`MonitorUpdatingPersister`].
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+/// [`MonitorUpdatingPersister`]: crate::util::persist::MonitorUpdatingPersister
 #[uniffi::export(with_foreign)]
 pub trait SignerProvider: Send + Sync {
 	/// Generates a unique `channel_keys_id` that can be used to obtain a [`Self::EcdsaSigner`] through
@@ -1438,9 +1469,12 @@ impl EcdsaChannelSigner for InMemorySigner {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
-	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> bitcoin::secp256k1::ecdsa::Signature {
+	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::LdkError> {
 		let mut ret = lightning::sign::ecdsa::BaseEcdsaChannelSigner::sign_splice_shared_input(&*self.inner.read().unwrap(), &*channel_parameters.inner.read().unwrap(), &tx, input_index as usize, &bitcoin::secp256k1::global::SECP256K1);
-		ret
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
 	}
 }
 

@@ -396,6 +396,17 @@ impl ChannelPublicKeys {
 	}
 }
 
+/// The exact length of the script returned by [`get_revokeable_redeemscript`] for a given
+/// `contest_delay`.
+///
+/// This is always at most [`REVOKEABLE_REDEEMSCRIPT_MAX_LENGTH`], and shorter when `contest_delay`
+/// encodes to fewer than the maximum 4 bytes.
+#[uniffi::export]
+pub fn revokeable_redeemscript_len(contest_delay: u16) -> u64 {
+	let mut ret = lightning::ln::chan_utils::revokeable_redeemscript_len(contest_delay);
+	ret as u64
+}
+
 /// A script either spendable by the revocation
 /// key or the broadcaster_delayed_payment_key and satisfying the relative-locktime OP_CSV constrain.
 /// Encumbering a `to_holder` output on a commitment transaction or 2nd-stage HTLC transactions.
@@ -1052,7 +1063,7 @@ impl BuiltCommitmentTransaction {
 	/// Signs the holder commitment transaction because we are about to broadcast it.
 	pub fn sign_holder_commitment(&self, funding_key: bitcoin::secp256k1::SecretKey, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> bitcoin::secp256k1::ecdsa::Signature {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.sign_holder_commitment(&funding_key, &funding_redeemscript, channel_value_satoshis, &(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source })), &bitcoin::secp256k1::global::SECP256K1);
+		let mut ret = this_lock.sign_holder_commitment(&funding_key, &funding_redeemscript, channel_value_satoshis, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
 		ret
 	}
 }

@@ -636,7 +636,8 @@ impl ChannelCounterparty {
 ///
 /// When a channel is spliced, most fields continue to refer to the original pre-splice channel
 /// state until the splice transaction reaches sufficient confirmations to be locked (and we
-/// exchange `splice_locked` messages with our peer). See individual fields for details.
+/// exchange `splice_locked` messages with our peer). See individual fields for details, and
+/// [`SpliceDetails`] for how a splice is negotiated and locked.
 ///
 /// [`ChannelManager::list_channels`]: crate::ln::channelmanager::ChannelManager::list_channels
 /// [`ChannelManager::list_usable_channels`]: crate::ln::channelmanager::ChannelManager::list_usable_channels
@@ -651,7 +652,7 @@ pub struct ChannelDetails {
 impl ChannelDetails {
 	/// Constructs a new ChannelDetails given each field
 	#[uniffi::constructor]
-	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_arg: std::sync::Arc<crate::lightning::ln::channel_state::ChannelCounterparty>, funding_txo_arg: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>, channel_type_arg: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>, short_channel_id_arg: Option<u64>, outbound_scid_alias_arg: Option<u64>, inbound_scid_alias_arg: Option<u64>, channel_value_satoshis_arg: u64, unspendable_punishment_reserve_arg: Option<u64>, user_channel_id_arg: u128, feerate_sat_per_1000_weight_arg: Option<u32>, outbound_capacity_msat_arg: u64, next_outbound_htlc_limit_msat_arg: u64, next_outbound_htlc_minimum_msat_arg: u64, inbound_capacity_msat_arg: u64, confirmations_required_arg: Option<u32>, confirmations_arg: Option<u32>, force_close_spend_delay_arg: Option<u16>, is_outbound_arg: bool, is_channel_ready_arg: bool, channel_shutdown_state_arg: Option<crate::lightning::ln::channel_state::ChannelShutdownState>, is_usable_arg: bool, is_announced_arg: bool, inbound_htlc_minimum_msat_arg: Option<u64>, inbound_htlc_maximum_msat_arg: Option<u64>, config_arg: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfig>>, pending_inbound_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::channel_state::InboundHTLCDetails>>, pending_outbound_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::channel_state::OutboundHTLCDetails>>, funding_redeem_script_arg: Option<bitcoin::script::ScriptBuf>) -> Self {
+	pub fn new(channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_arg: std::sync::Arc<crate::lightning::ln::channel_state::ChannelCounterparty>, funding_txo_arg: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>, channel_type_arg: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>, short_channel_id_arg: Option<u64>, outbound_scid_alias_arg: Option<u64>, inbound_scid_alias_arg: Option<u64>, channel_value_satoshis_arg: u64, unspendable_punishment_reserve_arg: Option<u64>, user_channel_id_arg: u128, feerate_sat_per_1000_weight_arg: Option<u32>, outbound_capacity_msat_arg: u64, next_outbound_htlc_limit_msat_arg: u64, next_outbound_htlc_minimum_msat_arg: u64, next_splice_out_maximum_sat_arg: u64, inbound_capacity_msat_arg: u64, confirmations_required_arg: Option<u32>, confirmations_arg: Option<u32>, force_close_spend_delay_arg: Option<u16>, is_outbound_arg: bool, is_channel_ready_arg: bool, channel_shutdown_state_arg: Option<crate::lightning::ln::channel_state::ChannelShutdownState>, is_usable_arg: bool, is_announced_arg: bool, inbound_htlc_minimum_msat_arg: Option<u64>, inbound_htlc_maximum_msat_arg: Option<u64>, config_arg: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfig>>, pending_inbound_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::channel_state::InboundHTLCDetails>>, pending_outbound_htlcs_arg: Vec<std::sync::Arc<crate::lightning::ln::channel_state::OutboundHTLCDetails>>, funding_redeem_script_arg: Option<bitcoin::script::ScriptBuf>, current_dust_exposure_msat_arg: Option<u64>, splice_details_arg: Option<std::sync::Arc<crate::lightning::ln::channel_state::SpliceDetails>>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::ln::channel_state::ChannelDetails {
 			channel_id: { let inner_lock = channel_id_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			counterparty: { let inner_lock = counterparty_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
@@ -667,6 +668,7 @@ impl ChannelDetails {
 			outbound_capacity_msat: outbound_capacity_msat_arg,
 			next_outbound_htlc_limit_msat: next_outbound_htlc_limit_msat_arg,
 			next_outbound_htlc_minimum_msat: next_outbound_htlc_minimum_msat_arg,
+			next_splice_out_maximum_sat: next_splice_out_maximum_sat_arg,
 			inbound_capacity_msat: inbound_capacity_msat_arg,
 			confirmations_required: confirmations_required_arg.map(|inner_arg| inner_arg),
 			confirmations: confirmations_arg.map(|inner_arg| inner_arg),
@@ -682,6 +684,8 @@ impl ChannelDetails {
 			pending_inbound_htlcs: pending_inbound_htlcs_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 			pending_outbound_htlcs: pending_outbound_htlcs_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 			funding_redeem_script: funding_redeem_script_arg.map(|inner_arg| inner_arg),
+			current_dust_exposure_msat: current_dust_exposure_msat_arg.map(|inner_arg| inner_arg),
+			splice_details: splice_details_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}) }
 	}
 	/// Serialize the ChannelDetails object into a byte array which can be read by ChannelDetails::read
@@ -917,28 +921,22 @@ impl ChannelDetails {
 		self.inner.write().unwrap().unspendable_punishment_reserve = val.map(|inner_arg| inner_arg);
 	}
 	/// The `user_channel_id` value passed in to [`ChannelManager::create_channel`] for outbound
-	/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels if
-	/// [`UserConfig::manually_accept_inbound_channels`] config flag is set to true. Otherwise
-	/// `user_channel_id` will be randomized for an inbound channel.  This may be zero for objects
-	/// serialized with LDK versions prior to 0.0.113.
+	/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels.
+	///  This may be zero for objects serialized with LDK versions prior to 0.0.113.
 	///
 	/// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	/// [`UserConfig::manually_accept_inbound_channels`]: crate::util::config::UserConfig::manually_accept_inbound_channels
 	pub fn get_user_channel_id(&self) -> u128 {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.user_channel_id;
 		*inner_val
 	}
 	/// The `user_channel_id` value passed in to [`ChannelManager::create_channel`] for outbound
-	/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels if
-	/// [`UserConfig::manually_accept_inbound_channels`] config flag is set to true. Otherwise
-	/// `user_channel_id` will be randomized for an inbound channel.  This may be zero for objects
-	/// serialized with LDK versions prior to 0.0.113.
+	/// channels, or to [`ChannelManager::accept_inbound_channel`] for inbound channels.
+	///  This may be zero for objects serialized with LDK versions prior to 0.0.113.
 	///
 	/// [`ChannelManager::create_channel`]: crate::ln::channelmanager::ChannelManager::create_channel
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
-	/// [`UserConfig::manually_accept_inbound_channels`]: crate::util::config::UserConfig::manually_accept_inbound_channels
 	pub fn set_user_channel_id(&self, val: u128) {
 		self.inner.write().unwrap().user_channel_id = val;
 	}
@@ -1019,6 +1017,16 @@ impl ChannelDetails {
 	/// route which is valid.
 	pub fn set_next_outbound_htlc_minimum_msat(&self, val: u64) {
 		self.inner.write().unwrap().next_outbound_htlc_minimum_msat = val;
+	}
+	/// The maximum value of the next splice out from our channel balance.
+	pub fn get_next_splice_out_maximum_sat(&self) -> u64 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.next_splice_out_maximum_sat;
+		*inner_val
+	}
+	/// The maximum value of the next splice out from our channel balance.
+	pub fn set_next_splice_out_maximum_sat(&self, val: u64) {
+		self.inner.write().unwrap().next_splice_out_maximum_sat = val;
 	}
 	/// The available inbound capacity for the remote peer to send HTLCs to us. This does not
 	/// include any pending HTLCs which are not yet fully resolved (and, thus, whose balance is not
@@ -1270,6 +1278,58 @@ impl ChannelDetails {
 	pub fn set_funding_redeem_script(&self, val: Option<bitcoin::script::ScriptBuf>) {
 		self.inner.write().unwrap().funding_redeem_script = val.map(|inner_arg| inner_arg);
 	}
+	/// The current total dust exposure on this channel, in millisatoshis.
+	///
+	/// This is the maximum of the dust exposure on the holder and counterparty commitment
+	/// transactions, and includes both the value of all pending HTLCs that are below the dust
+	/// threshold as well as the portion of commitment transaction fees that contribute to dust
+	/// exposure.
+	///
+	/// The dust exposure is compared against
+	/// [`ChannelConfig::max_dust_htlc_exposure`] to determine whether new HTLCs can be
+	/// accepted or offered on this channel.
+	///
+	/// This field will be `None` for objects serialized with LDK versions prior to 0.3.
+	///
+	/// [`ChannelConfig::max_dust_htlc_exposure`]: crate::util::config::ChannelConfig::max_dust_htlc_exposure
+	pub fn get_current_dust_exposure_msat(&self) -> Option<u64> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.current_dust_exposure_msat;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The current total dust exposure on this channel, in millisatoshis.
+	///
+	/// This is the maximum of the dust exposure on the holder and counterparty commitment
+	/// transactions, and includes both the value of all pending HTLCs that are below the dust
+	/// threshold as well as the portion of commitment transaction fees that contribute to dust
+	/// exposure.
+	///
+	/// The dust exposure is compared against
+	/// [`ChannelConfig::max_dust_htlc_exposure`] to determine whether new HTLCs can be
+	/// accepted or offered on this channel.
+	///
+	/// This field will be `None` for objects serialized with LDK versions prior to 0.3.
+	///
+	/// [`ChannelConfig::max_dust_htlc_exposure`]: crate::util::config::ChannelConfig::max_dust_htlc_exposure
+	pub fn set_current_dust_exposure_msat(&self, val: Option<u64>) {
+		self.inner.write().unwrap().current_dust_exposure_msat = val.map(|inner_arg| inner_arg);
+	}
+	/// Details of any pending splice attempts on this channel, or `None` if no splice is pending.
+	///
+	/// See [`SpliceDetails`] for what is included. This will be `None` for objects serialized with
+	/// LDK versions prior to 0.3.
+	pub fn get_splice_details(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::SpliceDetails>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.splice_details;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::SpliceDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Details of any pending splice attempts on this channel, or `None` if no splice is pending.
+	///
+	/// See [`SpliceDetails`] for what is included. This will be `None` for objects serialized with
+	/// LDK versions prior to 0.3.
+	pub fn set_splice_details(&self, val: Option<std::sync::Arc<crate::lightning::ln::channel_state::SpliceDetails>>) {
+		self.inner.write().unwrap().splice_details = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
 	/// Gets the current SCID which should be used to identify this channel for inbound payments.
 	/// This should be used for providing invoice hints or in any other context where our
 	/// counterparty will forward a payment to us.
@@ -1303,6 +1363,436 @@ impl ChannelDetails {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.get_funding_output();
 		ret.map(|inner_ret| inner_ret)
+	}
+}
+
+/// Details of pending splice attempts on a channel, as returned in
+/// [`ChannelDetails::splice_details`].
+///
+/// Every splice or RBF round on the channel that has not yet locked is reported as a
+/// [`SpliceCandidateDetails`] in [`candidates`], from the moment a contribution is committed
+/// through negotiation, signing, and confirmation; see [`SpliceCandidateStatus`] for the stages.
+///
+/// A splice is initiated by calling [`ChannelManager::splice_channel`] to obtain a
+/// [`FundingTemplate`], building a [`FundingContribution`] from it, and committing that
+/// contribution with [`ChannelManager::funding_contributed`]. The contribution first appears as a
+/// candidate awaiting quiescence; once the channel is quiescent it is negotiated with the
+/// counterparty, and a completed negotiation produces a signed *candidate* splice transaction.
+/// While a candidate has been negotiated but not yet locked, calling
+/// [`ChannelManager::splice_channel`] again and contributing a higher-feerate replacement RBFs it,
+/// adding another candidate; the candidates all double-spend the same input, so at most one
+/// confirms. A node sends `splice_locked` for a candidate once it has sufficient confirmations
+/// (immediately, on a zero-conf channel), and considers the splice locked once it has both sent its
+/// own `splice_locked` and received the counterparty's, at which point that candidate is promoted
+/// to the channel's funding. The two sides may lock at different times, both because each counts
+/// confirmations from its own chain view and because they may require different numbers of
+/// confirmations.
+///
+/// The counterparty may also initiate a splice or RBF. Such a round is reported here as well, so a
+/// candidate may appear that we did not initiate; our [`contribution`] to it is `None` unless we
+/// added funds of our own.
+///
+/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
+/// [`ChannelManager::funding_contributed`]: crate::ln::channelmanager::ChannelManager::funding_contributed
+/// [`FundingTemplate`]: crate::ln::funding::FundingTemplate
+/// [`candidates`]: Self::candidates
+/// [`contribution`]: SpliceCandidateDetails::contribution
+#[derive(uniffi::Object)]
+pub struct SpliceDetails {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::SpliceDetails>,
+}
+#[uniffi::export]
+impl SpliceDetails {
+	/// Constructs a new SpliceDetails given each field
+	#[uniffi::constructor]
+	pub fn new(candidates_arg: Vec<std::sync::Arc<crate::lightning::ln::channel_state::SpliceCandidateDetails>>, confirmed_candidate_arg: Option<std::sync::Arc<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate>>, received_splice_locked_txid_arg: Option<bitcoin::hash_types::Txid>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_state::SpliceDetails {
+			candidates: candidates_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+			confirmed_candidate: confirmed_candidate_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			received_splice_locked_txid: received_splice_locked_txid_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
+	/// Serialize the SpliceDetails object into a byte array which can be read by SpliceDetails::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a SpliceDetails from a byte array, created by SpliceDetails::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::channel_state::SpliceDetails as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(SpliceDetails { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The splice and RBF rounds on this channel that have not yet locked, in order: any negotiated
+	/// candidates awaiting confirmation (oldest first), the round currently under negotiation (if
+	/// any), and a contribution we have committed but not yet begun negotiating (last).
+	///
+	/// More than one entry indicates an in-flight negotiation and/or RBF replacements alongside
+	/// negotiated candidates; the candidates all double-spend the same input, so at most one
+	/// ultimately confirms.
+	///
+	/// Note that entries before [`SpliceCandidateStatus::AwaitingSignatures`] do not survive a
+	/// restart, as they reflect in-memory negotiation state.
+	pub fn get_candidates(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::SpliceCandidateDetails>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.candidates;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::SpliceCandidateDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// The splice and RBF rounds on this channel that have not yet locked, in order: any negotiated
+	/// candidates awaiting confirmation (oldest first), the round currently under negotiation (if
+	/// any), and a contribution we have committed but not yet begun negotiating (last).
+	///
+	/// More than one entry indicates an in-flight negotiation and/or RBF replacements alongside
+	/// negotiated candidates; the candidates all double-spend the same input, so at most one
+	/// ultimately confirms.
+	///
+	/// Note that entries before [`SpliceCandidateStatus::AwaitingSignatures`] do not survive a
+	/// restart, as they reflect in-memory negotiation state.
+	pub fn set_candidates(&self, val: Vec<std::sync::Arc<crate::lightning::ln::channel_state::SpliceCandidateDetails>>) {
+		self.inner.write().unwrap().candidates = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
+	}
+	/// The negotiated candidate that has confirmed on-chain (or, on a zero-conf channel, that we
+	/// have locked at zero confirmations), if any, along with its confirmation progress.
+	///
+	/// At most one candidate can confirm, as the candidates all double-spend the same input, so
+	/// this identifies the single confirming candidate rather than tracking confirmations on each.
+	pub fn get_confirmed_candidate(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.confirmed_candidate;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ConfirmedSpliceCandidate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// The negotiated candidate that has confirmed on-chain (or, on a zero-conf channel, that we
+	/// have locked at zero confirmations), if any, along with its confirmation progress.
+	///
+	/// At most one candidate can confirm, as the candidates all double-spend the same input, so
+	/// this identifies the single confirming candidate rather than tracking confirmations on each.
+	pub fn set_confirmed_candidate(&self, val: Option<std::sync::Arc<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate>>) {
+		self.inner.write().unwrap().confirmed_candidate = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// The txid announced in the `splice_locked` received from the counterparty, i.e., the
+	/// candidate that they consider to have sufficient confirmations.
+	///
+	/// Unlike the `splice_locked` we sent (see [`ConfirmedSpliceCandidate::splice_locked_sent`]),
+	/// this need not match [`confirmed_candidate`]: during a reorg, our counterparty may observe a
+	/// different candidate confirm.
+	///
+	/// [`confirmed_candidate`]: Self::confirmed_candidate
+	pub fn get_received_splice_locked_txid(&self) -> Option<bitcoin::hash_types::Txid> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.received_splice_locked_txid;
+		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
+	}
+	/// The txid announced in the `splice_locked` received from the counterparty, i.e., the
+	/// candidate that they consider to have sufficient confirmations.
+	///
+	/// Unlike the `splice_locked` we sent (see [`ConfirmedSpliceCandidate::splice_locked_sent`]),
+	/// this need not match [`confirmed_candidate`]: during a reorg, our counterparty may observe a
+	/// different candidate confirm.
+	///
+	/// [`confirmed_candidate`]: Self::confirmed_candidate
+	pub fn set_received_splice_locked_txid(&self, val: Option<bitcoin::hash_types::Txid>) {
+		self.inner.write().unwrap().received_splice_locked_txid = val.map(|inner_arg| inner_arg);
+	}
+}
+
+/// A single splice or RBF round on a channel, as reported in [`SpliceDetails::candidates`].
+///
+/// The stage this round has reached is given by [`status`]; the details it carries (initiator,
+/// feerate, value, txid) become available as it progresses and are accessed through the
+/// [`SpliceCandidateStatus`] variant rather than as separate optional fields.
+///
+/// [`status`]: Self::status
+#[derive(uniffi::Object)]
+pub struct SpliceCandidateDetails {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::SpliceCandidateDetails>,
+}
+#[uniffi::export]
+impl SpliceCandidateDetails {
+	/// Constructs a new SpliceCandidateDetails given each field
+	#[uniffi::constructor]
+	pub fn new(contribution_arg: Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>>, status_arg: crate::lightning::ln::channel_state::SpliceCandidateStatus) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_state::SpliceCandidateDetails {
+			contribution: contribution_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			status: status_arg.into_native(),
+		}) }
+	}
+	/// Serialize the SpliceCandidateDetails object into a byte array which can be read by SpliceCandidateDetails::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a SpliceCandidateDetails from a byte array, created by SpliceCandidateDetails::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::channel_state::SpliceCandidateDetails as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(SpliceCandidateDetails { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// Our contribution to this round, or `None` if we did not contribute (a counterparty-only
+	/// round).
+	///
+	/// Once a round includes our contribution, every later round does as well: RBF attempts carry
+	/// the contribution forward (possibly adjusted to a new feerate) rather than dropping it,
+	/// preserving the splice intention.
+	///
+	/// Note that [`FundingContribution::feerate`] is the feerate used when selecting the
+	/// contribution's inputs, which is not necessarily the exact feerate of the negotiated
+	/// transaction.
+	pub fn get_contribution(&self) -> Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.contribution;
+		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Our contribution to this round, or `None` if we did not contribute (a counterparty-only
+	/// round).
+	///
+	/// Once a round includes our contribution, every later round does as well: RBF attempts carry
+	/// the contribution forward (possibly adjusted to a new feerate) rather than dropping it,
+	/// preserving the splice intention.
+	///
+	/// Note that [`FundingContribution::feerate`] is the feerate used when selecting the
+	/// contribution's inputs, which is not necessarily the exact feerate of the negotiated
+	/// transaction.
+	pub fn set_contribution(&self, val: Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>>) {
+		self.inner.write().unwrap().contribution = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// The stage this round has reached.
+	pub fn get_status(&self) -> crate::lightning::ln::channel_state::SpliceCandidateStatus {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.status;
+		crate::lightning::ln::channel_state::SpliceCandidateStatus::from_native(inner_val)
+	}
+	/// The stage this round has reached.
+	pub fn set_status(&self, val: crate::lightning::ln::channel_state::SpliceCandidateStatus) {
+		self.inner.write().unwrap().status = val.into_native();
+	}
+}
+
+/// The stage a splice or RBF round has reached, as reported in [`SpliceCandidateDetails::status`].
+///
+/// A round committed via [`ChannelManager::funding_contributed`] begins in one of the `WaitingOn*`
+/// statuses, advances through the negotiation statuses once the channel is quiescent, and finally
+/// reaches [`Negotiated`] once signed.
+///
+/// [`ChannelManager::funding_contributed`]: crate::ln::channelmanager::ChannelManager::funding_contributed
+/// [`Negotiated`]: Self::Negotiated
+#[derive(Clone, uniffi::Enum)]
+pub enum SpliceCandidateStatus {
+	/// We have committed a contribution and are awaiting quiescence before it begins negotiating —
+	/// the first splice on the channel if there are no other candidates, or an RBF replacing an
+	/// existing candidate otherwise. If the counterparty initiates a round first, the contribution
+	/// may instead be included in that round.
+	WaitingOnQuiescence,
+	/// We have committed a contribution but cannot replace the pending candidate via RBF (our
+	/// contribution's feerate is too low, the channel is zero-conf, or a candidate is already
+	/// locking). Once the pending candidate locks, the contribution will begin a fresh splice if
+	/// it does not reuse any inputs or outputs from pending funding; otherwise it will be discarded.
+	/// When only the feerate prevents the RBF, it may instead be included sooner if the counterparty
+	/// initiates an RBF.
+	WaitingOnLock,
+	/// We have proposed this round to the counterparty and are awaiting their acknowledgement.
+	AwaitingAck {
+		/// Whether we are the initiator of this round. When both sides want to splice, a tie-break at
+		/// quiescence decides which is the initiator and which is the acceptor. The initiator pays the
+		/// fees for the transaction's common fields and for the shared input and output (the previous
+		/// and new channel funding).
+		is_initiator: bool,
+		/// The feerate of the splice transaction under negotiation, denominated in satoshi per 1000
+		/// weight units.
+		funding_feerate_sat_per_1000_weight: u32,
+	},
+	/// The splice transaction is being interactively constructed.
+	ConstructingTransaction {
+		/// Whether we are the initiator of this round. When both sides want to splice, a tie-break at
+		/// quiescence decides which is the initiator and which is the acceptor. The initiator pays the
+		/// fees for the transaction's common fields and for the shared input and output (the previous
+		/// and new channel funding).
+		is_initiator: bool,
+		/// The feerate of the splice transaction under negotiation, denominated in satoshi per 1000
+		/// weight units.
+		funding_feerate_sat_per_1000_weight: u32,
+		/// The value, in satoshis, of the channel once this round confirms and is promoted.
+		new_channel_value_satoshis: u64,
+	},
+	/// The splice transaction has been negotiated and is awaiting signatures from both
+	/// counterparties.
+	AwaitingSignatures {
+		/// Whether we are the initiator of this round. When both sides want to splice, a tie-break at
+		/// quiescence decides which is the initiator and which is the acceptor. The initiator pays the
+		/// fees for the transaction's common fields and for the shared input and output (the previous
+		/// and new channel funding).
+		is_initiator: bool,
+		/// The feerate of the splice transaction under negotiation, denominated in satoshi per 1000
+		/// weight units.
+		funding_feerate_sat_per_1000_weight: u32,
+		/// The value, in satoshis, of the channel once this round confirms and is promoted.
+		new_channel_value_satoshis: u64,
+		/// The txid of the splice transaction.
+		txid: bitcoin::hash_types::Txid,
+	},
+	/// The splice transaction has been signed and is awaiting sufficient on-chain confirmations for
+	/// both counterparties to exchange `splice_locked`.
+	Negotiated {
+		/// The txid of the splice transaction.
+		txid: bitcoin::hash_types::Txid,
+		/// The value, in satoshis, of the channel once this candidate confirms and is promoted.
+		new_channel_value_satoshis: u64,
+	},
+}
+impl SpliceCandidateStatus {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::ln::channel_state::SpliceCandidateStatus) -> Self {
+		match native {
+			lightning::ln::channel_state::SpliceCandidateStatus::WaitingOnQuiescence => SpliceCandidateStatus::WaitingOnQuiescence,
+			lightning::ln::channel_state::SpliceCandidateStatus::WaitingOnLock => SpliceCandidateStatus::WaitingOnLock,
+			lightning::ln::channel_state::SpliceCandidateStatus::AwaitingAck { is_initiator, funding_feerate_sat_per_1000_weight, .. } => SpliceCandidateStatus::AwaitingAck {
+				is_initiator: *is_initiator,
+				funding_feerate_sat_per_1000_weight: *funding_feerate_sat_per_1000_weight,
+			},
+			lightning::ln::channel_state::SpliceCandidateStatus::ConstructingTransaction { is_initiator, funding_feerate_sat_per_1000_weight, new_channel_value_satoshis, .. } => SpliceCandidateStatus::ConstructingTransaction {
+				is_initiator: *is_initiator,
+				funding_feerate_sat_per_1000_weight: *funding_feerate_sat_per_1000_weight,
+				new_channel_value_satoshis: *new_channel_value_satoshis,
+			},
+			lightning::ln::channel_state::SpliceCandidateStatus::AwaitingSignatures { is_initiator, funding_feerate_sat_per_1000_weight, new_channel_value_satoshis, txid, .. } => SpliceCandidateStatus::AwaitingSignatures {
+				is_initiator: *is_initiator,
+				funding_feerate_sat_per_1000_weight: *funding_feerate_sat_per_1000_weight,
+				new_channel_value_satoshis: *new_channel_value_satoshis,
+				txid: Clone::clone(txid),
+			},
+			lightning::ln::channel_state::SpliceCandidateStatus::Negotiated { txid, new_channel_value_satoshis, .. } => SpliceCandidateStatus::Negotiated {
+				txid: Clone::clone(txid),
+				new_channel_value_satoshis: *new_channel_value_satoshis,
+			},
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SpliceCandidateStatus are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::ln::channel_state::SpliceCandidateStatus {
+		match self {
+			SpliceCandidateStatus::WaitingOnQuiescence => lightning::ln::channel_state::SpliceCandidateStatus::WaitingOnQuiescence,
+			SpliceCandidateStatus::WaitingOnLock => lightning::ln::channel_state::SpliceCandidateStatus::WaitingOnLock,
+			SpliceCandidateStatus::AwaitingAck { is_initiator, funding_feerate_sat_per_1000_weight, } => lightning::ln::channel_state::SpliceCandidateStatus::AwaitingAck {
+				is_initiator: is_initiator,
+				funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+			},
+			SpliceCandidateStatus::ConstructingTransaction { is_initiator, funding_feerate_sat_per_1000_weight, new_channel_value_satoshis, } => lightning::ln::channel_state::SpliceCandidateStatus::ConstructingTransaction {
+				is_initiator: is_initiator,
+				funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+				new_channel_value_satoshis: new_channel_value_satoshis,
+			},
+			SpliceCandidateStatus::AwaitingSignatures { is_initiator, funding_feerate_sat_per_1000_weight, new_channel_value_satoshis, txid, } => lightning::ln::channel_state::SpliceCandidateStatus::AwaitingSignatures {
+				is_initiator: is_initiator,
+				funding_feerate_sat_per_1000_weight: funding_feerate_sat_per_1000_weight,
+				new_channel_value_satoshis: new_channel_value_satoshis,
+				txid: txid,
+			},
+			SpliceCandidateStatus::Negotiated { txid, new_channel_value_satoshis, } => lightning::ln::channel_state::SpliceCandidateStatus::Negotiated {
+				txid: txid,
+				new_channel_value_satoshis: new_channel_value_satoshis,
+			},
+		}
+	}
+}
+
+/// Serialize the SpliceCandidateStatus into a byte array which can be read by splice_candidate_status_read
+#[uniffi::export]
+pub fn splice_candidate_status_write(obj: crate::lightning::ln::channel_state::SpliceCandidateStatus) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
+}
+
+/// Read a SpliceCandidateStatus from a byte array, created by splice_candidate_status_write
+#[uniffi::export]
+pub fn splice_candidate_status_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channel_state::SpliceCandidateStatus, crate::LdkError> {
+	match <lightning::ln::channel_state::SpliceCandidateStatus as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+		Ok(res) => Ok(crate::lightning::ln::channel_state::SpliceCandidateStatus::from_native(&res)),
+		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+	}
+}
+
+/// The confirmation progress of the negotiated splice candidate that has confirmed on-chain, as
+/// exposed in [`SpliceDetails::confirmed_candidate`].
+///
+/// At most one candidate can confirm, as the candidates all double-spend the same input, so this
+/// identifies the single confirming candidate by its txid.
+#[derive(uniffi::Object)]
+pub struct ConfirmedSpliceCandidate {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::ConfirmedSpliceCandidate>,
+}
+#[uniffi::export]
+impl ConfirmedSpliceCandidate {
+	/// Constructs a new ConfirmedSpliceCandidate given each field
+	#[uniffi::constructor]
+	pub fn new(txid_arg: bitcoin::hash_types::Txid, confirmations_arg: u32, confirmations_required_arg: u32, splice_locked_sent_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channel_state::ConfirmedSpliceCandidate {
+			txid: txid_arg,
+			confirmations: confirmations_arg,
+			confirmations_required: confirmations_required_arg,
+			splice_locked_sent: splice_locked_sent_arg,
+		}) }
+	}
+	/// Serialize the ConfirmedSpliceCandidate object into a byte array which can be read by ConfirmedSpliceCandidate::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Read a ConfirmedSpliceCandidate from a byte array, created by ConfirmedSpliceCandidate::write
+	#[uniffi::constructor]
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+		match <lightning::ln::channel_state::ConfirmedSpliceCandidate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
+			Ok(res) => Ok(ConfirmedSpliceCandidate { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		}
+	}
+	/// The txid of the candidate that has confirmed on-chain. This matches the txid of the
+	/// [`SpliceCandidateStatus::Negotiated`] entry in [`SpliceDetails::candidates`] that confirmed.
+	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.txid;
+		Clone::clone(inner_val)
+	}
+	/// The txid of the candidate that has confirmed on-chain. This matches the txid of the
+	/// [`SpliceCandidateStatus::Negotiated`] entry in [`SpliceDetails::candidates`] that confirmed.
+	pub fn set_txid(&self, val: bitcoin::hash_types::Txid) {
+		self.inner.write().unwrap().txid = val;
+	}
+	/// The current number of confirmations of the candidate's transaction.
+	pub fn get_confirmations(&self) -> u32 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.confirmations;
+		*inner_val
+	}
+	/// The current number of confirmations of the candidate's transaction.
+	pub fn set_confirmations(&self, val: u32) {
+		self.inner.write().unwrap().confirmations = val;
+	}
+	/// The number of confirmations required before `splice_locked` can be sent for the candidate.
+	pub fn get_confirmations_required(&self) -> u32 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.confirmations_required;
+		*inner_val
+	}
+	/// The number of confirmations required before `splice_locked` can be sent for the candidate.
+	pub fn set_confirmations_required(&self, val: u32) {
+		self.inner.write().unwrap().confirmations_required = val;
+	}
+	/// Whether we have sent `splice_locked` for this candidate, i.e., we consider it to have
+	/// sufficient confirmations. The `splice_locked` we sent always refers to this confirmed
+	/// candidate, so it is tracked here rather than as a separate txid.
+	pub fn get_splice_locked_sent(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.splice_locked_sent;
+		*inner_val
+	}
+	/// Whether we have sent `splice_locked` for this candidate, i.e., we consider it to have
+	/// sufficient confirmations. The `splice_locked` we sent always refers to this confirmed
+	/// candidate, so it is tracked here rather than as a separate txid.
+	pub fn set_splice_locked_sent(&self, val: bool) {
+		self.inner.write().unwrap().splice_locked_sent = val;
 	}
 }
 

@@ -88,6 +88,8 @@ pub struct Future {
 impl Future {
 	/// Registers a callback to be called upon completion of this future. If the future has already
 	/// completed, the callback will be called immediately.
+	///
+	/// Note that callbacks *must not* reenter this [`Future`] or the corresponding [`Notifier`].
 	pub fn register_callback_fn(&self, callback: std::sync::Arc<dyn crate::lightning::util::wakers::FutureCallback>) {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.register_callback_fn(crate::lightning::util::wakers::FutureCallbackAdapter { inner: callback });
@@ -122,26 +124,6 @@ impl Sleeper {
 	#[uniffi::constructor]
 	pub fn from_single_future(future: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
 		let mut ret = <lightning::util::wakers::Sleeper>::from_single_future(&*future.inner.read().unwrap());
-		Self { inner: std::sync::RwLock::new(ret) }
-	}
-	/// Constructs a new sleeper from two futures, allowing blocking on both at once.
-	#[uniffi::constructor]
-	pub fn from_two_futures(fut_a: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_b: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = <lightning::util::wakers::Sleeper>::from_two_futures(&*fut_a.inner.read().unwrap(), &*fut_b.inner.read().unwrap());
-		Self { inner: std::sync::RwLock::new(ret) }
-	}
-	/// Constructs a new sleeper from three futures, allowing blocking on all three at once.
-	///
-	#[uniffi::constructor]
-	pub fn from_three_futures(fut_a: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_b: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_c: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = <lightning::util::wakers::Sleeper>::from_three_futures(&*fut_a.inner.read().unwrap(), &*fut_b.inner.read().unwrap(), &*fut_c.inner.read().unwrap());
-		Self { inner: std::sync::RwLock::new(ret) }
-	}
-	/// Constructs a new sleeper from four futures, allowing blocking on all four at once.
-	///
-	#[uniffi::constructor]
-	pub fn from_four_futures(fut_a: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_b: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_c: std::sync::Arc<crate::lightning::util::wakers::Future>, fut_d: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = <lightning::util::wakers::Sleeper>::from_four_futures(&*fut_a.inner.read().unwrap(), &*fut_b.inner.read().unwrap(), &*fut_c.inner.read().unwrap(), &*fut_d.inner.read().unwrap());
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Wait until one of the [`Future`]s registered with this [`Sleeper`] has completed.

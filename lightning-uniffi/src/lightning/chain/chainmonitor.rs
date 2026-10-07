@@ -39,8 +39,10 @@
 ///    the background with [`ChainMonitor::list_pending_monitor_updates`] and
 ///    [`ChainMonitor::get_monitor`].
 ///
-///    Once a full [`ChannelMonitor`] has been persisted, all pending updates for that channel can
-///    be marked as complete via [`ChainMonitor::channel_monitor_updated`].
+///    Each pending update must be individually marked as complete by calling
+///    [`ChainMonitor::channel_monitor_updated`] with the corresponding update ID. Note that
+///    persisting a full [`ChannelMonitor`] covers all prior updates, but each update ID still
+///    needs to be marked complete separately.
 ///
 ///    If at some point no further progress can be made towards persisting the pending updates, the
 ///    node should simply shut down.
@@ -71,7 +73,6 @@
 /// update process described above while the watchtower is being updated. The following methods are
 /// provided for bulding transactions for a watchtower:
 /// [`ChannelMonitor::initial_counterparty_commitment_tx`],
-/// [`ChannelMonitor::counterparty_commitment_txs_from_update`],
 ///
 /// (documentation truncated - see the rust-lightning documentation)
 #[uniffi::export(with_foreign)]
@@ -166,7 +167,7 @@ impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::Ecds
 #[derive(uniffi::Object)]
 pub struct ChainMonitor {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>,
+	pub(crate) inner: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, crate::lightning::sign::EntropySourceAdapter>>,
 }
 #[uniffi::export]
 impl ChainMonitor {
@@ -186,12 +187,16 @@ impl ChainMonitor {
 	/// is obtained by the [`ChannelManager`] through [`NodeSigner`] to decrypt peer backups.
 	/// Using an inconsistent or incorrect key will result in the inability to decrypt previously encrypted backups.
 	///
-	/// [`NodeSigner`]: crate::sign::NodeSigner
-	/// [`NodeSigner::get_peer_storage_key`]: crate::sign::NodeSigner::get_peer_storage_key
-	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	/// When `deferred` is `true`, [`chain::Watch::watch_channel`] and
+	/// [`chain::Watch::update_channel`] calls are not executed immediately. Instead, they are
+	/// queued internally and must be flushed by the caller via [`Self::flush`]. Use
+	/// [`Self::pending_operation_count`] to check how many operations are queued, then call
+	/// [`Self::flush`] to process them. This allows the caller to ensure that the
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	#[uniffi::constructor]
-	pub fn new(chain_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, feeest: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, persister: std::sync::Arc<dyn crate::lightning::chain::chainmonitor::Persist>, _entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>) -> Self {
-		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, std::sync::Arc<crate::lightning::chain::FilterAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, std::sync::Arc<crate::lightning::chain::chaininterface::FeeEstimatorAdapter>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, std::sync::Arc<crate::lightning::sign::EntropySourceAdapter>>>::new(chain_source.map(|inner_arg| std::sync::Arc::new(crate::lightning::chain::FilterAdapter { inner: inner_arg })), std::sync::Arc::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }), std::sync::Arc::new(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }), std::sync::Arc::new(crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }), std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }), { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	pub fn new(chain_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, feeest: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, persister: std::sync::Arc<dyn crate::lightning::chain::chainmonitor::Persist>, _entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>, deferred: bool) -> Self {
+		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, crate::lightning::sign::EntropySourceAdapter>>::new(chain_source.map(|inner_arg| crate::lightning::chain::FilterAdapter { inner: inner_arg }), crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }, std::sync::Arc::new(crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }), crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }, { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, deferred);
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Gets the balances in the contained [`ChannelMonitor`]s which are claimable on-chain or
@@ -206,7 +211,7 @@ impl ChainMonitor {
 		let mut ret = self.inner.get_claimable_balances(&ignored_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>().iter().collect::<Vec<_>>()[..]);
 		ret.into_iter().map(|inner_ret| crate::lightning::chain::channelmonitor::Balance::from_native(&inner_ret)).collect()
 	}
-	/// Gets the [`LockedChannelMonitor`] for a given funding outpoint, returning an `Err` if no
+	/// Gets the [`LockedChannelMonitor`] for a given channel ID, returning an `Err` if no
 	/// such [`ChannelMonitor`] is currently being monitored for.
 	///
 	/// Note that the result holds a mutex over our monitor set, and should not be held
@@ -218,7 +223,7 @@ impl ChainMonitor {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
-	/// Lists the funding outpoint and channel ID of each [`ChannelMonitor`] being monitored.
+	/// Lists the channel ID of each [`ChannelMonitor`] being monitored.
 	///
 	/// Note that [`ChannelMonitor`]s are not removed when a channel is closed as they are always
 	/// monitoring for on-chain state resolutions.
@@ -252,7 +257,7 @@ impl ChainMonitor {
 	/// Note that we don't care about calls to [`Persist::update_persisted_channel`] where no
 	/// [`ChannelMonitorUpdate`] was provided.
 	///
-	/// Returns an [`APIError::APIMisuseError`] if `funding_txo` does not match any currently
+	/// Returns an [`APIError::APIMisuseError`] if `channel_id` does not match any currently
 	/// registered [`ChannelMonitor`]s.
 	pub fn channel_monitor_updated(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, completed_update_id: u64) -> Result<(), crate::LdkError> {
 		let mut ret = self.inner.channel_monitor_updated({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, completed_update_id);
@@ -328,35 +333,35 @@ impl ChainMonitor {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
+	/// Returns the number of pending monitor operations queued for later execution.
+	///
+	/// When the `ChainMonitor` is constructed with `deferred` set to `true`,
+	/// [`chain::Watch::watch_channel`] and [`chain::Watch::update_channel`] calls are queued
+	/// instead of being executed immediately. Call this method to determine how many operations
+	/// are waiting, then pass the result to [`Self::flush`] to process them.
+	pub fn pending_operation_count(&self) -> u64 {
+		let mut ret = self.inner.pending_operation_count();
+		ret as u64
+	}
+	/// Flushes the first `count` pending monitor operations that were queued while the
+	/// `ChainMonitor` operates in deferred mode. `count` must not exceed the number of
+	/// pending operations returned by [`Self::pending_operation_count`].
+	///
+	/// A typical usage pattern is to call [`Self::pending_operation_count`], persist the
+	/// [`ChannelManager`], then pass the count to this method to flush the queued operations.
+	///
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	pub fn flush(&self, count: u64, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
+		let mut ret = self.inner.flush(count as usize, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		ret
+	}
 }
 
-use crate::lightning::chain::Watch;
-/// ChainMonitor can be used directly anywhere an implementation of Watch is expected,
+use crate::lightning::ln::msgs::SendOnlyMessageHandler;
+/// ChainMonitor can be used directly anywhere an implementation of SendOnlyMessageHandler is expected,
 /// using its native implementation of the trait.
 #[uniffi::export]
-impl Watch for ChainMonitor {
-	fn watch_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError> {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::watch_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
-		match ret {
-			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
-	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::update_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*update.inner.read().unwrap());
-		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
-	}
-	fn release_pending_monitor_events(&self) -> Vec<crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey> {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::release_pending_monitor_events(&*self.inner);
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c, orig_d) = inner_ret; crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey { a: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect(), d: orig_d, } }).collect()
-	}
-}
-
-use crate::lightning::ln::msgs::BaseMessageHandler;
-/// ChainMonitor can be used directly anywhere an implementation of BaseMessageHandler is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl BaseMessageHandler for ChainMonitor {
+impl SendOnlyMessageHandler for ChainMonitor {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
 		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
@@ -382,6 +387,28 @@ impl BaseMessageHandler for ChainMonitor {
 	}
 }
 
+use crate::lightning::chain::Watch;
+/// ChainMonitor can be used directly anywhere an implementation of Watch is expected,
+/// using its native implementation of the trait.
+#[uniffi::export]
+impl Watch for ChainMonitor {
+	fn watch_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError> {
+		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::watch_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
+		match ret {
+			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
+			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		}
+	}
+	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::update_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*update.inner.read().unwrap());
+		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	}
+	fn release_pending_monitor_events(&self) -> Vec<crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey> {
+		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::release_pending_monitor_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c, orig_d) = inner_ret; crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey { a: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect(), d: orig_d, } }).collect()
+	}
+}
+
 use crate::lightning::chain::Listen;
 /// ChainMonitor can be used directly anywhere an implementation of Listen is expected,
 /// using its native implementation of the trait.
@@ -391,7 +418,7 @@ impl Listen for ChainMonitor {
 		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
 	}
-	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BestBlock>) {
+	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BlockLocator>) {
 		let mut ret = lightning::chain::Listen::blocks_disconnected(&*self.inner, { let inner_lock = fork_point_block.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}

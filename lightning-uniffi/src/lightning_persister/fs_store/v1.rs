@@ -14,14 +14,14 @@
 #[derive(uniffi::Object)]
 pub struct FilesystemStore {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning_persister::fs_store::FilesystemStore>,
+	pub(crate) inner: std::sync::RwLock<lightning_persister::fs_store::v1::FilesystemStore>,
 }
 #[uniffi::export]
 impl FilesystemStore {
 	/// Constructs a new [`FilesystemStore`].
 	#[uniffi::constructor]
 	pub fn new(data_dir: std::path::PathBuf) -> Self {
-		let mut ret = <lightning_persister::fs_store::FilesystemStore>::new(data_dir);
+		let mut ret = <lightning_persister::fs_store::v1::FilesystemStore>::new(data_dir);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns the data directory.

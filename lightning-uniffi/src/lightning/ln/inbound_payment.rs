@@ -40,13 +40,16 @@ impl ExpandedKey {
 /// Note that if `min_final_cltv_expiry_delta` is set to some value, then the payment will not be receivable
 /// on versions of LDK prior to 0.0.114.
 ///
+/// Returns an encrypted copy of the `payment_metadata` (if any) which must be included as a part of
+/// validation.
+///
 /// [phantom node payments]: crate::sign::PhantomKeysManager
 /// [`NodeSigner::get_expanded_key`]: crate::sign::NodeSigner::get_expanded_key
 #[uniffi::export]
-pub fn create(keys: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, min_value_msat: Option<u64>, invoice_expiry_delta_secs: u32, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, current_time: u64, min_final_cltv_expiry_delta: Option<u16>) -> Result<crate::tuples::TuplePaymentHashPaymentSecret, crate::LdkError> {
-	let mut ret = lightning::ln::inbound_payment::create(&*keys.inner.read().unwrap(), min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, &(std::sync::Arc::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source })), current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg));
+pub fn create(keys: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, min_value_msat: Option<u64>, invoice_expiry_delta_secs: u32, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, current_time: u64, min_final_cltv_expiry_delta: Option<u16>, payment_metadata: Option<Vec<u8>>) -> Result<crate::tuples::TuplePaymentHashPaymentSecretOptionBytes, crate::LdkError> {
+	let mut ret = lightning::ln::inbound_payment::create(&*keys.inner.read().unwrap(), min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 	match ret {
-		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TuplePaymentHashPaymentSecret { a: orig_a, b: orig_b, } }),
+		Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TuplePaymentHashPaymentSecretOptionBytes { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 	}
 }
@@ -60,12 +63,15 @@ pub fn create(keys: std::sync::Arc<crate::lightning::ln::inbound_payment::Expand
 /// Note that if `min_final_cltv_expiry_delta` is set to some value, then the payment will not be receivable
 /// on versions of LDK prior to 0.0.114.
 ///
+/// Returns an encrypted copy of the `payment_metadata` (if any) which must be included as a part of
+/// validation.
+///
 /// [phantom node payments]: crate::sign::PhantomKeysManager
 #[uniffi::export]
-pub fn create_from_hash(keys: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, min_value_msat: Option<u64>, payment_hash: lightning_types::payment::PaymentHash, invoice_expiry_delta_secs: u32, current_time: u64, min_final_cltv_expiry_delta: Option<u16>) -> Result<lightning_types::payment::PaymentSecret, crate::LdkError> {
-	let mut ret = lightning::ln::inbound_payment::create_from_hash(&*keys.inner.read().unwrap(), min_value_msat.map(|inner_arg| inner_arg), payment_hash, invoice_expiry_delta_secs, current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg));
+pub fn create_from_hash(keys: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, min_value_msat: Option<u64>, payment_hash: lightning_types::payment::PaymentHash, invoice_expiry_delta_secs: u32, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, current_time: u64, min_final_cltv_expiry_delta: Option<u16>, payment_metadata: Option<Vec<u8>>) -> Result<crate::tuples::TuplePaymentSecretOptionBytes, crate::LdkError> {
+	let mut ret = lightning::ln::inbound_payment::create_from_hash(&*keys.inner.read().unwrap(), min_value_msat.map(|inner_arg| inner_arg), payment_hash, invoice_expiry_delta_secs, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 	match ret {
-		Ok(res) => Ok(res),
+		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TuplePaymentSecretOptionBytes { a: orig_a, b: orig_b.map(|inner_ret| inner_ret), } }),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 	}
 }

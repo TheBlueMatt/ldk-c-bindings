@@ -21,12 +21,13 @@ pub struct ChannelHandshakeConfig {
 impl ChannelHandshakeConfig {
 	/// Constructs a new ChannelHandshakeConfig given each field
 	#[uniffi::constructor]
-	pub fn new(minimum_depth_arg: u32, our_to_self_delay_arg: u16, our_htlc_minimum_msat_arg: u64, max_inbound_htlc_value_in_flight_percent_of_channel_arg: u8, negotiate_scid_privacy_arg: bool, announce_for_forwarding_arg: bool, commit_upfront_shutdown_pubkey_arg: bool, their_channel_reserve_proportional_millionths_arg: u32, negotiate_anchors_zero_fee_htlc_tx_arg: bool, negotiate_anchor_zero_fee_commitments_arg: bool, our_max_accepted_htlcs_arg: u16) -> Self {
+	pub fn new(minimum_depth_arg: u32, our_to_self_delay_arg: u16, our_htlc_minimum_msat_arg: u64, announced_channel_max_inbound_htlc_value_in_flight_percentage_arg: u8, unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg: u8, negotiate_scid_privacy_arg: bool, announce_for_forwarding_arg: bool, commit_upfront_shutdown_pubkey_arg: bool, their_channel_reserve_proportional_millionths_arg: u32, negotiate_anchors_zero_fee_htlc_tx_arg: bool, negotiate_anchor_zero_fee_commitments_arg: bool, our_max_accepted_htlcs_arg: u16) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::config::ChannelHandshakeConfig {
 			minimum_depth: minimum_depth_arg,
 			our_to_self_delay: our_to_self_delay_arg,
 			our_htlc_minimum_msat: our_htlc_minimum_msat_arg,
-			max_inbound_htlc_value_in_flight_percent_of_channel: max_inbound_htlc_value_in_flight_percent_of_channel_arg,
+			announced_channel_max_inbound_htlc_value_in_flight_percentage: announced_channel_max_inbound_htlc_value_in_flight_percentage_arg,
+			unannounced_channel_max_inbound_htlc_value_in_flight_percentage: unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg,
 			negotiate_scid_privacy: negotiate_scid_privacy_arg,
 			announce_for_forwarding: announce_for_forwarding_arg,
 			commit_upfront_shutdown_pubkey: commit_upfront_shutdown_pubkey_arg,
@@ -50,13 +51,13 @@ impl ChannelHandshakeConfig {
 	/// both parties have exchanged `splice_locked`.
 	///
 	/// A lower-bound of `1` is applied, requiring all channels to have a confirmed commitment
-	/// transaction before operation. If you wish to accept channels with zero confirmations, see
-	/// [`UserConfig::manually_accept_inbound_channels`] and
-	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`].
+	/// transaction before operation. If you wish to accept channels with zero confirmations,
+	/// manually accept them via [`Event::OpenChannelRequest`] using
+	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`].
 	///
 	/// Default value: `6`
 	///
-	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
+	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_minimum_depth(&self) -> u32 {
@@ -73,13 +74,13 @@ impl ChannelHandshakeConfig {
 	/// both parties have exchanged `splice_locked`.
 	///
 	/// A lower-bound of `1` is applied, requiring all channels to have a confirmed commitment
-	/// transaction before operation. If you wish to accept channels with zero confirmations, see
-	/// [`UserConfig::manually_accept_inbound_channels`] and
-	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer_0conf`].
+	/// transaction before operation. If you wish to accept channels with zero confirmations,
+	/// manually accept them via [`Event::OpenChannelRequest`] using
+	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`].
 	///
 	/// Default value: `6`
 	///
-	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
+	/// [`ChannelManager::accept_inbound_channel_from_trusted_peer`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel_from_trusted_peer
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_minimum_depth(&self, val: u32) {
@@ -145,51 +146,109 @@ impl ChannelHandshakeConfig {
 	pub fn set_our_htlc_minimum_msat(&self, val: u64) {
 		self.inner.write().unwrap().our_htlc_minimum_msat = val;
 	}
-	/// Sets the percentage of the channel value we will cap the total value of outstanding inbound
-	/// HTLCs to.
+	/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in announced channels.
 	///
 	/// This can be set to a value between 1-100, where the value corresponds to the percent of the
 	/// channel value in whole percentages.
 	///
 	/// Note that:
-	/// * If configured to another value than the default value `10`, any new channels created with
-	///   the non default value will cause versions of LDK prior to 0.0.104 to refuse to read the
-	///   `ChannelManager`.
-	///
 	/// * This caps the total value for inbound HTLCs in-flight only, and there's currently
 	///   no way to configure the cap for the total value of outbound HTLCs in-flight.
 	///
 	/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
 	///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
 	///   restrict exposure to loss due to being offline for too long.
+	///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
+	///   for more information.
+	///
+	/// Default value: `25`
+	///
+	/// Minimum value: `1` (Any values less will be treated as `1` instead.)
+	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn get_max_inbound_htlc_value_in_flight_percent_of_channel(&self) -> u8 {
+	pub fn get_announced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> u8 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_inbound_htlc_value_in_flight_percent_of_channel;
+		let inner_val = &inner_lock.announced_channel_max_inbound_htlc_value_in_flight_percentage;
 		*inner_val
 	}
-	/// Sets the percentage of the channel value we will cap the total value of outstanding inbound
-	/// HTLCs to.
+	/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in announced channels.
 	///
 	/// This can be set to a value between 1-100, where the value corresponds to the percent of the
 	/// channel value in whole percentages.
 	///
 	/// Note that:
-	/// * If configured to another value than the default value `10`, any new channels created with
-	///   the non default value will cause versions of LDK prior to 0.0.104 to refuse to read the
-	///   `ChannelManager`.
-	///
 	/// * This caps the total value for inbound HTLCs in-flight only, and there's currently
 	///   no way to configure the cap for the total value of outbound HTLCs in-flight.
 	///
 	/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
 	///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
 	///   restrict exposure to loss due to being offline for too long.
+	///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
+	///   for more information.
+	///
+	/// Default value: `25`
+	///
+	/// Minimum value: `1` (Any values less will be treated as `1` instead.)
+	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn set_max_inbound_htlc_value_in_flight_percent_of_channel(&self, val: u8) {
-		self.inner.write().unwrap().max_inbound_htlc_value_in_flight_percent_of_channel = val;
+	pub fn set_announced_channel_max_inbound_htlc_value_in_flight_percentage(&self, val: u8) {
+		self.inner.write().unwrap().announced_channel_max_inbound_htlc_value_in_flight_percentage = val;
+	}
+	/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in unannounced channels.
+	///
+	/// This can be set to a value between 1-100, where the value corresponds to the percent of the
+	/// channel value in whole percentages.
+	///
+	/// Note that:
+	/// * This caps the total value for inbound HTLCs in-flight only, and there's currently
+	///   no way to configure the cap for the total value of outbound HTLCs in-flight.
+	///
+	/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
+	///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
+	///   restrict exposure to loss due to being offline for too long.
+	///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
+	///   for more information.
+	///
+	/// Default value: `100`
+	///
+	/// Minimum value: `1` (Any values less will be treated as `1` instead.)
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn get_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> u8 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
+		*inner_val
+	}
+	/// Sets the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in unannounced channels.
+	///
+	/// This can be set to a value between 1-100, where the value corresponds to the percent of the
+	/// channel value in whole percentages.
+	///
+	/// Note that:
+	/// * This caps the total value for inbound HTLCs in-flight only, and there's currently
+	///   no way to configure the cap for the total value of outbound HTLCs in-flight.
+	///
+	/// * The requirements for your node being online to ensure the safety of HTLC-encumbered funds
+	///   are different from the non-HTLC-encumbered funds. This makes this an important knob to
+	///   restrict exposure to loss due to being offline for too long.
+	///   See [`ChannelHandshakeConfig::our_to_self_delay`] and [`ChannelConfig::cltv_expiry_delta`]
+	///   for more information.
+	///
+	/// Default value: `100`
+	///
+	/// Minimum value: `1` (Any values less will be treated as `1` instead.)
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn set_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(&self, val: u8) {
+		self.inner.write().unwrap().unannounced_channel_max_inbound_htlc_value_in_flight_percentage = val;
 	}
 	/// If set, we attempt to negotiate the `scid_privacy` (referred to as `scid_alias` in the
 	/// BOLTs) option for outbound private channels. This provides better privacy by not including
@@ -343,20 +402,21 @@ impl ChannelHandshakeConfig {
 	pub fn set_their_channel_reserve_proportional_millionths(&self, val: u32) {
 		self.inner.write().unwrap().their_channel_reserve_proportional_millionths = val;
 	}
-	/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx`option for all future
+	/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx` option for all future
 	/// channels. This feature requires having a reserve of onchain funds readily available to bump
 	/// transactions in the event of a channel force close to avoid the possibility of losing funds.
 	///
-	/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-	/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-	/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
-	/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
-	/// channels featuring anchor outputs in the event of a force close.
+	/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+	/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+	/// and new channels featuring anchor outputs in the event of a force close.
 	///
 	/// If this option is set, channels may be created that will not be readable by LDK versions
 	/// prior to 0.0.116, causing [`ChannelManager`]'s read method to return a
 	/// [`DecodeError::InvalidValue`].
 	///
+	/// Note that setting this to true does *not* prevent us from opening channels with
+	/// counterparties that do not support the `anchors_zero_fee_htlc_tx` option; we will simply
+	/// fall back to a `static_remote_key` channel.
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_anchors_zero_fee_htlc_tx(&self) -> bool {
@@ -364,20 +424,21 @@ impl ChannelHandshakeConfig {
 		let inner_val = &inner_lock.negotiate_anchors_zero_fee_htlc_tx;
 		*inner_val
 	}
-	/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx`option for all future
+	/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx` option for all future
 	/// channels. This feature requires having a reserve of onchain funds readily available to bump
 	/// transactions in the event of a channel force close to avoid the possibility of losing funds.
 	///
-	/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-	/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-	/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
-	/// whether your reserve of onchain funds is enough to cover the fees for all existing and new
-	/// channels featuring anchor outputs in the event of a force close.
+	/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+	/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+	/// and new channels featuring anchor outputs in the event of a force close.
 	///
 	/// If this option is set, channels may be created that will not be readable by LDK versions
 	/// prior to 0.0.116, causing [`ChannelManager`]'s read method to return a
 	/// [`DecodeError::InvalidValue`].
 	///
+	/// Note that setting this to true does *not* prevent us from opening channels with
+	/// counterparties that do not support the `anchors_zero_fee_htlc_tx` option; we will simply
+	/// fall back to a `static_remote_key` channel.
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_negotiate_anchors_zero_fee_htlc_tx(&self, val: bool) {
@@ -394,9 +455,10 @@ impl ChannelHandshakeConfig {
 	/// funds readily available to bump transactions in the event of a channel force close to avoid
 	/// the possibility of losing funds.
 	///
-	/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-	/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-	/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
+	/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+	/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+	/// and new channels featuring anchor outputs in the event of a force close.
+	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_anchor_zero_fee_commitments(&self) -> bool {
@@ -415,9 +477,10 @@ impl ChannelHandshakeConfig {
 	/// funds readily available to bump transactions in the event of a channel force close to avoid
 	/// the possibility of losing funds.
 	///
-	/// Note that if you wish accept inbound channels with anchor outputs, you must enable
-	/// [`UserConfig::manually_accept_inbound_channels`] and manually accept them with
-	/// [`ChannelManager::accept_inbound_channel`]. This is done to give you the chance to check
+	/// Upon receiving an [`Event::OpenChannelRequest`] for a channel of this type, you must
+	/// check whether your reserve of onchain funds is enough to cover the fees for all existing
+	/// and new channels featuring anchor outputs in the event of a force close.
+	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_negotiate_anchor_zero_fee_commitments(&self, val: bool) {
@@ -487,10 +550,9 @@ pub struct ChannelHandshakeLimits {
 impl ChannelHandshakeLimits {
 	/// Constructs a new ChannelHandshakeLimits given each field
 	#[uniffi::constructor]
-	pub fn new(min_funding_satoshis_arg: u64, max_funding_satoshis_arg: u64, max_htlc_minimum_msat_arg: u64, min_max_htlc_value_in_flight_msat_arg: u64, max_channel_reserve_satoshis_arg: u64, min_max_accepted_htlcs_arg: u16, max_minimum_depth_arg: u32, trust_own_funding_0conf_arg: bool, force_announced_channel_preference_arg: bool, their_to_self_delay_arg: u16) -> Self {
+	pub fn new(min_funding_satoshis_arg: u64, max_htlc_minimum_msat_arg: u64, min_max_htlc_value_in_flight_msat_arg: u64, max_channel_reserve_satoshis_arg: u64, min_max_accepted_htlcs_arg: u16, max_minimum_depth_arg: u32, trust_own_funding_0conf_arg: bool, force_announced_channel_preference_arg: bool, their_to_self_delay_arg: u16) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::config::ChannelHandshakeLimits {
 			min_funding_satoshis: min_funding_satoshis_arg,
-			max_funding_satoshis: max_funding_satoshis_arg,
 			max_htlc_minimum_msat: max_htlc_minimum_msat_arg,
 			min_max_htlc_value_in_flight_msat: min_max_htlc_value_in_flight_msat_arg,
 			max_channel_reserve_satoshis: max_channel_reserve_satoshis_arg,
@@ -507,38 +569,26 @@ impl ChannelHandshakeLimits {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// Minimum allowed satoshis when a channel is funded. This is supplied by the sender and so
-	/// only applies to inbound channels.
+	/// only applies to inbound channels. It is also enforced for inbound channels on splices in
+	/// which the counterparty's contribution is negative.
 	///
 	/// Default value: `1000`
-	/// (Minimum of [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`])
+	///
+	/// Minimum value: `1000` (Any values less will be treated as `1000` instead.)
 	pub fn get_min_funding_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.min_funding_satoshis;
 		*inner_val
 	}
 	/// Minimum allowed satoshis when a channel is funded. This is supplied by the sender and so
-	/// only applies to inbound channels.
+	/// only applies to inbound channels. It is also enforced for inbound channels on splices in
+	/// which the counterparty's contribution is negative.
 	///
 	/// Default value: `1000`
-	/// (Minimum of [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`])
+	///
+	/// Minimum value: `1000` (Any values less will be treated as `1000` instead.)
 	pub fn set_min_funding_satoshis(&self, val: u64) {
 		self.inner.write().unwrap().min_funding_satoshis = val;
-	}
-	/// Maximum allowed satoshis when a channel is funded. This is supplied by the sender and so
-	/// only applies to inbound channels.
-	///
-	/// Default value: `2^24 - 1`
-	pub fn get_max_funding_satoshis(&self) -> u64 {
-		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_funding_satoshis;
-		*inner_val
-	}
-	/// Maximum allowed satoshis when a channel is funded. This is supplied by the sender and so
-	/// only applies to inbound channels.
-	///
-	/// Default value: `2^24 - 1`
-	pub fn set_max_funding_satoshis(&self, val: u64) {
-		self.inner.write().unwrap().max_funding_satoshis = val;
 	}
 	/// The remote node sets a limit on the minimum size of HTLCs we can send to them. This allows
 	/// you to limit the maximum minimum-size they can require.
@@ -1148,6 +1198,162 @@ impl ChannelConfigUpdate {
 	}
 }
 
+/// Flags which can be set on [`UserConfig::htlc_interception_flags`]. Each flag selects some set
+/// of HTLCs which are forwarded across this node to be intercepted instead, generating an
+/// [`Event::HTLCIntercepted`] instead of automatically forwarding the HTLC and allowing it to be
+/// forwarded or rejected manually.
+///
+/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum HTLCInterceptionFlags {
+	/// If this flag is set, LDK will intercept HTLCs that are attempting to be forwarded over fake
+	/// short channel ids generated via [`ChannelManager::get_intercept_scid`]. This allows you to
+	/// only intercept HTLCs which are specifically marked for interception by the invoice being
+	/// paid.
+	///
+	/// Note that because LDK is not aware of which channel the HTLC will be forwarded over at the
+	/// time of interception, only basic checks to ensure the fee the HTLC intends to pay is not
+	/// negative and a minimum CLTV delta between the incoming and outgoing HTLC edge are performed
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	ToInterceptSCIDs,
+	/// If this flag is set, any attempts to forward a payment to a private channel while the
+	/// channel counterparty is offline will instead generate an [`Event::HTLCIntercepted`] which
+	/// must be handled the same as any other intercepted HTLC.
+	///
+	/// This is useful for LSPs that may need to wake the recipient node (e.g. via a mobile push
+	/// notification). Note that in this case you must ensure that you set a quick timeout to fail
+	/// the HTLC if the recipient node fails to come online (e.g. within 10 seconds).
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	ToOfflinePrivateChannels,
+	/// If this flag is set, any attempts to forward a payment to a private channel while the
+	/// channel counterparty is online will instead generate an [`Event::HTLCIntercepted`] which
+	/// must be handled the same as any other intercepted HTLC.
+	///
+	/// This is the complement to [`Self::ToOfflinePrivateChannels`] and, together, they allow
+	/// intercepting all HTLCs destined for private channels. This may be useful for LSPs that wish
+	/// to take an additional fee paid by the recipient on all forwards to clients.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	ToOnlinePrivateChannels,
+	/// If this flag is set, any attempts to forward a payment to a publicly announced channel will
+	/// instead generate an [`Event::HTLCIntercepted`] which must be handled the same as any other
+	/// intercepted HTLC.
+	///
+	/// Before interception, the HTLC is validated against the forwarding config of the outbound
+	/// channel to ensure it pays sufficient fee and meets the
+	/// [`ChannelConfig::cltv_expiry_delta`].
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	ToPublicChannels,
+	/// If these flags are set, any attempts to forward a payment to a channel of ours or a fake
+	/// short channel id generated via [`ChannelManager::get_intercept_scid`] will instead generate
+	/// an [`Event::HTLCIntercepted`] which must be handled the same as any other intercepted HTLC.
+	///
+	/// In the case of intercept SCIDs, only basic checks to ensure the fee the HTLC intends to pay
+	/// is not negative and a minimum CLTV delta between the incoming and outgoing HTLC edge are
+	/// performed before the [`Event::HTLCIntercepted`] is generated. You must validate the fee and
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	ToAllKnownSCIDs,
+	/// If this flag is set, any attempts to forward a payment from a private channel (to anywhere)
+	/// will instead generate an [`Event::HTLCIntercepted`] which must be handled the same as any
+	/// other intercepted HTLC.
+	///
+	/// This is useful for an LSP that may wish to apply a higher fee policy on their channels when
+	/// the HTLC comes from a private channel client. Note that HTLCs which do not pay the
+	/// configured fee rate or do not meet the [`ChannelConfig::cltv_expiry_delta`] will fail.
+	/// Thus, this cannot be used to allow forwarding for less than the public fees.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	FromPrivateChannels,
+	/// If this flag is set, any attempts to forward a payment from a public channel to a private
+	/// channel will instead generate an [`Event::HTLCIntercepted`] which must be handled the same
+	/// as any other intercepted HTLC.
+	///
+	/// This is useful for an LSP that may wish to take an additional fee on any HTLCs which are
+	/// forwarded to a private channel client but wishes to avoid taking that fee when forwarding
+	/// an HTLC from a private channel client to another private channel client.
+	///
+	/// Note that HTLCs which do not pay the configured fee rate or do not meet the
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	FromPublicToPrivateChannels,
+	/// If this flag is set, any attempts to forward a payment from a public channel to another
+	/// public channel will instead generate an [`Event::HTLCIntercepted`] which must be handled
+	/// the same as any other intercepted HTLC.
+	///
+	/// This primarily exists for completeness, and generally interception of HTLCs between public
+	/// channels is *strongly* discouraged.
+	///
+	/// Note that HTLCs which do not pay the configured fee rate or do not meet the
+	/// [`ChannelConfig::cltv_expiry_delta`] will fail and not be intercepted.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	FromPublicToPublicChannels,
+	/// If this flag is set, any attempts to forward a payment to an unknown short channel id will
+	/// instead generate an [`Event::HTLCIntercepted`] which must be handled the same as any other
+	/// intercepted HTLC.
+	///
+	/// Note that because LDK is not aware of which channel the HTLC will be forwarded over at the
+	/// time of interception, only basic checks to ensure the fee the HTLC intends to pay is not
+	/// negative and a minimum CLTV delta between the incoming and outgoing HTLC edge are performed
+	/// before the [`Event::HTLCIntercepted`] is generated. You must validate the fee and CLTV
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	ToUnknownSCIDs,
+	/// If these flags are set, all HTLCs being forwarded over this node will instead generate an
+	/// [`Event::HTLCIntercepted`] which must be handled the same as any other intercepted HTLC.
+	///
+	/// In the case of intercept or unknown SCIDs, only basic checks to ensure the fee the HTLC
+	/// intends to pay is not negative and a minimum CLTV delta between the incoming and outgoing
+	/// HTLC edge are performed before the [`Event::HTLCIntercepted`] is generated. You must
+	/// validate the fee and CLTV delta meets your requirements before forwarding the HTLC.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	AllValidHTLCs,
+}
+impl HTLCInterceptionFlags {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::util::config::HTLCInterceptionFlags) -> Self {
+		match native {
+			lightning::util::config::HTLCInterceptionFlags::ToInterceptSCIDs => HTLCInterceptionFlags::ToInterceptSCIDs,
+			lightning::util::config::HTLCInterceptionFlags::ToOfflinePrivateChannels => HTLCInterceptionFlags::ToOfflinePrivateChannels,
+			lightning::util::config::HTLCInterceptionFlags::ToOnlinePrivateChannels => HTLCInterceptionFlags::ToOnlinePrivateChannels,
+			lightning::util::config::HTLCInterceptionFlags::ToPublicChannels => HTLCInterceptionFlags::ToPublicChannels,
+			lightning::util::config::HTLCInterceptionFlags::ToAllKnownSCIDs => HTLCInterceptionFlags::ToAllKnownSCIDs,
+			lightning::util::config::HTLCInterceptionFlags::FromPrivateChannels => HTLCInterceptionFlags::FromPrivateChannels,
+			lightning::util::config::HTLCInterceptionFlags::FromPublicToPrivateChannels => HTLCInterceptionFlags::FromPublicToPrivateChannels,
+			lightning::util::config::HTLCInterceptionFlags::FromPublicToPublicChannels => HTLCInterceptionFlags::FromPublicToPublicChannels,
+			lightning::util::config::HTLCInterceptionFlags::ToUnknownSCIDs => HTLCInterceptionFlags::ToUnknownSCIDs,
+			lightning::util::config::HTLCInterceptionFlags::AllValidHTLCs => HTLCInterceptionFlags::AllValidHTLCs,
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of HTLCInterceptionFlags are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(&self) -> lightning::util::config::HTLCInterceptionFlags {
+		match self {
+			HTLCInterceptionFlags::ToInterceptSCIDs => lightning::util::config::HTLCInterceptionFlags::ToInterceptSCIDs,
+			HTLCInterceptionFlags::ToOfflinePrivateChannels => lightning::util::config::HTLCInterceptionFlags::ToOfflinePrivateChannels,
+			HTLCInterceptionFlags::ToOnlinePrivateChannels => lightning::util::config::HTLCInterceptionFlags::ToOnlinePrivateChannels,
+			HTLCInterceptionFlags::ToPublicChannels => lightning::util::config::HTLCInterceptionFlags::ToPublicChannels,
+			HTLCInterceptionFlags::ToAllKnownSCIDs => lightning::util::config::HTLCInterceptionFlags::ToAllKnownSCIDs,
+			HTLCInterceptionFlags::FromPrivateChannels => lightning::util::config::HTLCInterceptionFlags::FromPrivateChannels,
+			HTLCInterceptionFlags::FromPublicToPrivateChannels => lightning::util::config::HTLCInterceptionFlags::FromPublicToPrivateChannels,
+			HTLCInterceptionFlags::FromPublicToPublicChannels => lightning::util::config::HTLCInterceptionFlags::FromPublicToPublicChannels,
+			HTLCInterceptionFlags::ToUnknownSCIDs => lightning::util::config::HTLCInterceptionFlags::ToUnknownSCIDs,
+			HTLCInterceptionFlags::AllValidHTLCs => lightning::util::config::HTLCInterceptionFlags::AllValidHTLCs,
+		}
+	}
+}
+
 /// Top-level config which holds ChannelHandshakeLimits and ChannelConfig.
 ///
 /// `Default::default()` provides sane defaults for most configurations
@@ -1161,16 +1367,16 @@ pub struct UserConfig {
 impl UserConfig {
 	/// Constructs a new UserConfig given each field
 	#[uniffi::constructor]
-	pub fn new(channel_handshake_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig>, channel_handshake_limits_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits>, channel_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelConfig>, accept_forwards_to_priv_channels_arg: bool, accept_inbound_channels_arg: bool, manually_accept_inbound_channels_arg: bool, accept_intercept_htlcs_arg: bool, manually_handle_bolt12_invoices_arg: bool, enable_htlc_hold_arg: bool, hold_outbound_htlcs_at_next_hop_arg: bool, reject_inbound_splices_arg: bool) -> Self {
+	pub fn new(channel_handshake_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig>, channel_handshake_limits_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits>, channel_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelConfig>, accept_forwards_to_priv_channels_arg: bool, accept_inbound_channels_arg: bool, htlc_interception_flags_arg: u8, manually_handle_bolt12_invoices_arg: bool, enable_dual_funded_channels_arg: bool, enable_htlc_hold_arg: bool, hold_outbound_htlcs_at_next_hop_arg: bool, reject_inbound_splices_arg: bool) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::config::UserConfig {
 			channel_handshake_config: { let inner_lock = channel_handshake_config_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			channel_handshake_limits: { let inner_lock = channel_handshake_limits_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			channel_config: { let inner_lock = channel_config_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			accept_forwards_to_priv_channels: accept_forwards_to_priv_channels_arg,
 			accept_inbound_channels: accept_inbound_channels_arg,
-			manually_accept_inbound_channels: manually_accept_inbound_channels_arg,
-			accept_intercept_htlcs: accept_intercept_htlcs_arg,
+			htlc_interception_flags: htlc_interception_flags_arg,
 			manually_handle_bolt12_invoices: manually_handle_bolt12_invoices_arg,
+			enable_dual_funded_channels: enable_dual_funded_channels_arg,
 			enable_htlc_hold: enable_htlc_hold_arg,
 			hold_outbound_htlcs_at_next_hop: hold_outbound_htlcs_at_next_hop_arg,
 			reject_inbound_splices: reject_inbound_splices_arg,
@@ -1263,67 +1469,41 @@ impl UserConfig {
 	pub fn set_accept_inbound_channels(&self, val: bool) {
 		self.inner.write().unwrap().accept_inbound_channels = val;
 	}
-	/// If this is set to `true`, the user needs to manually accept inbound requests to open a new
-	/// channel.
+	/// Flags consisting of OR'd values from [`HTLCInterceptionFlags`] which describe HTLCs
+	/// forwarded over this node to intercept. Any HTLCs which are intercepted will generate an
+	/// [`Event::HTLCIntercepted`] event which must be handled to forward or fail the HTLC.
 	///
-	/// When set to `true`, [`Event::OpenChannelRequest`] will be triggered once a request to open a
-	/// new inbound channel is received through a [`msgs::OpenChannel`] message. In that case, a
-	/// [`msgs::AcceptChannel`] message will not be sent back to the counterparty node unless the
-	/// user explicitly chooses to accept the request.
+	/// Do NOT hold on to intercepted HTLCs for more than a few seconds, they must always be
+	/// forwarded or failed nearly immediately to avoid performing accidental denial of service
+	/// attacks against other lightning nodes and being punished appropriately by other nodes.
 	///
-	/// Default value: `false`
+	/// To ensure efficiency and reliable HTLC latency you should ensure you only intercept types
+	/// of HTLCs which you need to manually forward or reject.
 	///
-	/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
-	/// [`msgs::OpenChannel`]: crate::ln::msgs::OpenChannel
-	/// [`msgs::AcceptChannel`]: crate::ln::msgs::AcceptChannel
-	pub fn get_manually_accept_inbound_channels(&self) -> bool {
+	/// Default value: `0` (indicating no HTLCs will be intercepted).
+	///
+	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
+	pub fn get_htlc_interception_flags(&self) -> u8 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.manually_accept_inbound_channels;
+		let inner_val = &inner_lock.htlc_interception_flags;
 		*inner_val
 	}
-	/// If this is set to `true`, the user needs to manually accept inbound requests to open a new
-	/// channel.
+	/// Flags consisting of OR'd values from [`HTLCInterceptionFlags`] which describe HTLCs
+	/// forwarded over this node to intercept. Any HTLCs which are intercepted will generate an
+	/// [`Event::HTLCIntercepted`] event which must be handled to forward or fail the HTLC.
 	///
-	/// When set to `true`, [`Event::OpenChannelRequest`] will be triggered once a request to open a
-	/// new inbound channel is received through a [`msgs::OpenChannel`] message. In that case, a
-	/// [`msgs::AcceptChannel`] message will not be sent back to the counterparty node unless the
-	/// user explicitly chooses to accept the request.
+	/// Do NOT hold on to intercepted HTLCs for more than a few seconds, they must always be
+	/// forwarded or failed nearly immediately to avoid performing accidental denial of service
+	/// attacks against other lightning nodes and being punished appropriately by other nodes.
 	///
-	/// Default value: `false`
+	/// To ensure efficiency and reliable HTLC latency you should ensure you only intercept types
+	/// of HTLCs which you need to manually forward or reject.
 	///
-	/// [`Event::OpenChannelRequest`]: crate::events::Event::OpenChannelRequest
-	/// [`msgs::OpenChannel`]: crate::ln::msgs::OpenChannel
-	/// [`msgs::AcceptChannel`]: crate::ln::msgs::AcceptChannel
-	pub fn set_manually_accept_inbound_channels(&self, val: bool) {
-		self.inner.write().unwrap().manually_accept_inbound_channels = val;
-	}
-	///  If this is set to `true`, LDK will intercept HTLCs that are attempting to be forwarded over
-	///  fake short channel ids generated via [`ChannelManager::get_intercept_scid`]. Upon HTLC
-	///  intercept, LDK will generate an [`Event::HTLCIntercepted`] which MUST be handled by the user.
+	/// Default value: `0` (indicating no HTLCs will be intercepted).
 	///
-	///  Setting this to `true` may break backwards compatibility with LDK versions < 0.0.113.
-	///
-	///  Default value: `false`
-	///
-	/// [`ChannelManager::get_intercept_scid`]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
 	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
-	pub fn get_accept_intercept_htlcs(&self) -> bool {
-		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.accept_intercept_htlcs;
-		*inner_val
-	}
-	///  If this is set to `true`, LDK will intercept HTLCs that are attempting to be forwarded over
-	///  fake short channel ids generated via [`ChannelManager::get_intercept_scid`]. Upon HTLC
-	///  intercept, LDK will generate an [`Event::HTLCIntercepted`] which MUST be handled by the user.
-	///
-	///  Setting this to `true` may break backwards compatibility with LDK versions < 0.0.113.
-	///
-	///  Default value: `false`
-	///
-	/// [`ChannelManager::get_intercept_scid`]: crate::ln::channelmanager::ChannelManager::get_intercept_scid
-	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
-	pub fn set_accept_intercept_htlcs(&self, val: bool) {
-		self.inner.write().unwrap().accept_intercept_htlcs = val;
+	pub fn set_htlc_interception_flags(&self, val: u8) {
+		self.inner.write().unwrap().htlc_interception_flags = val;
 	}
 	/// If this is set to `true`, the user needs to manually pay [`Bolt12Invoice`]s when received.
 	///
@@ -1358,6 +1538,20 @@ impl UserConfig {
 	/// [`ChannelManager::abandon_payment`]: crate::ln::channelmanager::ChannelManager::abandon_payment
 	pub fn set_manually_handle_bolt12_invoices(&self, val: bool) {
 		self.inner.write().unwrap().manually_handle_bolt12_invoices = val;
+	}
+	/// If this is set to `true`, dual-funded channels will be enabled.
+	///
+	/// Default value: `false`
+	pub fn get_enable_dual_funded_channels(&self) -> bool {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.enable_dual_funded_channels;
+		*inner_val
+	}
+	/// If this is set to `true`, dual-funded channels will be enabled.
+	///
+	/// Default value: `false`
+	pub fn set_enable_dual_funded_channels(&self, val: bool) {
+		self.inner.write().unwrap().enable_dual_funded_channels = val;
 	}
 	/// LDK supports a feature for always-online nodes such that these nodes can hold onto an HTLC
 	/// from an often-offline channel peer until the often-offline payment recipient sends an onion
@@ -1512,9 +1706,10 @@ pub struct ChannelHandshakeConfigUpdate {
 impl ChannelHandshakeConfigUpdate {
 	/// Constructs a new ChannelHandshakeConfigUpdate given each field
 	#[uniffi::constructor]
-	pub fn new(max_inbound_htlc_value_in_flight_percent_of_channel_arg: Option<u8>, htlc_minimum_msat_arg: Option<u64>, minimum_depth_arg: Option<u32>, to_self_delay_arg: Option<u16>, max_accepted_htlcs_arg: Option<u16>, channel_reserve_proportional_millionths_arg: Option<u32>) -> Self {
+	pub fn new(announced_channel_max_inbound_htlc_value_in_flight_percentage_arg: Option<u8>, unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg: Option<u8>, htlc_minimum_msat_arg: Option<u64>, minimum_depth_arg: Option<u32>, to_self_delay_arg: Option<u16>, max_accepted_htlcs_arg: Option<u16>, channel_reserve_proportional_millionths_arg: Option<u32>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::config::ChannelHandshakeConfigUpdate {
-			max_inbound_htlc_value_in_flight_percent_of_channel: max_inbound_htlc_value_in_flight_percent_of_channel_arg.map(|inner_arg| inner_arg),
+			announced_channel_max_inbound_htlc_value_in_flight_percentage: announced_channel_max_inbound_htlc_value_in_flight_percentage_arg.map(|inner_arg| inner_arg),
+			unannounced_channel_max_inbound_htlc_value_in_flight_percentage: unannounced_channel_max_inbound_htlc_value_in_flight_percentage_arg.map(|inner_arg| inner_arg),
 			htlc_minimum_msat: htlc_minimum_msat_arg.map(|inner_arg| inner_arg),
 			minimum_depth: minimum_depth_arg.map(|inner_arg| inner_arg),
 			to_self_delay: to_self_delay_arg.map(|inner_arg| inner_arg),
@@ -1527,17 +1722,38 @@ impl ChannelHandshakeConfigUpdate {
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
-	/// Overrides the percentage of the channel value we will cap the total value of outstanding inbound HTLCs to. See
-	/// [`ChannelHandshakeConfig::max_inbound_htlc_value_in_flight_percent_of_channel`].
-	pub fn get_max_inbound_htlc_value_in_flight_percent_of_channel(&self) -> Option<u8> {
+	/// Constructs a ChannelHandshakeConfigUpdate from a ChannelHandshakeConfig
+	#[uniffi::constructor]
+	pub fn from_channel_handshake_config(value: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::config::ChannelHandshakeConfigUpdate::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) })) }
+	}
+	/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in announced channels. See
+	/// [`ChannelHandshakeConfig::announced_channel_max_inbound_htlc_value_in_flight_percentage`].
+	pub fn get_announced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> Option<u8> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_inbound_htlc_value_in_flight_percent_of_channel;
+		let inner_val = &inner_lock.announced_channel_max_inbound_htlc_value_in_flight_percentage;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
-	/// Overrides the percentage of the channel value we will cap the total value of outstanding inbound HTLCs to. See
-	/// [`ChannelHandshakeConfig::max_inbound_htlc_value_in_flight_percent_of_channel`].
-	pub fn set_max_inbound_htlc_value_in_flight_percent_of_channel(&self, val: Option<u8>) {
-		self.inner.write().unwrap().max_inbound_htlc_value_in_flight_percent_of_channel = val.map(|inner_arg| inner_arg);
+	/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in announced channels. See
+	/// [`ChannelHandshakeConfig::announced_channel_max_inbound_htlc_value_in_flight_percentage`].
+	pub fn set_announced_channel_max_inbound_htlc_value_in_flight_percentage(&self, val: Option<u8>) {
+		self.inner.write().unwrap().announced_channel_max_inbound_htlc_value_in_flight_percentage = val.map(|inner_arg| inner_arg);
+	}
+	/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in unannounced channels. See
+	/// [`ChannelHandshakeConfig::unannounced_channel_max_inbound_htlc_value_in_flight_percentage`].
+	pub fn get_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> Option<u8> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &inner_lock.unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
+	/// HTLCs in unannounced channels. See
+	/// [`ChannelHandshakeConfig::unannounced_channel_max_inbound_htlc_value_in_flight_percentage`].
+	pub fn set_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(&self, val: Option<u8>) {
+		self.inner.write().unwrap().unannounced_channel_max_inbound_htlc_value_in_flight_percentage = val.map(|inner_arg| inner_arg);
 	}
 	/// Overrides the smallest value HTLC we will accept to process. See [`ChannelHandshakeConfig::our_htlc_minimum_msat`].
 	pub fn get_htlc_minimum_msat(&self) -> Option<u64> {

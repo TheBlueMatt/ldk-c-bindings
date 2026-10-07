@@ -186,6 +186,21 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.signing_pubkey();
 		ret
 	}
+	/// Whether the invoice was created in response to a [`Refund`].
+	pub fn is_for_refund(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_for_refund();
+		ret
+	}
+	/// Whether the invoice was created in response to an [`InvoiceRequest`] created from an
+	/// [`Offer`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	pub fn is_for_offer(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_for_offer();
+		ret
+	}
 	/// The chains that may be used when paying a requested invoice.
 	///
 	/// From [`Offer::chains`]; `None` if the invoice was created in response to a [`Refund`].
@@ -480,6 +495,21 @@ impl Bolt12Invoice {
 		let mut ret = this_lock.signing_pubkey();
 		ret
 	}
+	/// Whether the invoice was created in response to a [`Refund`].
+	pub fn is_for_refund(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_for_refund();
+		ret
+	}
+	/// Whether the invoice was created in response to an [`InvoiceRequest`] created from an
+	/// [`Offer`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	pub fn is_for_offer(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_for_offer();
+		ret
+	}
 	/// The chains that may be used when paying a requested invoice.
 	///
 	/// From [`Offer::chains`]; `None` if the invoice was created in response to a [`Refund`].
@@ -685,12 +715,26 @@ impl Bolt12Invoice {
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
 		}
 	}
-	/// Verifies that the invoice was for a request or refund created using the given key by
-	/// checking a payment id and nonce included with the [`BlindedMessagePath`] for which the invoice was
-	/// sent through.
-	pub fn verify_using_payer_data(&self, payment_id: lightning::ln::channelmanager::PaymentId, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
+	/// Re-derives the payer's signing keypair for payer proof creation.
+	///
+	/// For an invoice requested with [`Offer::request_invoice`], this performs the same key
+	/// derivation that occurs when the originating offer was created with
+	/// [`OfferBuilder::deriving_signing_pubkey`], allowing the payer to recover their signing
+	/// keypair. Likewise, for the refund flow, this performs the same key derivation used by
+	/// [`RefundBuilder::deriving_signing_pubkey`].
+	///
+	/// The keypair is derived from the invoice's own payer metadata (which embeds the payer
+	/// [`Nonce`]), so no externally-held nonce or payment id is required. In the common
+	/// proof-of-payment flow, callers can use [`PaidBolt12Invoice::prove_payer_derived`].
+	///
+	/// [`Offer::request_invoice`]: crate::offers::offer::Offer::request_invoice
+	/// [`OfferBuilder::deriving_signing_pubkey`]: crate::offers::offer::OfferBuilder::deriving_signing_pubkey
+	/// [`RefundBuilder::deriving_signing_pubkey`]: crate::offers::refund::RefundBuilder::deriving_signing_pubkey
+	/// [`PaidBolt12Invoice::prove_payer_derived`]: crate::offers::payer_proof::PaidBolt12Invoice::prove_payer_derived
+	/// [`Nonce`]: crate::offers::nonce::Nonce
+	pub fn derive_payer_signing_keys(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<bitcoin::secp256k1::Keypair, crate::LdkError> {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.verify_using_payer_data(payment_id, { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
+		let mut ret = this_lock.derive_payer_signing_keys(&*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

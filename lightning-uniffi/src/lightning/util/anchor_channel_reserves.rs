@@ -135,7 +135,7 @@ pub fn get_reserve_per_channel(context: std::sync::Arc<crate::lightning::util::a
 /// Calculates the number of anchor channels that can be supported by the reserve provided
 /// by `utxos`.
 #[uniffi::export]
-pub fn get_supportable_anchor_channels(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>, utxos: Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>>) -> u64 {
+pub fn get_supportable_anchor_channels(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>, utxos: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Utxo>>) -> u64 {
 	let mut ret = lightning::util::anchor_channel_reserves::get_supportable_anchor_channels(&*context.inner.read().unwrap(), &utxos.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..]);
 	ret
 }
@@ -150,7 +150,7 @@ pub fn get_supportable_anchor_channels(context: std::sync::Arc<crate::lightning:
 /// [ChannelManager::create_channel]: crate::ln::channelmanager::ChannelManager::create_channel
 /// [Event::OpenChannelRequest]: crate::events::Event::OpenChannelRequest
 #[uniffi::export]
-pub fn can_support_additional_anchor_channel(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>, utxos: Vec<std::sync::Arc<crate::lightning::events::bump_transaction::Utxo>>, a_channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>) -> bool {
+pub fn can_support_additional_anchor_channel(context: std::sync::Arc<crate::lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>, utxos: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Utxo>>, a_channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>) -> bool {
 	let mut ret = lightning::util::anchor_channel_reserves::can_support_additional_anchor_channel(&*context.inner.read().unwrap(), &utxos.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], std::sync::Arc::clone(&a_channel_manager.inner), std::sync::Arc::clone(&chain_monitor.inner));
 	ret
 }

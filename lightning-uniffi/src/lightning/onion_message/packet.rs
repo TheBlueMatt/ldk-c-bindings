@@ -93,7 +93,7 @@ pub enum ParsedOnionMessageContents {
 	/// A message requesting or providing a DNSSEC proof
 	DNSResolver(crate::lightning::onion_message::dns_resolution::DNSResolverMessage),
 	/// A custom onion message specified by the user.
-	Custom(std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>),
+	Custom(Option<std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>>),
 }
 impl ParsedOnionMessageContents {
 	#[allow(unused)]
@@ -102,7 +102,7 @@ impl ParsedOnionMessageContents {
 			lightning::onion_message::packet::ParsedOnionMessageContents::Offers(orig_a, ..) => ParsedOnionMessageContents::Offers(crate::lightning::onion_message::offers::OffersMessage::from_native(orig_a)),
 			lightning::onion_message::packet::ParsedOnionMessageContents::AsyncPayments(orig_a, ..) => ParsedOnionMessageContents::AsyncPayments(crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(orig_a)),
 			lightning::onion_message::packet::ParsedOnionMessageContents::DNSResolver(orig_a, ..) => ParsedOnionMessageContents::DNSResolver(crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(orig_a)),
-			lightning::onion_message::packet::ParsedOnionMessageContents::Custom(orig_a, ..) => ParsedOnionMessageContents::Custom(std::sync::Arc::clone(&orig_a.inner)),
+			lightning::onion_message::packet::ParsedOnionMessageContents::Custom(orig_a, ..) => ParsedOnionMessageContents::Custom(Some(std::sync::Arc::clone(&orig_a.inner))),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of ParsedOnionMessageContents are mapped"),
 		}
@@ -113,7 +113,7 @@ impl ParsedOnionMessageContents {
 			ParsedOnionMessageContents::Offers(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::Offers(orig_a.into_native()),
 			ParsedOnionMessageContents::AsyncPayments(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::AsyncPayments(orig_a.into_native()),
 			ParsedOnionMessageContents::DNSResolver(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::DNSResolver(orig_a.into_native()),
-			ParsedOnionMessageContents::Custom(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::Custom(crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: orig_a }),
+			ParsedOnionMessageContents::Custom(orig_a) => lightning::onion_message::packet::ParsedOnionMessageContents::Custom(crate::lightning::onion_message::packet::OnionMessageContentsAdapter { inner: orig_a.unwrap_or_else(|| std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlcAsOnionMessageContents { inner: std::sync::RwLock::new(lightning::onion_message::async_payments::ReleaseHeldHtlc {}) }) as std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>) }),
 		}
 	}
 }

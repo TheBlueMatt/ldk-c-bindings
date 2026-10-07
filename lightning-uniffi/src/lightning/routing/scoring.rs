@@ -239,7 +239,7 @@ impl ScoreUpdate for FixedPenaltyScorer {
 #[derive(uniffi::Object)]
 pub struct ProbabilisticScorer {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>>,
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>>,
 }
 #[uniffi::export]
 impl ProbabilisticScorer {
@@ -251,8 +251,8 @@ impl ProbabilisticScorer {
 	/// additional arguments its deserialization requires.
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, arg_b: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, arg_c: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<Self, crate::LdkError> {
-		let args = ({ let inner_lock = arg_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&arg_b.inner), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: arg_c }));
-		match <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>> as lightning::util::ser::ReadableArgs<(lightning::routing::scoring::ProbabilisticScoringDecayParameters, std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>)>>::read(&mut &ser[..], args) {
+		let args = ({ let inner_lock = arg_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&arg_b.inner), crate::lightning::util::logger::LoggerAdapter { inner: arg_c });
+		match <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> as lightning::util::ser::ReadableArgs<(lightning::routing::scoring::ProbabilisticScoringDecayParameters, std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter)>>::read(&mut &ser[..], args) {
 			Ok(res) => Ok(Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(res)) }),
 			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
 		}
@@ -261,7 +261,7 @@ impl ProbabilisticScorer {
 	/// through a network graph.
 	#[uniffi::constructor]
 	pub fn new(decay_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>::new({ let inner_lock = decay_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&network_graph.inner), std::sync::Arc::new(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		let mut ret = <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>::new({ let inner_lock = decay_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&network_graph.inner), crate::lightning::util::logger::LoggerAdapter { inner: logger });
 		Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(ret)) }
 	}
 	/// Dump the contents of this scorer into the configured logger.
@@ -312,6 +312,9 @@ impl ProbabilisticScorer {
 	/// with `scid` towards the given `target` node, based on the historical estimated liquidity
 	/// bounds.
 	///
+	/// Note that probabilities for paths which are highly unlikely to succeed, but not impossible
+	/// are capped to a lower-bound of [`PROB_LOWER_BOUND`].
+	///
 	/// Returns `None` if:
 	///  - the given channel is not in the network graph, the provided `target` is not a party to
 	///    the channel, or we don't have forwarding parameters for either direction in the channel.
@@ -328,6 +331,9 @@ impl ProbabilisticScorer {
 	}
 	/// Query the probability of payment success sending the given `amount_msat` over the channel
 	/// with `scid` towards the given `target` node, based on the live estimated liquidity bounds.
+	///
+	/// Note that probabilities for paths which are highly unlikely to succeed, but not impossible
+	/// are capped to a lower-bound of [`PROB_LOWER_BOUND`].
 	///
 	/// This will return `Some` for any channel which is present in the [`NetworkGraph`], including
 	/// if we have no bound information beside the channel's capacity.
@@ -423,7 +429,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (implying scaling all estimated probabilities down by a factor of ~79%) resulted in the
 	/// most accurate total success probabilities.
 	///
-	/// Default value: 1,024 msat (i.e. we're willing to pay 1 sat to avoid each additional hop).
+	/// Default value: 5,120 msat (i.e. we're willing to pay 5.12 sats to avoid each additional hop).
 	///
 	/// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
 	pub fn get_base_penalty_msat(&self) -> u64 {
@@ -437,7 +443,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (implying scaling all estimated probabilities down by a factor of ~79%) resulted in the
 	/// most accurate total success probabilities.
 	///
-	/// Default value: 1,024 msat (i.e. we're willing to pay 1 sat to avoid each additional hop).
+	/// Default value: 5,120 msat (i.e. we're willing to pay 5.12 sats to avoid each additional hop).
 	///
 	/// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
 	pub fn set_base_penalty_msat(&self, val: u64) {
@@ -457,8 +463,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// probabilities down by a factor of ~79%) resulted in the most accurate total success
 	/// probabilities.
 	///
-	/// Default value: 131,072 msat (i.e. we're willing to pay 0.125bps to avoid each additional
-	///                              hop).
+	/// Default value: 655,360 msat (i.e. we're willing to pay roughly 6.1 basis points to avoid
+	///                              each additional hop).
 	///
 	/// [`base_penalty_msat`]: Self::base_penalty_msat
 	///
@@ -482,8 +488,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// probabilities down by a factor of ~79%) resulted in the most accurate total success
 	/// probabilities.
 	///
-	/// Default value: 131,072 msat (i.e. we're willing to pay 0.125bps to avoid each additional
-	///                              hop).
+	/// Default value: 655,360 msat (i.e. we're willing to pay roughly 6.1 basis points to avoid
+	///                              each additional hop).
 	///
 	/// [`base_penalty_msat`]: Self::base_penalty_msat
 	///
@@ -582,8 +588,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// track which of several buckets those bounds fall into, exponentially decaying the
 	/// probability of each bucket as new samples are added.
 	///
-	/// Default value: 10,000 msat (i.e. willing to pay 1 sat to avoid an 80% probability channel,
-	///                            or 6 sats to avoid a 25% probability channel).
+	/// Default value: 50,000 msat (i.e. willing to pay 5 sats to avoid an 80% probability channel,
+	///                            or 30 sats to avoid a 25% probability channel).
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
@@ -603,8 +609,8 @@ impl ProbabilisticScoringFeeParameters {
 	/// track which of several buckets those bounds fall into, exponentially decaying the
 	/// probability of each bucket as new samples are added.
 	///
-	/// Default value: 10,000 msat (i.e. willing to pay 1 sat to avoid an 80% probability channel,
-	///                            or 6 sats to avoid a 25% probability channel).
+	/// Default value: 50,000 msat (i.e. willing to pay 5 sats to avoid an 80% probability channel,
+	///                            or 30 sats to avoid a 25% probability channel).
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
@@ -655,7 +661,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// as this makes balance discovery attacks harder to execute, thereby creating an incentive
 	/// to restrict `htlc_maximum_msat` and improve privacy.
 	///
-	/// Default value: 250 msat
+	/// Default value: 1,250 msat
 	pub fn get_anti_probing_penalty_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &inner_lock.anti_probing_penalty_msat;
@@ -667,7 +673,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// as this makes balance discovery attacks harder to execute, thereby creating an incentive
 	/// to restrict `htlc_maximum_msat` and improve privacy.
 	///
-	/// Default value: 250 msat
+	/// Default value: 1,250 msat
 	pub fn set_anti_probing_penalty_msat(&self, val: u64) {
 		self.inner.write().unwrap().anti_probing_penalty_msat = val;
 	}
@@ -958,7 +964,7 @@ impl ProbabilisticScoringDecayParameters {
 #[derive(uniffi::Object)]
 pub struct CombinedScorer {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>, std::sync::Arc<crate::lightning::util::logger::LoggerAdapter>>>,
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>,
 }
 #[uniffi::export]
 impl CombinedScorer {

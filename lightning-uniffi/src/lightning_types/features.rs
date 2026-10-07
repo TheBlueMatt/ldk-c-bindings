@@ -88,6 +88,9 @@
 //!   vulnerable (see this
 //!   [mailing list post](https://lists.linuxfoundation.org/pipermail/lightning-dev/2020-September/002796.html)
 //!   for more information).
+//! - `AnchorZeroFeeCommitmentsStaging` - this is equivalent to `ZeroFeeCommitments` but was used
+//!   prior to spec finalization. New channels cannot be established with this feature but existing
+//!   channels of this type can be read and are silently converted to `ZeroFeeCommitments`.
 //!
 //! [BOLT #9]: https://github.com/lightning/bolts/blob/master/09-features.md
 
@@ -720,6 +723,36 @@ impl InitFeatures {
 		ret
 	}
 	/// Set this feature as optional.
+	pub fn set_anchor_zero_fee_commitments_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchor_zero_fee_commitments_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchor_zero_fee_commitments(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Set this feature as optional.
 	pub fn set_provide_storage_optional(&self) {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_provide_storage_optional();
@@ -900,63 +933,33 @@ impl InitFeatures {
 		ret
 	}
 	/// Set this feature as optional.
-	pub fn set_splicing_production_optional(&self) {
+	pub fn set_splicing_optional(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_production_optional();
+		let mut ret = this_lock.set_splicing_optional();
 		ret
 	}
 	/// Set this feature as required.
-	pub fn set_splicing_production_required(&self) {
+	pub fn set_splicing_required(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_production_required();
+		let mut ret = this_lock.set_splicing_required();
 		ret
 	}
 	/// Unsets this feature.
-	pub fn clear_splicing_production(&self) {
+	pub fn clear_splicing(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.clear_splicing_production();
+		let mut ret = this_lock.clear_splicing();
 		ret
 	}
 	/// Checks if this feature is supported.
-	pub fn supports_splicing_production(&self) -> bool {
+	pub fn supports_splicing(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.supports_splicing_production();
+		let mut ret = this_lock.supports_splicing();
 		ret
 	}
 	/// Checks if this feature is required.
-	pub fn requires_splicing_production(&self) -> bool {
+	pub fn requires_splicing(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.requires_splicing_production();
-		ret
-	}
-	/// Set this feature as optional.
-	pub fn set_anchor_zero_fee_commitments_optional(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
-		ret
-	}
-	/// Set this feature as required.
-	pub fn set_anchor_zero_fee_commitments_required(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
-		ret
-	}
-	/// Unsets this feature.
-	pub fn clear_anchor_zero_fee_commitments(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
-		ret
-	}
-	/// Checks if this feature is supported.
-	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
-		ret
-	}
-	/// Checks if this feature is required.
-	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		let mut ret = this_lock.requires_splicing();
 		ret
 	}
 	/// Set this feature as optional.
@@ -987,36 +990,6 @@ impl InitFeatures {
 	pub fn requires_htlc_hold(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.requires_htlc_hold();
-		ret
-	}
-	/// Set this feature as optional.
-	pub fn set_splicing_optional(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_optional();
-		ret
-	}
-	/// Set this feature as required.
-	pub fn set_splicing_required(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_required();
-		ret
-	}
-	/// Unsets this feature.
-	pub fn clear_splicing(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.clear_splicing();
-		ret
-	}
-	/// Checks if this feature is supported.
-	pub fn supports_splicing(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.supports_splicing();
-		ret
-	}
-	/// Checks if this feature is required.
-	pub fn requires_splicing(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.requires_splicing();
 		ret
 	}
 }
@@ -1626,6 +1599,36 @@ impl NodeFeatures {
 		ret
 	}
 	/// Set this feature as optional.
+	pub fn set_anchor_zero_fee_commitments_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchor_zero_fee_commitments_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchor_zero_fee_commitments(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Set this feature as optional.
 	pub fn set_provide_storage_optional(&self) {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_provide_storage_optional();
@@ -1836,63 +1839,33 @@ impl NodeFeatures {
 		ret
 	}
 	/// Set this feature as optional.
-	pub fn set_splicing_production_optional(&self) {
+	pub fn set_splicing_optional(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_production_optional();
+		let mut ret = this_lock.set_splicing_optional();
 		ret
 	}
 	/// Set this feature as required.
-	pub fn set_splicing_production_required(&self) {
+	pub fn set_splicing_required(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_production_required();
+		let mut ret = this_lock.set_splicing_required();
 		ret
 	}
 	/// Unsets this feature.
-	pub fn clear_splicing_production(&self) {
+	pub fn clear_splicing(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.clear_splicing_production();
+		let mut ret = this_lock.clear_splicing();
 		ret
 	}
 	/// Checks if this feature is supported.
-	pub fn supports_splicing_production(&self) -> bool {
+	pub fn supports_splicing(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.supports_splicing_production();
+		let mut ret = this_lock.supports_splicing();
 		ret
 	}
 	/// Checks if this feature is required.
-	pub fn requires_splicing_production(&self) -> bool {
+	pub fn requires_splicing(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.requires_splicing_production();
-		ret
-	}
-	/// Set this feature as optional.
-	pub fn set_anchor_zero_fee_commitments_optional(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
-		ret
-	}
-	/// Set this feature as required.
-	pub fn set_anchor_zero_fee_commitments_required(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
-		ret
-	}
-	/// Unsets this feature.
-	pub fn clear_anchor_zero_fee_commitments(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
-		ret
-	}
-	/// Checks if this feature is supported.
-	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
-		ret
-	}
-	/// Checks if this feature is required.
-	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		let mut ret = this_lock.requires_splicing();
 		ret
 	}
 	/// Set this feature as optional.
@@ -1923,36 +1896,6 @@ impl NodeFeatures {
 	pub fn requires_htlc_hold(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.requires_htlc_hold();
-		ret
-	}
-	/// Set this feature as optional.
-	pub fn set_splicing_optional(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_optional();
-		ret
-	}
-	/// Set this feature as required.
-	pub fn set_splicing_required(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_splicing_required();
-		ret
-	}
-	/// Unsets this feature.
-	pub fn clear_splicing(&self) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.clear_splicing();
-		ret
-	}
-	/// Checks if this feature is supported.
-	pub fn supports_splicing(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.supports_splicing();
-		ret
-	}
-	/// Checks if this feature is required.
-	pub fn requires_splicing(&self) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.requires_splicing();
 		ret
 	}
 	/// Set this feature as optional.
@@ -3213,6 +3156,36 @@ impl ChannelTypeFeatures {
 		ret
 	}
 	/// Set this feature as optional.
+	pub fn set_anchor_zero_fee_commitments_optional(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
+		ret
+	}
+	/// Set this feature as required.
+	pub fn set_anchor_zero_fee_commitments_required(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
+		ret
+	}
+	/// Unsets this feature.
+	pub fn clear_anchor_zero_fee_commitments(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is supported.
+	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Checks if this feature is required.
+	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		ret
+	}
+	/// Set this feature as optional.
 	pub fn set_scid_privacy_optional(&self) {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_scid_privacy_optional();
@@ -3273,33 +3246,33 @@ impl ChannelTypeFeatures {
 		ret
 	}
 	/// Set this feature as optional.
-	pub fn set_anchor_zero_fee_commitments_optional(&self) {
+	pub fn set_anchor_zero_fee_commitments_staging_optional(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_anchor_zero_fee_commitments_optional();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_staging_optional();
 		ret
 	}
 	/// Set this feature as required.
-	pub fn set_anchor_zero_fee_commitments_required(&self) {
+	pub fn set_anchor_zero_fee_commitments_staging_required(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.set_anchor_zero_fee_commitments_required();
+		let mut ret = this_lock.set_anchor_zero_fee_commitments_staging_required();
 		ret
 	}
 	/// Unsets this feature.
-	pub fn clear_anchor_zero_fee_commitments(&self) {
+	pub fn clear_anchor_zero_fee_commitments_staging(&self) {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.clear_anchor_zero_fee_commitments();
+		let mut ret = this_lock.clear_anchor_zero_fee_commitments_staging();
 		ret
 	}
 	/// Checks if this feature is supported.
-	pub fn supports_anchor_zero_fee_commitments(&self) -> bool {
+	pub fn supports_anchor_zero_fee_commitments_staging(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.supports_anchor_zero_fee_commitments();
+		let mut ret = this_lock.supports_anchor_zero_fee_commitments_staging();
 		ret
 	}
 	/// Checks if this feature is required.
-	pub fn requires_anchor_zero_fee_commitments(&self) -> bool {
+	pub fn requires_anchor_zero_fee_commitments_staging(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.requires_anchor_zero_fee_commitments();
+		let mut ret = this_lock.requires_anchor_zero_fee_commitments_staging();
 		ret
 	}
 }
