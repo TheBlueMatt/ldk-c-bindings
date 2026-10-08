@@ -1585,7 +1585,10 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 									}
 									if m.sig.asyncness.is_some() { continue; }
 									let mut meth_gen_types = gen_types.push_ctx();
-									if !meth_gen_types.learn_generics(&m.sig.generics, types) { panic!("learn_generics failed for method {}", m.sig.ident); }
+									if !meth_gen_types.learn_generics(&m.sig.generics, types) {
+										eprintln!("Skipping {}::{} as its generic parameters are bounded by unmappable traits", ident, m.sig.ident);
+										continue;
+									}
 									if m.defaultness.is_some() { unimplemented!(); }
 									writeln_fn_docs(w, &m.attrs, "", types, Some(&meth_gen_types), m.sig.inputs.iter(), &m.sig.output);
 									if let syn::ReturnType::Type(_, _) = &m.sig.output {
@@ -1691,7 +1694,13 @@ fn create_alias_for_impl<F: FnMut(syn::ItemImpl, &mut TypeResolver)>(resolved_pa
 						'bounds_check: for bound in type_param.bounds.iter() {
 							if let syn::TypeParamBound::Trait(trait_bound) = bound {
 								if let syn::PathArguments::AngleBracketed(ref t) = &arguments {
-									assert!(idx < t.args.len());
+									// Impls with parameters beyond the alias' arguments (eg
+									// `impl<T, Rhs: Borrow<Self>> BitOrAssign<Rhs> for Features<T>`)
+									// cannot be instantiated for the alias
+									if idx >= t.args.len() {
+										eprintln!("Skipping impl on {} as it has generic parameters beyond the alias' arguments", alias_resolved);
+										continue 'alias_impls;
+									}
 									if let syn::GenericArgument::Type(syn::Type::Path(p)) = &t.args[idx] {
 										let generic_bound = types.maybe_resolve_path(&trait_bound.path, None)
 											.unwrap_or_else(|| format!("{}::{}", types.module_path, single_ident_generic_path_to_ident(&trait_bound.path).unwrap()));

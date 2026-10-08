@@ -248,6 +248,10 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 			match generic {
 				syn::GenericParam::Type(type_param) => {
 					let mut non_lifetimes_processed = false;
+					// A parameter bounded only by traits we cannot even resolve (eg
+					// `T: AsRef<PushBytes>`) cannot be mapped at all
+					let mut understood = false;
+					let mut unresolved = false;
 					'bound_loop: for bound in type_param.bounds.iter() {
 						if let syn::TypeParamBound::Trait(trait_bound) = bound {
 							if let Some(ident) = single_ident_generic_path_to_ident(&trait_bound.path) {
@@ -257,6 +261,7 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 
 							assert_simple_bound(&trait_bound);
 							if let Some(path) = types.maybe_resolve_path(&trait_bound.path, None) {
+								understood = true;
 								if types.skip_path(&path) { continue; }
 								if path == "Sized" { continue; }
 								if path == "core::fmt::Debug" {
@@ -303,8 +308,13 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 										new_typed_generics.insert(&type_param.ident, None);
 									}
 								}
+							} else {
+								unresolved = true;
 							}
 						}
+					}
+					if unresolved && !understood {
+						return false;
 					}
 					if let Some(default) = type_param.default.as_ref() {
 						assert!(type_param.bounds.is_empty());
