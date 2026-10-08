@@ -1183,6 +1183,15 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 		Self { module_path, types, crate_types }
 	}
 
+	/// Returns true if the given (resolved) path is a non-exported trait with exactly one
+	/// (opaque) implementor, which is mapped as that implementor (eg AOnionMessenger as
+	/// OnionMessenger, see write_rust_path), passed by value like a trait struct.
+	pub fn is_single_implementor_trait(&self, resolved: &str) -> bool {
+		self.crate_types.traits.get(resolved).is_none() &&
+			self.crate_types.traits_impld.get(resolved).map(|impls|
+				impls.len() == 1 && self.crate_types.opaques.contains_key(&impls[0])).unwrap_or(false)
+	}
+
 	/// Returns the length of an array type as decimal digits: a literal, or a well-known
 	/// constant (see well_known_array_len_const).
 	pub fn array_len(&self, a: &syn::TypeArray, generics: Option<&GenericTypes>) -> String {
@@ -2830,11 +2839,11 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					if let syn::Type::Reference(t) = ty {
 						if let syn::Type::Path(p) = &*t.elem {
 							let resolved = self.resolve_path(&p.path, generics);
-							(self.c_type_has_inner_from_path(&resolved), self.crate_types.traits.get(&resolved).is_some())
+							(self.c_type_has_inner_from_path(&resolved), self.crate_types.traits.get(&resolved).is_some() || self.is_single_implementor_trait(&resolved))
 						} else { (false, false) }
 					} else if let syn::Type::Path(p) = ty {
 						let resolved = self.resolve_path(&p.path, generics);
-						(self.c_type_has_inner_from_path(&resolved), self.crate_types.traits.get(&resolved).is_some())
+						(self.c_type_has_inner_from_path(&resolved), self.crate_types.traits.get(&resolved).is_some() || self.is_single_implementor_trait(&resolved))
 					} else { (false, false) }
 				} else { (true, false) };
 
@@ -3148,9 +3157,12 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					let resolved = self.resolve_path(&p_arg.path, generics);
 					// (Mirrored enums are converted into a temporary which the reference
 					// borrows, see the `_base`/ref-map handling in convert_container)
+					// (Non-exported traits with a single opaque implementor, eg AOnionMessenger,
+					// map as that implementor, see write_rust_path)
 					assert!(self.crate_types.opaques.get(&resolved).is_some() ||
 							self.crate_types.traits.get(&resolved).is_some() ||
 							self.crate_types.mirrored_enums.get(&resolved).is_some() ||
+							self.is_single_implementor_trait(&resolved) ||
 							self.c_type_from_path(&resolved, true, true).is_some(), "Template generics should be opaque or have a predefined mapping");
 				} else { unimplemented!(); }
 			} else if let syn::Type::Path(p_arg) = t {
