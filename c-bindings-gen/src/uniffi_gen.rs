@@ -2225,8 +2225,9 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 /// A substitution for a generic type parameter of a mapped generic type.
 #[derive(Clone)]
 pub enum ParamSubst {
-	/// The parameter is a Deref to a mapped trait, substituted with an Arc of the trait's
-	/// adapter struct. Contains the (resolved) path of the mapped trait.
+	/// The parameter is a Deref to a mapped trait, substituted with the trait's adapter struct
+	/// (which derefs to itself, like the C bindings' trait structs). Contains the (resolved)
+	/// path of the mapped trait.
 	TraitAdapter(String),
 	/// The parameter is a Deref to (a concrete instantiation of) another mapped generic type,
 	/// substituted with an Arc of what the object's wrapper holds (the native instantiation,
@@ -2259,12 +2260,15 @@ impl ParamSubst {
 	/// The concrete native type substituted for the generic parameter
 	fn native_ty(&self) -> String {
 		match self {
-			ParamSubst::TraitAdapter(trait_path)|ParamSubst::TraitAdapterOrEmpty(trait_path, _, _) =>
-				format!("std::sync::Arc<crate::{}>", adapter_path(trait_path)),
-			ParamSubst::SharedObjParam(_, instantiation) =>
-				format!("std::sync::Arc<{}>", instantiation),
+			// (Adapters deref to themselves, so are substituted by value for Deref-bound and
+			// directly-bound parameters alike, keeping instantiations consistent between the
+			// two bounding styles - eg NetworkGraph<L: Logger> inside G: Deref<Target =
+			// NetworkGraph<L>> with L: Deref)
+			ParamSubst::TraitAdapter(trait_path)|ParamSubst::TraitAdapterOrEmpty(trait_path, _, _)|
 			ParamSubst::DirectAdapter(trait_path)|ParamSubst::DirectAdapterOrEmpty(trait_path, _, _) =>
 				format!("crate::{}", adapter_path(trait_path)),
+			ParamSubst::SharedObjParam(_, instantiation) =>
+				format!("std::sync::Arc<{}>", instantiation),
 			ParamSubst::EmptyArc(path, _) => format!("std::sync::Arc<{}>", path),
 		}
 	}
@@ -2358,10 +2362,8 @@ impl ParamSubst {
 	/// Like field_ref_conv, for an owned native value
 	fn field_owned_conv(&self, expr: &str) -> String {
 		match self {
-			ParamSubst::TraitAdapter(_) => format!("std::sync::Arc::clone(&{}.inner)", expr),
-			ParamSubst::DirectAdapter(_) => format!("{}.inner", expr),
-			ParamSubst::TraitAdapterOrEmpty(_, _, _) => format!("Some(std::sync::Arc::clone(&{}.inner))", expr),
-			ParamSubst::DirectAdapterOrEmpty(_, _, _) => format!("Some({}.inner)", expr),
+			ParamSubst::TraitAdapter(_)|ParamSubst::DirectAdapter(_) => format!("{}.inner", expr),
+			ParamSubst::TraitAdapterOrEmpty(_, _, _)|ParamSubst::DirectAdapterOrEmpty(_, _, _) => format!("Some({}.inner)", expr),
 			ParamSubst::SharedObjParam(path, _) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, expr),
 			ParamSubst::EmptyArc(path, suffix) =>
 				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
@@ -2378,17 +2380,12 @@ impl ParamSubst {
 	/// An expression converting the owned uniffi argument `arg` into the native parameter type
 	fn arg_conv_expr(&self, arg: &str) -> String {
 		match self {
-			ParamSubst::TraitAdapter(trait_path) =>
-				format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", adapter_path(trait_path), arg),
 			ParamSubst::SharedObjParam(_, _) => format!("std::sync::Arc::clone(&{}.inner)", arg),
-			ParamSubst::DirectAdapter(trait_path) =>
+			ParamSubst::TraitAdapter(trait_path)|ParamSubst::DirectAdapter(trait_path) =>
 				format!("crate::{} {{ inner: {} }}", adapter_path(trait_path), arg),
 			// The passed object is only witness to the (stateless) implementor's use - a fresh
 			// instance is constructed for the native side
-			ParamSubst::TraitAdapterOrEmpty(trait_path, empty_path, suffix) =>
-				format!("std::sync::Arc::new(crate::{} {{ inner: {}.unwrap_or_else(|| std::sync::Arc::new(crate::{}As{} {{ inner: std::sync::RwLock::new({}{}) }}) as std::sync::Arc<dyn crate::{}>) }})",
-					adapter_path(trait_path), arg, empty_path, trait_path.rsplitn(2, "::").next().unwrap(), empty_path, suffix, trait_path),
-			ParamSubst::DirectAdapterOrEmpty(trait_path, empty_path, suffix) =>
+			ParamSubst::TraitAdapterOrEmpty(trait_path, empty_path, suffix)|ParamSubst::DirectAdapterOrEmpty(trait_path, empty_path, suffix) =>
 				format!("crate::{} {{ inner: {}.unwrap_or_else(|| std::sync::Arc::new(crate::{}As{} {{ inner: std::sync::RwLock::new({}{}) }}) as std::sync::Arc<dyn crate::{}>) }}",
 					adapter_path(trait_path), arg, empty_path, trait_path.rsplitn(2, "::").next().unwrap(), empty_path, suffix, trait_path),
 			ParamSubst::EmptyArc(path, suffix) =>
@@ -5473,34 +5470,72 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 	writeln!(w, "\t/// The underlying implementation").unwrap();
 	writeln!(w, "\tpub inner: std::sync::Arc<dyn {}>,", trait_name).unwrap();
 	writeln!(w, "}}").unwrap();
+	// Like the C bindings' trait structs, adapters are substituted by value for parameters
+	// bounded through `Deref` as well as for those bounded directly by the trait, keeping the
+	// two bounding styles' instantiations consistent (eg `NetworkGraph<L: Logger>` used inside
+	// `G: Deref<Target = NetworkGraph<L>>` with `L: Deref, L::Target: Logger`). The adapter
+	// derefs to a transparent `*Ref` newtype which carries the native trait impl - for traits
+	// which upstream blanket-implements for any `Deref` to an implementor, the adapter gets
+	// its own impl through that blanket impl (and defining one directly would conflict).
+	writeln!(w, "/// Transparent view through which [`{}Adapter`] implements the native trait for", trait_name).unwrap();
+	writeln!(w, "/// parameters bounded via `Deref`.").unwrap();
+	writeln!(w, "#[repr(transparent)]").unwrap();
+	writeln!(w, "pub struct {}AdapterRef({}Adapter);", trait_name, trait_name).unwrap();
+	writeln!(w, "impl core::ops::Deref for {}Adapter {{", trait_name).unwrap();
+	writeln!(w, "\ttype Target = {}AdapterRef;", trait_name).unwrap();
+	writeln!(w, "\tfn deref(&self) -> &{}AdapterRef {{", trait_name).unwrap();
+	writeln!(w, "\t\t// SAFETY: {}AdapterRef is a repr(transparent) wrapper around {}Adapter", trait_name, trait_name).unwrap();
+	writeln!(w, "\t\tunsafe {{ &*(self as *const {}Adapter as *const {}AdapterRef) }}", trait_name, trait_name).unwrap();
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "}}").unwrap();
+	// The `*Ref` view carries the same marker supertrait impls as the adapter, as the native
+	// trait's supertrait bounds apply to it too
+	writeln!(w, "impl Clone for {}AdapterRef {{", trait_name).unwrap();
+	writeln!(w, "\tfn clone(&self) -> Self {{ {}AdapterRef(self.0.clone()) }}", trait_name).unwrap();
+	writeln!(w, "}}").unwrap();
 	if mt.has_debug {
-		writeln!(w, "impl core::fmt::Debug for {}Adapter {{", trait_name).unwrap();
-		writeln!(w, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
-		writeln!(w, "\t\tf.write_str(\"{}Adapter\")", trait_name).unwrap();
-		writeln!(w, "\t}}").unwrap();
-		writeln!(w, "}}").unwrap();
+		for self_ty in [format!("{}Adapter", trait_name), format!("{}AdapterRef", trait_name)] {
+			writeln!(w, "impl core::fmt::Debug for {} {{", self_ty).unwrap();
+			writeln!(w, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
+			writeln!(w, "\t\tf.write_str(\"{}Adapter\")", trait_name).unwrap();
+			writeln!(w, "\t}}").unwrap();
+			writeln!(w, "}}").unwrap();
+		}
 	}
 	if mt.has_eq {
 		writeln!(w, "impl core::cmp::PartialEq for {}Adapter {{", trait_name).unwrap();
 		writeln!(w, "\tfn eq(&self, other: &Self) -> bool {{ self.inner.eq(std::sync::Arc::clone(&other.inner)) }}").unwrap();
 		writeln!(w, "}}").unwrap();
 		writeln!(w, "impl core::cmp::Eq for {}Adapter {{}}", trait_name).unwrap();
+		writeln!(w, "impl core::cmp::PartialEq for {}AdapterRef {{", trait_name).unwrap();
+		writeln!(w, "\tfn eq(&self, other: &Self) -> bool {{ self.0.eq(&other.0) }}").unwrap();
+		writeln!(w, "}}").unwrap();
+		writeln!(w, "impl core::cmp::Eq for {}AdapterRef {{}}", trait_name).unwrap();
 	}
 	if mt.has_hash {
 		writeln!(w, "impl core::hash::Hash for {}Adapter {{", trait_name).unwrap();
 		writeln!(w, "\tfn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {{ hasher.write_u64(self.inner.hash()) }}").unwrap();
 		writeln!(w, "}}").unwrap();
+		writeln!(w, "impl core::hash::Hash for {}AdapterRef {{", trait_name).unwrap();
+		writeln!(w, "\tfn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {{ self.0.hash(hasher) }}").unwrap();
+		writeln!(w, "}}").unwrap();
 	}
 	// The adapter implements each chain member's native trait separately (the flattened uniffi
-	// trait has no inheritance structure to mirror)
+	// trait has no inheritance structure to mirror), once for the `*Ref` view and, unless
+	// upstream's blanket `Deref` impl provides it, once for the adapter itself.
+	for (self_ty, inner_access, is_ref) in [
+		(format!("{}AdapterRef", trait_name), "self.0.inner", true),
+		(format!("{}Adapter", trait_name), "self.inner", false),
+	] {
 	for (chain_idx, (chain_path, _, _)) in mt.chain.iter().enumerate() {
+		if !is_ref && crate_types.is_deref_impld(chain_path) { continue; }
 		let is_root = chain_idx == mt.chain.len() - 1;
 		let native_impl_target = if is_root && !mt.subst_tys.is_empty() {
 			format!("{}<{}>", chain_path, mt.subst_tys.join(", "))
 		} else {
 			chain_path.clone()
 		};
-		writeln!(w, "impl {} for {}Adapter {{", native_impl_target, trait_name).unwrap();
+		writeln!(w, "impl {} for {} {{", native_impl_target, self_ty).unwrap();
 		for ((assoc_name, concrete), owner) in mt.assoc_substs.iter().zip(mt.assoc_owners.iter()) {
 			if owner == chain_path {
 				writeln!(w, "\ttype {} = {};", assoc_name, concrete).unwrap();
@@ -5517,7 +5552,7 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 				write!(w, " -> {}", ty).unwrap();
 			}
 			writeln!(w, " {{").unwrap();
-			write!(w, "\t\tlet mut ret = self.inner.{}(", uniffi_name).unwrap();
+			write!(w, "\t\tlet mut ret = {}.{}(", inner_access, uniffi_name).unwrap();
 			let mut first_arg = true;
 			for (arg_name, conv) in args.iter() {
 				if let TraitArgConv::SkipSecp(_) = conv { continue; }
@@ -5558,12 +5593,13 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		}
 		if is_root && mt.has_writeable {
 			writeln!(w, "}}").unwrap();
-			writeln!(w, "impl lightning::util::ser::Writeable for {}Adapter {{", trait_name).unwrap();
+			writeln!(w, "impl lightning::util::ser::Writeable for {} {{", self_ty).unwrap();
 			writeln!(w, "\tfn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {{").unwrap();
-			writeln!(w, "\t\tw.write_all(&self.inner.write())").unwrap();
+			writeln!(w, "\t\tw.write_all(&{}.write())", inner_access).unwrap();
 			writeln!(w, "\t}}").unwrap();
 		}
 		writeln!(w, "}}").unwrap();
+	}
 	}
 }
 
