@@ -390,6 +390,13 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 						if first_seg_self(&t.bounded_ty).is_some() && p.path.segments.len() == 1 { continue; }
 						if p.qself.is_some() { return false; }
 						if p.path.leading_colon.is_some() { return false; }
+						// Secp context bounds (`where T: Signing + Verification`) are skipped like
+						// their inline form, as context arguments are never passed to C
+						if p.path.segments.len() == 1 && !t.bounds.is_empty() && t.bounds.iter().all(|bound| match bound {
+							syn::TypeParamBound::Trait(tb) => types.maybe_resolve_path(&tb.path, None)
+								.map(|path| types.skip_path(&path)).unwrap_or(false),
+							syn::TypeParamBound::Lifetime(_) => true,
+						}) { continue; }
 						// Marker-only predicates on a parameter (eg ChannelMonitor's Clone impl's
 						// `where Signer: Clone`) don't affect how the parameter is mapped
 						if p.path.segments.len() == 1 && t.bounds.iter().all(|bound| match bound {

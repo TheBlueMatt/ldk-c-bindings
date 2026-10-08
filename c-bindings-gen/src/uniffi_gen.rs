@@ -435,13 +435,16 @@ fn is_secp_ctx_path(resolved: &str) -> bool {
 /// (empty for no generics). Returns None for any other generic parameters.
 fn secp_only_generics(generics: &syn::Generics, resolver: &ImportResolver) -> Option<String> {
 	let mut res = String::new();
+	// Bounds may also be given in the where clause (`where T: Signing + Verification`)
+	let where_bounds = where_param_bounds(generics);
 	for param in generics.params.iter() {
 		match param {
 			syn::GenericParam::Lifetime(_) => {},
 			syn::GenericParam::Type(tp) => {
-				if tp.bounds.is_empty() { return None; }
+				let extra = where_bounds.get(&format!("{}", tp.ident)).map(|v| &v[..]).unwrap_or(&[]);
+				if tp.bounds.is_empty() && extra.is_empty() { return None; }
 				let mut bounds = Vec::new();
-				for bound in tp.bounds.iter() {
+				for bound in tp.bounds.iter().chain(extra.iter()) {
 					if let syn::TypeParamBound::Trait(tr) = bound {
 						match resolver.maybe_resolve_path(&tr.path, None).as_deref() {
 							Some("bitcoin::secp256k1::Signing")|Some("secp256k1::Signing") =>
@@ -458,7 +461,31 @@ fn secp_only_generics(generics: &syn::Generics, resolver: &ImportResolver) -> Op
 			syn::GenericParam::Const(_) => return None,
 		}
 	}
+	if generics.where_clause.as_ref().map(|wc| wc.predicates.len()).unwrap_or(0) !=
+			where_bounds.values().map(|v| v.len()).sum::<usize>() {
+		return None;
+	}
 	Some(if res.is_empty() { res } else { format!("<{}>", res) })
+}
+
+/// The bounds given in a where clause directly on the generics' type parameters (`where T:
+/// Trait`), by parameter name
+fn where_param_bounds(generics: &syn::Generics) -> HashMap<String, Vec<syn::TypeParamBound>> {
+	let mut res: HashMap<String, Vec<syn::TypeParamBound>> = HashMap::new();
+	if let Some(wc) = &generics.where_clause {
+		for pred in wc.predicates.iter() {
+			if let syn::WherePredicate::Type(t) = pred {
+				if let syn::Type::Path(p) = &t.bounded_ty {
+					if let Some(ident) = p.path.get_ident() {
+						if generics.params.iter().any(|param| if let syn::GenericParam::Type(tp) = param { tp.ident == *ident } else { false }) {
+							res.entry(format!("{}", ident)).or_insert_with(Vec::new).extend(t.bounds.iter().cloned());
+						}
+					}
+				}
+			}
+		}
+	}
+	res
 }
 
 /// Resolves a trait bound (on a Deref target) to a parameter substitution: either the trait is
@@ -622,8 +649,11 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 		};
 		let param_name = format!("{}", type_param.ident);
 		// Parameters bounded only by secp context traits (eg BlindedMessagePath::new's T:
-		// secp256k1::Signing) need no substitution, as the context arguments are skipped
-		if !type_param.bounds.is_empty() && type_param.bounds.iter().all(|bound| match bound {
+		// secp256k1::Signing, inline or in the where clause) need no substitution, as the
+		// context arguments are skipped
+		let where_bounds = where_param_bounds(generics);
+		let extra_bounds = where_bounds.get(&param_name).map(|v| &v[..]).unwrap_or(&[]);
+		if (!type_param.bounds.is_empty() || !extra_bounds.is_empty()) && type_param.bounds.iter().chain(extra_bounds.iter()).all(|bound| match bound {
 			syn::TypeParamBound::Trait(tr) => resolver.maybe_resolve_path(&tr.path, None)
 				.map(|resolved| is_secp_ctx_bound(&resolved)).unwrap_or(false),
 			_ => false,
