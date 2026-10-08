@@ -1621,6 +1621,25 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 										continue;
 									}
 									if m.defaultness.is_some() { unimplemented!(); }
+									if is_mirrored_enum {
+										// Mirrored enums' variant constructors are named after the
+										// variants, so same-named accessors (eg PaidBolt12Invoice's
+										// bolt12_invoice) cannot be exported - the variants can be
+										// matched directly instead.
+										let name = format!("{}", m.sig.ident);
+										let variant_collision = types.crate_types.mirrored_enums.get(&resolved_path).map(|e|
+											e.variants.iter().any(|v| camel_to_snake_case(&format!("{}", v.ident)) == name)).unwrap_or(false);
+										if variant_collision {
+											eprintln!("Skipping {}::{} as it collides with the variant constructor of the same name", ident, name);
+											continue;
+										}
+										// Methods run on a temporary native value, so returns of
+										// lifetime-bound types (eg PrintableString) would dangle
+										if ret_holds_lifetime_type(&m.sig.output, types, Some(&meth_gen_types)) {
+											eprintln!("Skipping {}::{} as it returns a lifetime-bound type from a temporary", ident, name);
+											continue;
+										}
+									}
 									writeln_fn_docs(w, &m.attrs, "", types, Some(&meth_gen_types), m.sig.inputs.iter(), &m.sig.output);
 									if let syn::ReturnType::Type(_, _) = &m.sig.output {
 										writeln!(w, "#[must_use]").unwrap();
@@ -2635,6 +2654,29 @@ fn owned_ret_sig(sig: &syn::Signature) -> Option<(syn::Signature, &'static str)>
 	let mut new_sig = sig.clone();
 	new_sig.output = syn::ReturnType::Type(Default::default(), Box::new(new_ty));
 	Some((new_sig, suffix))
+}
+
+/// Returns true if the given return type is (or wraps in an Option) a mapped type with
+/// lifetime parameters (eg `Option<PrintableString<'_>>`), which borrows from the receiver.
+fn ret_holds_lifetime_type(output: &syn::ReturnType, types: &TypeResolver, generics: Option<&GenericTypes>) -> bool {
+	let mut ty = if let syn::ReturnType::Type(_, ty) = output { &**ty } else { return false };
+	if let syn::Type::Path(p) = ty {
+		if let Some(seg) = p.path.segments.last() {
+			if format!("{}", seg.ident) == "Option" {
+				if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+					if let Some(syn::GenericArgument::Type(inner)) = args.args.first() { ty = inner; }
+				}
+			}
+		}
+	}
+	if let syn::Type::Path(p) = ty {
+		if let Some(resolved) = types.maybe_resolve_path(&p.path, generics) {
+			if let Some((_, generics)) = types.crate_types.opaques.get(&resolved) {
+				return generics.params.iter().any(|param| if let syn::GenericParam::Lifetime(_) = param { true } else { false });
+			}
+		}
+	}
+	false
 }
 
 fn bound_is_clone(bound: &syn::TypeParamBound) -> bool {
