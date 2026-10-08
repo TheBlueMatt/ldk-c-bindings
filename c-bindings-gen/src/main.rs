@@ -246,35 +246,41 @@ fn is_type_unconstructable(path: &str) -> bool {
 // *******************************
 
 macro_rules! walk_supertraits { ($t: expr, $types: expr, ($( $($pat: pat)|* => $e: expr),*) ) => { {
-	if $t.colon_token.is_some() {
-		for st in $t.supertraits.iter() {
-			match st {
-				syn::TypeParamBound::Trait(supertrait) => {
-					if supertrait.paren_token.is_some() || supertrait.lifetimes.is_some() {
-						unimplemented!();
-					}
-					// First try to resolve path to find in-crate traits, but if that doesn't work
-					// assume its a prelude trait (eg Clone, etc) and just use the single ident.
-					let types_opt: Option<&TypeResolver> = $types;
-					if let Some(types) = types_opt {
-						if let Some(path) = types.maybe_resolve_path(&supertrait.path, None) {
-							let last_seg = supertrait.path.segments.iter().last().unwrap();
-							match (&path as &str, &last_seg.ident, &last_seg.arguments) {
-								$( $($pat)|* => $e, )*
-							}
-							continue;
-						}
-					}
-					if let Some(ident) = supertrait.path.get_ident() {
-						match (&format!("{}", ident) as &str, &ident, &syn::PathArguments::None) {
+	let types_opt: Option<&TypeResolver> = $types;
+	// Traits whose C structs must be Clone because the mapped code requires parameters bounded
+	// by them to be Clone are walked with a synthesized Clone supertrait (see
+	// CrateTypes::clone_required_traits)
+	let synthesized_clone: Option<syn::TypeParamBound> = match types_opt {
+		Some(types) if types.crate_types.trait_requires_clone(&*$t) => Some(syn::parse_quote!(Clone)),
+		_ => None,
+	};
+	let declared = if $t.colon_token.is_some() { Some($t.supertraits.iter()) } else { None };
+	for st in declared.into_iter().flatten().chain(synthesized_clone.iter()) {
+		match st {
+			syn::TypeParamBound::Trait(supertrait) => {
+				if supertrait.paren_token.is_some() || supertrait.lifetimes.is_some() {
+					unimplemented!();
+				}
+				// First try to resolve path to find in-crate traits, but if that doesn't work
+				// assume its a prelude trait (eg Clone, etc) and just use the single ident.
+				if let Some(types) = types_opt {
+					if let Some(path) = types.maybe_resolve_path(&supertrait.path, None) {
+						let last_seg = supertrait.path.segments.iter().last().unwrap();
+						match (&path as &str, &last_seg.ident, &last_seg.arguments) {
 							$( $($pat)|* => $e, )*
 						}
-					} else if types_opt.is_some() {
-						panic!("Supertrait unresolvable and not single-ident");
+						continue;
 					}
-				},
-				syn::TypeParamBound::Lifetime(_) => unimplemented!(),
-			}
+				}
+				if let Some(ident) = supertrait.path.get_ident() {
+					match (&format!("{}", ident) as &str, &ident, &syn::PathArguments::None) {
+						$( $($pat)|* => $e, )*
+					}
+				} else if types_opt.is_some() {
+					panic!("Supertrait unresolvable and not single-ident");
+				}
+			},
+			syn::TypeParamBound::Lifetime(_) => unimplemented!(),
 		}
 	}
 } } }
@@ -1205,8 +1211,14 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 						let mut requires_clone = false;
 						walk_supertraits!(trait_obj, Some(&trait_context_resolver), (
 							("Clone", _, _) => {
-								requires_clone = true;
-								writeln!(w, "\t\tcloned: Some({}_{}_cloned),", trait_obj.ident, ident).unwrap();
+								// (The trait struct borrows the object, so a non-clonable
+								// object's clones simply share that borrow)
+								if types.is_clonable(&format!("crate::{}", resolved_path)) {
+									requires_clone = true;
+									writeln!(w, "\t\tcloned: Some({}_{}_cloned),", trait_obj.ident, ident).unwrap();
+								} else {
+									writeln!(w, "\t\tcloned: None,").unwrap();
+								}
 							},
 							("Sync", _, _) => {}, ("Send", _, _) => {},
 							("std::marker::Sync", _, _) => {}, ("std::marker::Send", _, _) => {},
@@ -1230,7 +1242,11 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 											}
 										walk_supertraits!($supertrait_obj, Some(&$resolver), (
 											("Clone", _, _) => {
-												writeln!(w, "{}\tcloned: Some({}_{}_cloned),", $pfx, $supertrait_obj.ident, ident).unwrap();
+												if types.is_clonable(&format!("crate::{}", resolved_path)) {
+													writeln!(w, "{}\tcloned: Some({}_{}_cloned),", $pfx, $supertrait_obj.ident, ident).unwrap();
+												} else {
+													writeln!(w, "{}\tcloned: None,", $pfx).unwrap();
+												}
 											},
 											(_, _, _) => {}
 										) );
@@ -2547,9 +2563,116 @@ fn walk_ast_second_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 	}
 }
 
+fn bound_is_clone(bound: &syn::TypeParamBound) -> bool {
+	if let syn::TypeParamBound::Trait(t) = bound {
+		path_matches_nongeneric(&t.path, &["core", "clone", "Clone"]) || path_matches_nongeneric(&t.path, &["Clone"])
+	} else { false }
+}
+
+fn has_derive_clone(attrs: &[syn::Attribute]) -> bool {
+	attrs.iter().any(|attr| attr.path.is_ident("derive") && match attr.parse_meta() {
+		Ok(syn::Meta::List(l)) => l.nested.iter().any(|n|
+			if let syn::NestedMeta::Meta(syn::Meta::Path(p)) = n { p.is_ident("Clone") } else { false }),
+		_ => false,
+	})
+}
+
+/// Notes the traits whose C trait structs must be Clone because the given generics require
+/// parameters bounded by them to be Clone: all type parameters if `all_params` (ie for a
+/// `#[derive(Clone)]`), otherwise those bounded by `Clone` inline or in the where clause.
+/// `outer_generics` provides the bounds of enclosing (impl-level) parameters which a method's
+/// where clause may reference (eg `ChannelManager::new`'s `where L: Clone`). Parameters bounded
+/// through `Deref` count via their `P::Target: Trait` predicates, as the C bindings substitute
+/// the trait struct (which derefs to itself) for them.
+fn note_clone_requirements(generics: &syn::Generics, outer_generics: Option<&syn::Generics>, all_params: bool, resolver: &ImportResolver, crate_types: &mut CrateTypes) {
+	let mut scopes: Vec<(&syn::Generics, bool)> = vec![(generics, all_params)];
+	if let Some(outer) = outer_generics { scopes.push((outer, false)); }
+	let mut clone_params = HashSet::new();
+	for (gens, all) in scopes.iter() {
+		for param in gens.params.iter() {
+			if let syn::GenericParam::Type(tp) = param {
+				if *all || tp.bounds.iter().any(bound_is_clone) { clone_params.insert(format!("{}", tp.ident)); }
+			}
+		}
+		if let Some(wh) = &gens.where_clause {
+			for pred in wh.predicates.iter() {
+				if let syn::WherePredicate::Type(t) = pred {
+					if let syn::Type::Path(p) = &t.bounded_ty {
+						if let Some(id) = p.path.get_ident() {
+							if t.bounds.iter().any(bound_is_clone) { clone_params.insert(format!("{}", id)); }
+						}
+					}
+				}
+			}
+		}
+	}
+	if clone_params.is_empty() { return; }
+	for (gens, _) in scopes.iter() {
+		for param in gens.params.iter() {
+			if let syn::GenericParam::Type(tp) = param {
+				if !clone_params.contains(&format!("{}", tp.ident)) { continue; }
+				for bound in tp.bounds.iter() {
+					if let syn::TypeParamBound::Trait(tb) = bound {
+						if let Some(resolved) = resolver.maybe_resolve_path(&tb.path, None) {
+							crate_types.clone_required_traits.insert(resolved);
+						}
+					}
+				}
+			}
+		}
+		if let Some(wh) = &gens.where_clause {
+			for pred in wh.predicates.iter() {
+				if let syn::WherePredicate::Type(t) = pred {
+					if let syn::Type::Path(p) = &t.bounded_ty {
+						let segs: Vec<String> = p.path.segments.iter().map(|seg| format!("{}", seg.ident)).collect();
+						let applies = match segs.len() {
+							1 => clone_params.contains(&segs[0]),
+							2 => clone_params.contains(&segs[0]) && segs[1] == "Target",
+							_ => false,
+						};
+						if !applies { continue; }
+						for bound in t.bounds.iter() {
+							if let syn::TypeParamBound::Trait(tb) = bound {
+								if let Some(resolved) = resolver.maybe_resolve_path(&tb.path, None) {
+									crate_types.clone_required_traits.insert(resolved);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+/// Notes the Clone requirements (see note_clone_requirements) arising from one item
+fn note_item_clone_requirements<'a>(item: &'a syn::Item, resolver: &ImportResolver, crate_types: &mut CrateTypes<'a>) {
+	match item {
+		syn::Item::Struct(s) if has_derive_clone(&s.attrs) =>
+			note_clone_requirements(&s.generics, None, true, resolver, crate_types),
+		syn::Item::Enum(e) if has_derive_clone(&e.attrs) =>
+			note_clone_requirements(&e.generics, None, true, resolver, crate_types),
+		syn::Item::Fn(f) => note_clone_requirements(&f.sig.generics, None, false, resolver, crate_types),
+		syn::Item::Impl(i) => {
+			if let Some((_, trait_path, _)) = &i.trait_ {
+				if path_matches_nongeneric(trait_path, &["core", "clone", "Clone"]) || path_matches_nongeneric(trait_path, &["Clone"]) {
+					note_clone_requirements(&i.generics, None, false, resolver, crate_types);
+				}
+			}
+			for impl_item in i.items.iter() {
+				if let syn::ImplItem::Method(m) = impl_item {
+					note_clone_requirements(&m.sig.generics, Some(&i.generics), false, resolver, crate_types);
+				}
+			}
+		},
+		_ => {},
+	}
+}
+
 fn walk_private_mod<'a>(ast_storage: &'a FullLibraryAST, orig_crate: &str, module: String, items: &'a syn::ItemMod, crate_types: &mut CrateTypes<'a>) {
 	let import_resolver = ImportResolver::new(orig_crate, ast_storage, &module, &items.content.as_ref().unwrap().1);
 	for item in items.content.as_ref().unwrap().1.iter() {
+		note_item_clone_requirements(item, &import_resolver, crate_types);
 		match item {
 			syn::Item::Mod(m) => walk_private_mod(ast_storage, orig_crate, format!("{}::{}", module, m.ident), m, crate_types),
 			syn::Item::Impl(i) => {
@@ -2584,6 +2707,7 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 		let import_resolver = ImportResolver::new(orig_crate, ast_storage, module, items);
 
 		for item in items.iter() {
+			note_item_clone_requirements(item, &import_resolver, crate_types);
 			match item {
 				syn::Item::Struct(s) => {
 					if let syn::Visibility::Public(_) = s.vis {
@@ -2691,6 +2815,30 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 			}
 		}
 	}
+
+	// Traits whose C structs must be Clone: those noted above (bounding parameters which the
+	// mapped code requires to be Clone), and their subtraits. Traits declaring Clone themselves
+	// already get a cloned callback, so need no synthesized supertrait.
+	let mut required: HashSet<String> = crate_types.clone_required_traits.iter()
+		.filter(|p| crate_types.traits.contains_key(*p)).cloned().collect();
+	loop {
+		let mut added = Vec::new();
+		for (path, t) in crate_types.traits.iter() {
+			if required.contains(path) { continue; }
+			let resolver = get_module_type_resolver!(path, crate_types);
+			walk_supertraits!(t, Some(&resolver), (
+				(s, _i, _) => { if required.contains(s) { added.push(path.clone()); } }
+			) );
+		}
+		if added.is_empty() { break; }
+		for p in added { required.insert(p); }
+	}
+	required.retain(|p| !crate_types.traits.get(p).unwrap().supertraits.iter().any(bound_is_clone));
+	for p in required.iter() {
+		eprintln!("Trait {} must be Clone as the mapped code requires implementations to be", p);
+		crate_types.set_clonable("crate::".to_owned() + p);
+	}
+	crate_types.finalize_clone_required_traits(required);
 }
 
 fn main() {

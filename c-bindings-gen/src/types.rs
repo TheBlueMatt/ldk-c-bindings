@@ -341,6 +341,16 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 						if first_seg_self(&t.bounded_ty).is_some() && p.path.segments.len() == 1 { continue; }
 						if p.qself.is_some() { return false; }
 						if p.path.leading_colon.is_some() { return false; }
+						// Marker-only predicates on a parameter (eg ChannelMonitor's Clone impl's
+						// `where Signer: Clone`) don't affect how the parameter is mapped
+						if p.path.segments.len() == 1 && t.bounds.iter().all(|bound| match bound {
+							syn::TypeParamBound::Trait(tb) => tb.path.segments.last().map(|seg|
+								match &format!("{}", seg.ident) as &str {
+									"Clone"|"Send"|"Sync"|"Sized"|"Debug"|"Copy" => true,
+									_ => false,
+								}).unwrap_or(false),
+							syn::TypeParamBound::Lifetime(_) => true,
+						}) { continue; }
 						let mut p_iter = p.path.segments.iter();
 						let p_ident = &p_iter.next().unwrap().ident;
 						if let Some(gen) = new_typed_generics.get_mut(p_ident) {
@@ -1011,6 +1021,13 @@ pub struct CrateTypes<'a> {
 	template_file: RefCell<&'a mut File>,
 	/// Set of containers which are clonable
 	clonable_types: RefCell<HashSet<String>>,
+	/// Traits whose C trait structs must be Clone although the trait itself does not require
+	/// it: those bounding parameters which `#[derive(Clone)]`s, `Clone` impls or `Clone`
+	/// bounds in the mapped crates require to be Clone, and their subtraits (see
+	/// note_clone_requirements). Resolved trait paths, filled during the first pass.
+	pub clone_required_traits: HashSet<String>,
+	/// The traits in clone_required_traits, by AST object identity (see walk_supertraits)
+	clone_required_trait_ptrs: HashSet<usize>,
 	/// Set of traits for which the crate provides a blanket implementation for any type which
 	/// derefs to an implementation of the trait.
 	deref_impld_traits: RefCell<HashSet<String>>,
@@ -1029,6 +1046,7 @@ impl<'a> CrateTypes<'a> {
 			type_aliases: HashMap::new(), reverse_alias_map: HashMap::new(),
 			templates_defined: RefCell::new(HashMap::default()), priv_structs: HashMap::new(),
 			clonable_types: RefCell::new(initial_clonable_types()),
+			clone_required_traits: HashSet::new(), clone_required_trait_ptrs: HashSet::new(),
 			deref_impld_traits: RefCell::new(HashSet::new()),
 			trait_impls: HashMap::new(), traits_impld: HashMap::new(),
 			template_file: RefCell::new(template_file), lib_ast: &libast,
@@ -1036,6 +1054,17 @@ impl<'a> CrateTypes<'a> {
 	}
 	pub fn set_clonable(&self, object: String) {
 		self.clonable_types.borrow_mut().insert(object);
+	}
+	/// Returns true if the given trait's C struct must be Clone without the trait requiring it
+	/// (see clone_required_traits), ie a `Clone` supertrait is synthesized for it.
+	pub fn trait_requires_clone(&self, t: &syn::ItemTrait) -> bool {
+		self.clone_required_trait_ptrs.contains(&(t as *const syn::ItemTrait as usize))
+	}
+	/// Sets the final clone_required_traits (after supertrait propagation)
+	pub fn finalize_clone_required_traits(&mut self, paths: HashSet<String>) {
+		self.clone_required_trait_ptrs = paths.iter()
+			.filter_map(|p| self.traits.get(p).map(|t| (*t as *const syn::ItemTrait) as usize)).collect();
+		self.clone_required_traits = paths;
 	}
 	pub fn set_deref_impld(&self, trait_path: String) {
 		self.deref_impld_traits.borrow_mut().insert(trait_path);
