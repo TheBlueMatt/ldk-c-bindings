@@ -3146,8 +3146,11 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				// predefined type (currently only Transaction).
 				if let syn::Type::Path(p_arg) = &*r_arg.elem {
 					let resolved = self.resolve_path(&p_arg.path, generics);
+					// (Mirrored enums are converted into a temporary which the reference
+					// borrows, see the `_base`/ref-map handling in convert_container)
 					assert!(self.crate_types.opaques.get(&resolved).is_some() ||
 							self.crate_types.traits.get(&resolved).is_some() ||
+							self.crate_types.mirrored_enums.get(&resolved).is_some() ||
 							self.c_type_from_path(&resolved, true, true).is_some(), "Template generics should be opaque or have a predefined mapping");
 				} else { unimplemented!(); }
 			} else if let syn::Type::Path(p_arg) = t {

@@ -2219,6 +2219,10 @@ enum ArgConv {
 	/// ChainMonitor::get_claimable_balances' ignored channels), built from call-scoped
 	/// temporaries holding the converted values.
 	RefSliceRef(FieldConv),
+	/// The native function takes an Option of a reference (`Option<&T>`, eg
+	/// `send_payment_for_bolt12_invoice`'s context), taken as an Option-al owned value which
+	/// is converted into a call-scoped temporary the reference borrows
+	OptRef(FieldConv),
 	/// The native function takes a reference to a lifetime-bound guard produced by a method on
 	/// a mapped object (eg `&ReadOnlyNetworkGraph` from NetworkGraph::read_only, see
 	/// UniffiTypes::guard_producers), taken as the producing object with the guard acquired via
@@ -2299,6 +2303,7 @@ impl ArgConv {
 	fn uniffi_ty(&self) -> String {
 		match self {
 			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.uniffi_ty(),
+			ArgConv::OptRef(conv) => format!("Option<{}>", conv.uniffi_ty()),
 			ArgConv::RefSlice(conv) => format!("Vec<{}>", conv.uniffi_ty()),
 			ArgConv::Param(subst) => subst.arg_uniffi_ty(),
 			ArgConv::OptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
@@ -2316,7 +2321,7 @@ impl ArgConv {
 	fn owned_native_ty(&self) -> Option<String> {
 		match self {
 			ArgConv::Owned(conv) => Some(conv.native_ty()),
-			ArgConv::Ref(_)|ArgConv::RefSlice(_) => None,
+			ArgConv::Ref(_)|ArgConv::RefSlice(_)|ArgConv::OptRef(_) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
 			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::GuardOf(_, _, _, _, _) => None,
@@ -2327,7 +2332,7 @@ impl ArgConv {
 	/// Returns true if conv_expr uses the `?` operator
 	fn fallible(&self) -> bool {
 		match self {
-			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.from_conv_fallible(),
+			ArgConv::Owned(conv)|ArgConv::Ref(conv)|ArgConv::OptRef(conv) => conv.from_conv_fallible(),
 			ArgConv::RefSlice(_)|ArgConv::VecRef(_)|ArgConv::GuardOf(_, _, _, _, _) => false,
 			ArgConv::RefSliceRef(conv) => conv.from_conv_fallible(),
 			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_) => false,
@@ -2376,6 +2381,9 @@ impl ArgConv {
 			},
 			ArgConv::RefSlice(conv) =>
 				format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr("inner_arg")),
+			// (The converted Option is a temporary living until the end of the call statement)
+			ArgConv::OptRef(conv) =>
+				format!("{}.as_ref()", FieldConv::Opt(Box::new(conv.clone())).from_conv_expr(arg)),
 			ArgConv::Param(subst) => subst.arg_conv_expr(arg),
 			ArgConv::OptParam(subst) =>
 				format!("{}.map(|inner_arg| {})", arg, subst.arg_conv_expr("inner_arg")),
@@ -2446,13 +2454,13 @@ fn owned_vec_expr(arg: &str, conv: &FieldConv) -> String {
 fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, param_substs: &HashMap<String, ParamSubst>) -> Option<ArgConv> {
 	let conv = map_arg_ty_intern(ty, resolver, crate_types, uniffi, param_substs)?;
 	let field_conv = match &conv {
-		ArgConv::Owned(c)|ArgConv::Ref(c)|ArgConv::RefSlice(c)|ArgConv::VecRef(c)|ArgConv::RefSliceRef(c) => Some(c),
+		ArgConv::Owned(c)|ArgConv::Ref(c)|ArgConv::RefSlice(c)|ArgConv::VecRef(c)|ArgConv::RefSliceRef(c)|ArgConv::OptRef(c) => Some(c),
 		_ => None,
 	};
 	if field_conv.map(|c| c.ret_only()).unwrap_or(false) { return None; }
 	// Reference-typed tuple elements can only be built by the slice-of-tuples path
 	match &conv {
-		ArgConv::Owned(c)|ArgConv::Ref(c)|ArgConv::RefSlice(c)|ArgConv::VecRef(c) if c.contains_by_ref() => return None,
+		ArgConv::Owned(c)|ArgConv::Ref(c)|ArgConv::RefSlice(c)|ArgConv::VecRef(c)|ArgConv::OptRef(c) if c.contains_by_ref() => return None,
 		_ => {},
 	}
 	Some(conv)
@@ -2572,6 +2580,16 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 						_ => unreachable!("consumable types are mapped generic objects"),
 					};
 					return Some(ArgConv::Consume(resolved, ident, instantiation));
+				}
+				// Option<&T>: the Option-al owned value is converted into a temporary
+				if resolved == "Option" {
+					if let Some(syn::Type::Reference(r)) = first_type_arg(&p.path) {
+						if r.mutability.is_none() {
+							let inner = map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?;
+							if inner.ret_only() || inner.contains_by_ref() { return None; }
+							return Some(ArgConv::OptRef(inner));
+						}
+					}
 				}
 				// Vec<&Obj> where Obj is a shared (Arc-held, unlocked) mapped object
 				if resolved == "Vec" {
