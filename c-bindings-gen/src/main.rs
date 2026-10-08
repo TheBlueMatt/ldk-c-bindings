@@ -2257,6 +2257,8 @@ fn writeln_fn<'a, 'b, W: std::io::Write>(w: &mut W, f: &'a syn::ItemFn, types: &
 		ExportStatus::NoExport|ExportStatus::TestOnly => return,
 		ExportStatus::NotImplementable => panic!("(C-not implementable) must only appear on traits"),
 	}
+	// (async fns cannot be mapped, like async methods)
+	if f.sig.asyncness.is_some() { return; }
 	let mut gen_types = GenericTypes::new(None);
 	if !gen_types.learn_generics(&f.sig.generics, types) { return; }
 
@@ -2410,7 +2412,10 @@ fn convert_file<'a, 'b>(libast: &'a FullLibraryAST, crate_types: &CrateTypes<'a>
 				},
 				syn::Item::Trait(t) => {
 					if let syn::Visibility::Public(_) = t.vis {
-						writeln_trait(&mut out, &t, &mut type_resolver, header_file, cpp_header_file);
+						// (Traits dropped in the first pass, eg sealed ones, are not written)
+						if type_resolver.crate_types.traits.contains_key(&format!("{}::{}", module, t.ident)) {
+							writeln_trait(&mut out, &t, &mut type_resolver, header_file, cpp_header_file);
+						}
 					}
 				},
 				syn::Item::Mod(m) => {
@@ -3018,6 +3023,30 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 				_ => {},
 			}
 		}
+	}
+
+	// Traits with a supertrait which cannot be mapped (eg the sealed ForwardTlvsInfo, whose
+	// supertrait lives in a private module) can neither be implemented by foreign code nor
+	// exported, so are not mapped at all.
+	let mut sealed = Vec::new();
+	for (path, t) in crate_types.traits.iter() {
+		let resolver = get_module_type_resolver!(path, crate_types);
+		let mut mappable = true;
+		walk_supertraits!(t, Some(&resolver), (
+			(s, i, _) => {
+				let handled = crate_types.traits.contains_key(s) || s == "lightning::util::ser::Writeable" ||
+					match &format!("{}", i) as &str {
+						"Clone"|"Eq"|"PartialEq"|"Hash"|"Debug"|"Send"|"Sync"|"Sized"|"Default"|"Copy"|"PartialOrd"|"Ord" => true,
+						_ => false,
+					};
+				if !handled { mappable = false; }
+			}
+		) );
+		if !mappable { sealed.push(path.clone()); }
+	}
+	for path in sealed {
+		eprintln!("Not mapping trait {} as it has a supertrait which cannot be mapped", path);
+		crate_types.traits.remove(&path);
 	}
 
 	// Traits whose C structs must be Clone: those noted above (bounding parameters which the
