@@ -277,7 +277,9 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 								// Marker/derivable prelude traits don't affect how a parameter maps
 								match &format!("{}", ident) as &str {
 									"PartialEq"|"Eq"|"PartialOrd"|"Ord"|"Hash" => { marker_bounds.push(format!("{}", ident)); continue; },
-									"Send"|"Sync"|"Sized"|"Clone"|"Copy"|"Debug"|"Default" => continue,
+									// (MaybeSend/MaybeSync are the mapped code's std-conditional
+									// synonyms for Send/Sync)
+									"Send"|"Sync"|"Sized"|"Clone"|"Copy"|"Debug"|"Default"|"MaybeSend"|"MaybeSync" => continue,
 									_ => {},
 								}
 							}
@@ -298,6 +300,7 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 									"core::marker::Send"|"core::marker::Sync"|"core::marker::Sized" => continue,
 									_ => {},
 								}
+								if path.ends_with("::MaybeSend") || path.ends_with("::MaybeSync") { continue; }
 								if path == "core::fmt::Debug" {
 									// #[derive(Debug)] will add Debug bounds on each genericin the
 									// auto-generated impl. In cases where the existing generic
@@ -417,7 +420,7 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 						if p.path.segments.len() == 1 && t.bounds.iter().all(|bound| match bound {
 							syn::TypeParamBound::Trait(tb) => tb.path.segments.last().map(|seg|
 								match &format!("{}", seg.ident) as &str {
-									"Clone"|"Send"|"Sync"|"Sized"|"Debug"|"Copy" => true,
+									"Clone"|"Send"|"Sync"|"Sized"|"Debug"|"Copy"|"MaybeSend"|"MaybeSync" => true,
 									_ => false,
 								}).unwrap_or(false),
 							syn::TypeParamBound::Lifetime(_) => true,
@@ -432,9 +435,10 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 							for bound in t.bounds.iter() {
 								if let syn::TypeParamBound::Trait(trait_bound) = bound {
 									if let Some(id) = trait_bound.path.get_ident() {
-										if format!("{}", id) == "Sized" { continue; }
-										if format!("{}", id) == "Send" { continue; }
-										if format!("{}", id) == "Sync" { continue; }
+										match &format!("{}", id) as &str {
+											"Sized"|"Send"|"Sync"|"MaybeSend"|"MaybeSync"|"Clone"|"Debug" => continue,
+											_ => {},
+										}
 									}
 									if non_lifetimes_processed { return false; }
 									non_lifetimes_processed = true;
