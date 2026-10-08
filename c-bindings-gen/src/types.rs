@@ -252,10 +252,19 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 					// `T: AsRef<PushBytes>`) cannot be mapped at all
 					let mut understood = false;
 					let mut unresolved = false;
+					// Derivable comparison/hashing bounds (eg a derived PartialEq impl's
+					// `W: PartialEq`) can only be satisfied by a trait struct if the trait
+					// declares them, checked below
+					let mut marker_bounds: Vec<String> = Vec::new();
 					'bound_loop: for bound in type_param.bounds.iter() {
 						if let syn::TypeParamBound::Trait(trait_bound) = bound {
 							if let Some(ident) = single_ident_generic_path_to_ident(&trait_bound.path) {
-								match &format!("{}", ident) as &str { "Send" => continue, "Sync" => continue, "Sized" => continue, _ => {} }
+								// Marker/derivable prelude traits don't affect how a parameter maps
+								match &format!("{}", ident) as &str {
+									"PartialEq"|"Eq"|"PartialOrd"|"Ord"|"Hash" => { marker_bounds.push(format!("{}", ident)); continue; },
+									"Send"|"Sync"|"Sized"|"Clone"|"Copy"|"Debug"|"Default" => continue,
+									_ => {},
+								}
 							}
 							if path_matches_nongeneric(&trait_bound.path, &["core", "clone", "Clone"]) { continue; }
 
@@ -264,6 +273,16 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 								understood = true;
 								if types.skip_path(&path) { continue; }
 								if path == "Sized" { continue; }
+								// (Derive-generated impls spell the prelude traits out in full)
+								match &path as &str {
+									"core::cmp::PartialEq"|"core::cmp::Eq"|"core::cmp::PartialOrd"|"core::cmp::Ord"|"core::hash::Hash" => {
+										marker_bounds.push(path.rsplitn(2, "::").next().unwrap().to_owned());
+										continue;
+									},
+									"core::default::Default"|"core::marker::Copy"|
+									"core::marker::Send"|"core::marker::Sync"|"core::marker::Sized" => continue,
+									_ => {},
+								}
 								if path == "core::fmt::Debug" {
 									// #[derive(Debug)] will add Debug bounds on each genericin the
 									// auto-generated impl. In cases where the existing generic
@@ -277,6 +296,19 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 								non_lifetimes_processed = true;
 								if path != "std::ops::Deref" && path != "core::ops::Deref" &&
 									path != "std::ops::DerefMut" && path != "core::ops::DerefMut"  {
+									// Parameters bounded by traits which are not mapped (eg the
+									// non-exported ForwardTlvsInfo bounding ForwardNode<F>) are only
+									// understood where a concrete type is substituted for them (eg
+									// via the PaymentForwardNode = ForwardNode<ForwardTlvs> alias)
+									if !types.crate_types.traits.contains_key(&path) && types.c_type_from_path(&path, false, false).is_none() {
+										if let syn::PathArguments::AngleBracketed(args) = impld_generics {
+											if let Some(syn::GenericArgument::Type(ty)) = args.args.iter().nth(idx) {
+												self.default_generics.insert(&type_param.ident, (ty.clone(), parse_quote!(&#ty), parse_quote!(&mut #ty)));
+												continue;
+											}
+										}
+										return false;
+									}
 									let p = string_path_to_syn_path(&path);
 									let ref_ty = parse_quote!(&#p);
 									let mut_ref_ty = parse_quote!(&mut #p);
@@ -315,6 +347,23 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 					}
 					if unresolved && !understood {
 						return false;
+					}
+					if !marker_bounds.is_empty() {
+						if let Some(Some(path)) = new_typed_generics.get(&type_param.ident) {
+							if let Some(bound_trait) = types.crate_types.traits.get(path) {
+								for marker in marker_bounds.iter() {
+									let satisfied = bound_trait.supertraits.iter().any(|st| if let syn::TypeParamBound::Trait(tb) = st {
+										let last = format!("{}", tb.path.segments.last().unwrap().ident);
+										match marker as &str {
+											"PartialEq" => last == "PartialEq" || last == "Eq",
+											"PartialOrd" => last == "PartialOrd" || last == "Ord",
+											m => last == m,
+										}
+									} else { false });
+									if !satisfied { return false; }
+								}
+							}
+						}
 					}
 					if let Some(default) = type_param.default.as_ref() {
 						assert!(type_param.bounds.is_empty());
@@ -1114,9 +1163,41 @@ enum ContainerPrefixLocation {
 	NoPrefix,
 }
 
+/// The values of well-known constants used as array lengths in the mapped code (eg
+/// `[u8; PUBLIC_KEY_SIZE]`), which are defined in dependencies rather than the mapped crates
+/// and so cannot be read from the AST.
+pub fn well_known_array_len_const(path: &str) -> Option<&'static str> {
+	match path {
+		"bitcoin::secp256k1::constants::PUBLIC_KEY_SIZE"|"secp256k1::constants::PUBLIC_KEY_SIZE" => Some("33"),
+		"bitcoin::secp256k1::constants::SECRET_KEY_SIZE"|"secp256k1::constants::SECRET_KEY_SIZE" => Some("32"),
+		"bitcoin::secp256k1::constants::MESSAGE_SIZE"|"secp256k1::constants::MESSAGE_SIZE" => Some("32"),
+		"bitcoin::secp256k1::constants::SCHNORR_PUBLIC_KEY_SIZE"|"secp256k1::constants::SCHNORR_PUBLIC_KEY_SIZE" => Some("32"),
+		"bitcoin::secp256k1::constants::SCHNORR_SIGNATURE_SIZE"|"secp256k1::constants::SCHNORR_SIGNATURE_SIZE" => Some("64"),
+		"bitcoin::secp256k1::constants::COMPACT_SIGNATURE_SIZE"|"secp256k1::constants::COMPACT_SIGNATURE_SIZE" => Some("64"),
+		_ => None,
+	}
+}
+
 impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 	pub fn new(module_path: &'a str, types: ImportResolver<'a, 'c>, crate_types: &'a CrateTypes<'c>) -> Self {
 		Self { module_path, types, crate_types }
+	}
+
+	/// Returns the length of an array type as decimal digits: a literal, or a well-known
+	/// constant (see well_known_array_len_const).
+	pub fn array_len(&self, a: &syn::TypeArray, generics: Option<&GenericTypes>) -> String {
+		use quote::ToTokens;
+		self.maybe_array_len(a, generics).unwrap_or_else(|| panic!("Unresolvable array length {}", a.len.to_token_stream()))
+	}
+	/// Like array_len, returning None for lengths which are neither literals nor well-known
+	/// constants.
+	pub fn maybe_array_len(&self, a: &syn::TypeArray, generics: Option<&GenericTypes>) -> Option<String> {
+		match &a.len {
+			syn::Expr::Lit(l) => if let syn::Lit::Int(i) = &l.lit { Some(i.base10_digits().to_owned()) } else { None },
+			syn::Expr::Path(ep) => self.maybe_resolve_path(&ep.path, generics)
+				.and_then(|resolved| well_known_array_len_const(&resolved)).map(|l| l.to_owned()),
+			_ => None,
+		}
 	}
 
 	// *************************************************
@@ -1847,20 +1928,16 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					}
 				},
 				syn::Type::Array(a) => {
-					if let syn::Expr::Lit(l) = &a.len {
-						if let syn::Lit::Int(i) = &l.lit {
-							if i.base10_digits().parse::<usize>().unwrap() >= 32 {
-								let mut buf = Vec::new();
-								self.write_rust_type(&mut buf, generics, &a.elem, false);
-								let ty = String::from_utf8(buf).unwrap();
-								ty == "u8"
-							} else {
-								// Blindly assume that if we're trying to create an empty value for an
-								// array < 32 entries that all-0s may be a valid state.
-								unimplemented!();
-							}
-						} else { unimplemented!(); }
-					} else { unimplemented!(); }
+					if self.array_len(a, generics).parse::<usize>().unwrap() >= 32 {
+						let mut buf = Vec::new();
+						self.write_rust_type(&mut buf, generics, &a.elem, false);
+						let ty = String::from_utf8(buf).unwrap();
+						ty == "u8"
+					} else {
+						// Blindly assume that if we're trying to create an empty value for an
+						// array < 32 entries that all-0s may be a valid state.
+						unimplemented!();
+					}
 				},
 				syn::Type::Path(p) => {
 					if let Some(resolved) = self.maybe_resolve_path(&p.path, generics) {
@@ -2306,11 +2383,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			syn::Type::Array(a) => {
 				write!(w, "[").unwrap();
 				self.do_write_rust_type(w, generics, &a.elem, with_ref_lifetime, generate_crate_ref);
-				if let syn::Expr::Lit(l) = &a.len {
-					if let syn::Lit::Int(i) = &l.lit {
-						write!(w, "; {}]", i).unwrap();
-					} else { unimplemented!(); }
-				} else { unimplemented!(); }
+				write!(w, "; {}]", self.array_len(a, generics)).unwrap();
 			}
 			syn::Type::Slice(s) => {
 				write!(w, "[").unwrap();
@@ -2350,19 +2423,16 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				}
 			},
 			syn::Type::Array(a) => {
-				if let syn::Expr::Lit(l) = &a.len {
-					if let syn::Lit::Int(i) = &l.lit {
-						if i.base10_digits().parse::<usize>().unwrap() < 32 {
-							// Blindly assume that if we're trying to create an empty value for an
-							// array < 32 entries that all-0s may be a valid state.
-							unimplemented!();
-						}
-						let arrty = format!("[u8; {}]", i.base10_digits());
-						write!(w, "{}", self.to_c_conversion_inline_prefix_from_path(&arrty, false, false).unwrap()).unwrap();
-						write!(w, "[0; {}]", i.base10_digits()).unwrap();
-						write!(w, "{}", self.to_c_conversion_inline_suffix_from_path(&arrty, false, false).unwrap()).unwrap();
-					} else { unimplemented!(); }
-				} else { unimplemented!(); }
+				let len = self.array_len(a, generics);
+				if len.parse::<usize>().unwrap() < 32 {
+					// Blindly assume that if we're trying to create an empty value for an
+					// array < 32 entries that all-0s may be a valid state.
+					unimplemented!();
+				}
+				let arrty = format!("[u8; {}]", len);
+				write!(w, "{}", self.to_c_conversion_inline_prefix_from_path(&arrty, false, false).unwrap()).unwrap();
+				write!(w, "[0; {}]", len).unwrap();
+				write!(w, "{}", self.to_c_conversion_inline_suffix_from_path(&arrty, false, false).unwrap()).unwrap();
 			}
 			_ => unimplemented!(),
 		}
@@ -2392,12 +2462,8 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				}
 			},
 			syn::Type::Array(a) => {
-				if let syn::Expr::Lit(l) = &a.len {
-					if let syn::Lit::Int(i) = &l.lit {
-						write!(w, ".data == [0; {}]", i.base10_digits()).unwrap();
-						EmptyValExpectedTy::NonPointer
-					} else { unimplemented!(); }
-				} else { unimplemented!(); }
+				write!(w, ".data == [0; {}]", self.array_len(a, generics)).unwrap();
+				EmptyValExpectedTy::NonPointer
 			},
 			syn::Type::Slice(sl) => {
 				// Primitive slices map to (mutable) slice structs directly, which use a NULL data
@@ -2428,18 +2494,14 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 				self.write_empty_rust_val_check_suffix(generics, w, t);
 			},
 			syn::Type::Array(a) => {
-				if let syn::Expr::Lit(l) = &a.len {
-					if let syn::Lit::Int(i) = &l.lit {
-						let arrty = format!("[u8; {}]", i.base10_digits());
-						// We don't (yet) support a new-var conversion here.
-						assert!(self.from_c_conversion_new_var_from_path(&arrty, false).is_none());
-						write!(w, "{}{}{}",
-							self.from_c_conversion_prefix_from_path(&arrty, false).unwrap(),
-							var_access,
-							self.from_c_conversion_suffix_from_path(&arrty, false).unwrap()).unwrap();
-						self.write_empty_rust_val_check_suffix(generics, w, t);
-					} else { unimplemented!(); }
-				} else { unimplemented!(); }
+				let arrty = format!("[u8; {}]", self.array_len(a, generics));
+				// We don't (yet) support a new-var conversion here.
+				assert!(self.from_c_conversion_new_var_from_path(&arrty, false).is_none());
+				write!(w, "{}{}{}",
+					self.from_c_conversion_prefix_from_path(&arrty, false).unwrap(),
+					var_access,
+					self.from_c_conversion_suffix_from_path(&arrty, false).unwrap()).unwrap();
+				self.write_empty_rust_val_check_suffix(generics, w, t);
 			}
 			_ => unimplemented!(),
 		}
@@ -2535,11 +2597,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			syn::Type::Array(a) => {
 				if let syn::Type::Path(p) = &*a.elem {
 					let inner_ty = self.resolve_path(&p.path, generics);
-					if let syn::Expr::Lit(l) = &a.len {
-						if let syn::Lit::Int(i) = &l.lit {
-							write!(w, "{}", path_lookup(&format!("[{}; {}]", inner_ty, i.base10_digits()), is_ref, ptr_for_ref).unwrap()).unwrap();
-						} else { unimplemented!(); }
-					} else { unimplemented!(); }
+					write!(w, "{}", path_lookup(&format!("[{}; {}]", inner_ty, self.array_len(a, generics)), is_ref, ptr_for_ref).unwrap()).unwrap();
 				} else { unimplemented!(); }
 			},
 			syn::Type::Slice(s) => {
@@ -3333,13 +3391,13 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					if let syn::Type::Path(p_arg) = &*a.elem {
 						let resolved = self.resolve_path(&p_arg.path, generics);
 						if !self.is_primitive(&resolved) { return false; }
-						if let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) = &a.len {
-							if self.c_type_from_path(&format!("[{}; {}]", resolved, len.base10_digits()), is_ref, ptr_for_ref).is_none() { return false; }
+						if let Some(len) = self.maybe_array_len(a, generics) {
+							if self.c_type_from_path(&format!("[{}; {}]", resolved, len), is_ref, ptr_for_ref).is_none() { return false; }
 							if in_type || args.len() != 1 {
-								write!(w, "_{}{}", resolved, len.base10_digits()).unwrap();
-								write!(mangled_type, "_{}{}", resolved, len.base10_digits()).unwrap();
+								write!(w, "_{}{}", resolved, len).unwrap();
+								write!(mangled_type, "_{}{}", resolved, len).unwrap();
 							} else {
-								let arrty = format!("[{}; {}]", resolved, len.base10_digits());
+								let arrty = format!("[{}; {}]", resolved, len);
 								let realty = self.c_type_from_path(&arrty, is_ref, ptr_for_ref).unwrap_or(&arrty);
 								write!(w, "{}", realty).unwrap();
 								write!(mangled_type, "{}", realty).unwrap();
@@ -3467,21 +3525,19 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					write!(w, "*const [").unwrap();
 					if !self.write_c_type_intern(w, &a.elem, generics, false, false, ptr_for_ref, with_ref_lifetime, c_ty) { return false; }
 				}
-				if let syn::Expr::Lit(l) = &a.len {
-					if let syn::Lit::Int(i) = &l.lit {
-						let mut inner_ty = Vec::new();
-						if !self.write_c_type_intern(&mut inner_ty, &*a.elem, generics, false, false, ptr_for_ref, false, c_ty) { return false; }
-						let inner_ty_str = String::from_utf8(inner_ty).unwrap();
-						if !is_ref {
-							if let Some(ty) = self.c_type_from_path(&format!("[{}; {}]", inner_ty_str, i.base10_digits()), false, ptr_for_ref) {
-								write!(w, "{}", ty).unwrap();
-								true
-							} else { false }
-						} else {
-							write!(w, "; {}]", i).unwrap();
+				if let Some(len) = self.maybe_array_len(a, generics) {
+					let mut inner_ty = Vec::new();
+					if !self.write_c_type_intern(&mut inner_ty, &*a.elem, generics, false, false, ptr_for_ref, false, c_ty) { return false; }
+					let inner_ty_str = String::from_utf8(inner_ty).unwrap();
+					if !is_ref {
+						if let Some(ty) = self.c_type_from_path(&format!("[{}; {}]", inner_ty_str, len), false, ptr_for_ref) {
+							write!(w, "{}", ty).unwrap();
 							true
-						}
-					} else { false }
+						} else { false }
+					} else {
+						write!(w, "; {}]", len).unwrap();
+						true
+					}
 				} else { false }
 			}
 			syn::Type::Slice(s) => {
@@ -3537,20 +3593,18 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					segments.push(parse_quote!(Vec<#args>));
 					self.write_c_type_intern(w, &syn::Type::Path(syn::TypePath { qself: None, path: syn::Path { leading_colon: None, segments } }), generics, false, is_mut, ptr_for_ref, with_ref_lifetime, c_ty)
 				} else if let syn::Type::Array(a) = &*s.elem {
-					if let syn::Expr::Lit(l) = &a.len {
-						if let syn::Lit::Int(i) = &l.lit {
-							let mut buf = Vec::new();
-							self.write_rust_type(&mut buf, generics, &*a.elem, false);
-							let arr_ty = String::from_utf8(buf).unwrap();
+					if let Some(len) = self.maybe_array_len(a, generics) {
+						let mut buf = Vec::new();
+						self.write_rust_type(&mut buf, generics, &*a.elem, false);
+						let arr_ty = String::from_utf8(buf).unwrap();
 
-							let arr_str = format!("[{}; {}]", arr_ty, i.base10_digits());
-							let ty = self.c_type_from_path(&arr_str, false, ptr_for_ref).unwrap()
-								.rsplitn(2, "::").next().unwrap();
+						let arr_str = format!("[{}; {}]", arr_ty, len);
+						let ty = self.c_type_from_path(&arr_str, false, ptr_for_ref).unwrap()
+							.rsplitn(2, "::").next().unwrap();
 
-							let mangled_container = format!("CVec_{}Z", ty);
-							write!(w, "{}::{}", Self::generated_container_path(), mangled_container).unwrap();
-							self.check_create_container(mangled_container, "Vec", vec![&*s.elem], generics, false)
-						} else { false }
+						let mangled_container = format!("CVec_{}Z", ty);
+						write!(w, "{}::{}", Self::generated_container_path(), mangled_container).unwrap();
+						self.check_create_container(mangled_container, "Vec", vec![&*s.elem], generics, false)
 					} else { false }
 				} else { false }
 			},

@@ -840,14 +840,22 @@ fn writeln_struct<'a, 'b, W: std::io::Write>(w: &mut W, s: &'a syn::ItemStruct, 
 	if export_status(&s.attrs) != ExportStatus::Export { return; }
 
 	let struct_name = &format!("{}", s.ident);
-	writeln_opaque(w, &s.ident, struct_name, &s.generics, &s.attrs, types, extra_headers, cpp_headers);
-
 	let mut self_path_segs = syn::punctuated::Punctuated::new();
 	self_path_segs.push(s.ident.clone().into());
 	let self_path = syn::Path { leading_colon: None, segments: self_path_segs};
 	let mut gen_types = GenericTypes::new(Some(types.resolve_path(&self_path, None)));
-	assert!(gen_types.learn_generics(&s.generics, types));
+	if !gen_types.learn_generics(&s.generics, types) {
+		eprintln!("Not exporting {} as its generic parameters are not understood (any aliases of it are exported instead)", s.ident);
+		return;
+	}
+	writeln_opaque(w, &s.ident, struct_name, &s.generics, &s.attrs, types, extra_headers, cpp_headers);
+	writeln_struct_fields(w, struct_name, &s.ident, &s.fields, &gen_types, types);
+}
 
+/// Writes getters and setters for the public, understood-type fields of a struct (or of an
+/// alias of a generic struct, with its parameters resolved per the alias) exported as
+/// `struct_name`, and a constructor if every field is public.
+fn writeln_struct_fields<W: std::io::Write>(w: &mut W, struct_name: &str, native_ident: &syn::Ident, s_fields: &syn::Fields, gen_types: &GenericTypes, types: &mut TypeResolver) {
 	let mut all_fields_settable = true;
 	macro_rules! define_field {
 		($new_name: expr, $real_name: expr, $field: expr) => {
@@ -862,58 +870,58 @@ fn writeln_struct<'a, 'b, W: std::io::Write>(w: &mut W, s: &'a syn::ItemStruct, 
 					ExportStatus::NotImplementable => panic!("(C-not implementable) must only appear on traits"),
 				}
 
-				if let Some(ref_type) = types.create_ownable_reference(&$field.ty, Some(&gen_types)) {
-					if types.understood_c_type(&ref_type, Some(&gen_types)) {
-						writeln_arg_docs(w, &$field.attrs, "", types, Some(&gen_types), vec![].drain(..), Some(&ref_type));
+				if let Some(ref_type) = types.create_ownable_reference(&$field.ty, Some(gen_types)) {
+					if types.understood_c_type(&ref_type, Some(gen_types)) {
+						writeln_arg_docs(w, &$field.attrs, "", types, Some(gen_types), vec![].drain(..), Some(&ref_type));
 						write!(w, "#[no_mangle]\npub extern \"C\" fn {}_get_{}(this_ptr: &{}) -> ", struct_name, $new_name, struct_name).unwrap();
-						types.write_c_type(w, &ref_type, Some(&gen_types), true);
+						types.write_c_type(w, &ref_type, Some(gen_types), true);
 						write!(w, " {{\n\tlet mut inner_val = &mut {}::get_native_mut_ref(this_ptr).{};\n\t", struct_name, $real_name).unwrap();
-						let local_var = types.write_to_c_conversion_from_ownable_ref_new_var(w, &format_ident!("inner_val"), &ref_type, Some(&gen_types));
+						let local_var = types.write_to_c_conversion_from_ownable_ref_new_var(w, &format_ident!("inner_val"), &ref_type, Some(gen_types));
 						if local_var { write!(w, "\n\t").unwrap(); }
-						types.write_to_c_conversion_inline_prefix(w, &ref_type, Some(&gen_types), true);
+						types.write_to_c_conversion_inline_prefix(w, &ref_type, Some(gen_types), true);
 						write!(w, "inner_val").unwrap();
-						types.write_to_c_conversion_inline_suffix(w, &ref_type, Some(&gen_types), true);
+						types.write_to_c_conversion_inline_suffix(w, &ref_type, Some(gen_types), true);
 						writeln!(w, "\n}}").unwrap();
 					} else {
 						// If the type isn't reference-able, but is clonable, export a getter that just clones
-						if types.understood_c_type(&$field.ty, Some(&gen_types)) {
+						if types.understood_c_type(&$field.ty, Some(gen_types)) {
 							let mut v = Vec::new();
-							types.write_c_type(&mut v, &$field.ty, Some(&gen_types), true);
+							types.write_c_type(&mut v, &$field.ty, Some(gen_types), true);
 							let s = String::from_utf8(v).unwrap();
 							if types.is_clonable(&s) {
-								writeln_arg_docs(w, &$field.attrs, "", types, Some(&gen_types), vec![].drain(..), Some(&$field.ty));
+								writeln_arg_docs(w, &$field.attrs, "", types, Some(gen_types), vec![].drain(..), Some(&$field.ty));
 								writeln!(w, "///\n/// Returns a copy of the field.").unwrap();
 								write!(w, "#[no_mangle]\npub extern \"C\" fn {}_get_{}(this_ptr: &{}) -> {}", struct_name, $new_name, struct_name, s).unwrap();
 								write!(w, " {{\n\tlet mut inner_val = {}::get_native_mut_ref(this_ptr).{}.clone();\n\t", struct_name, $real_name).unwrap();
-								let local_var = types.write_to_c_conversion_new_var(w, &format_ident!("inner_val"), &$field.ty, Some(&gen_types), true);
+								let local_var = types.write_to_c_conversion_new_var(w, &format_ident!("inner_val"), &$field.ty, Some(gen_types), true);
 								if local_var { write!(w, "\n\t").unwrap(); }
-								types.write_to_c_conversion_inline_prefix(w, &$field.ty, Some(&gen_types), true);
+								types.write_to_c_conversion_inline_prefix(w, &$field.ty, Some(gen_types), true);
 								write!(w, "inner_val").unwrap();
-								types.write_to_c_conversion_inline_suffix(w, &$field.ty, Some(&gen_types), true);
+								types.write_to_c_conversion_inline_suffix(w, &$field.ty, Some(gen_types), true);
 								writeln!(w, "\n}}").unwrap();
 							}
 						}
 					}
 				}
 
-				if types.understood_c_type(&$field.ty, Some(&gen_types)) {
-					writeln_arg_docs(w, &$field.attrs, "", types, Some(&gen_types), vec![("val".to_owned(), &$field.ty)].drain(..), None);
+				if types.understood_c_type(&$field.ty, Some(gen_types)) {
+					writeln_arg_docs(w, &$field.attrs, "", types, Some(gen_types), vec![("val".to_owned(), &$field.ty)].drain(..), None);
 					write!(w, "#[no_mangle]\npub extern \"C\" fn {}_set_{}(this_ptr: &mut {}, mut val: ", struct_name, $new_name, struct_name).unwrap();
-					types.write_c_type(w, &$field.ty, Some(&gen_types), false);
+					types.write_c_type(w, &$field.ty, Some(gen_types), false);
 					write!(w, ") {{\n\t").unwrap();
-					let local_var = types.write_from_c_conversion_new_var(w, &format_ident!("val"), &$field.ty, Some(&gen_types));
+					let local_var = types.write_from_c_conversion_new_var(w, &format_ident!("val"), &$field.ty, Some(gen_types));
 					if local_var { write!(w, "\n\t").unwrap(); }
 					write!(w, "unsafe {{ &mut *ObjOps::untweak_ptr(this_ptr.inner) }}.{} = ", $real_name).unwrap();
-					types.write_from_c_conversion_prefix(w, &$field.ty, Some(&gen_types));
+					types.write_from_c_conversion_prefix(w, &$field.ty, Some(gen_types));
 					write!(w, "val").unwrap();
-					types.write_from_c_conversion_suffix(w, &$field.ty, Some(&gen_types));
+					types.write_from_c_conversion_suffix(w, &$field.ty, Some(gen_types));
 					writeln!(w, ";\n}}").unwrap();
 				} else { all_fields_settable = false; }
 			} else { all_fields_settable = false; }
 		}
 	}
 
-	match &s.fields {
+	match s_fields {
 		syn::Fields::Named(fields) => {
 			for field in fields.named.iter() {
 				if let Some(ident) = &field.ident {
@@ -932,14 +940,14 @@ fn writeln_struct<'a, 'b, W: std::io::Write>(w: &mut W, s: &'a syn::ItemStruct, 
 	if all_fields_settable {
 		// Build a constructor!
 		writeln!(w, "/// Constructs a new {} given each field", struct_name).unwrap();
-		match &s.fields {
+		match s_fields {
 			syn::Fields::Named(fields) => {
-				writeln_arg_docs(w, &[], "", types, Some(&gen_types),
+				writeln_arg_docs(w, &[], "", types, Some(gen_types),
 					fields.named.iter().map(|field| (format!("{}_arg", field.ident.as_ref().unwrap()), &field.ty)),
 					None);
 			},
 			syn::Fields::Unnamed(fields) => {
-				writeln_arg_docs(w, &[], "", types, Some(&gen_types),
+				writeln_arg_docs(w, &[], "", types, Some(gen_types),
 					fields.unnamed.iter().enumerate().map(|(idx, field)| (format!("{}_arg", ('a' as u8 + idx as u8)), &field.ty)),
 					None);
 			},
@@ -947,29 +955,29 @@ fn writeln_struct<'a, 'b, W: std::io::Write>(w: &mut W, s: &'a syn::ItemStruct, 
 		}
 		write!(w, "#[must_use]\n#[no_mangle]\npub extern \"C\" fn {}_new(", struct_name).unwrap();
 
-		match &s.fields {
+		match s_fields {
 			syn::Fields::Named(fields) => {
 				for (idx, field) in fields.named.iter().enumerate() {
 					if idx != 0 { write!(w, ", ").unwrap(); }
 					write!(w, "mut {}_arg: ", field.ident.as_ref().unwrap()).unwrap();
-					types.write_c_type(w, &field.ty, Some(&gen_types), false);
+					types.write_c_type(w, &field.ty, Some(gen_types), false);
 				}
 			}
 			syn::Fields::Unnamed(fields) => {
 				for (idx, field) in fields.unnamed.iter().enumerate() {
 					if idx != 0 { write!(w, ", ").unwrap(); }
 					write!(w, "mut {}_arg: ", ('a' as u8 + idx as u8) as char).unwrap();
-					types.write_c_type(w, &field.ty, Some(&gen_types), false);
+					types.write_c_type(w, &field.ty, Some(gen_types), false);
 				}
 			}
 			syn::Fields::Unit => {},
 		}
 		write!(w, ") -> {} {{\n\t", struct_name).unwrap();
-		match &s.fields {
+		match s_fields {
 			syn::Fields::Named(fields) => {
 				for field in fields.named.iter() {
 					let field_ident = format_ident!("{}_arg", field.ident.as_ref().unwrap());
-					if types.write_from_c_conversion_new_var(w, &field_ident, &field.ty, Some(&gen_types)) {
+					if types.write_from_c_conversion_new_var(w, &field_ident, &field.ty, Some(gen_types)) {
 						write!(w, "\n\t").unwrap();
 					}
 				}
@@ -977,7 +985,7 @@ fn writeln_struct<'a, 'b, W: std::io::Write>(w: &mut W, s: &'a syn::ItemStruct, 
 			syn::Fields::Unnamed(fields) => {
 				for (idx, field) in fields.unnamed.iter().enumerate() {
 					let field_ident = format_ident!("{}_arg", ('a' as u8 + idx as u8) as char);
-					if types.write_from_c_conversion_new_var(w, &field_ident, &field.ty, Some(&gen_types)) {
+					if types.write_from_c_conversion_new_var(w, &field_ident, &field.ty, Some(gen_types)) {
 						write!(w, "\n\t").unwrap();
 					}
 				}
@@ -985,25 +993,25 @@ fn writeln_struct<'a, 'b, W: std::io::Write>(w: &mut W, s: &'a syn::ItemStruct, 
 			syn::Fields::Unit => {},
 		}
 		write!(w, "{} {{ inner: ObjOps::heap_alloc(", struct_name).unwrap();
-		match &s.fields {
+		match s_fields {
 			syn::Fields::Named(fields) => {
-				writeln!(w, "native{} {{", s.ident).unwrap();
+				writeln!(w, "native{} {{", native_ident).unwrap();
 				for field in fields.named.iter() {
 					write!(w, "\t\t{}: ", field.ident.as_ref().unwrap()).unwrap();
-					types.write_from_c_conversion_prefix(w, &field.ty, Some(&gen_types));
+					types.write_from_c_conversion_prefix(w, &field.ty, Some(gen_types));
 					write!(w, "{}_arg", field.ident.as_ref().unwrap()).unwrap();
-					types.write_from_c_conversion_suffix(w, &field.ty, Some(&gen_types));
+					types.write_from_c_conversion_suffix(w, &field.ty, Some(gen_types));
 					writeln!(w, ",").unwrap();
 				}
 				write!(w, "\t}}").unwrap();
 			},
 			syn::Fields::Unnamed(fields) => {
-				writeln!(w, "{} (", types.maybe_resolve_ident(&s.ident).unwrap()).unwrap();
+				writeln!(w, "{} (", types.maybe_resolve_ident(native_ident).unwrap()).unwrap();
 				for (idx, field) in fields.unnamed.iter().enumerate() {
 					write!(w, "\t\t").unwrap();
-					types.write_from_c_conversion_prefix(w, &field.ty, Some(&gen_types));
+					types.write_from_c_conversion_prefix(w, &field.ty, Some(gen_types));
 					write!(w, "{}_arg", ('a' as u8 + idx as u8) as char).unwrap();
-					types.write_from_c_conversion_suffix(w, &field.ty, Some(&gen_types));
+					types.write_from_c_conversion_suffix(w, &field.ty, Some(gen_types));
 					writeln!(w, ",").unwrap();
 				}
 				write!(w, "\t)").unwrap();
@@ -1070,7 +1078,14 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 
 				let mut gen_types = GenericTypes::new(Some(resolved_path.clone()));
 				if !gen_types.learn_generics(&i.generics, types) {
-					eprintln!("Not implementing anything for impl {} due to not understood generics", ident);
+					// Generic structs whose parameters are not understood are exported via
+					// their aliases (eg PaymentForwardNode = ForwardNode<ForwardTlvs>), so
+					// instantiate the impl for each of those instead
+					if types.crate_types.reverse_alias_map.contains_key(&resolved_path) {
+						create_alias_for_impl(resolved_path.clone(), i, types, move |aliased_impl, types| writeln_impl(w, w_uses, &aliased_impl, types));
+					} else {
+						eprintln!("Not implementing anything for impl {} due to not understood generics", ident);
+					}
 					return;
 				}
 
@@ -1709,6 +1724,14 @@ fn create_alias_for_impl<F: FnMut(syn::ItemImpl, &mut TypeResolver)>(resolved_pa
 					syn::GenericParam::Type(type_param) => {
 						'bounds_check: for bound in type_param.bounds.iter() {
 							if let syn::TypeParamBound::Trait(trait_bound) = bound {
+								// Derivable prelude-trait bounds (eg a derived Clone impl's
+								// `F: Clone`) hold for any mappable argument
+								if let Some(ident) = single_ident_generic_path_to_ident(&trait_bound.path) {
+									match &format!("{}", ident) as &str {
+										"Clone"|"Copy"|"Debug"|"PartialEq"|"Eq"|"PartialOrd"|"Ord"|"Hash"|"Default"|"Send"|"Sync"|"Sized" => continue 'bounds_check,
+										_ => {},
+									}
+								}
 								if let syn::PathArguments::AngleBracketed(ref t) = &arguments {
 									// Impls with parameters beyond the alias' arguments (eg
 									// `impl<T, Rhs: Borrow<Self>> BitOrAssign<Rhs> for Features<T>`)
@@ -2413,7 +2436,23 @@ fn convert_file<'a, 'b>(libast: &'a FullLibraryAST, crate_types: &CrateTypes<'a>
 									}
 								}
 
-								writeln_opaque(&mut out, &t.ident, &format!("{}", t.ident), &resolved_generics, &t.attrs, &type_resolver, header_file, cpp_header_file)},
+								writeln_opaque(&mut out, &t.ident, &format!("{}", t.ident), &resolved_generics, &t.attrs, &type_resolver, header_file, cpp_header_file);
+								// The aliased generic struct's fields, with the alias' arguments
+								// substituted for its parameters (eg PaymentForwardNode =
+								// ForwardNode<ForwardTlvs>)
+								let mut real_ty_it = real_ty.rsplitn(2, "::");
+								let real_ident = real_ty_it.next().unwrap();
+								let real_module = real_ty_it.next().unwrap();
+								let real_struct = type_resolver.crate_types.lib_ast.modules.get(real_module).and_then(|m| m.items.iter().find_map(|it|
+									if let syn::Item::Struct(rs) = it { if format!("{}", rs.ident) == real_ident { Some(rs) } else { None } } else { None }));
+								if let Some(rs) = real_struct {
+									let mut alias_gen_types = GenericTypes::new(Some(format!("{}::{}", module, t.ident)));
+									let real_resolver = get_module_type_resolver!(real_ty, type_resolver.crate_types);
+									if alias_gen_types.learn_generics_with_impls(&rs.generics, &p.path.segments.last().unwrap().arguments, &real_resolver) {
+										writeln_struct_fields(&mut out, &format!("{}", t.ident), &t.ident, &rs.fields, &alias_gen_types, &mut type_resolver);
+									}
+								}
+							},
 							_ => {}
 						}
 					}
@@ -2833,6 +2872,10 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 		if added.is_empty() { break; }
 		for p in added { required.insert(p); }
 	}
+	// Aliases of clonable generic structs are clonable
+	let alias_clonables: Vec<String> = crate_types.reverse_alias_map.iter().filter(|(real, _)| crate_types.is_clonable(&format!("crate::{}", real)))
+		.flat_map(|(_, aliases)| aliases.iter().map(|(alias, _)| format!("crate::{}", alias))).collect();
+	for alias in alias_clonables { crate_types.set_clonable(alias); }
 	required.retain(|p| !crate_types.traits.get(p).unwrap().supertraits.iter().any(bound_is_clone));
 	for p in required.iter() {
 		eprintln!("Trait {} must be Clone as the mapped code requires implementations to be", p);

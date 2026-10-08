@@ -96,6 +96,9 @@ pub struct UniffiTypes<'a> {
 	/// native one is fallible (ie whether any field requires a length-checked byte array
 	/// conversion).
 	pub mirror_enums: HashMap<String, bool>,
+	/// While writing an alias of a generic struct (eg PaymentForwardNode = ForwardNode<ForwardTlvs>),
+	/// the alias' arguments by the struct's parameter names, substituted into its field types
+	pub current_type_substs: std::cell::RefCell<HashMap<String, syn::Type>>,
 	/// Mirrored enums whose native form holds references (eg UnsignedGossipMessage<'a>): the
 	/// mirror is built by cloning the referents out, and the native enum is only built from
 	/// the mirror via an owned holder (`{Enum}Owned`) which the references borrow from.
@@ -990,7 +993,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, generic_enums: HashMap::new(), current_param_substs: Default::default() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, generic_enums: HashMap::new(), current_param_substs: Default::default() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1949,6 +1952,12 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 				if let Some(subst) = uniffi.current_param_substs.borrow().get(&format!("{}", ident)) {
 					return Some(FieldConv::ParamObj(subst.clone()));
 				}
+				// Fields of an aliased generic struct typed as one of its parameters (see
+				// UniffiTypes::current_type_substs)
+				let subst_ty = uniffi.current_type_substs.borrow().get(&format!("{}", ident)).cloned();
+				if let Some(ty) = subst_ty {
+					return map_field_ty(&ty, resolver, crate_types, uniffi, require_clonable_objs);
+				}
 			}
 			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
 			match &resolved as &str {
@@ -2052,13 +2061,21 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			if let syn::Type::Path(elem_p) = &*arr.elem {
 				if elem_p.qself.is_none() {
 					if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
-						// Only literal lengths are supported, as we sometimes need to print
-						// the array type outside the context where the length was defined.
-						if let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) = &arr.len {
+						// Lengths are resolved to literals (well-known constants via the table
+						// shared with the C generator), as the array type is printed outside
+						// the context where the length was defined.
+						let len = match &arr.len {
+							syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) => Some(len.base10_digits().to_owned()),
+							syn::Expr::Path(ep) => resolver.maybe_resolve_path(&ep.path, None)
+								.and_then(|p| crate::types::well_known_array_len_const(&p)).map(|l| l.to_owned()),
+							_ => None,
+						};
+						if let Some(len) = len {
+							let len = &len;
 							match &elem_resolved as &str {
-								"u8" => return Some(FieldConv::ByteArr(len.base10_digits().to_owned())),
+								"u8" => return Some(FieldConv::ByteArr(len.to_owned())),
 								"u16"|"u32"|"u64"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
-									return Some(FieldConv::PrimArr(elem_resolved.clone(), len.base10_digits().to_owned())),
+									return Some(FieldConv::PrimArr(elem_resolved.clone(), len.to_owned())),
 								_ => {},
 							}
 						}
@@ -6687,7 +6704,33 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						let path = format!("{}::{}", module, t.ident);
 						if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
-							writeln_uniffi_object(&mut out, &t.ident, &t.attrs, None, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), uniffi.fromstr_impls.contains(&path), uniffi.display_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+							// The aliased generic struct's fields are exposed with the alias'
+							// arguments substituted for its parameters
+							let mut alias_fields = None;
+							if let syn::Type::Path(p) = &*t.ty {
+								if let Some(real) = resolver.maybe_resolve_path(&p.path, None) {
+									let mut it = real.rsplitn(2, "::");
+									let real_ident = it.next().unwrap().to_owned();
+									let real_module = it.next().unwrap_or("");
+									let real_struct = libast.modules.get(real_module).and_then(|m| m.items.iter().find_map(|it|
+										if let syn::Item::Struct(rs) = it { if format!("{}", rs.ident) == real_ident { Some(rs) } else { None } } else { None }));
+									if let Some(rs) = real_struct {
+										let args: Vec<syn::Type> = match &p.path.segments.last().unwrap().arguments {
+											syn::PathArguments::AngleBracketed(args) => args.args.iter().filter_map(|arg|
+												if let syn::GenericArgument::Type(ty) = arg { Some(ty.clone()) } else { None }).collect(),
+											_ => Vec::new(),
+										};
+										let params: Vec<String> = rs.generics.params.iter().filter_map(|param|
+											if let syn::GenericParam::Type(tp) = param { Some(format!("{}", tp.ident)) } else { None }).collect();
+										if params.len() == args.len() {
+											*uniffi.current_type_substs.borrow_mut() = params.into_iter().zip(args.into_iter()).collect();
+											alias_fields = Some(&rs.fields);
+										}
+									}
+								}
+							}
+							writeln_uniffi_object(&mut out, &t.ident, &t.attrs, alias_fields, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), uniffi.fromstr_impls.contains(&path), uniffi.display_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+							uniffi.current_type_substs.borrow_mut().clear();
 						}
 					},
 					syn::Item::Trait(t) => {
