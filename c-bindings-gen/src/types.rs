@@ -199,17 +199,45 @@ pub struct GenericTypes<'a, 'b> {
 	parent: Option<&'b GenericTypes<'b, 'b>>,
 	typed_generics: HashMap<&'a syn::Ident, String>,
 	default_generics: HashMap<&'a syn::Ident, (syn::Type, syn::Type, syn::Type)>,
+	/// Associated types projected from trait-bounded parameters (eg `SP::EcdsaSigner` for
+	/// `SP: SignerProvider`), keyed by (parameter, associated type) and resolved to the
+	/// associated type's own trait bound.
+	assoc_generics: HashMap<(String, String), String>,
 }
 impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 	pub fn new(self_ty: Option<String>) -> Self {
-		Self { self_ty, parent: None, typed_generics: HashMap::new(), default_generics: HashMap::new(), }
+		Self { self_ty, parent: None, typed_generics: HashMap::new(), default_generics: HashMap::new(), assoc_generics: HashMap::new(), }
+	}
+
+	/// Learns the associated types of the trait bounding the given parameter, so that
+	/// projections like `SP::EcdsaSigner` resolve to the associated type's own bound.
+	fn learn_projected_assoc_types<'b, 'c>(&mut self, param: &str, trait_path: &str, t: &syn::ItemTrait, types: &'b TypeResolver<'a, 'c>) {
+		let trait_module = match trait_path.rsplitn(2, "::").nth(1) { Some(m) => m, None => return };
+		let module_items = match types.crate_types.lib_ast.modules.get(trait_module) { Some(m) => &m.items, None => return };
+		let imports = ImportResolver::new(trait_module.splitn(2, "::").next().unwrap(), &types.crate_types.lib_ast, trait_module, module_items);
+		let trait_resolver = TypeResolver::new(trait_module, imports, types.crate_types);
+		for item in t.items.iter() {
+			if let syn::TraitItem::Type(at) = item {
+				for bound in at.bounds.iter() {
+					if let syn::TypeParamBound::Trait(tr) = bound {
+						if let Some(resolved) = trait_resolver.maybe_resolve_path(&tr.path, None) {
+							if trait_resolver.skip_path(&resolved) || resolved == "Sized" || resolved == "core::clone::Clone" { continue; }
+							// (Deref-bound associated types are not projected, see learn_associated_types)
+							if resolved.ends_with("::Deref") || resolved.ends_with("::DerefMut") { continue; }
+							self.assoc_generics.insert((param.to_owned(), format!("{}", at.ident)), resolved);
+							break;
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/// push a new context onto the stack, allowing for a new set of generics to be learned which
 	/// will override any lower contexts, but which will still fall back to resoltion via lower
 	/// contexts.
 	pub fn push_ctx<'c>(&'c self) -> GenericTypes<'a, 'c> {
-		GenericTypes { self_ty: None, parent: Some(self), typed_generics: HashMap::new(), default_generics: HashMap::new(), }
+		GenericTypes { self_ty: None, parent: Some(self), typed_generics: HashMap::new(), default_generics: HashMap::new(), assoc_generics: HashMap::new(), }
 	}
 
 	/// Learn the generics in generics in the current context, given a TypeResolver.
@@ -248,6 +276,9 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 									let ref_ty = parse_quote!(&#p);
 									let mut_ref_ty = parse_quote!(&mut #p);
 									self.default_generics.insert(&type_param.ident, (syn::Type::Path(syn::TypePath { qself: None, path: p }), ref_ty, mut_ref_ty));
+									if let Some(bound_trait) = types.crate_types.traits.get(&path) {
+										self.learn_projected_assoc_types(&format!("{}", type_param.ident), &path, bound_trait, types);
+									}
 									new_typed_generics.insert(&type_param.ident, Some(path));
 								} else {
 									// If we're templated on Deref<Target = ConcreteThing>, store
@@ -419,11 +450,17 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 			}
 		} else {
 			// Associated types are usually specified as "Self::Generic", so we check for that
-			// explicitly here.
+			// explicitly here, as well as for projections from trait-bounded parameters (eg
+			// "SP::EcdsaSigner", see learn_projected_assoc_types).
 			let mut it = path.segments.iter();
-			if path.segments.len() == 2 && format!("{}", it.next().unwrap().ident) == "Self" {
+			if path.segments.len() == 2 {
+				let first = format!("{}", it.next().unwrap().ident);
 				let ident = &it.next().unwrap().ident;
-				if let Some(res) = self.typed_generics.get(ident) {
+				if first == "Self" {
+					if let Some(res) = self.typed_generics.get(ident) {
+						return Some(res);
+					}
+				} else if let Some(res) = self.assoc_generics.get(&(first, format!("{}", ident))) {
 					return Some(res);
 				}
 			}
