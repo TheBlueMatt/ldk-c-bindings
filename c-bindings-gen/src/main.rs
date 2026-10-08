@@ -1620,6 +1620,10 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 										eprintln!("Skipping {}::{} as its generic parameters are bounded by unmappable traits", ident, m.sig.ident);
 										continue;
 									}
+									if types.sig_mentions_unexportable_generic(&m.sig, Some(&meth_gen_types)) {
+										eprintln!("Skipping {}::{} as it mentions an unexportable generic struct", ident, m.sig.ident);
+										continue;
+									}
 									if m.defaultness.is_some() { unimplemented!(); }
 									if is_mirrored_enum {
 										// Mirrored enums' variant constructors are named after the
@@ -2268,6 +2272,10 @@ fn writeln_fn<'a, 'b, W: std::io::Write>(w: &mut W, f: &'a syn::ItemFn, types: &
 	if f.sig.asyncness.is_some() { return; }
 	let mut gen_types = GenericTypes::new(None);
 	if !gen_types.learn_generics(&f.sig.generics, types) { return; }
+	if types.sig_mentions_unexportable_generic(&f.sig, Some(&gen_types)) {
+		eprintln!("Skipping {} as it mentions an unexportable generic struct", f.sig.ident);
+		return;
+	}
 
 	writeln_fn_docs(w, &f.attrs, "", types, Some(&gen_types), f.sig.inputs.iter(), &f.sig.output);
 
@@ -3054,6 +3062,42 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 	for path in sealed {
 		eprintln!("Not mapping trait {} as it has a supertrait which cannot be mapped", path);
 		crate_types.traits.remove(&path);
+	}
+
+	// Generic structs whose parameters are not understood are only exported through their
+	// aliases (see writeln_struct). Where none exist (eg typestate builders), the struct is
+	// not exported at all, and references to it (eg in functions returning the builder) must
+	// not be mapped either, so treat it like a no-export struct.
+	fn find_unexportable_generic_structs(module: &str, items: &[syn::Item], crate_types: &CrateTypes, unexportable: &mut Vec<String>) {
+		for item in items.iter() {
+			match item {
+				syn::Item::Struct(s) if !s.generics.params.is_empty() => {
+					let path = format!("{}::{}", module, s.ident);
+					if !crate_types.opaques.contains_key(&path) || crate_types.reverse_alias_map.contains_key(&path) { continue; }
+					let resolver = get_module_type_resolver!(path, crate_types);
+					let mut gen_types = GenericTypes::new(Some(path.clone()));
+					if !gen_types.learn_generics(&s.generics, &resolver) {
+						unexportable.push(path);
+					}
+				},
+				syn::Item::Mod(m) => {
+					if let Some((_, sub_items)) = &m.content {
+						find_unexportable_generic_structs(&format!("{}::{}", module, m.ident), sub_items, crate_types, unexportable);
+					}
+				},
+				_ => {},
+			}
+		}
+	}
+	let mut unexportable = Vec::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		find_unexportable_generic_structs(module, &astmod.items, crate_types, &mut unexportable);
+	}
+	for path in unexportable {
+		eprintln!("Not exporting {} as its generic parameters are not understood and it has no aliases", path);
+		let (_, generics) = crate_types.opaques.remove(&path).unwrap();
+		crate_types.priv_structs.insert(path.clone(), generics);
+		crate_types.unexportable_generics.insert(path);
 	}
 
 	// Traits whose C structs must be Clone: those noted above (bounding parameters which the

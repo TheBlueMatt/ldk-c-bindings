@@ -1078,6 +1078,9 @@ pub struct CrateTypes<'a> {
 	pub opaques: HashMap<String, (&'a syn::Ident, &'a syn::Generics)>,
 	/// structs that weren't exposed
 	pub priv_structs: HashMap<String, &'a syn::Generics>,
+	/// Generic structs which were dropped from `opaques` as their parameters are not understood
+	/// and they have no aliases to be exported through. Functions mentioning them are skipped.
+	pub unexportable_generics: HashSet<String>,
 	/// Enums which are mapped as C enums with conversion functions
 	pub mirrored_enums: HashMap<String, &'a syn::ItemEnum>,
 	/// Traits which are mapped as a pointer + jump table
@@ -1127,6 +1130,7 @@ impl<'a> CrateTypes<'a> {
 			opaques: HashMap::new(), mirrored_enums: HashMap::new(), traits: HashMap::new(),
 			type_aliases: HashMap::new(), reverse_alias_map: HashMap::new(),
 			templates_defined: RefCell::new(HashMap::default()), priv_structs: HashMap::new(),
+			unexportable_generics: HashSet::new(),
 			clonable_types: RefCell::new(initial_clonable_types()),
 			clone_required_traits: HashSet::new(), clone_required_trait_ptrs: HashSet::new(),
 			inferred_param_bounds: HashMap::new(), inferred_param_bounds_by_path: HashMap::new(),
@@ -3742,6 +3746,45 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 	}
 	pub fn write_c_type_in_generic_param<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>, ptr_for_ref: bool) {
 		assert!(self.write_c_type_intern(w, t, generics, false, false, ptr_for_ref, true, false));
+	}
+	/// Whether the given type mentions (possibly inside a container) a generic struct which the
+	/// first pass found unexportable, see `CrateTypes::unexportable_generics`.
+	pub fn mentions_unexportable_generic(&self, t: &syn::Type, generics: Option<&GenericTypes>) -> bool {
+		match generics.resolve_type(t) {
+			syn::Type::Path(p) => {
+				if let Some(full_path) = self.maybe_resolve_path(&p.path, generics) {
+					if self.crate_types.unexportable_generics.contains(&full_path) { return true; }
+				}
+				for seg in p.path.segments.iter() {
+					if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+						for arg in args.args.iter() {
+							if let syn::GenericArgument::Type(t) = arg {
+								if self.mentions_unexportable_generic(t, generics) { return true; }
+							}
+						}
+					}
+				}
+				false
+			},
+			syn::Type::Reference(r) => self.mentions_unexportable_generic(&*r.elem, generics),
+			syn::Type::Slice(s) => self.mentions_unexportable_generic(&*s.elem, generics),
+			syn::Type::Array(a) => self.mentions_unexportable_generic(&*a.elem, generics),
+			syn::Type::Tuple(t) => t.elems.iter().any(|e| self.mentions_unexportable_generic(e, generics)),
+			_ => false,
+		}
+	}
+	/// Whether any argument or the return type of the given signature mentions an unexportable
+	/// generic struct, see mentions_unexportable_generic.
+	pub fn sig_mentions_unexportable_generic(&self, sig: &syn::Signature, generics: Option<&GenericTypes>) -> bool {
+		for arg in sig.inputs.iter() {
+			if let syn::FnArg::Typed(a) = arg {
+				if self.mentions_unexportable_generic(&*a.ty, generics) { return true; }
+			}
+		}
+		if let syn::ReturnType::Type(_, rtype) = &sig.output {
+			if self.mentions_unexportable_generic(&*rtype, generics) { return true; }
+		}
+		false
 	}
 	pub fn understood_c_path(&self, p: &syn::Path) -> bool {
 		self.write_c_path_intern(&mut std::io::sink(), p, None, false, false, false, false, true)
