@@ -160,6 +160,10 @@ pub struct UniffiTypes<'a> {
 	/// objects (see guard_derefs/guard_producers for how some are handled). Those with a
 	/// Display impl map as Strings in return positions (FieldConv::DisplayStr).
 	pub lifetime_structs: HashSet<String>,
+	/// Bounds inferred for generic structs' type parameters which the struct leaves unbounded,
+	/// from their inherent impl blocks (eg `impl<W: CoinSelectionSourceSync>
+	/// SyncFundingBuilder<W>`), by struct path and type parameter position.
+	pub inferred_param_bounds: HashMap<String, HashMap<usize, Vec<syn::TypeParamBound>>>,
 	/// Generic enums mirrored as uniffi enums (also present in mirror_enums), with the concrete
 	/// native instantiation and the substitutions of their type parameters (whose fields map
 	/// via FieldConv::ParamObj)
@@ -461,11 +465,55 @@ fn secp_only_generics(generics: &syn::Generics, resolver: &ImportResolver) -> Op
 			syn::GenericParam::Const(_) => return None,
 		}
 	}
-	if generics.where_clause.as_ref().map(|wc| wc.predicates.len()).unwrap_or(0) !=
+	// (Marker-only predicates, eg on an enclosing impl's parameters, don't matter)
+	if generics.where_clause.as_ref().map(|wc| wc.predicates.iter().filter(|p| !marker_only_predicate(p)).count()).unwrap_or(0) !=
 			where_bounds.values().map(|v| v.len()).sum::<usize>() {
 		return None;
 	}
 	Some(if res.is_empty() { res } else { format!("<{}>", res) })
+}
+
+/// Returns the given generics with any inferred bounds (see UniffiTypes::inferred_param_bounds)
+/// filled in for the type parameters left unbounded
+fn with_inferred_bounds(generics: &syn::Generics, inferred: Option<&HashMap<usize, Vec<syn::TypeParamBound>>>) -> syn::Generics {
+	let mut res = generics.clone();
+	if let Some(inferred) = inferred {
+		let mut type_idx = 0;
+		for param in res.params.iter_mut() {
+			if let syn::GenericParam::Type(tp) = param {
+				if tp.bounds.is_empty() {
+					if let Some(bounds) = inferred.get(&type_idx) {
+						tp.bounds = bounds.iter().cloned().collect();
+					}
+				}
+				type_idx += 1;
+			}
+		}
+	}
+	res
+}
+
+/// Returns true if the given where predicate only bounds its type by marker traits (Clone,
+/// Copy, Send, Sync, Sized, Debug), which never affect how it is mapped (eg
+/// `ChannelManager::new`'s `where L: Clone`: adapters and shared objects are Clone).
+fn marker_only_predicate(pred: &syn::WherePredicate) -> bool {
+	match pred {
+		syn::WherePredicate::Type(t) => !t.bounds.is_empty() && t.bounds.iter().all(|b| match b {
+			syn::TypeParamBound::Trait(tb) => match &format!("{}", tb.path.segments.last().unwrap().ident) as &str {
+				"Clone"|"Copy"|"Send"|"Sync"|"Sized"|"Debug" => true,
+				_ => false,
+			},
+			syn::TypeParamBound::Lifetime(_) => true,
+		}),
+		syn::WherePredicate::Lifetime(_) => true,
+		_ => false,
+	}
+}
+
+/// Returns true if the generics have no where clause, or one of marker-only predicates (see
+/// marker_only_predicate)
+fn where_clause_trivial(generics: &syn::Generics) -> bool {
+	generics.where_clause.as_ref().map(|wc| wc.predicates.iter().all(marker_only_predicate)).unwrap_or(true)
 }
 
 /// The bounds given in a where clause directly on the generics' type parameters (`where T:
@@ -870,6 +918,24 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// Generic enums which we may be able to mirror, if their parameters can be substituted
 	let mut generic_enum_candidates = Vec::new();
 	let mut lifetime_structs = HashSet::new();
+	// Bounds generic structs leave to their inherent impl blocks (see
+	// UniffiTypes::inferred_param_bounds)
+	let mut inferred_param_bounds: HashMap<String, HashMap<usize, Vec<syn::TypeParamBound>>> = HashMap::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		for item in astmod.items.iter() {
+			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+			let (struct_ident, bounds) = match crate::types::impl_param_bounds(i) { Some(b) => b, None => continue };
+			let st = astmod.items.iter().find_map(|it| if let syn::Item::Struct(st) = it {
+				if format!("{}", st.ident) == struct_ident { Some(st) } else { None } } else { None });
+			let st = if let Some(st) = st { st } else { continue; };
+			let entry = inferred_param_bounds.entry(format!("{}::{}", module, struct_ident)).or_insert_with(HashMap::new);
+			for (idx, b) in bounds {
+				let unbounded = st.generics.params.iter().filter_map(|p| if let syn::GenericParam::Type(tp) = p { Some(tp) } else { None })
+					.nth(idx).map(|tp| tp.bounds.is_empty()).unwrap_or(false);
+				if unbounded { entry.entry(idx).or_insert_with(|| b.into_iter().cloned().collect()); }
+			}
+		}
+	}
 	// Idents of all mapped types. uniffi exposes types in a single flat namespace, so mapped type
 	// names must be unique crate-wide. This already (mostly) holds as the C bindings flatten
 	// names into a single namespace as well, but we check and skip dupes defensively.
@@ -1025,7 +1091,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, generic_enums: HashMap::new(), current_param_substs: Default::default() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1272,7 +1338,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let items = &ast_storage.modules.get(&module).unwrap().items;
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
-			match resolve_generic_params(&s.generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs, true) {
+			let generics = with_inferred_bounds(&s.generics, uniffi.inferred_param_bounds.get(&path));
+			match resolve_generic_params(&generics, &resolver, crate_types, &uniffi, &pending_traits, &pending_structs, true) {
 				Some(substs) => {
 					let mut instantiation = format!("{}<", path);
 					for (idx, (_, subst)) in substs.iter().enumerate() {
@@ -3050,7 +3117,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 	// `R: LengthLimitedRead`) take the reader's remaining contents as a byte Vec
 	let mut reader_param: Option<(String, String)> = None;
 	let mut reader_generics = None;
-	if sig.generics.params.len() == 1 && sig.generics.where_clause.is_none() {
+	if sig.generics.params.len() == 1 && where_clause_trivial(&sig.generics) {
 		if let syn::GenericParam::Type(tp) = &sig.generics.params[0] {
 			if tp.bounds.len() == 1 {
 				if let syn::TypeParamBound::Trait(tr) = &tp.bounds[0] {
@@ -3068,7 +3135,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 		reader_generics
 	} else {
 		match secp_only_generics(&sig.generics, resolver) {
-			Some(generics_str) if sig.generics.where_clause.is_none() => generics_str,
+			Some(generics_str) if where_clause_trivial(&sig.generics) => generics_str,
 			_ => {
 				match resolve_generic_params(&sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 					Some(substs) => {
@@ -3824,7 +3891,7 @@ fn guard_return_path(m: &syn::ImplItemMethod, locked: bool, resolver: &ImportRes
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-			m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() ||
+			m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) ||
 			!m.sig.generics.params.is_empty() || locked {
 		return None;
 	}
@@ -3917,7 +3984,7 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 			let gm = if let syn::ImplItem::Method(gm) = impl_item { gm } else { continue; };
 			if let syn::Visibility::Public(_) = gm.vis {} else { continue; }
 			if export_status(&gm.attrs) != ExportStatus::Export { continue; }
-			if !gm.sig.generics.params.is_empty() || gm.sig.generics.where_clause.is_some() { continue; }
+			if !gm.sig.generics.params.is_empty() || !where_clause_trivial(&gm.sig.generics) { continue; }
 			let name = match name_prefix {
 				Some(prefix) => format!("{}_{}", prefix, gm.sig.ident),
 				None => format!("{}", gm.sig.ident),
@@ -4031,7 +4098,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-			m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() || locked {
+			m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) || locked {
 		return None;
 	}
 	// (The method may be generic over secp contexts, whose arguments are skipped)
@@ -4150,7 +4217,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 			let bm = if let syn::ImplItem::Method(bm) = impl_item { bm } else { continue; };
 			if let syn::Visibility::Public(_) = bm.vis {} else { continue; }
 			if export_status(&bm.attrs) != ExportStatus::Export { continue; }
-			if bm.sig.generics.where_clause.is_some() { continue; }
+			if !where_clause_trivial(&bm.sig.generics) { continue; }
 			if !bm.sig.generics.params.is_empty() && secp_only_generics(&bm.sig.generics, &builder_resolver).is_none() { continue; }
 			let mut recv = None;
 			let mut setter_args = Vec::new();
@@ -4274,7 +4341,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	// BackgroundProcessor::start's many handler parameters)
 	let mut merged_substs;
 	let param_substs = match secp_only_generics(&m.sig.generics, resolver) {
-		Some(_) if m.sig.generics.where_clause.is_none() => param_substs,
+		Some(_) if where_clause_trivial(&m.sig.generics) => param_substs,
 		_ => {
 			match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 				Some(substs) => {
@@ -4464,7 +4531,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	// Functions generic over substitutable Deref parameters (eg read_channel_monitors) resolve
 	// them like generic types' parameters; otherwise only secp context generics are allowed.
 	let param_substs: HashMap<String, ParamSubst> = if secp_only_generics(&f.sig.generics, resolver).is_some() {
-		if f.sig.generics.where_clause.is_some() { return; }
+		if !where_clause_trivial(&f.sig.generics) { return; }
 		HashMap::new()
 	} else {
 		match resolve_generic_params(&f.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
@@ -4567,7 +4634,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 /// arguments implement the impl's bounds, like the C bindings' create_alias_for_impl. `module`
 /// is the (public) module the aliases live in; `resolver` resolves paths in the impl's scope.
 fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: &str, resolver: &ImportResolver, alias_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, impl_methods: &mut HashMap<String, Vec<(&'a syn::ImplItemMethod, HashMap<String, ParamSubst>)>>) {
-	if i.generics.where_clause.is_some() { return; }
+	if !where_clause_trivial(&i.generics) { return; }
 	let aliases = match crate_types.reverse_alias_map.get(resolved) { Some(aliases) => aliases, None => return };
 	'aliases: for (alias_resolved, arguments) in aliases.iter() {
 		if !uniffi.objects.contains_key(alias_resolved) { continue; }
@@ -4747,8 +4814,9 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 /// native consumer (mirroring the C bindings' take_inner move semantics).
 fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantiation: &str, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, s.ident);
+	let generics = with_inferred_bounds(&s.generics, uniffi.inferred_param_bounds.get(&native_path));
 	let substs: HashMap<String, ParamSubst> =
-		resolve_generic_params(&s.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true)
+		resolve_generic_params(&generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true)
 			.expect("consumable aggregates have resolvable parameters").into_iter().collect();
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &s.attrs, "", 4000);
@@ -5906,7 +5974,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		if let syn::Visibility::Public(_) = m.vis {} else { continue; }
 		if export_status(&m.attrs) != ExportStatus::Export { continue; }
 		if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-				m.sig.variadic.is_some() || m.sig.generics.where_clause.is_some() {
+				m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) {
 			continue;
 		}
 		let generics_str = match secp_only_generics(&m.sig.generics, resolver) {
@@ -6685,7 +6753,10 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						let param_substs = if i.generics.params.is_empty() {
 							HashMap::new()
 						} else {
-							match resolve_generic_params(&i.generics, &resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
+							// (Impl blocks may leave parameters unbounded which other impl
+							// blocks bound, eg `impl<W> SyncFundingBuilder<W>`)
+							let generics = with_inferred_bounds(&i.generics, uniffi.inferred_param_bounds.get(&resolved));
+							match resolve_generic_params(&generics, &resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
 								Some(substs) => substs.into_iter().collect(),
 								None => {
 									eprintln!("Skipping uniffi mapping of methods in a generic impl block for {}", resolved);

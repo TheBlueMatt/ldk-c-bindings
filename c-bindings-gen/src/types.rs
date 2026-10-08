@@ -243,10 +243,25 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 	/// Learn the generics in generics in the current context, given a TypeResolver.
 	pub fn learn_generics_with_impls<'b, 'c>(&mut self, generics: &'a syn::Generics, impld_generics: &'a syn::PathArguments, types: &'b TypeResolver<'a, 'c>) -> bool {
 		let mut new_typed_generics = HashMap::new();
+		// Bounds the struct leaves to its impl blocks (see CrateTypes::inferred_param_bounds)
+		let inferred = types.crate_types.inferred_param_bounds.get(&(generics as *const syn::Generics as usize))
+			.or_else(|| self.self_ty.as_ref().and_then(|self_ty| types.crate_types.inferred_param_bounds_by_path.get(self_ty)));
+		let mut type_idx = 0;
 		// First learn simple generics...
 		for (idx, generic) in generics.params.iter().enumerate() {
 			match generic {
 				syn::GenericParam::Type(type_param) => {
+					// (Inferred bounds add to any inline ones, eg an expanded derive's
+					// `W: PartialEq` on `SyncFundingBuilder<W>`)
+					let mut effective_bounds: Vec<&syn::TypeParamBound> = type_param.bounds.iter().collect();
+					if let Some(extra) = inferred.and_then(|m| m.get(&type_idx)) {
+						use quote::ToTokens;
+						let inline: Vec<String> = effective_bounds.iter().map(|b| b.to_token_stream().to_string()).collect();
+						for b in extra.iter() {
+							if !inline.contains(&b.to_token_stream().to_string()) { effective_bounds.push(b); }
+						}
+					}
+					type_idx += 1;
 					let mut non_lifetimes_processed = false;
 					// A parameter bounded only by traits we cannot even resolve (eg
 					// `T: AsRef<PushBytes>`) cannot be mapped at all
@@ -256,7 +271,7 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 					// `W: PartialEq`) can only be satisfied by a trait struct if the trait
 					// declares them, checked below
 					let mut marker_bounds: Vec<String> = Vec::new();
-					'bound_loop: for bound in type_param.bounds.iter() {
+					'bound_loop: for bound in effective_bounds.iter() {
 						if let syn::TypeParamBound::Trait(trait_bound) = bound {
 							if let Some(ident) = single_ident_generic_path_to_ident(&trait_bound.path) {
 								// Marker/derivable prelude traits don't affect how a parameter maps
@@ -368,7 +383,7 @@ impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
 					if let Some(default) = type_param.default.as_ref() {
 						assert!(type_param.bounds.is_empty());
 						self.default_generics.insert(&type_param.ident, (default.clone(), parse_quote!(&#default), parse_quote!(&mut #default)));
-					} else if type_param.bounds.is_empty() {
+					} else if effective_bounds.is_empty() {
 						if let syn::PathArguments::AngleBracketed(args) = impld_generics {
 							match &args.args[idx] {
 								syn::GenericArgument::Type(ty) => {
@@ -1084,6 +1099,13 @@ pub struct CrateTypes<'a> {
 	pub clone_required_traits: HashSet<String>,
 	/// The traits in clone_required_traits, by AST object identity (see walk_supertraits)
 	clone_required_trait_ptrs: HashSet<usize>,
+	/// Bounds inferred for generic structs' type parameters which the struct leaves unbounded,
+	/// from their inherent impl blocks (see impl_param_bounds), keyed by the identity of the
+	/// struct's `syn::Generics` and the type parameter's position.
+	pub inferred_param_bounds: HashMap<usize, HashMap<usize, Vec<&'a syn::TypeParamBound>>>,
+	/// The same, keyed by the struct's path (for impl blocks on the struct, whose own generics
+	/// list the struct's parameters in order)
+	pub inferred_param_bounds_by_path: HashMap<String, HashMap<usize, Vec<&'a syn::TypeParamBound>>>,
 	/// Set of traits for which the crate provides a blanket implementation for any type which
 	/// derefs to an implementation of the trait.
 	deref_impld_traits: RefCell<HashSet<String>>,
@@ -1103,6 +1125,7 @@ impl<'a> CrateTypes<'a> {
 			templates_defined: RefCell::new(HashMap::default()), priv_structs: HashMap::new(),
 			clonable_types: RefCell::new(initial_clonable_types()),
 			clone_required_traits: HashSet::new(), clone_required_trait_ptrs: HashSet::new(),
+			inferred_param_bounds: HashMap::new(), inferred_param_bounds_by_path: HashMap::new(),
 			deref_impld_traits: RefCell::new(HashSet::new()),
 			trait_impls: HashMap::new(), traits_impld: HashMap::new(),
 			template_file: RefCell::new(template_file), lib_ast: &libast,
@@ -1168,6 +1191,46 @@ enum ContainerPrefixLocation {
 	PerConv,
 	/// Does not print the usual type-conversion string prefix and suffix.
 	NoPrefix,
+}
+
+/// For an inherent impl block on a generic struct (`impl<W: Bound> Struct<W>`), returns the
+/// struct's ident and, per type-parameter position of the struct, the bounds the impl places
+/// on the parameter substituted there (inline and in the where clause). Used to infer the
+/// bounds of parameters the struct itself leaves unbounded (eg `SyncFundingBuilder<W>`).
+pub fn impl_param_bounds<'a>(i: &'a syn::ItemImpl) -> Option<(String, Vec<(usize, Vec<&'a syn::TypeParamBound>)>)> {
+	if i.trait_.is_some() { return None; }
+	let p = if let syn::Type::Path(p) = &*i.self_ty { p } else { return None };
+	let seg = p.path.segments.last()?;
+	let args = if let syn::PathArguments::AngleBracketed(a) = &seg.arguments { a } else { return None };
+	let mut res = Vec::new();
+	let mut type_idx = 0;
+	for arg in args.args.iter() {
+		match arg {
+			syn::GenericArgument::Type(syn::Type::Path(ap)) => {
+				if let Some(id) = ap.path.get_ident() {
+					let param = i.generics.params.iter().find_map(|gp|
+						if let syn::GenericParam::Type(tp) = gp { if tp.ident == *id { Some(tp) } else { None } } else { None });
+					if let Some(tp) = param {
+						let mut bounds: Vec<&syn::TypeParamBound> = tp.bounds.iter().collect();
+						if let Some(wc) = &i.generics.where_clause {
+							for pred in wc.predicates.iter() {
+								if let syn::WherePredicate::Type(t) = pred {
+									if let syn::Type::Path(bp) = &t.bounded_ty {
+										if bp.path.get_ident() == Some(id) { bounds.extend(t.bounds.iter()); }
+									}
+								}
+							}
+						}
+						if !bounds.is_empty() { res.push((type_idx, bounds)); }
+					}
+				}
+				type_idx += 1;
+			},
+			syn::GenericArgument::Type(_) => { type_idx += 1; },
+			_ => {},
+		}
+	}
+	Some((format!("{}", seg.ident), res))
 }
 
 /// The values of well-known constants used as array lengths in the mapped code (eg

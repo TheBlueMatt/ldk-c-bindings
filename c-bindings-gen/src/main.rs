@@ -2705,7 +2705,7 @@ fn has_derive_clone(attrs: &[syn::Attribute]) -> bool {
 /// where clause may reference (eg `ChannelManager::new`'s `where L: Clone`). Parameters bounded
 /// through `Deref` count via their `P::Target: Trait` predicates, as the C bindings substitute
 /// the trait struct (which derefs to itself) for them.
-fn note_clone_requirements(generics: &syn::Generics, outer_generics: Option<&syn::Generics>, all_params: bool, resolver: &ImportResolver, crate_types: &mut CrateTypes) {
+fn note_clone_requirements(generics: &syn::Generics, outer_generics: Option<&syn::Generics>, all_params: bool, extra_bounds: &HashMap<String, Vec<&syn::TypeParamBound>>, resolver: &ImportResolver, crate_types: &mut CrateTypes) {
 	let mut scopes: Vec<(&syn::Generics, bool)> = vec![(generics, all_params)];
 	if let Some(outer) = outer_generics { scopes.push((outer, false)); }
 	let mut clone_params = HashSet::new();
@@ -2729,10 +2729,19 @@ fn note_clone_requirements(generics: &syn::Generics, outer_generics: Option<&syn
 	}
 	if clone_params.is_empty() { return; }
 	for (gens, _) in scopes.iter() {
+		let inferred = crate_types.inferred_param_bounds.get(&(*gens as *const syn::Generics as usize)).cloned();
+		let mut type_idx = 0;
 		for param in gens.params.iter() {
 			if let syn::GenericParam::Type(tp) = param {
+				let this_idx = type_idx;
+				type_idx += 1;
 				if !clone_params.contains(&format!("{}", tp.ident)) { continue; }
-				for bound in tp.bounds.iter() {
+				// (Bounds the struct leaves to its impl blocks count too)
+				let mut bounds: Vec<&syn::TypeParamBound> = if tp.bounds.is_empty() {
+					inferred.as_ref().and_then(|m| m.get(&this_idx)).cloned().unwrap_or_default()
+				} else { tp.bounds.iter().collect() };
+				if let Some(extra) = extra_bounds.get(&format!("{}", tp.ident)) { bounds.extend(extra.iter().cloned()); }
+				for bound in bounds.iter() {
 					if let syn::TypeParamBound::Trait(tb) = bound {
 						if let Some(resolved) = resolver.maybe_resolve_path(&tb.path, None) {
 							crate_types.clone_required_traits.insert(resolved);
@@ -2766,23 +2775,51 @@ fn note_clone_requirements(generics: &syn::Generics, outer_generics: Option<&syn
 	}
 }
 
-/// Notes the Clone requirements (see note_clone_requirements) arising from one item
-fn note_item_clone_requirements<'a>(item: &'a syn::Item, resolver: &ImportResolver, crate_types: &mut CrateTypes<'a>) {
+/// Notes the Clone requirements (see note_clone_requirements) arising from one item (of the
+/// given module items)
+fn note_item_clone_requirements<'a>(item: &'a syn::Item, items: &'a [syn::Item], resolver: &ImportResolver, crate_types: &mut CrateTypes<'a>) {
+	let no_extra = HashMap::new();
 	match item {
 		syn::Item::Struct(s) if has_derive_clone(&s.attrs) =>
-			note_clone_requirements(&s.generics, None, true, resolver, crate_types),
+			note_clone_requirements(&s.generics, None, true, &no_extra, resolver, crate_types),
 		syn::Item::Enum(e) if has_derive_clone(&e.attrs) =>
-			note_clone_requirements(&e.generics, None, true, resolver, crate_types),
-		syn::Item::Fn(f) => note_clone_requirements(&f.sig.generics, None, false, resolver, crate_types),
+			note_clone_requirements(&e.generics, None, true, &no_extra, resolver, crate_types),
+		syn::Item::Fn(f) => note_clone_requirements(&f.sig.generics, None, false, &no_extra, resolver, crate_types),
 		syn::Item::Impl(i) => {
+			// Bounds the self type's struct leaves to its impl blocks apply to the impl's
+			// parameters substituted for them (eg the (expanded) derived Clone impl's
+			// `W: Clone` on `SyncFundingBuilder<W>`, where another impl bounds `W:
+			// CoinSelectionSourceSync`)
+			let mut extra: HashMap<String, Vec<&'a syn::TypeParamBound>> = HashMap::new();
+			if let syn::Type::Path(p) = &*i.self_ty {
+				if let Some(seg) = p.path.segments.last() {
+					let st = items.iter().find_map(|it| if let syn::Item::Struct(st) = it {
+						if st.ident == seg.ident { Some(st) } else { None } } else { None });
+					if let (Some(st), syn::PathArguments::AngleBracketed(args)) = (st, &seg.arguments) {
+						if let Some(inferred) = crate_types.inferred_param_bounds.get(&(&st.generics as *const syn::Generics as usize)) {
+							let mut type_idx = 0;
+							for arg in args.args.iter() {
+								if let syn::GenericArgument::Type(ty) = arg {
+									if let syn::Type::Path(ap) = ty {
+										if let (Some(id), Some(b)) = (ap.path.get_ident(), inferred.get(&type_idx)) {
+											extra.entry(format!("{}", id)).or_insert_with(Vec::new).extend(b.iter().cloned());
+										}
+									}
+									type_idx += 1;
+								}
+							}
+						}
+					}
+				}
+			}
 			if let Some((_, trait_path, _)) = &i.trait_ {
 				if path_matches_nongeneric(trait_path, &["core", "clone", "Clone"]) || path_matches_nongeneric(trait_path, &["Clone"]) {
-					note_clone_requirements(&i.generics, None, false, resolver, crate_types);
+					note_clone_requirements(&i.generics, None, false, &extra, resolver, crate_types);
 				}
 			}
 			for impl_item in i.items.iter() {
 				if let syn::ImplItem::Method(m) = impl_item {
-					note_clone_requirements(&m.sig.generics, Some(&i.generics), false, resolver, crate_types);
+					note_clone_requirements(&m.sig.generics, Some(&i.generics), false, &extra, resolver, crate_types);
 				}
 			}
 		},
@@ -2793,7 +2830,7 @@ fn note_item_clone_requirements<'a>(item: &'a syn::Item, resolver: &ImportResolv
 fn walk_private_mod<'a>(ast_storage: &'a FullLibraryAST, orig_crate: &str, module: String, items: &'a syn::ItemMod, crate_types: &mut CrateTypes<'a>) {
 	let import_resolver = ImportResolver::new(orig_crate, ast_storage, &module, &items.content.as_ref().unwrap().1);
 	for item in items.content.as_ref().unwrap().1.iter() {
-		note_item_clone_requirements(item, &import_resolver, crate_types);
+		note_item_clone_requirements(item, &items.content.as_ref().unwrap().1, &import_resolver, crate_types);
 		match item {
 			syn::Item::Mod(m) => walk_private_mod(ast_storage, orig_crate, format!("{}::{}", module, m.ident), m, crate_types),
 			syn::Item::Impl(i) => {
@@ -2820,7 +2857,42 @@ fn walk_private_mod<'a>(ast_storage: &'a FullLibraryAST, orig_crate: &str, modul
 }
 
 /// Walk the FullLibraryAST, deciding how things will be mapped and adding tracking to CrateTypes.
+/// Records the bounds generic structs' inherent impl blocks place on parameters the structs
+/// themselves leave unbounded (see CrateTypes::inferred_param_bounds), for the given items
+/// (and their private submodules).
+fn infer_param_bounds<'a>(module: &str, items: &'a [syn::Item], crate_types: &mut CrateTypes<'a>) {
+	for item in items.iter() {
+		match item {
+			syn::Item::Impl(i) => {
+				if let Some((struct_ident, bounds)) = impl_param_bounds(i) {
+					let st = items.iter().find_map(|it| if let syn::Item::Struct(st) = it {
+						if format!("{}", st.ident) == struct_ident { Some(st) } else { None } } else { None });
+					if let Some(st) = st {
+						for (idx, b) in bounds {
+							let unbounded = st.generics.params.iter().filter_map(|p| if let syn::GenericParam::Type(tp) = p { Some(tp) } else { None })
+								.nth(idx).map(|tp| tp.bounds.is_empty()).unwrap_or(false);
+							if unbounded {
+								crate_types.inferred_param_bounds.entry(&st.generics as *const syn::Generics as usize)
+									.or_insert_with(HashMap::new).entry(idx).or_insert_with(|| b.clone());
+								crate_types.inferred_param_bounds_by_path.entry(format!("{}::{}", module, struct_ident))
+									.or_insert_with(HashMap::new).entry(idx).or_insert(b);
+							}
+						}
+					}
+				}
+			},
+			syn::Item::Mod(m) => {
+				if let Some((_, sub_items)) = &m.content { infer_param_bounds(&format!("{}::{}", module, m.ident), sub_items, crate_types); }
+			},
+			_ => {},
+		}
+	}
+}
+
 fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut CrateTypes<'a>) {
+	for (module, astmod) in ast_storage.modules.iter() {
+		infer_param_bounds(module, &astmod.items, crate_types);
+	}
 	for (module, astmod) in ast_storage.modules.iter() {
 		let ASTModule { ref attrs, ref items, submods: _ } = astmod;
 		assert_eq!(export_status(&attrs), ExportStatus::Export);
@@ -2828,7 +2900,7 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 		let import_resolver = ImportResolver::new(orig_crate, ast_storage, module, items);
 
 		for item in items.iter() {
-			note_item_clone_requirements(item, &import_resolver, crate_types);
+			note_item_clone_requirements(item, items, &import_resolver, crate_types);
 			match item {
 				syn::Item::Struct(s) => {
 					if let syn::Visibility::Public(_) = s.vis {
