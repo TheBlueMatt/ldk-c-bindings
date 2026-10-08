@@ -8731,107 +8731,106 @@ pub extern "C" fn SocketAddress_from_str(s: crate::c_types::Str) -> crate::c_typ
 	}.into()
 }
 /// Represents the set of gossip messages that require a signature from a node's identity key.
-#[derive(Clone)]
 #[must_use]
 #[repr(C)]
 pub enum UnsignedGossipMessage {
 	/// An unsigned channel announcement.
 	ChannelAnnouncement(
+		/// Note that this field is expected to be a reference.
 		crate::lightning::ln::msgs::UnsignedChannelAnnouncement),
 	/// An unsigned channel update.
 	ChannelUpdate(
+		/// Note that this field is expected to be a reference.
 		crate::lightning::ln::msgs::UnsignedChannelUpdate),
 	/// An unsigned node announcement.
 	NodeAnnouncement(
+		/// Note that this field is expected to be a reference.
 		crate::lightning::ln::msgs::UnsignedNodeAnnouncement),
 }
 use lightning::ln::msgs::UnsignedGossipMessage as UnsignedGossipMessageImport;
-pub(crate) type nativeUnsignedGossipMessage = UnsignedGossipMessageImport;
+pub(crate) type nativeUnsignedGossipMessage = UnsignedGossipMessageImport<'static, >;
 
 impl UnsignedGossipMessage {
 	#[allow(unused)]
-	pub(crate) fn to_native(&self) -> nativeUnsignedGossipMessage {
+	pub(crate) fn to_native(&self) -> UnsignedGossipMessageImport<'_> {
 		match self {
 			UnsignedGossipMessage::ChannelAnnouncement (ref a, ) => {
-				let mut a_nonref = Clone::clone(a);
-				nativeUnsignedGossipMessage::ChannelAnnouncement (
-					*unsafe { Box::from_raw(a_nonref.take_inner()) },
+				UnsignedGossipMessageImport::ChannelAnnouncement (
+					a.get_native_ref(),
 				)
 			},
 			UnsignedGossipMessage::ChannelUpdate (ref a, ) => {
-				let mut a_nonref = Clone::clone(a);
-				nativeUnsignedGossipMessage::ChannelUpdate (
-					*unsafe { Box::from_raw(a_nonref.take_inner()) },
+				UnsignedGossipMessageImport::ChannelUpdate (
+					a.get_native_ref(),
 				)
 			},
 			UnsignedGossipMessage::NodeAnnouncement (ref a, ) => {
-				let mut a_nonref = Clone::clone(a);
-				nativeUnsignedGossipMessage::NodeAnnouncement (
-					*unsafe { Box::from_raw(a_nonref.take_inner()) },
+				UnsignedGossipMessageImport::NodeAnnouncement (
+					a.get_native_ref(),
 				)
 			},
 		}
 	}
 	#[allow(unused)]
-	pub(crate) fn into_native(self) -> nativeUnsignedGossipMessage {
+	pub(crate) fn into_native<'a>(self) -> UnsignedGossipMessageImport<'a> {
 		match self {
 			UnsignedGossipMessage::ChannelAnnouncement (mut a, ) => {
-				nativeUnsignedGossipMessage::ChannelAnnouncement (
-					*unsafe { Box::from_raw(a.take_inner()) },
+				UnsignedGossipMessageImport::ChannelAnnouncement (
+					a.get_native_ref(),
 				)
 			},
 			UnsignedGossipMessage::ChannelUpdate (mut a, ) => {
-				nativeUnsignedGossipMessage::ChannelUpdate (
-					*unsafe { Box::from_raw(a.take_inner()) },
+				UnsignedGossipMessageImport::ChannelUpdate (
+					a.get_native_ref(),
 				)
 			},
 			UnsignedGossipMessage::NodeAnnouncement (mut a, ) => {
-				nativeUnsignedGossipMessage::NodeAnnouncement (
-					*unsafe { Box::from_raw(a.take_inner()) },
+				UnsignedGossipMessageImport::NodeAnnouncement (
+					a.get_native_ref(),
 				)
 			},
 		}
 	}
 	#[allow(unused)]
-	pub(crate) fn from_native(native: &UnsignedGossipMessageImport) -> Self {
+	pub(crate) fn from_native(native: &UnsignedGossipMessageImport<'_, >) -> Self {
 		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeUnsignedGossipMessage) };
 		match native {
-			nativeUnsignedGossipMessage::ChannelAnnouncement (ref a, ) => {
+			UnsignedGossipMessageImport::ChannelAnnouncement (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				UnsignedGossipMessage::ChannelAnnouncement (
-					crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
+					crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: unsafe { ObjOps::nonnull_ptr_to_inner((a_nonref as *const lightning::ln::msgs::UnsignedChannelAnnouncement<>) as *mut _) }, is_owned: false },
 				)
 			},
-			nativeUnsignedGossipMessage::ChannelUpdate (ref a, ) => {
+			UnsignedGossipMessageImport::ChannelUpdate (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				UnsignedGossipMessage::ChannelUpdate (
-					crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
+					crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: unsafe { ObjOps::nonnull_ptr_to_inner((a_nonref as *const lightning::ln::msgs::UnsignedChannelUpdate<>) as *mut _) }, is_owned: false },
 				)
 			},
-			nativeUnsignedGossipMessage::NodeAnnouncement (ref a, ) => {
+			UnsignedGossipMessageImport::NodeAnnouncement (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				UnsignedGossipMessage::NodeAnnouncement (
-					crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
+					crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: unsafe { ObjOps::nonnull_ptr_to_inner((a_nonref as *const lightning::ln::msgs::UnsignedNodeAnnouncement<>) as *mut _) }, is_owned: false },
 				)
 			},
 		}
 	}
 	#[allow(unused)]
-	pub(crate) fn native_into(native: nativeUnsignedGossipMessage) -> Self {
+	pub(crate) fn native_into<'a>(native: UnsignedGossipMessageImport<'a>) -> Self {
 		match native {
-			nativeUnsignedGossipMessage::ChannelAnnouncement (mut a, ) => {
+			UnsignedGossipMessageImport::ChannelAnnouncement (mut a, ) => {
 				UnsignedGossipMessage::ChannelAnnouncement (
-					crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: ObjOps::heap_alloc(a), is_owned: true },
+					crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: unsafe { ObjOps::nonnull_ptr_to_inner((a as *const lightning::ln::msgs::UnsignedChannelAnnouncement<>) as *mut _) }, is_owned: false },
 				)
 			},
-			nativeUnsignedGossipMessage::ChannelUpdate (mut a, ) => {
+			UnsignedGossipMessageImport::ChannelUpdate (mut a, ) => {
 				UnsignedGossipMessage::ChannelUpdate (
-					crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: ObjOps::heap_alloc(a), is_owned: true },
+					crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: unsafe { ObjOps::nonnull_ptr_to_inner((a as *const lightning::ln::msgs::UnsignedChannelUpdate<>) as *mut _) }, is_owned: false },
 				)
 			},
-			nativeUnsignedGossipMessage::NodeAnnouncement (mut a, ) => {
+			UnsignedGossipMessageImport::NodeAnnouncement (mut a, ) => {
 				UnsignedGossipMessage::NodeAnnouncement (
-					crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: ObjOps::heap_alloc(a), is_owned: true },
+					crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: unsafe { ObjOps::nonnull_ptr_to_inner((a as *const lightning::ln::msgs::UnsignedNodeAnnouncement<>) as *mut _) }, is_owned: false },
 				)
 			},
 		}
@@ -8840,16 +8839,6 @@ impl UnsignedGossipMessage {
 /// Frees any resources used by the UnsignedGossipMessage
 #[no_mangle]
 pub extern "C" fn UnsignedGossipMessage_free(this_ptr: UnsignedGossipMessage) { }
-/// Creates a copy of the UnsignedGossipMessage
-#[no_mangle]
-pub extern "C" fn UnsignedGossipMessage_clone(orig: &UnsignedGossipMessage) -> UnsignedGossipMessage {
-	orig.clone()
-}
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn UnsignedGossipMessage_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(unsafe { (*(this_ptr as *const UnsignedGossipMessage)).clone() })) as *mut c_void
-}
 #[allow(unused)]
 /// Used only if an object of this type is returned as a trait impl by a method
 pub(crate) extern "C" fn UnsignedGossipMessage_free_void(this_ptr: *mut c_void) {
@@ -8857,18 +8846,18 @@ pub(crate) extern "C" fn UnsignedGossipMessage_free_void(this_ptr: *mut c_void) 
 }
 #[no_mangle]
 /// Utility method to constructs a new ChannelAnnouncement-variant UnsignedGossipMessage
-pub extern "C" fn UnsignedGossipMessage_channel_announcement(a: crate::lightning::ln::msgs::UnsignedChannelAnnouncement) -> UnsignedGossipMessage {
-	UnsignedGossipMessage::ChannelAnnouncement(a, )
+pub extern "C" fn UnsignedGossipMessage_channel_announcement(a: &crate::lightning::ln::msgs::UnsignedChannelAnnouncement) -> UnsignedGossipMessage {
+	UnsignedGossipMessage::ChannelAnnouncement(crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: a.inner, is_owned: false }, )
 }
 #[no_mangle]
 /// Utility method to constructs a new ChannelUpdate-variant UnsignedGossipMessage
-pub extern "C" fn UnsignedGossipMessage_channel_update(a: crate::lightning::ln::msgs::UnsignedChannelUpdate) -> UnsignedGossipMessage {
-	UnsignedGossipMessage::ChannelUpdate(a, )
+pub extern "C" fn UnsignedGossipMessage_channel_update(a: &crate::lightning::ln::msgs::UnsignedChannelUpdate) -> UnsignedGossipMessage {
+	UnsignedGossipMessage::ChannelUpdate(crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: a.inner, is_owned: false }, )
 }
 #[no_mangle]
 /// Utility method to constructs a new NodeAnnouncement-variant UnsignedGossipMessage
-pub extern "C" fn UnsignedGossipMessage_node_announcement(a: crate::lightning::ln::msgs::UnsignedNodeAnnouncement) -> UnsignedGossipMessage {
-	UnsignedGossipMessage::NodeAnnouncement(a, )
+pub extern "C" fn UnsignedGossipMessage_node_announcement(a: &crate::lightning::ln::msgs::UnsignedNodeAnnouncement) -> UnsignedGossipMessage {
+	UnsignedGossipMessage::NodeAnnouncement(crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: a.inner, is_owned: false }, )
 }
 #[no_mangle]
 /// Serialize the UnsignedGossipMessage object into a byte array which can be read by UnsignedGossipMessage_read

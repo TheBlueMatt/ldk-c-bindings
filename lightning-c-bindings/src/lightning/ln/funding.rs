@@ -678,7 +678,7 @@ pub extern "C" fn FundingContribution_change_output(this_arg: &crate::lightning:
 #[must_use]
 #[no_mangle]
 pub extern "C" fn FundingContribution_reserved_inputs(this_arg: &crate::lightning::ln::funding::FundingContribution) -> crate::c_types::derived::CVec_ConfirmedUtxoZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.reserved_inputs();
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.reserved_inputs().cloned().collect::<Vec<_>>();
 	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
 	local_ret.into()
 }
@@ -692,7 +692,7 @@ pub extern "C" fn FundingContribution_reserved_inputs(this_arg: &crate::lightnin
 #[must_use]
 #[no_mangle]
 pub extern "C" fn FundingContribution_reserved_outputs(this_arg: &crate::lightning::ln::funding::FundingContribution) -> crate::c_types::derived::CVec_TxOutZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.reserved_outputs();
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.reserved_outputs().cloned().collect::<Vec<_>>();
 	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { crate::c_types::TxOut::from_rust(&item) }); };
 	local_ret.into()
 }

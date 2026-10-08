@@ -180,6 +180,88 @@ typedef enum LDKIOError {
 } LDKIOError;
 
 /**
+ * Represents an error returned from libsecp256k1 during validation of some secp256k1 data
+ */
+typedef enum LDKSecp256k1Error {
+   /**
+    * Signature failed verification
+    */
+   LDKSecp256k1Error_IncorrectSignature,
+   /**
+    * Badly sized message ("messages" are actually fixed-sized digests; see the MESSAGE_SIZE constant)
+    */
+   LDKSecp256k1Error_InvalidMessage,
+   /**
+    * Bad public key
+    */
+   LDKSecp256k1Error_InvalidPublicKey,
+   /**
+    * Bad signature
+    */
+   LDKSecp256k1Error_InvalidSignature,
+   /**
+    * Bad secret key
+    */
+   LDKSecp256k1Error_InvalidSecretKey,
+   /**
+    * Bad shared secret.
+    */
+   LDKSecp256k1Error_InvalidSharedSecret,
+   /**
+    * Bad recovery id
+    */
+   LDKSecp256k1Error_InvalidRecoveryId,
+   /**
+    * Invalid tweak for add_assign or mul_assign
+    */
+   LDKSecp256k1Error_InvalidTweak,
+   /**
+    * Didn't pass enough memory to context creation with preallocated memory
+    */
+   LDKSecp256k1Error_NotEnoughMemory,
+   /**
+    * Bad set of public keys.
+    */
+   LDKSecp256k1Error_InvalidPublicKeySum,
+   /**
+    * The only valid parity values are 0 or 1.
+    */
+   LDKSecp256k1Error_InvalidParityValue,
+   /**
+    * Invalid Elligator Swift Value
+    */
+   LDKSecp256k1Error_InvalidEllSwift,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKSecp256k1Error_Sentinel,
+} LDKSecp256k1Error;
+
+/**
+ * Specifies the recipient of an invoice.
+ *
+ * This indicates to [`NodeSigner::sign_invoice`] what node secret key should be used to sign
+ * the invoice.
+ */
+typedef enum LDKRecipient {
+   /**
+    * The invoice should be signed with the local node secret key.
+    */
+   LDKRecipient_Node,
+   /**
+    * The invoice should be signed with the phantom node secret key. This secret key must be the
+    * same for all nodes participating in the [phantom node payment].
+    *
+    * [phantom node payment]: PhantomKeysManager
+    */
+   LDKRecipient_PhantomNode,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKRecipient_Sentinel,
+} LDKRecipient;
+
+/**
  * An enum representing the status of a channel monitor update persistence.
  *
  * These are generally used as the return value for an implementation of [`Persist`] which is used
@@ -284,64 +366,6 @@ typedef enum LDKShortChannelIdError {
     */
    LDKShortChannelIdError_Sentinel,
 } LDKShortChannelIdError;
-
-/**
- * Represents an error returned from libsecp256k1 during validation of some secp256k1 data
- */
-typedef enum LDKSecp256k1Error {
-   /**
-    * Signature failed verification
-    */
-   LDKSecp256k1Error_IncorrectSignature,
-   /**
-    * Badly sized message ("messages" are actually fixed-sized digests; see the MESSAGE_SIZE constant)
-    */
-   LDKSecp256k1Error_InvalidMessage,
-   /**
-    * Bad public key
-    */
-   LDKSecp256k1Error_InvalidPublicKey,
-   /**
-    * Bad signature
-    */
-   LDKSecp256k1Error_InvalidSignature,
-   /**
-    * Bad secret key
-    */
-   LDKSecp256k1Error_InvalidSecretKey,
-   /**
-    * Bad shared secret.
-    */
-   LDKSecp256k1Error_InvalidSharedSecret,
-   /**
-    * Bad recovery id
-    */
-   LDKSecp256k1Error_InvalidRecoveryId,
-   /**
-    * Invalid tweak for add_assign or mul_assign
-    */
-   LDKSecp256k1Error_InvalidTweak,
-   /**
-    * Didn't pass enough memory to context creation with preallocated memory
-    */
-   LDKSecp256k1Error_NotEnoughMemory,
-   /**
-    * Bad set of public keys.
-    */
-   LDKSecp256k1Error_InvalidPublicKeySum,
-   /**
-    * The only valid parity values are 0 or 1.
-    */
-   LDKSecp256k1Error_InvalidParityValue,
-   /**
-    * Invalid Elligator Swift Value
-    */
-   LDKSecp256k1Error_InvalidEllSwift,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKSecp256k1Error_Sentinel,
-} LDKSecp256k1Error;
 
 /**
  * An error when accessing the chain via [`UtxoLookup`].
@@ -515,30 +539,6 @@ typedef enum LDKBlindedFailure {
     */
    LDKBlindedFailure_Sentinel,
 } LDKBlindedFailure;
-
-/**
- * Specifies the recipient of an invoice.
- *
- * This indicates to [`NodeSigner::sign_invoice`] what node secret key should be used to sign
- * the invoice.
- */
-typedef enum LDKRecipient {
-   /**
-    * The invoice should be signed with the local node secret key.
-    */
-   LDKRecipient_Node,
-   /**
-    * The invoice should be signed with the phantom node secret key. This secret key must be the
-    * same for all nodes participating in the [phantom node payment].
-    *
-    * [phantom node payment]: PhantomKeysManager
-    */
-   LDKRecipient_PhantomNode,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKRecipient_Sentinel,
-} LDKRecipient;
 
 /**
  * An enum that represents the priority at which we want a transaction to confirm used for feerate
@@ -3637,6 +3637,66 @@ typedef struct LDKCResult_SchnorrSignatureNoneZ {
    bool result_ok;
 } LDKCResult_SchnorrSignatureNoneZ;
 
+/**
+ * Error when signing messages.
+ */
+typedef enum LDKSignError_Tag {
+   /**
+    * User-defined error when signing the message.
+    */
+   LDKSignError_Signing,
+   /**
+    * Error when verifying the produced signature using the given pubkey.
+    */
+   LDKSignError_Verification,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKSignError_Sentinel,
+} LDKSignError_Tag;
+
+typedef struct MUST_USE_STRUCT LDKSignError {
+   LDKSignError_Tag tag;
+   union {
+      struct {
+         enum LDKSecp256k1Error verification;
+      };
+   };
+} LDKSignError;
+
+/**
+ * The contents of CResult_Bolt12InvoiceSignErrorZ
+ */
+typedef union LDKCResult_Bolt12InvoiceSignErrorZPtr {
+   /**
+    * A pointer to the contents in the success state.
+    * Reading from this pointer when `result_ok` is not set is undefined.
+    */
+   struct LDKBolt12Invoice *result;
+   /**
+    * A pointer to the contents in the error state.
+    * Reading from this pointer when `result_ok` is set is undefined.
+    */
+   struct LDKSignError *err;
+} LDKCResult_Bolt12InvoiceSignErrorZPtr;
+
+/**
+ * A CResult_Bolt12InvoiceSignErrorZ represents the result of a fallible operation,
+ * containing a crate::lightning::offers::invoice::Bolt12Invoice on success and a crate::lightning::offers::merkle::SignError on failure.
+ * `result_ok` indicates the overall state, and the contents are provided via `contents`.
+ */
+typedef struct LDKCResult_Bolt12InvoiceSignErrorZ {
+   /**
+    * The contents of this CResult_Bolt12InvoiceSignErrorZ, accessible via either
+    * `err` or `result` depending on the state of `result_ok`.
+    */
+   union LDKCResult_Bolt12InvoiceSignErrorZPtr contents;
+   /**
+    * Whether this CResult_Bolt12InvoiceSignErrorZ represents a success state.
+    */
+   bool result_ok;
+} LDKCResult_Bolt12InvoiceSignErrorZ;
+
 
 
 /**
@@ -4970,6 +5030,1799 @@ typedef struct LDKCVec_CVec_u8ZZ {
    uintptr_t datalen;
 } LDKCVec_CVec_u8ZZ;
 
+/**
+ * A trait that describes a source of entropy.
+ */
+typedef struct LDKEntropySource {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Gets a unique, cryptographically-secure, random 32-byte value. This method must return a
+    * different value each time it is called.
+    */
+   struct LDKThirtyTwoBytes (*get_secure_random_bytes)(const void *this_arg);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKEntropySource;
+
+
+
+/**
+ * A set of keys that were HKDF-expanded. Returned by [`NodeSigner::get_expanded_key`].
+ *
+ * [`NodeSigner::get_expanded_key`]: crate::sign::NodeSigner::get_expanded_key
+ */
+typedef struct MUST_USE_STRUCT LDKExpandedKey {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeExpandedKey *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKExpandedKey;
+
+
+
+/**
+ * Represents the secret key material used for encrypting Peer Storage.
+ */
+typedef struct MUST_USE_STRUCT LDKPeerStorageKey {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativePeerStorageKey *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKPeerStorageKey;
+
+
+
+/**
+ * A secret key used to authenticate message contexts in received [`BlindedMessagePath`]s.
+ *
+ * This key ensures that a node only accepts incoming messages delivered through
+ * blinded paths that it constructed itself.
+ *
+ * [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+ */
+typedef struct MUST_USE_STRUCT LDKReceiveAuthKey {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeReceiveAuthKey *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKReceiveAuthKey;
+
+
+
+/**
+ * Represents an syntactically correct [`Bolt11Invoice`] for a payment on the lightning network,
+ * but without the signature information.
+ * Decoding and encoding should not lead to information loss but may lead to different hashes.
+ *
+ * For methods without docs see the corresponding methods in [`Bolt11Invoice`].
+ */
+typedef struct MUST_USE_STRUCT LDKRawBolt11Invoice {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeRawBolt11Invoice *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKRawBolt11Invoice;
+
+
+
+/**
+ * The unsigned part of a [`channel_announcement`] message.
+ *
+ * [`channel_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_announcement-message
+ */
+typedef struct MUST_USE_STRUCT LDKUnsignedChannelAnnouncement {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeUnsignedChannelAnnouncement *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKUnsignedChannelAnnouncement;
+
+
+
+/**
+ * The unsigned part of a [`channel_update`] message.
+ *
+ * [`channel_update`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
+ */
+typedef struct MUST_USE_STRUCT LDKUnsignedChannelUpdate {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeUnsignedChannelUpdate *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKUnsignedChannelUpdate;
+
+
+
+/**
+ * The unsigned part of a [`node_announcement`] message.
+ *
+ * [`node_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-node_announcement-message
+ */
+typedef struct MUST_USE_STRUCT LDKUnsignedNodeAnnouncement {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeUnsignedNodeAnnouncement *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKUnsignedNodeAnnouncement;
+
+/**
+ * Represents the set of gossip messages that require a signature from a node's identity key.
+ */
+typedef enum LDKUnsignedGossipMessage_Tag {
+   /**
+    * An unsigned channel announcement.
+    */
+   LDKUnsignedGossipMessage_ChannelAnnouncement,
+   /**
+    * An unsigned channel update.
+    */
+   LDKUnsignedGossipMessage_ChannelUpdate,
+   /**
+    * An unsigned node announcement.
+    */
+   LDKUnsignedGossipMessage_NodeAnnouncement,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKUnsignedGossipMessage_Sentinel,
+} LDKUnsignedGossipMessage_Tag;
+
+typedef struct MUST_USE_STRUCT LDKUnsignedGossipMessage {
+   LDKUnsignedGossipMessage_Tag tag;
+   union {
+      struct {
+         /**
+          * Note that this field is expected to be a reference.
+          */
+         struct LDKUnsignedChannelAnnouncement channel_announcement;
+      };
+      struct {
+         /**
+          * Note that this field is expected to be a reference.
+          */
+         struct LDKUnsignedChannelUpdate channel_update;
+      };
+      struct {
+         /**
+          * Note that this field is expected to be a reference.
+          */
+         struct LDKUnsignedNodeAnnouncement node_announcement;
+      };
+   };
+} LDKUnsignedGossipMessage;
+
+/**
+ * A trait that can handle cryptographic operations at the scope level of a node.
+ *
+ * Instantiations of this trait should generally be shared by reference across the lightning
+ * node's components, e.g. the [`NodeSigner`]s provided to [`PeerManager`] and [`ChannelManager`],
+ * etc. MUST all return the same value for a given input.
+ *
+ * [`PeerManager`]: crate::ln::peer_handler::PeerManager
+ * [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+ */
+typedef struct LDKNodeSigner {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Get the [`ExpandedKey`] which provides cryptographic material for various Lightning Network operations.
+    *
+    * This key set is used for:
+    * - Encrypting and decrypting inbound payment metadata
+    * - Authenticating payment hashes (both LDK-provided and user-provided)
+    * - Supporting BOLT 12 Offers functionality (key derivation and authentication)
+    * - Authenticating spontaneous payments' metadata
+    *
+    * This method must return the same value each time it is called.
+    *
+    * If the implementor of this trait supports [phantom node payments], then every node that is
+    * intended to be included in the phantom invoice route hints must return the same value from
+    * this method. This is because LDK avoids storing inbound payment data. Instead, this key
+    * is used to construct a payment secret which is received in the payment onion and used to
+    * reconstruct the payment preimage. Therefore, for a payment to be receivable by multiple
+    * nodes, they must share the same key.
+    *
+    * [phantom node payments]: PhantomKeysManager
+    */
+   struct LDKExpandedKey (*get_expanded_key)(const void *this_arg);
+   /**
+    * Defines a method to derive a 32-byte encryption key for peer storage.
+    *
+    * Implementations of this method must derive a secure encryption key.
+    * The key is used to encrypt or decrypt backups of our state stored with our peers.
+    *
+    * Thus, if you wish to rely on recovery using this method, you should use a key which
+    * can be re-derived from data which would be available after state loss (eg the wallet seed).
+    */
+   struct LDKPeerStorageKey (*get_peer_storage_key)(const void *this_arg);
+   /**
+    * Returns the [`ReceiveAuthKey`] used to authenticate incoming [`BlindedMessagePath`] contexts.
+    *
+    * This key is used as additional associated data (AAD) during MAC verification of the
+    * [`MessageContext`] at the final hop of a blinded path. It ensures that only paths
+    * constructed by this node will be accepted, preventing unauthorized parties from forging
+    * valid-looking messages.
+    *
+    * Implementers must ensure that this key remains secret and consistent across invocations.
+    *
+    * [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+    * [`MessageContext`]: crate::blinded_path::message::MessageContext
+    */
+   struct LDKReceiveAuthKey (*get_receive_auth_key)(const void *this_arg);
+   /**
+    * Get node id based on the provided [`Recipient`].
+    *
+    * This method must return the same value each time it is called with a given [`Recipient`]
+    * parameter.
+    *
+    * Errors if the [`Recipient`] variant is not supported by the implementation.
+    */
+   struct LDKCResult_PublicKeyNoneZ (*get_node_id)(const void *this_arg, enum LDKRecipient recipient);
+   /**
+    * Gets the ECDH shared secret of our node secret and `other_key`, multiplying by `tweak` if
+    * one is provided. Note that this tweak can be applied to `other_key` instead of our node
+    * secret, though this is less efficient.
+    *
+    * Note that if this fails while attempting to forward an HTLC, LDK will panic. The error
+    * should be resolved to allow LDK to resume forwarding HTLCs.
+    *
+    * Errors if the [`Recipient`] variant is not supported by the implementation.
+    */
+   struct LDKCResult_ThirtyTwoBytesNoneZ (*ecdh)(const void *this_arg, enum LDKRecipient recipient, struct LDKPublicKey other_key, struct LDKCOption_BigEndianScalarZ tweak);
+   /**
+    * Sign an invoice.
+    *
+    * By parameterizing by the raw invoice bytes instead of the hash, we allow implementors of
+    * this trait to parse the invoice and make sure they're signing what they expect, rather than
+    * blindly signing the hash.
+    *
+    * The `hrp_bytes` are ASCII bytes, while the `invoice_data` is base32.
+    *
+    * The secret key used to sign the invoice is dependent on the [`Recipient`].
+    *
+    * Errors if the [`Recipient`] variant is not supported by the implementation.
+    */
+   struct LDKCResult_RecoverableSignatureNoneZ (*sign_invoice)(const void *this_arg, const struct LDKRawBolt11Invoice *NONNULL_PTR invoice, enum LDKRecipient recipient);
+   /**
+    * Signs the [`TaggedHash`] of a BOLT 12 invoice.
+    *
+    * May be called by a function passed to [`UnsignedBolt12Invoice::sign`] where `invoice` is the
+    * callee.
+    *
+    * Implementors may check that the `invoice` is expected rather than blindly signing the tagged
+    * hash. An `Ok` result should sign `invoice.tagged_hash().as_digest()` with the node's signing
+    * key or an ephemeral key to preserve privacy, whichever is associated with
+    * [`UnsignedBolt12Invoice::signing_pubkey`].
+    *
+    * [`TaggedHash`]: crate::offers::merkle::TaggedHash
+    */
+   struct LDKCResult_SchnorrSignatureNoneZ (*sign_bolt12_invoice)(const void *this_arg, const struct LDKUnsignedBolt12Invoice *NONNULL_PTR invoice);
+   /**
+    * Sign a gossip message.
+    *
+    * Note that if this fails, LDK may panic and the message will not be broadcast to the network
+    * or a possible channel counterparty. If LDK panics, the error should be resolved to allow the
+    * message to be broadcast, as otherwise it may prevent one from receiving funds over the
+    * corresponding channel.
+    */
+   struct LDKCResult_ECDSASignatureNoneZ (*sign_gossip_message)(const void *this_arg, struct LDKUnsignedGossipMessage msg);
+   /**
+    * Sign an arbitrary message with the node's secret key.
+    *
+    * Creates a digital signature of a message given the node's secret. The message is prefixed
+    * with \"Lightning Signed Message:\" before signing. See [this description of the format](https://web.archive.org/web/20191010011846/https://twitter.com/rusty_twit/status/1182102005914800128)
+    * for more details.
+    *
+    * A receiver knowing the node's id and the message can be sure that the signature was generated by the caller.
+    * An `Err` can be returned to signal that the signer is unavailable / cannot produce a valid
+    * signature.
+    */
+   struct LDKCResult_StrNoneZ (*sign_message)(const void *this_arg, struct LDKu8slice msg);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKNodeSigner;
+
+
+
+/**
+ * A Record, unit of logging output with Metadata to enable filtering
+ * Module_path, file, line to inform on log's source
+ */
+typedef struct MUST_USE_STRUCT LDKRecord {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeRecord *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKRecord;
+
+/**
+ * A trait encapsulating the operations required of a logger. Keep in mind that log messages might not be entirely
+ * self-explanatory and may need accompanying context fields to be fully understood.
+ */
+typedef struct LDKLogger {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Logs the [`Record`]. Since [`Record::channel_id`], [`Record::peer_id`] and [`Record::payment_hash`] are not
+    * embedded in the message body, log implementations should print those alongside the message to keep entries
+    * clear.
+    */
+   void (*log)(const void *this_arg, struct LDKRecord record);
+   /**
+    * Called, if set, after this Logger has been cloned into a duplicate object.
+    * The new Logger is provided, and should be mutated as needed to perform a
+    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
+    */
+   void (*cloned)(struct LDKLogger *NONNULL_PTR new_Logger);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKLogger;
+
+/**
+ * An interface for looking up the node id of a channel counterparty for the purpose of forwarding
+ * an [`OnionMessage`].
+ *
+ * [`OnionMessage`]: crate::ln::msgs::OnionMessage
+ */
+typedef struct LDKNodeIdLookUp {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Returns the node id of the forwarding node's channel counterparty with `short_channel_id`.
+    *
+    * Here, the forwarding node is referring to the node of the [`OnionMessenger`] parameterized
+    * by the [`NodeIdLookUp`] and the counterparty to one of that node's peers.
+    *
+    * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+    *
+    * Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   struct LDKPublicKey (*next_node_id)(const void *this_arg, uint64_t short_channel_id);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKNodeIdLookUp;
+
+
+
+/**
+ * A path for sending an [`OnionMessage`].
+ */
+typedef struct MUST_USE_STRUCT LDKOnionMessagePath {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeOnionMessagePath *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKOnionMessagePath;
+
+/**
+ * The contents of CResult_OnionMessagePathNoneZ
+ */
+typedef union LDKCResult_OnionMessagePathNoneZPtr {
+   /**
+    * A pointer to the contents in the success state.
+    * Reading from this pointer when `result_ok` is not set is undefined.
+    */
+   struct LDKOnionMessagePath *result;
+   /**
+    * Note that this value is always NULL, as there are no contents in the Err variant
+    */
+   void *err;
+} LDKCResult_OnionMessagePathNoneZPtr;
+
+/**
+ * A CResult_OnionMessagePathNoneZ represents the result of a fallible operation,
+ * containing a crate::lightning::onion_message::messenger::OnionMessagePath on success and a () on failure.
+ * `result_ok` indicates the overall state, and the contents are provided via `contents`.
+ */
+typedef struct LDKCResult_OnionMessagePathNoneZ {
+   /**
+    * The contents of this CResult_OnionMessagePathNoneZ, accessible via either
+    * `err` or `result` depending on the state of `result_ok`.
+    */
+   union LDKCResult_OnionMessagePathNoneZPtr contents;
+   /**
+    * Whether this CResult_OnionMessagePathNoneZ represents a success state.
+    */
+   bool result_ok;
+} LDKCResult_OnionMessagePathNoneZ;
+
+/**
+ * A dynamically-allocated array of crate::c_types::PublicKeys of arbitrary size.
+ * This corresponds to std::vector in C++
+ */
+typedef struct LDKCVec_PublicKeyZ {
+   /**
+    * The elements in the array.
+    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+    */
+   struct LDKPublicKey *data;
+   /**
+    * The number of elements pointed to by `data`.
+    */
+   uintptr_t datalen;
+} LDKCVec_PublicKeyZ;
+
+/**
+ * The contents of CResult_CVec_BlindedMessagePathZNoneZ
+ */
+typedef union LDKCResult_CVec_BlindedMessagePathZNoneZPtr {
+   /**
+    * A pointer to the contents in the success state.
+    * Reading from this pointer when `result_ok` is not set is undefined.
+    */
+   struct LDKCVec_BlindedMessagePathZ *result;
+   /**
+    * Note that this value is always NULL, as there are no contents in the Err variant
+    */
+   void *err;
+} LDKCResult_CVec_BlindedMessagePathZNoneZPtr;
+
+/**
+ * A CResult_CVec_BlindedMessagePathZNoneZ represents the result of a fallible operation,
+ * containing a crate::c_types::derived::CVec_BlindedMessagePathZ on success and a () on failure.
+ * `result_ok` indicates the overall state, and the contents are provided via `contents`.
+ */
+typedef struct LDKCResult_CVec_BlindedMessagePathZNoneZ {
+   /**
+    * The contents of this CResult_CVec_BlindedMessagePathZNoneZ, accessible via either
+    * `err` or `result` depending on the state of `result_ok`.
+    */
+   union LDKCResult_CVec_BlindedMessagePathZNoneZPtr contents;
+   /**
+    * Whether this CResult_CVec_BlindedMessagePathZNoneZ represents a success state.
+    */
+   bool result_ok;
+} LDKCResult_CVec_BlindedMessagePathZNoneZ;
+
+
+
+/**
+ * An intermediate node, and possibly a short channel id leading to the next node.
+ *
+ * Note:
+ * [`MessageForwardNode`] must represent a node that supports [`supports_onion_messages`]
+ * in order to be included in valid blinded paths for onion messaging.
+ *
+ * [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
+ */
+typedef struct MUST_USE_STRUCT LDKMessageForwardNode {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeMessageForwardNode *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKMessageForwardNode;
+
+/**
+ * A dynamically-allocated array of crate::lightning::blinded_path::message::MessageForwardNodes of arbitrary size.
+ * This corresponds to std::vector in C++
+ */
+typedef struct LDKCVec_MessageForwardNodeZ {
+   /**
+    * The elements in the array.
+    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+    */
+   struct LDKMessageForwardNode *data;
+   /**
+    * The number of elements pointed to by `data`.
+    */
+   uintptr_t datalen;
+} LDKCVec_MessageForwardNodeZ;
+
+/**
+ * A trait defining behavior for routing an [`OnionMessage`].
+ */
+typedef struct LDKMessageRouter {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Returns a route for sending an [`OnionMessage`] to the given [`Destination`].
+    */
+   struct LDKCResult_OnionMessagePathNoneZ (*find_path)(const void *this_arg, struct LDKPublicKey sender, struct LDKCVec_PublicKeyZ peers, struct LDKDestination destination);
+   /**
+    * Creates [`BlindedMessagePath`]s to the `recipient` node. The nodes in `peers` are assumed to
+    * be direct peers with the `recipient`.
+    *
+    * While payments will fail if most of `context` is modified, modifying
+    * [`OffersContext::InvoiceRequest::payment_metadata`] prior to blinded path construction is
+    * allowed.
+    *
+    */
+   struct LDKCResult_CVec_BlindedMessagePathZNoneZ (*create_blinded_paths)(const void *this_arg, struct LDKPublicKey recipient, struct LDKReceiveAuthKey local_node_receive_key, struct LDKMessageContext context, struct LDKCVec_MessageForwardNodeZ peers);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKMessageRouter;
+
+
+
+/**
+ * An `InvoiceRequest` is a request for a [`Bolt12Invoice`] formulated from an [`Offer`].
+ *
+ * An offer may provide choices such as quantity, amount, chain, features, etc. An invoice request
+ * specifies these such that its recipient can send an invoice for payment.
+ *
+ * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+ * [`Offer`]: crate::offers::offer::Offer
+ */
+typedef struct MUST_USE_STRUCT LDKInvoiceRequest {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeInvoiceRequest *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKInvoiceRequest;
+
+
+
+/**
+ * A `StaticInvoice` is a reusable payment request corresponding to an [`Offer`].
+ *
+ * A static invoice may be sent in response to an [`InvoiceRequest`] and includes all the
+ * information needed to pay the recipient. However, unlike [`Bolt12Invoice`]s, static invoices do
+ * not provide proof-of-payment. Therefore, [`Bolt12Invoice`]s should be preferred when the
+ * recipient is online to provide one.
+ *
+ * [`Offer`]: crate::offers::offer::Offer
+ * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+ * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+ */
+typedef struct MUST_USE_STRUCT LDKStaticInvoice {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeStaticInvoice *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKStaticInvoice;
+
+
+
+/**
+ * An error in response to an [`InvoiceRequest`] or an [`Bolt12Invoice`].
+ *
+ * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+ * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+ */
+typedef struct MUST_USE_STRUCT LDKInvoiceError {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeInvoiceError *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKInvoiceError;
+
+/**
+ * Possible BOLT 12 Offers messages sent and received via an [`OnionMessage`].
+ *
+ * [`OnionMessage`]: crate::ln::msgs::OnionMessage
+ */
+typedef enum LDKOffersMessage_Tag {
+   /**
+    * A request for a [`Bolt12Invoice`] for a particular [`Offer`].
+    *
+    * [`Offer`]: crate::offers::offer::Offer
+    */
+   LDKOffersMessage_InvoiceRequest,
+   /**
+    * A [`Bolt12Invoice`] sent in response to an [`InvoiceRequest`] or a [`Refund`].
+    *
+    * [`Refund`]: crate::offers::refund::Refund
+    */
+   LDKOffersMessage_Invoice,
+   /**
+    * A [`StaticInvoice`] sent in response to an [`InvoiceRequest`].
+    */
+   LDKOffersMessage_StaticInvoice,
+   /**
+    * An error from handling an [`OffersMessage`].
+    */
+   LDKOffersMessage_InvoiceError,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKOffersMessage_Sentinel,
+} LDKOffersMessage_Tag;
+
+typedef struct MUST_USE_STRUCT LDKOffersMessage {
+   LDKOffersMessage_Tag tag;
+   union {
+      struct {
+         struct LDKInvoiceRequest invoice_request;
+      };
+      struct {
+         struct LDKBolt12Invoice invoice;
+      };
+      struct {
+         struct LDKStaticInvoice static_invoice;
+      };
+      struct {
+         struct LDKInvoiceError invoice_error;
+      };
+   };
+} LDKOffersMessage;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_OffersMessageResponseInstructionZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKOffersMessage a;
+   /**
+    * The element at position 1
+    */
+   struct LDKResponseInstruction b;
+} LDKC2Tuple_OffersMessageResponseInstructionZ;
+
+/**
+ * An enum which can either contain a crate::c_types::derived::C2Tuple_OffersMessageResponseInstructionZ or not
+ */
+typedef enum LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Tag {
+   /**
+    * When we're in this state, this COption_C2Tuple_OffersMessageResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_OffersMessageResponseInstructionZ
+    */
+   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Some,
+   /**
+    * When we're in this state, this COption_C2Tuple_OffersMessageResponseInstructionZZ contains nothing
+    */
+   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Sentinel,
+} LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Tag;
+
+typedef struct LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ {
+   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Tag tag;
+   union {
+      struct {
+         struct LDKC2Tuple_OffersMessageResponseInstructionZ some;
+      };
+   };
+} LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ;
+
+/**
+ * An enum which can either contain a crate::lightning::blinded_path::message::OffersContext or not
+ */
+typedef enum LDKCOption_OffersContextZ_Tag {
+   /**
+    * When we're in this state, this COption_OffersContextZ contains a crate::lightning::blinded_path::message::OffersContext
+    */
+   LDKCOption_OffersContextZ_Some,
+   /**
+    * When we're in this state, this COption_OffersContextZ contains nothing
+    */
+   LDKCOption_OffersContextZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_OffersContextZ_Sentinel,
+} LDKCOption_OffersContextZ_Tag;
+
+typedef struct LDKCOption_OffersContextZ {
+   LDKCOption_OffersContextZ_Tag tag;
+   union {
+      struct {
+         struct LDKOffersContext some;
+      };
+   };
+} LDKCOption_OffersContextZ;
+
+
+
+/**
+ * The `Responder` struct creates an appropriate [`ResponseInstruction`] for responding to a
+ * message.
+ */
+typedef struct MUST_USE_STRUCT LDKResponder {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeResponder *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKResponder;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_OffersMessageMessageSendInstructionsZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKOffersMessage a;
+   /**
+    * The element at position 1
+    */
+   struct LDKMessageSendInstructions b;
+} LDKC2Tuple_OffersMessageMessageSendInstructionsZ;
+
+/**
+ * A dynamically-allocated array of crate::c_types::derived::C2Tuple_OffersMessageMessageSendInstructionsZs of arbitrary size.
+ * This corresponds to std::vector in C++
+ */
+typedef struct LDKCVec_C2Tuple_OffersMessageMessageSendInstructionsZZ {
+   /**
+    * The elements in the array.
+    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+    */
+   struct LDKC2Tuple_OffersMessageMessageSendInstructionsZ *data;
+   /**
+    * The number of elements pointed to by `data`.
+    */
+   uintptr_t datalen;
+} LDKCVec_C2Tuple_OffersMessageMessageSendInstructionsZZ;
+
+/**
+ * A handler for an [`OnionMessage`] containing a BOLT 12 Offers message as its payload.
+ *
+ * [`OnionMessage`]: crate::ln::msgs::OnionMessage
+ */
+typedef struct LDKOffersMessageHandler {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Handles the given message by either responding with an [`Bolt12Invoice`], sending a payment,
+    * or replying with an error.
+    *
+    * If the provided [`OffersContext`] is `Some`, then the message was sent to a blinded path that we
+    * created and was authenticated as such by the [`OnionMessenger`]. There is one exception to
+    * this: [`OffersContext::InvoiceRequest`].
+    *
+    * In order to support offers created prior to LDK 0.2, [`OffersContext::InvoiceRequest`]s are
+    * not authenticated by the [`OnionMessenger`]. It is the responsibility of message handling code
+    * to authenticate the provided [`OffersContext`] in this case.
+    *
+    * The returned [`OffersMessage`], if any, is enqueued to be sent by [`OnionMessenger`].
+    *
+    * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+    *
+    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   struct LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ (*handle_message)(const void *this_arg, struct LDKOffersMessage message, struct LDKCOption_OffersContextZ context, struct LDKResponder responder);
+   /**
+    * Releases any [`OffersMessage`]s that need to be sent.
+    *
+    * Typically, this is used for messages initiating a payment flow rather than in response to
+    * another message. The latter should use the return value of [`Self::handle_message`].
+    */
+   struct LDKCVec_C2Tuple_OffersMessageMessageSendInstructionsZZ (*release_pending_messages)(const void *this_arg);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKOffersMessageHandler;
+
+
+
+/**
+ * [`BlindedMessagePath`]s to be included in an async recipient's [`Offer::paths`], sent by a
+ * static invoice server in response to an [`OfferPathsRequest`].
+ *
+ * [`Offer::paths`]: crate::offers::offer::Offer::paths
+ */
+typedef struct MUST_USE_STRUCT LDKOfferPaths {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeOfferPaths *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKOfferPaths;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_OfferPathsResponseInstructionZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKOfferPaths a;
+   /**
+    * The element at position 1
+    */
+   struct LDKResponseInstruction b;
+} LDKC2Tuple_OfferPathsResponseInstructionZ;
+
+/**
+ * An enum which can either contain a crate::c_types::derived::C2Tuple_OfferPathsResponseInstructionZ or not
+ */
+typedef enum LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Tag {
+   /**
+    * When we're in this state, this COption_C2Tuple_OfferPathsResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_OfferPathsResponseInstructionZ
+    */
+   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Some,
+   /**
+    * When we're in this state, this COption_C2Tuple_OfferPathsResponseInstructionZZ contains nothing
+    */
+   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Sentinel,
+} LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Tag;
+
+typedef struct LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ {
+   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Tag tag;
+   union {
+      struct {
+         struct LDKC2Tuple_OfferPathsResponseInstructionZ some;
+      };
+   };
+} LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ;
+
+
+
+/**
+ * A request from an async recipient for [`BlindedMessagePath`]s from a static invoice server.
+ * These paths will be used in the async recipient's [`Offer::paths`], so payers can request
+ * [`StaticInvoice`]s from the static invoice server.
+ *
+ * [`Offer::paths`]: crate::offers::offer::Offer::paths
+ */
+typedef struct MUST_USE_STRUCT LDKOfferPathsRequest {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeOfferPathsRequest *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKOfferPathsRequest;
+
+
+
+/**
+ * A request from an async recipient to a static invoice server that a [`StaticInvoice`] be
+ * provided in response to [`InvoiceRequest`]s from payers.
+ *
+ * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+ */
+typedef struct MUST_USE_STRUCT LDKServeStaticInvoice {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeServeStaticInvoice *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKServeStaticInvoice;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_ServeStaticInvoiceResponseInstructionZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKServeStaticInvoice a;
+   /**
+    * The element at position 1
+    */
+   struct LDKResponseInstruction b;
+} LDKC2Tuple_ServeStaticInvoiceResponseInstructionZ;
+
+/**
+ * An enum which can either contain a crate::c_types::derived::C2Tuple_ServeStaticInvoiceResponseInstructionZ or not
+ */
+typedef enum LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Tag {
+   /**
+    * When we're in this state, this COption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_ServeStaticInvoiceResponseInstructionZ
+    */
+   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Some,
+   /**
+    * When we're in this state, this COption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ contains nothing
+    */
+   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Sentinel,
+} LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Tag;
+
+typedef struct LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ {
+   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Tag tag;
+   union {
+      struct {
+         struct LDKC2Tuple_ServeStaticInvoiceResponseInstructionZ some;
+      };
+   };
+} LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ;
+
+
+
+/**
+ * Confirmation from a static invoice server  that a [`StaticInvoice`] was persisted and the
+ * corresponding [`Offer`] is ready to be used to receive async payments. Sent to an async
+ * recipient in response to a [`ServeStaticInvoice`] message.
+ *
+ * [`Offer`]: crate::offers::offer::Offer
+ */
+typedef struct MUST_USE_STRUCT LDKStaticInvoicePersisted {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeStaticInvoicePersisted *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKStaticInvoicePersisted;
+
+
+
+/**
+ * Releases the HTLC corresponding to an inbound [`HeldHtlcAvailable`] message.
+ */
+typedef struct MUST_USE_STRUCT LDKReleaseHeldHtlc {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeReleaseHeldHtlc *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKReleaseHeldHtlc;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_ReleaseHeldHtlcResponseInstructionZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKReleaseHeldHtlc a;
+   /**
+    * The element at position 1
+    */
+   struct LDKResponseInstruction b;
+} LDKC2Tuple_ReleaseHeldHtlcResponseInstructionZ;
+
+/**
+ * An enum which can either contain a crate::c_types::derived::C2Tuple_ReleaseHeldHtlcResponseInstructionZ or not
+ */
+typedef enum LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Tag {
+   /**
+    * When we're in this state, this COption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_ReleaseHeldHtlcResponseInstructionZ
+    */
+   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Some,
+   /**
+    * When we're in this state, this COption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ contains nothing
+    */
+   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Sentinel,
+} LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Tag;
+
+typedef struct LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ {
+   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Tag tag;
+   union {
+      struct {
+         struct LDKC2Tuple_ReleaseHeldHtlcResponseInstructionZ some;
+      };
+   };
+} LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ;
+
+
+
+/**
+ * An HTLC destined for the recipient of this message is being held upstream. The reply path
+ * accompanying this onion message should be used to send a [`ReleaseHeldHtlc`] response, which
+ * will cause the upstream HTLC to be released.
+ */
+typedef struct MUST_USE_STRUCT LDKHeldHtlcAvailable {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeHeldHtlcAvailable *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKHeldHtlcAvailable;
+
+/**
+ * Possible async payment messages sent and received via an [`OnionMessage`].
+ *
+ * [`OnionMessage`]: crate::ln::msgs::OnionMessage
+ */
+typedef enum LDKAsyncPaymentsMessage_Tag {
+   /**
+    * A request from an async recipient for [`BlindedMessagePath`]s, sent to a static invoice
+    * server.
+    */
+   LDKAsyncPaymentsMessage_OfferPathsRequest,
+   /**
+    * [`BlindedMessagePath`]s to be included in an async recipient's [`Offer::paths`], sent by a
+    * static invoice server in response to an [`OfferPathsRequest`].
+    *
+    * [`Offer::paths`]: crate::offers::offer::Offer::paths
+    */
+   LDKAsyncPaymentsMessage_OfferPaths,
+   /**
+    * A request from an async recipient to a static invoice server that a [`StaticInvoice`] be
+    * provided in response to [`InvoiceRequest`]s from payers.
+    *
+    * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+    */
+   LDKAsyncPaymentsMessage_ServeStaticInvoice,
+   /**
+    * Confirmation from a static invoice server that a [`StaticInvoice`] was persisted and the
+    * corresponding [`Offer`] is ready to be used to receive async payments. Sent to an async
+    * recipient in response to a [`ServeStaticInvoice`] message.
+    *
+    * [`Offer`]: crate::offers::offer::Offer
+    */
+   LDKAsyncPaymentsMessage_StaticInvoicePersisted,
+   /**
+    * An HTLC is being held upstream for the often-offline recipient, to be released via
+    * [`ReleaseHeldHtlc`].
+    */
+   LDKAsyncPaymentsMessage_HeldHtlcAvailable,
+   /**
+    * Releases the HTLC corresponding to an inbound [`HeldHtlcAvailable`] message.
+    */
+   LDKAsyncPaymentsMessage_ReleaseHeldHtlc,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKAsyncPaymentsMessage_Sentinel,
+} LDKAsyncPaymentsMessage_Tag;
+
+typedef struct MUST_USE_STRUCT LDKAsyncPaymentsMessage {
+   LDKAsyncPaymentsMessage_Tag tag;
+   union {
+      struct {
+         struct LDKOfferPathsRequest offer_paths_request;
+      };
+      struct {
+         struct LDKOfferPaths offer_paths;
+      };
+      struct {
+         struct LDKServeStaticInvoice serve_static_invoice;
+      };
+      struct {
+         struct LDKStaticInvoicePersisted static_invoice_persisted;
+      };
+      struct {
+         struct LDKHeldHtlcAvailable held_htlc_available;
+      };
+      struct {
+         struct LDKReleaseHeldHtlc release_held_htlc;
+      };
+   };
+} LDKAsyncPaymentsMessage;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_AsyncPaymentsMessageMessageSendInstructionsZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKAsyncPaymentsMessage a;
+   /**
+    * The element at position 1
+    */
+   struct LDKMessageSendInstructions b;
+} LDKC2Tuple_AsyncPaymentsMessageMessageSendInstructionsZ;
+
+/**
+ * A dynamically-allocated array of crate::c_types::derived::C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZs of arbitrary size.
+ * This corresponds to std::vector in C++
+ */
+typedef struct LDKCVec_C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZZ {
+   /**
+    * The elements in the array.
+    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+    */
+   struct LDKC2Tuple_AsyncPaymentsMessageMessageSendInstructionsZ *data;
+   /**
+    * The number of elements pointed to by `data`.
+    */
+   uintptr_t datalen;
+} LDKCVec_C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZZ;
+
+/**
+ * A handler for an [`OnionMessage`] containing an async payments message as its payload.
+ *
+ * The [`AsyncPaymentsContext`]s provided to each method was authenticated by the
+ * [`OnionMessenger`] as coming from a blinded path that we created.
+ *
+ * [`OnionMessage`]: crate::ln::msgs::OnionMessage
+ * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+ */
+typedef struct LDKAsyncPaymentsMessageHandler {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Handle an [`OfferPathsRequest`] message. If we are a static invoice server and the message was
+    * sent over paths that we previously provided to an async recipient, an [`OfferPaths`] message
+    * should be returned.
+    *
+    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   struct LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ (*handle_offer_paths_request)(const void *this_arg, struct LDKOfferPathsRequest message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
+   /**
+    * Handle an [`OfferPaths`] message. If this is in response to an [`OfferPathsRequest`] that
+    * we previously sent as an async recipient, we should build an [`Offer`] containing the
+    * included [`OfferPaths::paths`] and a corresponding [`StaticInvoice`], and reply with
+    * [`ServeStaticInvoice`].
+    *
+    * [`Offer`]: crate::offers::offer::Offer
+    * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+    *
+    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   struct LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ (*handle_offer_paths)(const void *this_arg, struct LDKOfferPaths message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
+   /**
+    * Handle a [`ServeStaticInvoice`] message. If this is in response to an [`OfferPaths`] message
+    * we previously sent as a static invoice server, a [`StaticInvoicePersisted`] message should be
+    * sent once the message is handled.
+    *
+    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   void (*handle_serve_static_invoice)(const void *this_arg, struct LDKServeStaticInvoice message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
+   /**
+    * Handle a [`StaticInvoicePersisted`] message. If this is in response to a
+    * [`ServeStaticInvoice`] message we previously sent as an async recipient, then the offer we
+    * generated on receipt of a previous [`OfferPaths`] message is now ready to be used for async
+    * payments.
+    */
+   void (*handle_static_invoice_persisted)(const void *this_arg, struct LDKStaticInvoicePersisted message, struct LDKAsyncPaymentsContext context);
+   /**
+    * Handle a [`HeldHtlcAvailable`] message. A [`ReleaseHeldHtlc`] should be returned to release
+    * the held funds.
+    *
+    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   struct LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ (*handle_held_htlc_available)(const void *this_arg, struct LDKHeldHtlcAvailable message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
+   /**
+    * Handle a [`ReleaseHeldHtlc`] message. If authentication of the message succeeds, an HTLC
+    * should be released to the corresponding payee.
+    */
+   void (*handle_release_held_htlc)(const void *this_arg, struct LDKReleaseHeldHtlc message, struct LDKAsyncPaymentsContext context);
+   /**
+    * Release any [`AsyncPaymentsMessage`]s that need to be sent.
+    *
+    * Typically, this is used for messages initiating an async payment flow rather than in response
+    * to another message.
+    */
+   struct LDKCVec_C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZZ (*release_pending_messages)(const void *this_arg);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKAsyncPaymentsMessageHandler;
+
+
+
+/**
+ * Features used within a `node_announcement` message.
+ */
+typedef struct MUST_USE_STRUCT LDKNodeFeatures {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeNodeFeatures *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKNodeFeatures;
+
+/**
+ * A handler for an [`OnionMessage`] containing a DNS(SEC) query or a DNSSEC proof
+ *
+ * [`OnionMessage`]: crate::ln::msgs::OnionMessage
+ */
+typedef struct LDKDNSResolverMessageHandler {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Handle a [`DNSSECQuery`] message.
+    *
+    * If we provide DNS resolution services to third parties, we should respond with a
+    * [`DNSSECProof`] message.
+    *
+    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   struct LDKCOption_C2Tuple_DNSResolverMessageResponseInstructionZZ (*handle_dnssec_query)(const void *this_arg, struct LDKDNSSECQuery message, struct LDKResponder responder);
+   /**
+    * Handle a [`DNSSECProof`] message (in response to a [`DNSSECQuery`] we presumably sent).
+    *
+    * The provided [`DNSResolverContext`] was authenticated by the [`OnionMessenger`] as coming from
+    * a blinded path that we created.
+    *
+    * With this, we should be able to validate the DNS record we requested.
+    *
+    * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+    */
+   void (*handle_dnssec_proof)(const void *this_arg, struct LDKDNSSECProof message, struct LDKDNSResolverContext context);
+   /**
+    * Gets the node feature flags which this handler itself supports. Useful for setting the
+    * `dns_resolver` flag if this handler supports returning [`DNSSECProof`] messages in response
+    * to [`DNSSECQuery`] messages.
+    */
+   struct LDKNodeFeatures (*provided_node_features)(const void *this_arg);
+   /**
+    * Release any [`DNSResolverMessage`]s that need to be sent.
+    */
+   struct LDKCVec_C2Tuple_DNSResolverMessageMessageSendInstructionsZZ (*release_pending_messages)(const void *this_arg);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKDNSResolverMessageHandler;
+
+/**
+ * The contents of an onion message.
+ */
+typedef struct LDKOnionMessageContents {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Returns the TLV type identifying the message contents. MUST be >= 64.
+    */
+   uint64_t (*tlv_type)(const void *this_arg);
+   /**
+    * Returns the message type
+    */
+   struct LDKStr (*msg_type)(const void *this_arg);
+   /**
+    * Serialize the object into a byte array
+    */
+   struct LDKCVec_u8Z (*write)(const void *this_arg);
+   /**
+    * Return a human-readable "debug" string describing this object
+    */
+   struct LDKStr (*debug_str)(const void *this_arg);
+   /**
+    * Called, if set, after this OnionMessageContents has been cloned into a duplicate object.
+    * The new OnionMessageContents is provided, and should be mutated as needed to perform a
+    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
+    */
+   void (*cloned)(struct LDKOnionMessageContents *NONNULL_PTR new_OnionMessageContents);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKOnionMessageContents;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_OnionMessageContentsResponseInstructionZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKOnionMessageContents a;
+   /**
+    * The element at position 1
+    */
+   struct LDKResponseInstruction b;
+} LDKC2Tuple_OnionMessageContentsResponseInstructionZ;
+
+/**
+ * An enum which can either contain a crate::c_types::derived::C2Tuple_OnionMessageContentsResponseInstructionZ or not
+ */
+typedef enum LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Tag {
+   /**
+    * When we're in this state, this COption_C2Tuple_OnionMessageContentsResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_OnionMessageContentsResponseInstructionZ
+    */
+   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Some,
+   /**
+    * When we're in this state, this COption_C2Tuple_OnionMessageContentsResponseInstructionZZ contains nothing
+    */
+   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Sentinel,
+} LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Tag;
+
+typedef struct LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ {
+   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Tag tag;
+   union {
+      struct {
+         struct LDKC2Tuple_OnionMessageContentsResponseInstructionZ some;
+      };
+   };
+} LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ;
+
+/**
+ * An enum which can either contain a crate::lightning::onion_message::packet::OnionMessageContents or not
+ */
+typedef enum LDKCOption_OnionMessageContentsZ_Tag {
+   /**
+    * When we're in this state, this COption_OnionMessageContentsZ contains a crate::lightning::onion_message::packet::OnionMessageContents
+    */
+   LDKCOption_OnionMessageContentsZ_Some,
+   /**
+    * When we're in this state, this COption_OnionMessageContentsZ contains nothing
+    */
+   LDKCOption_OnionMessageContentsZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_OnionMessageContentsZ_Sentinel,
+} LDKCOption_OnionMessageContentsZ_Tag;
+
+typedef struct LDKCOption_OnionMessageContentsZ {
+   LDKCOption_OnionMessageContentsZ_Tag tag;
+   union {
+      struct {
+         struct LDKOnionMessageContents some;
+      };
+   };
+} LDKCOption_OnionMessageContentsZ;
+
+/**
+ * The contents of CResult_COption_OnionMessageContentsZDecodeErrorZ
+ */
+typedef union LDKCResult_COption_OnionMessageContentsZDecodeErrorZPtr {
+   /**
+    * A pointer to the contents in the success state.
+    * Reading from this pointer when `result_ok` is not set is undefined.
+    */
+   struct LDKCOption_OnionMessageContentsZ *result;
+   /**
+    * A pointer to the contents in the error state.
+    * Reading from this pointer when `result_ok` is set is undefined.
+    */
+   struct LDKDecodeError *err;
+} LDKCResult_COption_OnionMessageContentsZDecodeErrorZPtr;
+
+/**
+ * A CResult_COption_OnionMessageContentsZDecodeErrorZ represents the result of a fallible operation,
+ * containing a crate::c_types::derived::COption_OnionMessageContentsZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
+ * `result_ok` indicates the overall state, and the contents are provided via `contents`.
+ */
+typedef struct LDKCResult_COption_OnionMessageContentsZDecodeErrorZ {
+   /**
+    * The contents of this CResult_COption_OnionMessageContentsZDecodeErrorZ, accessible via either
+    * `err` or `result` depending on the state of `result_ok`.
+    */
+   union LDKCResult_COption_OnionMessageContentsZDecodeErrorZPtr contents;
+   /**
+    * Whether this CResult_COption_OnionMessageContentsZDecodeErrorZ represents a success state.
+    */
+   bool result_ok;
+} LDKCResult_COption_OnionMessageContentsZDecodeErrorZ;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_OnionMessageContentsMessageSendInstructionsZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKOnionMessageContents a;
+   /**
+    * The element at position 1
+    */
+   struct LDKMessageSendInstructions b;
+} LDKC2Tuple_OnionMessageContentsMessageSendInstructionsZ;
+
+/**
+ * A dynamically-allocated array of crate::c_types::derived::C2Tuple_OnionMessageContentsMessageSendInstructionsZs of arbitrary size.
+ * This corresponds to std::vector in C++
+ */
+typedef struct LDKCVec_C2Tuple_OnionMessageContentsMessageSendInstructionsZZ {
+   /**
+    * The elements in the array.
+    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+    */
+   struct LDKC2Tuple_OnionMessageContentsMessageSendInstructionsZ *data;
+   /**
+    * The number of elements pointed to by `data`.
+    */
+   uintptr_t datalen;
+} LDKCVec_C2Tuple_OnionMessageContentsMessageSendInstructionsZZ;
+
+/**
+ * Handler for custom onion messages. If you are using [`SimpleArcOnionMessenger`],
+ * [`SimpleRefOnionMessenger`], or prefer to ignore inbound custom onion messages,
+ * [`IgnoringMessageHandler`] must be provided to [`OnionMessenger::new`]. Otherwise, a custom
+ * implementation of this trait must be provided, with [`CustomMessage`] specifying the supported
+ * message types.
+ *
+ * See [`OnionMessenger`] for example usage.
+ *
+ * [`IgnoringMessageHandler`]: crate::ln::peer_handler::IgnoringMessageHandler
+ * [`CustomMessage`]: Self::CustomMessage
+ */
+typedef struct LDKCustomOnionMessageHandler {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Called with the custom message that was received, returning a response to send, if any.
+    *
+    * If the provided `context` is `Some`, then the message was sent to a blinded path that we
+    * created and was authenticated as such by the [`OnionMessenger`].
+    *
+    * The returned [`Self::CustomMessage`], if any, is enqueued to be sent by [`OnionMessenger`].
+    *
+    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
+    */
+   struct LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ (*handle_custom_message)(const void *this_arg, struct LDKOnionMessageContents message, struct LDKCOption_CVec_u8ZZ context, struct LDKResponder responder);
+   /**
+    * Read a custom message of type `message_type` from `buffer`, returning `Ok(None)` if the
+    * message type is unknown.
+    */
+   struct LDKCResult_COption_OnionMessageContentsZDecodeErrorZ (*read_custom_message)(const void *this_arg, uint64_t message_type, struct LDKu8slice buffer);
+   /**
+    * Releases any [`Self::CustomMessage`]s that need to be sent.
+    *
+    * Typically, this is used for messages initiating a message flow rather than in response to
+    * another message. The latter should use the return value of [`Self::handle_custom_message`].
+    */
+   struct LDKCVec_C2Tuple_OnionMessageContentsMessageSendInstructionsZZ (*release_pending_custom_messages)(const void *this_arg);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKCustomOnionMessageHandler;
+
+
+
+/**
+ * A sender, receiver and forwarder of [`OnionMessage`]s.
+ *
+ * # Handling Messages
+ *
+ * `OnionMessenger` implements [`OnionMessageHandler`], making it responsible for either forwarding
+ * messages to peers or delegating to the appropriate handler for the message type. Currently, the
+ * available handlers are:
+ * * [`OffersMessageHandler`], for responding to [`InvoiceRequest`]s and paying [`Bolt12Invoice`]s
+ * * [`CustomOnionMessageHandler`], for handling user-defined message types
+ *
+ * # Sending Messages
+ *
+ * [`OnionMessage`]s are sent initially using [`OnionMessenger::send_onion_message`]. When handling
+ * a message, the matched handler may return a response message which `OnionMessenger` will send
+ * on its behalf.
+ *
+ * # Example
+ *
+ * ```
+ * # extern crate bitcoin;
+ * # use bitcoin::hashes::_export::_core::time::Duration;
+ * # use bitcoin::hex::FromHex;
+ * # use bitcoin::secp256k1::{PublicKey, Secp256k1, SecretKey, self};
+ * # use lightning::blinded_path::EmptyNodeIdLookUp;
+ * # use lightning::blinded_path::message::{BlindedMessagePath, MessageForwardNode, MessageContext};
+ * # use lightning::sign::{EntropySource, KeysManager};
+ * # use lightning::ln::peer_handler::IgnoringMessageHandler;
+ * # use lightning::onion_message::messenger::{Destination, MessageRouter, MessageSendInstructions, OnionMessagePath, OnionMessenger};
+ * # use lightning::onion_message::packet::OnionMessageContents;
+ * # use lightning::sign::{NodeSigner, ReceiveAuthKey};
+ * # use lightning::util::logger::{Logger, Record};
+ * # use lightning::util::ser::{Writeable, Writer};
+ * # use lightning::io;
+ * # use std::sync::Arc;
+ * # struct FakeLogger;
+ * # impl Logger for FakeLogger {
+ * #     fn log(&self, record: Record) { println!(\"{:?}\" , record); }
+ * # }
+ * # struct FakeMessageRouter {}
+ * # impl MessageRouter for FakeMessageRouter {
+ * #     fn find_path(&self, sender: PublicKey, peers: Vec<PublicKey>, destination: Destination) -> Result<OnionMessagePath, ()> {
+ * #         let secp_ctx = Secp256k1::new();
+ * #         let node_secret = SecretKey::from_slice(&<Vec<u8>>::from_hex(\"0101010101010101010101010101010101010101010101010101010101010101\").unwrap()[..]).unwrap();
+ * #         let hop_node_id1 = PublicKey::from_secret_key(&secp_ctx, &node_secret);
+ * #         let hop_node_id2 = hop_node_id1;
+ * #         Ok(OnionMessagePath {
+ * #             intermediate_nodes: vec![hop_node_id1, hop_node_id2],
+ * #             destination,
+ * #             first_node_addresses: Vec::new(),
+ * #         })
+ * #     }
+ * #     fn create_blinded_paths<T: secp256k1::Signing + secp256k1::Verification>(
+ * #         &self, _recipient: PublicKey, _local_node_receive_key: ReceiveAuthKey,
+ * #         _context: MessageContext, _peers: Vec<MessageForwardNode>, _secp_ctx: &Secp256k1<T>
+ * #     ) -> Result<Vec<BlindedMessagePath>, ()> {
+ * #         unreachable!()
+ * #     }
+ * # }
+ * # let seed = [42u8; 32];
+ * # let time = Duration::from_secs(123456);
+ * # let keys_manager = KeysManager::new(&seed, time.as_secs(), time.subsec_nanos(), true);
+ * # let logger = Arc::new(FakeLogger {});
+ * # let node_secret = SecretKey::from_slice(&<Vec<u8>>::from_hex(\"0101010101010101010101010101010101010101010101010101010101010101\").unwrap()[..]).unwrap();
+ * # let secp_ctx = Secp256k1::new();
+ * # let hop_node_id1 = PublicKey::from_secret_key(&secp_ctx, &node_secret);
+ * # let (hop_node_id3, hop_node_id4) = (hop_node_id1, hop_node_id1);
+ * # let destination_node_id = hop_node_id1;
+ * # let node_id_lookup = EmptyNodeIdLookUp {};
+ * # let message_router = Arc::new(FakeMessageRouter {});
+ * # let custom_message_handler = IgnoringMessageHandler {};
+ * # let offers_message_handler = IgnoringMessageHandler {};
+ * # let async_payments_message_handler = IgnoringMessageHandler {};
+ * # let dns_resolution_message_handler = IgnoringMessageHandler {};
+ * // Create the onion messenger. This must use the same `keys_manager` as is passed to your
+ * // ChannelManager.
+ * let onion_messenger = OnionMessenger::new(
+ *     &keys_manager, &keys_manager, logger, &node_id_lookup, message_router,
+ *     &offers_message_handler, &async_payments_message_handler, &dns_resolution_message_handler,
+ *     &custom_message_handler,
+ * );
+ *
+ * # #[derive(Debug)]
+ * # struct YourCustomMessage {}
+ * impl Writeable for YourCustomMessage {
+ * \tfn write<W: Writer>(&self, w: &mut W) -> Result<(), io::Error> {
+ * \t\t# Ok(())
+ * \t\t// Write your custom onion message to `w`
+ * \t}
+ * }
+ * impl OnionMessageContents for YourCustomMessage {
+ * \tfn tlv_type(&self) -> u64 {
+ * \t\t# let your_custom_message_type = 42;
+ * \t\tyour_custom_message_type
+ * \t}
+ * \tfn msg_type(&self) -> &'static str { \"YourCustomMessageType\" }
+ * }
+ * // Send a custom onion message to a node id.
+ * let destination = Destination::Node(destination_node_id);
+ * let instructions = MessageSendInstructions::WithoutReplyPath { destination };
+ * # let message = YourCustomMessage {};
+ * onion_messenger.send_onion_message(message, instructions);
+ *
+ * // Create a blinded path to yourself, for someone to send an onion message to.
+ * # let your_node_id = hop_node_id1;
+ * let hops = [
+ * \tMessageForwardNode { node_id: hop_node_id3, short_channel_id: None },
+ * \tMessageForwardNode { node_id: hop_node_id4, short_channel_id: None },
+ * ];
+ * let context = MessageContext::Custom(Vec::new());
+ * let receive_key = keys_manager.get_receive_auth_key();
+ * let blinded_path = BlindedMessagePath::new(&hops, your_node_id, receive_key, context, false, &keys_manager, &secp_ctx);
+ *
+ * // Send a custom onion message to a blinded path.
+ * let destination = Destination::BlindedPath(blinded_path);
+ * let instructions = MessageSendInstructions::WithoutReplyPath { destination };
+ * # let message = YourCustomMessage {};
+ * onion_messenger.send_onion_message(message, instructions);
+ * ```
+ *
+ * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+ * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+ */
+typedef struct MUST_USE_STRUCT LDKOnionMessenger {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeOnionMessenger *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKOnionMessenger;
+
+/**
+ * An enum which can either contain a crate::lightning::onion_message::messenger::OnionMessenger or not
+ */
+typedef enum LDKCOption_OnionMessengerZ_Tag {
+   /**
+    * When we're in this state, this COption_OnionMessengerZ contains a crate::lightning::onion_message::messenger::OnionMessenger
+    */
+   LDKCOption_OnionMessengerZ_Some,
+   /**
+    * When we're in this state, this COption_OnionMessengerZ contains nothing
+    */
+   LDKCOption_OnionMessengerZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_OnionMessengerZ_Sentinel,
+} LDKCOption_OnionMessengerZ_Tag;
+
+typedef struct LDKCOption_OnionMessengerZ {
+   LDKCOption_OnionMessengerZ_Tag tag;
+   union {
+      struct {
+         struct LDKOnionMessenger some;
+      };
+   };
+} LDKCOption_OnionMessengerZ;
+
 
 
 /**
@@ -6154,22 +8007,6 @@ typedef struct LDKCResult_RouteHintHopDecodeErrorZ {
    bool result_ok;
 } LDKCResult_RouteHintHopDecodeErrorZ;
 
-/**
- * A dynamically-allocated array of crate::c_types::PublicKeys of arbitrary size.
- * This corresponds to std::vector in C++
- */
-typedef struct LDKCVec_PublicKeyZ {
-   /**
-    * The elements in the array.
-    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-    */
-   struct LDKPublicKey *data;
-   /**
-    * The number of elements pointed to by `data`.
-    */
-   uintptr_t datalen;
-} LDKCVec_PublicKeyZ;
-
 
 
 /**
@@ -6449,56 +8286,6 @@ typedef struct LDKCOption_f64Z {
       };
    };
 } LDKCOption_f64Z;
-
-
-
-/**
- * A Record, unit of logging output with Metadata to enable filtering
- * Module_path, file, line to inform on log's source
- */
-typedef struct MUST_USE_STRUCT LDKRecord {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeRecord *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKRecord;
-
-/**
- * A trait encapsulating the operations required of a logger. Keep in mind that log messages might not be entirely
- * self-explanatory and may need accompanying context fields to be fully understood.
- */
-typedef struct LDKLogger {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Logs the [`Record`]. Since [`Record::channel_id`], [`Record::peer_id`] and [`Record::payment_hash`] are not
-    * embedded in the message body, log implementations should print those alongside the message to keep entries
-    * clear.
-    */
-   void (*log)(const void *this_arg, struct LDKRecord record);
-   /**
-    * Called, if set, after this Logger has been cloned into a duplicate object.
-    * The new Logger is provided, and should be mutated as needed to perform a
-    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
-    */
-   void (*cloned)(struct LDKLogger *NONNULL_PTR new_Logger);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKLogger;
 
 
 
@@ -10220,6 +12007,68 @@ typedef struct LDKCResult_ChannelUpdateInfoDecodeErrorZ {
 
 
 /**
+ * A wrapper around [`ChannelInfo`] representing information about the channel as directed from a
+ * source node to a target node.
+ */
+typedef struct MUST_USE_STRUCT LDKDirectedChannelInfo {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeDirectedChannelInfo *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKDirectedChannelInfo;
+
+/**
+ * A tuple of 2 elements. See the individual fields for the types contained.
+ */
+typedef struct LDKC2Tuple_DirectedChannelInfoNodeIdZ {
+   /**
+    * The element at position 0
+    */
+   struct LDKDirectedChannelInfo a;
+   /**
+    * The element at position 1
+    */
+   struct LDKNodeId b;
+} LDKC2Tuple_DirectedChannelInfoNodeIdZ;
+
+/**
+ * An enum which can either contain a crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ or not
+ */
+typedef enum LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ_Tag {
+   /**
+    * When we're in this state, this COption_C2Tuple_DirectedChannelInfoNodeIdZZ contains a crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ
+    */
+   LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ_Some,
+   /**
+    * When we're in this state, this COption_C2Tuple_DirectedChannelInfoNodeIdZZ contains nothing
+    */
+   LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ_None,
+   /**
+    * Must be last for serialization purposes
+    */
+   LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ_Sentinel,
+} LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ_Tag;
+
+typedef struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+   LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ_Tag tag;
+   union {
+      struct {
+         struct LDKC2Tuple_DirectedChannelInfoNodeIdZ some;
+      };
+   };
+} LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ;
+
+
+
+/**
  * Details about a channel (both directions).
  * Received within a channel announcement.
  */
@@ -11477,33 +13326,6 @@ typedef struct LDKCResult_NoneBolt11PaymentErrorZ {
 } LDKCResult_NoneBolt11PaymentErrorZ;
 
 /**
- * An enum which can either contain a crate::lightning::blinded_path::message::OffersContext or not
- */
-typedef enum LDKCOption_OffersContextZ_Tag {
-   /**
-    * When we're in this state, this COption_OffersContextZ contains a crate::lightning::blinded_path::message::OffersContext
-    */
-   LDKCOption_OffersContextZ_Some,
-   /**
-    * When we're in this state, this COption_OffersContextZ contains nothing
-    */
-   LDKCOption_OffersContextZ_None,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKCOption_OffersContextZ_Sentinel,
-} LDKCOption_OffersContextZ_Tag;
-
-typedef struct LDKCOption_OffersContextZ {
-   LDKCOption_OffersContextZ_Tag tag;
-   union {
-      struct {
-         struct LDKOffersContext some;
-      };
-   };
-} LDKCOption_OffersContextZ;
-
-/**
  * An error when attempting to pay a [`Bolt12Invoice`].
  */
 typedef enum LDKBolt12PaymentError_Tag {
@@ -12393,38 +14215,6 @@ typedef struct LDKCResult_ThirtyTwoBytesAPIErrorZ {
    bool result_ok;
 } LDKCResult_ThirtyTwoBytesAPIErrorZ;
 
-/**
- * The contents of CResult_CVec_BlindedMessagePathZNoneZ
- */
-typedef union LDKCResult_CVec_BlindedMessagePathZNoneZPtr {
-   /**
-    * A pointer to the contents in the success state.
-    * Reading from this pointer when `result_ok` is not set is undefined.
-    */
-   struct LDKCVec_BlindedMessagePathZ *result;
-   /**
-    * Note that this value is always NULL, as there are no contents in the Err variant
-    */
-   void *err;
-} LDKCResult_CVec_BlindedMessagePathZNoneZPtr;
-
-/**
- * A CResult_CVec_BlindedMessagePathZNoneZ represents the result of a fallible operation,
- * containing a crate::c_types::derived::CVec_BlindedMessagePathZ on success and a () on failure.
- * `result_ok` indicates the overall state, and the contents are provided via `contents`.
- */
-typedef struct LDKCResult_CVec_BlindedMessagePathZNoneZ {
-   /**
-    * The contents of this CResult_CVec_BlindedMessagePathZNoneZ, accessible via either
-    * `err` or `result` depending on the state of `result_ok`.
-    */
-   union LDKCResult_CVec_BlindedMessagePathZNoneZPtr contents;
-   /**
-    * Whether this CResult_CVec_BlindedMessagePathZNoneZ represents a success state.
-    */
-   bool result_ok;
-} LDKCResult_CVec_BlindedMessagePathZNoneZ;
-
 
 
 /**
@@ -12462,566 +14252,6 @@ typedef struct LDKCVec_CommitmentSignedZ {
     */
    uintptr_t datalen;
 } LDKCVec_CommitmentSignedZ;
-
-
-
-/**
- * An `InvoiceRequest` is a request for a [`Bolt12Invoice`] formulated from an [`Offer`].
- *
- * An offer may provide choices such as quantity, amount, chain, features, etc. An invoice request
- * specifies these such that its recipient can send an invoice for payment.
- *
- * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
- * [`Offer`]: crate::offers::offer::Offer
- */
-typedef struct MUST_USE_STRUCT LDKInvoiceRequest {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeInvoiceRequest *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKInvoiceRequest;
-
-
-
-/**
- * A `StaticInvoice` is a reusable payment request corresponding to an [`Offer`].
- *
- * A static invoice may be sent in response to an [`InvoiceRequest`] and includes all the
- * information needed to pay the recipient. However, unlike [`Bolt12Invoice`]s, static invoices do
- * not provide proof-of-payment. Therefore, [`Bolt12Invoice`]s should be preferred when the
- * recipient is online to provide one.
- *
- * [`Offer`]: crate::offers::offer::Offer
- * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
- * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
- */
-typedef struct MUST_USE_STRUCT LDKStaticInvoice {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeStaticInvoice *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKStaticInvoice;
-
-
-
-/**
- * An error in response to an [`InvoiceRequest`] or an [`Bolt12Invoice`].
- *
- * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
- * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
- */
-typedef struct MUST_USE_STRUCT LDKInvoiceError {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeInvoiceError *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKInvoiceError;
-
-/**
- * Possible BOLT 12 Offers messages sent and received via an [`OnionMessage`].
- *
- * [`OnionMessage`]: crate::ln::msgs::OnionMessage
- */
-typedef enum LDKOffersMessage_Tag {
-   /**
-    * A request for a [`Bolt12Invoice`] for a particular [`Offer`].
-    *
-    * [`Offer`]: crate::offers::offer::Offer
-    */
-   LDKOffersMessage_InvoiceRequest,
-   /**
-    * A [`Bolt12Invoice`] sent in response to an [`InvoiceRequest`] or a [`Refund`].
-    *
-    * [`Refund`]: crate::offers::refund::Refund
-    */
-   LDKOffersMessage_Invoice,
-   /**
-    * A [`StaticInvoice`] sent in response to an [`InvoiceRequest`].
-    */
-   LDKOffersMessage_StaticInvoice,
-   /**
-    * An error from handling an [`OffersMessage`].
-    */
-   LDKOffersMessage_InvoiceError,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKOffersMessage_Sentinel,
-} LDKOffersMessage_Tag;
-
-typedef struct MUST_USE_STRUCT LDKOffersMessage {
-   LDKOffersMessage_Tag tag;
-   union {
-      struct {
-         struct LDKInvoiceRequest invoice_request;
-      };
-      struct {
-         struct LDKBolt12Invoice invoice;
-      };
-      struct {
-         struct LDKStaticInvoice static_invoice;
-      };
-      struct {
-         struct LDKInvoiceError invoice_error;
-      };
-   };
-} LDKOffersMessage;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_OffersMessageResponseInstructionZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKOffersMessage a;
-   /**
-    * The element at position 1
-    */
-   struct LDKResponseInstruction b;
-} LDKC2Tuple_OffersMessageResponseInstructionZ;
-
-/**
- * An enum which can either contain a crate::c_types::derived::C2Tuple_OffersMessageResponseInstructionZ or not
- */
-typedef enum LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Tag {
-   /**
-    * When we're in this state, this COption_C2Tuple_OffersMessageResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_OffersMessageResponseInstructionZ
-    */
-   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Some,
-   /**
-    * When we're in this state, this COption_C2Tuple_OffersMessageResponseInstructionZZ contains nothing
-    */
-   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_None,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Sentinel,
-} LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Tag;
-
-typedef struct LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ {
-   LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ_Tag tag;
-   union {
-      struct {
-         struct LDKC2Tuple_OffersMessageResponseInstructionZ some;
-      };
-   };
-} LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_OffersMessageMessageSendInstructionsZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKOffersMessage a;
-   /**
-    * The element at position 1
-    */
-   struct LDKMessageSendInstructions b;
-} LDKC2Tuple_OffersMessageMessageSendInstructionsZ;
-
-/**
- * A dynamically-allocated array of crate::c_types::derived::C2Tuple_OffersMessageMessageSendInstructionsZs of arbitrary size.
- * This corresponds to std::vector in C++
- */
-typedef struct LDKCVec_C2Tuple_OffersMessageMessageSendInstructionsZZ {
-   /**
-    * The elements in the array.
-    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-    */
-   struct LDKC2Tuple_OffersMessageMessageSendInstructionsZ *data;
-   /**
-    * The number of elements pointed to by `data`.
-    */
-   uintptr_t datalen;
-} LDKCVec_C2Tuple_OffersMessageMessageSendInstructionsZZ;
-
-
-
-/**
- * [`BlindedMessagePath`]s to be included in an async recipient's [`Offer::paths`], sent by a
- * static invoice server in response to an [`OfferPathsRequest`].
- *
- * [`Offer::paths`]: crate::offers::offer::Offer::paths
- */
-typedef struct MUST_USE_STRUCT LDKOfferPaths {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeOfferPaths *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKOfferPaths;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_OfferPathsResponseInstructionZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKOfferPaths a;
-   /**
-    * The element at position 1
-    */
-   struct LDKResponseInstruction b;
-} LDKC2Tuple_OfferPathsResponseInstructionZ;
-
-/**
- * An enum which can either contain a crate::c_types::derived::C2Tuple_OfferPathsResponseInstructionZ or not
- */
-typedef enum LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Tag {
-   /**
-    * When we're in this state, this COption_C2Tuple_OfferPathsResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_OfferPathsResponseInstructionZ
-    */
-   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Some,
-   /**
-    * When we're in this state, this COption_C2Tuple_OfferPathsResponseInstructionZZ contains nothing
-    */
-   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_None,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Sentinel,
-} LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Tag;
-
-typedef struct LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ {
-   LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ_Tag tag;
-   union {
-      struct {
-         struct LDKC2Tuple_OfferPathsResponseInstructionZ some;
-      };
-   };
-} LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ;
-
-
-
-/**
- * A request from an async recipient to a static invoice server that a [`StaticInvoice`] be
- * provided in response to [`InvoiceRequest`]s from payers.
- *
- * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
- */
-typedef struct MUST_USE_STRUCT LDKServeStaticInvoice {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeServeStaticInvoice *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKServeStaticInvoice;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_ServeStaticInvoiceResponseInstructionZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKServeStaticInvoice a;
-   /**
-    * The element at position 1
-    */
-   struct LDKResponseInstruction b;
-} LDKC2Tuple_ServeStaticInvoiceResponseInstructionZ;
-
-/**
- * An enum which can either contain a crate::c_types::derived::C2Tuple_ServeStaticInvoiceResponseInstructionZ or not
- */
-typedef enum LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Tag {
-   /**
-    * When we're in this state, this COption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_ServeStaticInvoiceResponseInstructionZ
-    */
-   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Some,
-   /**
-    * When we're in this state, this COption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ contains nothing
-    */
-   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_None,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Sentinel,
-} LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Tag;
-
-typedef struct LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ {
-   LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ_Tag tag;
-   union {
-      struct {
-         struct LDKC2Tuple_ServeStaticInvoiceResponseInstructionZ some;
-      };
-   };
-} LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ;
-
-
-
-/**
- * Releases the HTLC corresponding to an inbound [`HeldHtlcAvailable`] message.
- */
-typedef struct MUST_USE_STRUCT LDKReleaseHeldHtlc {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeReleaseHeldHtlc *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKReleaseHeldHtlc;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_ReleaseHeldHtlcResponseInstructionZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKReleaseHeldHtlc a;
-   /**
-    * The element at position 1
-    */
-   struct LDKResponseInstruction b;
-} LDKC2Tuple_ReleaseHeldHtlcResponseInstructionZ;
-
-/**
- * An enum which can either contain a crate::c_types::derived::C2Tuple_ReleaseHeldHtlcResponseInstructionZ or not
- */
-typedef enum LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Tag {
-   /**
-    * When we're in this state, this COption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_ReleaseHeldHtlcResponseInstructionZ
-    */
-   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Some,
-   /**
-    * When we're in this state, this COption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ contains nothing
-    */
-   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_None,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Sentinel,
-} LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Tag;
-
-typedef struct LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ {
-   LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ_Tag tag;
-   union {
-      struct {
-         struct LDKC2Tuple_ReleaseHeldHtlcResponseInstructionZ some;
-      };
-   };
-} LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ;
-
-
-
-/**
- * A request from an async recipient for [`BlindedMessagePath`]s from a static invoice server.
- * These paths will be used in the async recipient's [`Offer::paths`], so payers can request
- * [`StaticInvoice`]s from the static invoice server.
- *
- * [`Offer::paths`]: crate::offers::offer::Offer::paths
- */
-typedef struct MUST_USE_STRUCT LDKOfferPathsRequest {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeOfferPathsRequest *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKOfferPathsRequest;
-
-
-
-/**
- * Confirmation from a static invoice server  that a [`StaticInvoice`] was persisted and the
- * corresponding [`Offer`] is ready to be used to receive async payments. Sent to an async
- * recipient in response to a [`ServeStaticInvoice`] message.
- *
- * [`Offer`]: crate::offers::offer::Offer
- */
-typedef struct MUST_USE_STRUCT LDKStaticInvoicePersisted {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeStaticInvoicePersisted *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKStaticInvoicePersisted;
-
-
-
-/**
- * An HTLC destined for the recipient of this message is being held upstream. The reply path
- * accompanying this onion message should be used to send a [`ReleaseHeldHtlc`] response, which
- * will cause the upstream HTLC to be released.
- */
-typedef struct MUST_USE_STRUCT LDKHeldHtlcAvailable {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeHeldHtlcAvailable *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKHeldHtlcAvailable;
-
-/**
- * Possible async payment messages sent and received via an [`OnionMessage`].
- *
- * [`OnionMessage`]: crate::ln::msgs::OnionMessage
- */
-typedef enum LDKAsyncPaymentsMessage_Tag {
-   /**
-    * A request from an async recipient for [`BlindedMessagePath`]s, sent to a static invoice
-    * server.
-    */
-   LDKAsyncPaymentsMessage_OfferPathsRequest,
-   /**
-    * [`BlindedMessagePath`]s to be included in an async recipient's [`Offer::paths`], sent by a
-    * static invoice server in response to an [`OfferPathsRequest`].
-    *
-    * [`Offer::paths`]: crate::offers::offer::Offer::paths
-    */
-   LDKAsyncPaymentsMessage_OfferPaths,
-   /**
-    * A request from an async recipient to a static invoice server that a [`StaticInvoice`] be
-    * provided in response to [`InvoiceRequest`]s from payers.
-    *
-    * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
-    */
-   LDKAsyncPaymentsMessage_ServeStaticInvoice,
-   /**
-    * Confirmation from a static invoice server that a [`StaticInvoice`] was persisted and the
-    * corresponding [`Offer`] is ready to be used to receive async payments. Sent to an async
-    * recipient in response to a [`ServeStaticInvoice`] message.
-    *
-    * [`Offer`]: crate::offers::offer::Offer
-    */
-   LDKAsyncPaymentsMessage_StaticInvoicePersisted,
-   /**
-    * An HTLC is being held upstream for the often-offline recipient, to be released via
-    * [`ReleaseHeldHtlc`].
-    */
-   LDKAsyncPaymentsMessage_HeldHtlcAvailable,
-   /**
-    * Releases the HTLC corresponding to an inbound [`HeldHtlcAvailable`] message.
-    */
-   LDKAsyncPaymentsMessage_ReleaseHeldHtlc,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKAsyncPaymentsMessage_Sentinel,
-} LDKAsyncPaymentsMessage_Tag;
-
-typedef struct MUST_USE_STRUCT LDKAsyncPaymentsMessage {
-   LDKAsyncPaymentsMessage_Tag tag;
-   union {
-      struct {
-         struct LDKOfferPathsRequest offer_paths_request;
-      };
-      struct {
-         struct LDKOfferPaths offer_paths;
-      };
-      struct {
-         struct LDKServeStaticInvoice serve_static_invoice;
-      };
-      struct {
-         struct LDKStaticInvoicePersisted static_invoice_persisted;
-      };
-      struct {
-         struct LDKHeldHtlcAvailable held_htlc_available;
-      };
-      struct {
-         struct LDKReleaseHeldHtlc release_held_htlc;
-      };
-   };
-} LDKAsyncPaymentsMessage;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_AsyncPaymentsMessageMessageSendInstructionsZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKAsyncPaymentsMessage a;
-   /**
-    * The element at position 1
-    */
-   struct LDKMessageSendInstructions b;
-} LDKC2Tuple_AsyncPaymentsMessageMessageSendInstructionsZ;
-
-/**
- * A dynamically-allocated array of crate::c_types::derived::C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZs of arbitrary size.
- * This corresponds to std::vector in C++
- */
-typedef struct LDKCVec_C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZZ {
-   /**
-    * The elements in the array.
-    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-    */
-   struct LDKC2Tuple_AsyncPaymentsMessageMessageSendInstructionsZ *data;
-   /**
-    * The number of elements pointed to by `data`.
-    */
-   uintptr_t datalen;
-} LDKCVec_C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZZ;
 
 
 
@@ -13609,28 +14839,6 @@ typedef struct MUST_USE_STRUCT LDKClosingTransaction {
 
 
 /**
- * The unsigned part of a [`channel_announcement`] message.
- *
- * [`channel_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_announcement-message
- */
-typedef struct MUST_USE_STRUCT LDKUnsignedChannelAnnouncement {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeUnsignedChannelAnnouncement *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKUnsignedChannelAnnouncement;
-
-
-
-/**
  * One counterparty's public keys which do not change over the life of a channel.
  */
 typedef struct MUST_USE_STRUCT LDKChannelPublicKeys {
@@ -13779,7 +14987,7 @@ typedef struct LDKChannelSigner {
  * [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
  * [`ChainMonitor::signer_unblocked`]: crate::chain::chainmonitor::ChainMonitor::signer_unblocked
  */
-typedef struct LDKBaseEcdsaChannelSigner {
+typedef struct LDKEcdsaChannelSigner {
    /**
     * An opaque pointer which is passed to your function implementations as an argument.
     * This has no meaning in the LDK, and can be NULL or any other value.
@@ -13992,41 +15200,6 @@ typedef struct LDKBaseEcdsaChannelSigner {
     * Implementation of ChannelSigner for this object.
     */
    struct LDKChannelSigner ChannelSigner;
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKBaseEcdsaChannelSigner;
-
-/**
- * A trait to sign Lightning channel transactions as described in
- * [BOLT 3](https://github.com/lightning/bolts/blob/master/03-transactions.md).
- *
- * Signing services could be implemented on a hardware wallet and should implement signing
- * policies in order to be secure. Please refer to the [VLS Policy
- * Controls](https://gitlab.com/lightning-signer/validating-lightning-signer/-/blob/main/docs/policy-controls.md)
- * for an example of such policies.
- *
- * Like [`ChannelSigner`], many of the methods allow errors to be returned to support async
- * signing. In such cases, the signing operation can be replayed by calling
- * [`ChannelManager::signer_unblocked`] or [`ChainMonitor::signer_unblocked`] (see individual
- * method documentation for which method should be called) once the result is ready, at which
- * point the channel operation will resume.
- *
- * [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
- * [`ChainMonitor::signer_unblocked`]: crate::chain::chainmonitor::ChainMonitor::signer_unblocked
- */
-typedef struct LDKEcdsaChannelSigner {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Implementation of BaseEcdsaChannelSigner for this object.
-    */
-   struct LDKBaseEcdsaChannelSigner BaseEcdsaChannelSigner;
    /**
     * Called, if set, after this EcdsaChannelSigner has been cloned into a duplicate object.
     * The new EcdsaChannelSigner is provided, and should be mutated as needed to perform a
@@ -14495,344 +15668,11 @@ typedef struct LDKBroadcasterInterface {
     */
    void (*broadcast_transactions)(const void *this_arg, struct LDKCVec_C2Tuple_TransactionTransactionTypeZZ txs);
    /**
-    * Called, if set, after this BroadcasterInterface has been cloned into a duplicate object.
-    * The new BroadcasterInterface is provided, and should be mutated as needed to perform a
-    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
-    */
-   void (*cloned)(struct LDKBroadcasterInterface *NONNULL_PTR new_BroadcasterInterface);
-   /**
     * Frees any resources associated with this object given its this_arg pointer.
     * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
     */
    void (*free)(void *this_arg);
 } LDKBroadcasterInterface;
-
-/**
- * A trait that describes a source of entropy.
- */
-typedef struct LDKEntropySource {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Gets a unique, cryptographically-secure, random 32-byte value. This method must return a
-    * different value each time it is called.
-    */
-   struct LDKThirtyTwoBytes (*get_secure_random_bytes)(const void *this_arg);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKEntropySource;
-
-
-
-/**
- * A set of keys that were HKDF-expanded. Returned by [`NodeSigner::get_expanded_key`].
- *
- * [`NodeSigner::get_expanded_key`]: crate::sign::NodeSigner::get_expanded_key
- */
-typedef struct MUST_USE_STRUCT LDKExpandedKey {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeExpandedKey *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKExpandedKey;
-
-
-
-/**
- * Represents the secret key material used for encrypting Peer Storage.
- */
-typedef struct MUST_USE_STRUCT LDKPeerStorageKey {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativePeerStorageKey *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKPeerStorageKey;
-
-
-
-/**
- * A secret key used to authenticate message contexts in received [`BlindedMessagePath`]s.
- *
- * This key ensures that a node only accepts incoming messages delivered through
- * blinded paths that it constructed itself.
- *
- * [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
- */
-typedef struct MUST_USE_STRUCT LDKReceiveAuthKey {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeReceiveAuthKey *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKReceiveAuthKey;
-
-
-
-/**
- * Represents an syntactically correct [`Bolt11Invoice`] for a payment on the lightning network,
- * but without the signature information.
- * Decoding and encoding should not lead to information loss but may lead to different hashes.
- *
- * For methods without docs see the corresponding methods in [`Bolt11Invoice`].
- */
-typedef struct MUST_USE_STRUCT LDKRawBolt11Invoice {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeRawBolt11Invoice *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKRawBolt11Invoice;
-
-
-
-/**
- * The unsigned part of a [`channel_update`] message.
- *
- * [`channel_update`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-channel_update-message
- */
-typedef struct MUST_USE_STRUCT LDKUnsignedChannelUpdate {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeUnsignedChannelUpdate *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKUnsignedChannelUpdate;
-
-
-
-/**
- * The unsigned part of a [`node_announcement`] message.
- *
- * [`node_announcement`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#the-node_announcement-message
- */
-typedef struct MUST_USE_STRUCT LDKUnsignedNodeAnnouncement {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeUnsignedNodeAnnouncement *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKUnsignedNodeAnnouncement;
-
-/**
- * Represents the set of gossip messages that require a signature from a node's identity key.
- */
-typedef enum LDKUnsignedGossipMessage_Tag {
-   /**
-    * An unsigned channel announcement.
-    */
-   LDKUnsignedGossipMessage_ChannelAnnouncement,
-   /**
-    * An unsigned channel update.
-    */
-   LDKUnsignedGossipMessage_ChannelUpdate,
-   /**
-    * An unsigned node announcement.
-    */
-   LDKUnsignedGossipMessage_NodeAnnouncement,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKUnsignedGossipMessage_Sentinel,
-} LDKUnsignedGossipMessage_Tag;
-
-typedef struct MUST_USE_STRUCT LDKUnsignedGossipMessage {
-   LDKUnsignedGossipMessage_Tag tag;
-   union {
-      struct {
-         struct LDKUnsignedChannelAnnouncement channel_announcement;
-      };
-      struct {
-         struct LDKUnsignedChannelUpdate channel_update;
-      };
-      struct {
-         struct LDKUnsignedNodeAnnouncement node_announcement;
-      };
-   };
-} LDKUnsignedGossipMessage;
-
-/**
- * A trait that can handle cryptographic operations at the scope level of a node.
- *
- * Instantiations of this trait should generally be shared by reference across the lightning
- * node's components, e.g. the [`NodeSigner`]s provided to [`PeerManager`] and [`ChannelManager`],
- * etc. MUST all return the same value for a given input.
- *
- * [`PeerManager`]: crate::ln::peer_handler::PeerManager
- * [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
- */
-typedef struct LDKNodeSigner {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Get the [`ExpandedKey`] which provides cryptographic material for various Lightning Network operations.
-    *
-    * This key set is used for:
-    * - Encrypting and decrypting inbound payment metadata
-    * - Authenticating payment hashes (both LDK-provided and user-provided)
-    * - Supporting BOLT 12 Offers functionality (key derivation and authentication)
-    * - Authenticating spontaneous payments' metadata
-    *
-    * This method must return the same value each time it is called.
-    *
-    * If the implementor of this trait supports [phantom node payments], then every node that is
-    * intended to be included in the phantom invoice route hints must return the same value from
-    * this method. This is because LDK avoids storing inbound payment data. Instead, this key
-    * is used to construct a payment secret which is received in the payment onion and used to
-    * reconstruct the payment preimage. Therefore, for a payment to be receivable by multiple
-    * nodes, they must share the same key.
-    *
-    * [phantom node payments]: PhantomKeysManager
-    */
-   struct LDKExpandedKey (*get_expanded_key)(const void *this_arg);
-   /**
-    * Defines a method to derive a 32-byte encryption key for peer storage.
-    *
-    * Implementations of this method must derive a secure encryption key.
-    * The key is used to encrypt or decrypt backups of our state stored with our peers.
-    *
-    * Thus, if you wish to rely on recovery using this method, you should use a key which
-    * can be re-derived from data which would be available after state loss (eg the wallet seed).
-    */
-   struct LDKPeerStorageKey (*get_peer_storage_key)(const void *this_arg);
-   /**
-    * Returns the [`ReceiveAuthKey`] used to authenticate incoming [`BlindedMessagePath`] contexts.
-    *
-    * This key is used as additional associated data (AAD) during MAC verification of the
-    * [`MessageContext`] at the final hop of a blinded path. It ensures that only paths
-    * constructed by this node will be accepted, preventing unauthorized parties from forging
-    * valid-looking messages.
-    *
-    * Implementers must ensure that this key remains secret and consistent across invocations.
-    *
-    * [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
-    * [`MessageContext`]: crate::blinded_path::message::MessageContext
-    */
-   struct LDKReceiveAuthKey (*get_receive_auth_key)(const void *this_arg);
-   /**
-    * Get node id based on the provided [`Recipient`].
-    *
-    * This method must return the same value each time it is called with a given [`Recipient`]
-    * parameter.
-    *
-    * Errors if the [`Recipient`] variant is not supported by the implementation.
-    */
-   struct LDKCResult_PublicKeyNoneZ (*get_node_id)(const void *this_arg, enum LDKRecipient recipient);
-   /**
-    * Gets the ECDH shared secret of our node secret and `other_key`, multiplying by `tweak` if
-    * one is provided. Note that this tweak can be applied to `other_key` instead of our node
-    * secret, though this is less efficient.
-    *
-    * Note that if this fails while attempting to forward an HTLC, LDK will panic. The error
-    * should be resolved to allow LDK to resume forwarding HTLCs.
-    *
-    * Errors if the [`Recipient`] variant is not supported by the implementation.
-    */
-   struct LDKCResult_ThirtyTwoBytesNoneZ (*ecdh)(const void *this_arg, enum LDKRecipient recipient, struct LDKPublicKey other_key, struct LDKCOption_BigEndianScalarZ tweak);
-   /**
-    * Sign an invoice.
-    *
-    * By parameterizing by the raw invoice bytes instead of the hash, we allow implementors of
-    * this trait to parse the invoice and make sure they're signing what they expect, rather than
-    * blindly signing the hash.
-    *
-    * The `hrp_bytes` are ASCII bytes, while the `invoice_data` is base32.
-    *
-    * The secret key used to sign the invoice is dependent on the [`Recipient`].
-    *
-    * Errors if the [`Recipient`] variant is not supported by the implementation.
-    */
-   struct LDKCResult_RecoverableSignatureNoneZ (*sign_invoice)(const void *this_arg, const struct LDKRawBolt11Invoice *NONNULL_PTR invoice, enum LDKRecipient recipient);
-   /**
-    * Signs the [`TaggedHash`] of a BOLT 12 invoice.
-    *
-    * Implementors may check that the `invoice` is expected rather than blindly signing the tagged
-    * hash. An `Ok` result should sign `invoice.tagged_hash().as_digest()` with the node's signing
-    * key or an ephemeral key to preserve privacy, whichever is associated with
-    * [`UnsignedBolt12Invoice::signing_pubkey`].
-    *
-    * [`TaggedHash`]: crate::offers::merkle::TaggedHash
-    */
-   struct LDKCResult_SchnorrSignatureNoneZ (*sign_bolt12_invoice)(const void *this_arg, const struct LDKUnsignedBolt12Invoice *NONNULL_PTR invoice);
-   /**
-    * Sign a gossip message.
-    *
-    * Note that if this fails, LDK may panic and the message will not be broadcast to the network
-    * or a possible channel counterparty. If LDK panics, the error should be resolved to allow the
-    * message to be broadcast, as otherwise it may prevent one from receiving funds over the
-    * corresponding channel.
-    */
-   struct LDKCResult_ECDSASignatureNoneZ (*sign_gossip_message)(const void *this_arg, struct LDKUnsignedGossipMessage msg);
-   /**
-    * Sign an arbitrary message with the node's secret key.
-    *
-    * Creates a digital signature of a message given the node's secret. The message is prefixed
-    * with \"Lightning Signed Message:\" before signing. See [this description of the format](https://web.archive.org/web/20191010011846/https://twitter.com/rusty_twit/status/1182102005914800128)
-    * for more details.
-    *
-    * A receiver knowing the node's id and the message can be sure that the signature was generated by the caller.
-    * An `Err` can be returned to signal that the signer is unavailable / cannot produce a valid
-    * signature.
-    */
-   struct LDKCResult_StrNoneZ (*sign_message)(const void *this_arg, struct LDKu8slice msg);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKNodeSigner;
 
 /**
  * A trait that can return signer instances for individual channels.
@@ -15026,130 +15866,6 @@ typedef struct LDKRouter {
     */
    void (*free)(void *this_arg);
 } LDKRouter;
-
-
-
-/**
- * A path for sending an [`OnionMessage`].
- */
-typedef struct MUST_USE_STRUCT LDKOnionMessagePath {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeOnionMessagePath *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKOnionMessagePath;
-
-/**
- * The contents of CResult_OnionMessagePathNoneZ
- */
-typedef union LDKCResult_OnionMessagePathNoneZPtr {
-   /**
-    * A pointer to the contents in the success state.
-    * Reading from this pointer when `result_ok` is not set is undefined.
-    */
-   struct LDKOnionMessagePath *result;
-   /**
-    * Note that this value is always NULL, as there are no contents in the Err variant
-    */
-   void *err;
-} LDKCResult_OnionMessagePathNoneZPtr;
-
-/**
- * A CResult_OnionMessagePathNoneZ represents the result of a fallible operation,
- * containing a crate::lightning::onion_message::messenger::OnionMessagePath on success and a () on failure.
- * `result_ok` indicates the overall state, and the contents are provided via `contents`.
- */
-typedef struct LDKCResult_OnionMessagePathNoneZ {
-   /**
-    * The contents of this CResult_OnionMessagePathNoneZ, accessible via either
-    * `err` or `result` depending on the state of `result_ok`.
-    */
-   union LDKCResult_OnionMessagePathNoneZPtr contents;
-   /**
-    * Whether this CResult_OnionMessagePathNoneZ represents a success state.
-    */
-   bool result_ok;
-} LDKCResult_OnionMessagePathNoneZ;
-
-
-
-/**
- * An intermediate node, and possibly a short channel id leading to the next node.
- *
- * Note:
- * [`MessageForwardNode`] must represent a node that supports [`supports_onion_messages`]
- * in order to be included in valid blinded paths for onion messaging.
- *
- * [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
- */
-typedef struct MUST_USE_STRUCT LDKMessageForwardNode {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeMessageForwardNode *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKMessageForwardNode;
-
-/**
- * A dynamically-allocated array of crate::lightning::blinded_path::message::MessageForwardNodes of arbitrary size.
- * This corresponds to std::vector in C++
- */
-typedef struct LDKCVec_MessageForwardNodeZ {
-   /**
-    * The elements in the array.
-    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-    */
-   struct LDKMessageForwardNode *data;
-   /**
-    * The number of elements pointed to by `data`.
-    */
-   uintptr_t datalen;
-} LDKCVec_MessageForwardNodeZ;
-
-/**
- * A trait defining behavior for routing an [`OnionMessage`].
- */
-typedef struct LDKMessageRouter {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Returns a route for sending an [`OnionMessage`] to the given [`Destination`].
-    */
-   struct LDKCResult_OnionMessagePathNoneZ (*find_path)(const void *this_arg, struct LDKPublicKey sender, struct LDKCVec_PublicKeyZ peers, struct LDKDestination destination);
-   /**
-    * Creates [`BlindedMessagePath`]s to the `recipient` node. The nodes in `peers` are assumed to
-    * be direct peers with the `recipient`.
-    *
-    * While payments will fail if most of `context` is modified, modifying
-    * [`OffersContext::InvoiceRequest::payment_metadata`] prior to blinded path construction is
-    * allowed.
-    *
-    */
-   struct LDKCResult_CVec_BlindedMessagePathZNoneZ (*create_blinded_paths)(const void *this_arg, struct LDKPublicKey recipient, struct LDKReceiveAuthKey local_node_receive_key, struct LDKMessageContext context, struct LDKCVec_MessageForwardNodeZ peers);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKMessageRouter;
 
 
 
@@ -16807,33 +17523,6 @@ typedef struct MUST_USE_STRUCT LDKPayerProof {
 } LDKPayerProof;
 
 /**
- * Error when signing messages.
- */
-typedef enum LDKSignError_Tag {
-   /**
-    * User-defined error when signing the message.
-    */
-   LDKSignError_Signing,
-   /**
-    * Error when verifying the produced signature using the given pubkey.
-    */
-   LDKSignError_Verification,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKSignError_Sentinel,
-} LDKSignError_Tag;
-
-typedef struct MUST_USE_STRUCT LDKSignError {
-   LDKSignError_Tag tag;
-   union {
-      struct {
-         enum LDKSecp256k1Error verification;
-      };
-   };
-} LDKSignError;
-
-/**
  * The contents of CResult_PayerProofSignErrorZ
  */
 typedef union LDKCResult_PayerProofSignErrorZPtr {
@@ -17578,12 +18267,6 @@ typedef struct LDKType {
     */
    struct LDKCVec_u8Z (*write)(const void *this_arg);
    /**
-    * Called, if set, after this Type has been cloned into a duplicate object.
-    * The new Type is provided, and should be mutated as needed to perform a
-    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
-    */
-   void (*cloned)(struct LDKType *NONNULL_PTR new_Type);
-   /**
     * Frees any resources associated with this object given its this_arg pointer.
     * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
     */
@@ -17619,175 +18302,6 @@ typedef struct LDKCVec_C2Tuple_PublicKeyTypeZZ {
     */
    uintptr_t datalen;
 } LDKCVec_C2Tuple_PublicKeyTypeZZ;
-
-/**
- * The contents of an onion message.
- */
-typedef struct LDKOnionMessageContents {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Returns the TLV type identifying the message contents. MUST be >= 64.
-    */
-   uint64_t (*tlv_type)(const void *this_arg);
-   /**
-    * Returns the message type
-    */
-   struct LDKStr (*msg_type)(const void *this_arg);
-   /**
-    * Serialize the object into a byte array
-    */
-   struct LDKCVec_u8Z (*write)(const void *this_arg);
-   /**
-    * Return a human-readable "debug" string describing this object
-    */
-   struct LDKStr (*debug_str)(const void *this_arg);
-   /**
-    * Called, if set, after this OnionMessageContents has been cloned into a duplicate object.
-    * The new OnionMessageContents is provided, and should be mutated as needed to perform a
-    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
-    */
-   void (*cloned)(struct LDKOnionMessageContents *NONNULL_PTR new_OnionMessageContents);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKOnionMessageContents;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_OnionMessageContentsResponseInstructionZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKOnionMessageContents a;
-   /**
-    * The element at position 1
-    */
-   struct LDKResponseInstruction b;
-} LDKC2Tuple_OnionMessageContentsResponseInstructionZ;
-
-/**
- * An enum which can either contain a crate::c_types::derived::C2Tuple_OnionMessageContentsResponseInstructionZ or not
- */
-typedef enum LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Tag {
-   /**
-    * When we're in this state, this COption_C2Tuple_OnionMessageContentsResponseInstructionZZ contains a crate::c_types::derived::C2Tuple_OnionMessageContentsResponseInstructionZ
-    */
-   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Some,
-   /**
-    * When we're in this state, this COption_C2Tuple_OnionMessageContentsResponseInstructionZZ contains nothing
-    */
-   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_None,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Sentinel,
-} LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Tag;
-
-typedef struct LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ {
-   LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ_Tag tag;
-   union {
-      struct {
-         struct LDKC2Tuple_OnionMessageContentsResponseInstructionZ some;
-      };
-   };
-} LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ;
-
-/**
- * An enum which can either contain a crate::lightning::onion_message::packet::OnionMessageContents or not
- */
-typedef enum LDKCOption_OnionMessageContentsZ_Tag {
-   /**
-    * When we're in this state, this COption_OnionMessageContentsZ contains a crate::lightning::onion_message::packet::OnionMessageContents
-    */
-   LDKCOption_OnionMessageContentsZ_Some,
-   /**
-    * When we're in this state, this COption_OnionMessageContentsZ contains nothing
-    */
-   LDKCOption_OnionMessageContentsZ_None,
-   /**
-    * Must be last for serialization purposes
-    */
-   LDKCOption_OnionMessageContentsZ_Sentinel,
-} LDKCOption_OnionMessageContentsZ_Tag;
-
-typedef struct LDKCOption_OnionMessageContentsZ {
-   LDKCOption_OnionMessageContentsZ_Tag tag;
-   union {
-      struct {
-         struct LDKOnionMessageContents some;
-      };
-   };
-} LDKCOption_OnionMessageContentsZ;
-
-/**
- * The contents of CResult_COption_OnionMessageContentsZDecodeErrorZ
- */
-typedef union LDKCResult_COption_OnionMessageContentsZDecodeErrorZPtr {
-   /**
-    * A pointer to the contents in the success state.
-    * Reading from this pointer when `result_ok` is not set is undefined.
-    */
-   struct LDKCOption_OnionMessageContentsZ *result;
-   /**
-    * A pointer to the contents in the error state.
-    * Reading from this pointer when `result_ok` is set is undefined.
-    */
-   struct LDKDecodeError *err;
-} LDKCResult_COption_OnionMessageContentsZDecodeErrorZPtr;
-
-/**
- * A CResult_COption_OnionMessageContentsZDecodeErrorZ represents the result of a fallible operation,
- * containing a crate::c_types::derived::COption_OnionMessageContentsZ on success and a crate::lightning::ln::msgs::DecodeError on failure.
- * `result_ok` indicates the overall state, and the contents are provided via `contents`.
- */
-typedef struct LDKCResult_COption_OnionMessageContentsZDecodeErrorZ {
-   /**
-    * The contents of this CResult_COption_OnionMessageContentsZDecodeErrorZ, accessible via either
-    * `err` or `result` depending on the state of `result_ok`.
-    */
-   union LDKCResult_COption_OnionMessageContentsZDecodeErrorZPtr contents;
-   /**
-    * Whether this CResult_COption_OnionMessageContentsZDecodeErrorZ represents a success state.
-    */
-   bool result_ok;
-} LDKCResult_COption_OnionMessageContentsZDecodeErrorZ;
-
-/**
- * A tuple of 2 elements. See the individual fields for the types contained.
- */
-typedef struct LDKC2Tuple_OnionMessageContentsMessageSendInstructionsZ {
-   /**
-    * The element at position 0
-    */
-   struct LDKOnionMessageContents a;
-   /**
-    * The element at position 1
-    */
-   struct LDKMessageSendInstructions b;
-} LDKC2Tuple_OnionMessageContentsMessageSendInstructionsZ;
-
-/**
- * A dynamically-allocated array of crate::c_types::derived::C2Tuple_OnionMessageContentsMessageSendInstructionsZs of arbitrary size.
- * This corresponds to std::vector in C++
- */
-typedef struct LDKCVec_C2Tuple_OnionMessageContentsMessageSendInstructionsZZ {
-   /**
-    * The elements in the array.
-    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-    */
-   struct LDKC2Tuple_OnionMessageContentsMessageSendInstructionsZ *data;
-   /**
-    * The number of elements pointed to by `data`.
-    */
-   uintptr_t datalen;
-} LDKCVec_C2Tuple_OnionMessageContentsMessageSendInstructionsZZ;
 
 /**
  * An enum which can either contain a crate::lightning::ln::wire::Type or not
@@ -18181,6 +18695,39 @@ typedef struct LDKCResult_InvoiceRequestBolt12SemanticErrorZ {
     */
    bool result_ok;
 } LDKCResult_InvoiceRequestBolt12SemanticErrorZ;
+
+/**
+ * The contents of CResult_InvoiceRequestSignErrorZ
+ */
+typedef union LDKCResult_InvoiceRequestSignErrorZPtr {
+   /**
+    * A pointer to the contents in the success state.
+    * Reading from this pointer when `result_ok` is not set is undefined.
+    */
+   struct LDKInvoiceRequest *result;
+   /**
+    * A pointer to the contents in the error state.
+    * Reading from this pointer when `result_ok` is set is undefined.
+    */
+   struct LDKSignError *err;
+} LDKCResult_InvoiceRequestSignErrorZPtr;
+
+/**
+ * A CResult_InvoiceRequestSignErrorZ represents the result of a fallible operation,
+ * containing a crate::lightning::offers::invoice_request::InvoiceRequest on success and a crate::lightning::offers::merkle::SignError on failure.
+ * `result_ok` indicates the overall state, and the contents are provided via `contents`.
+ */
+typedef struct LDKCResult_InvoiceRequestSignErrorZ {
+   /**
+    * The contents of this CResult_InvoiceRequestSignErrorZ, accessible via either
+    * `err` or `result` depending on the state of `result_ok`.
+    */
+   union LDKCResult_InvoiceRequestSignErrorZPtr contents;
+   /**
+    * Whether this CResult_InvoiceRequestSignErrorZ represents a success state.
+    */
+   bool result_ok;
+} LDKCResult_InvoiceRequestSignErrorZ;
 
 /**
  * An enum which can either contain a crate::c_types::SecretKey or not
@@ -24968,27 +25515,6 @@ typedef struct LDKCOption_HTLCHandlingFailureReasonZ {
 
 
 /**
- * The `Responder` struct creates an appropriate [`ResponseInstruction`] for responding to a
- * message.
- */
-typedef struct MUST_USE_STRUCT LDKResponder {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeResponder *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKResponder;
-
-
-
-/**
  * Features used within the channel_type field in an OpenChannel message.
  *
  * A channel is always of some known \"type\", describing the transaction formats used and the exact
@@ -28379,26 +28905,6 @@ typedef struct LDKCResult_ChannelFeaturesDecodeErrorZ {
     */
    bool result_ok;
 } LDKCResult_ChannelFeaturesDecodeErrorZ;
-
-
-
-/**
- * Features used within a `node_announcement` message.
- */
-typedef struct MUST_USE_STRUCT LDKNodeFeatures {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeNodeFeatures *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKNodeFeatures;
 
 /**
  * The contents of CResult_NodeFeaturesDecodeErrorZ
@@ -31795,12 +32301,6 @@ typedef struct LDKWalletSourceSync {
     */
    struct LDKCResult_TransactionNoneZ (*sign_psbt)(const void *this_arg, struct LDKCVec_u8Z psbt);
    /**
-    * Called, if set, after this WalletSourceSync has been cloned into a duplicate object.
-    * The new WalletSourceSync is provided, and should be mutated as needed to perform a
-    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
-    */
-   void (*cloned)(struct LDKWalletSourceSync *NONNULL_PTR new_WalletSourceSync);
-   /**
     * Frees any resources associated with this object given its this_arg pointer.
     * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
     */
@@ -31864,36 +32364,6 @@ typedef struct MUST_USE_STRUCT LDKIntroductionNode {
       LDKIntroductionNode_LDKDirectedShortChannelId_Body directed_short_channel_id;
    };
 } LDKIntroductionNode;
-
-/**
- * An interface for looking up the node id of a channel counterparty for the purpose of forwarding
- * an [`OnionMessage`].
- *
- * [`OnionMessage`]: crate::ln::msgs::OnionMessage
- */
-typedef struct LDKNodeIdLookUp {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Returns the node id of the forwarding node's channel counterparty with `short_channel_id`.
-    *
-    * Here, the forwarding node is referring to the node of the [`OnionMessenger`] parameterized
-    * by the [`NodeIdLookUp`] and the counterparty to one of that node's peers.
-    *
-    * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
-    *
-    * Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   struct LDKPublicKey (*next_node_id)(const void *this_arg, uint64_t short_channel_id);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKNodeIdLookUp;
 
 
 
@@ -32626,126 +33096,6 @@ typedef struct LDKChannelMessageHandler {
    void (*free)(void *this_arg);
 } LDKChannelMessageHandler;
 
-/**
- * A handler for an [`OnionMessage`] containing a BOLT 12 Offers message as its payload.
- *
- * [`OnionMessage`]: crate::ln::msgs::OnionMessage
- */
-typedef struct LDKOffersMessageHandler {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Handles the given message by either responding with an [`Bolt12Invoice`], sending a payment,
-    * or replying with an error.
-    *
-    * If the provided [`OffersContext`] is `Some`, then the message was sent to a blinded path that we
-    * created and was authenticated as such by the [`OnionMessenger`]. There is one exception to
-    * this: [`OffersContext::InvoiceRequest`].
-    *
-    * In order to support offers created prior to LDK 0.2, [`OffersContext::InvoiceRequest`]s are
-    * not authenticated by the [`OnionMessenger`]. It is the responsibility of message handling code
-    * to authenticate the provided [`OffersContext`] in this case.
-    *
-    * The returned [`OffersMessage`], if any, is enqueued to be sent by [`OnionMessenger`].
-    *
-    * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
-    *
-    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   struct LDKCOption_C2Tuple_OffersMessageResponseInstructionZZ (*handle_message)(const void *this_arg, struct LDKOffersMessage message, struct LDKCOption_OffersContextZ context, struct LDKResponder responder);
-   /**
-    * Releases any [`OffersMessage`]s that need to be sent.
-    *
-    * Typically, this is used for messages initiating a payment flow rather than in response to
-    * another message. The latter should use the return value of [`Self::handle_message`].
-    */
-   struct LDKCVec_C2Tuple_OffersMessageMessageSendInstructionsZZ (*release_pending_messages)(const void *this_arg);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKOffersMessageHandler;
-
-/**
- * A handler for an [`OnionMessage`] containing an async payments message as its payload.
- *
- * The [`AsyncPaymentsContext`]s provided to each method was authenticated by the
- * [`OnionMessenger`] as coming from a blinded path that we created.
- *
- * [`OnionMessage`]: crate::ln::msgs::OnionMessage
- * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
- */
-typedef struct LDKAsyncPaymentsMessageHandler {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Handle an [`OfferPathsRequest`] message. If we are a static invoice server and the message was
-    * sent over paths that we previously provided to an async recipient, an [`OfferPaths`] message
-    * should be returned.
-    *
-    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   struct LDKCOption_C2Tuple_OfferPathsResponseInstructionZZ (*handle_offer_paths_request)(const void *this_arg, struct LDKOfferPathsRequest message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
-   /**
-    * Handle an [`OfferPaths`] message. If this is in response to an [`OfferPathsRequest`] that
-    * we previously sent as an async recipient, we should build an [`Offer`] containing the
-    * included [`OfferPaths::paths`] and a corresponding [`StaticInvoice`], and reply with
-    * [`ServeStaticInvoice`].
-    *
-    * [`Offer`]: crate::offers::offer::Offer
-    * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
-    *
-    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   struct LDKCOption_C2Tuple_ServeStaticInvoiceResponseInstructionZZ (*handle_offer_paths)(const void *this_arg, struct LDKOfferPaths message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
-   /**
-    * Handle a [`ServeStaticInvoice`] message. If this is in response to an [`OfferPaths`] message
-    * we previously sent as a static invoice server, a [`StaticInvoicePersisted`] message should be
-    * sent once the message is handled.
-    *
-    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   void (*handle_serve_static_invoice)(const void *this_arg, struct LDKServeStaticInvoice message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
-   /**
-    * Handle a [`StaticInvoicePersisted`] message. If this is in response to a
-    * [`ServeStaticInvoice`] message we previously sent as an async recipient, then the offer we
-    * generated on receipt of a previous [`OfferPaths`] message is now ready to be used for async
-    * payments.
-    */
-   void (*handle_static_invoice_persisted)(const void *this_arg, struct LDKStaticInvoicePersisted message, struct LDKAsyncPaymentsContext context);
-   /**
-    * Handle a [`HeldHtlcAvailable`] message. A [`ReleaseHeldHtlc`] should be returned to release
-    * the held funds.
-    *
-    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   struct LDKCOption_C2Tuple_ReleaseHeldHtlcResponseInstructionZZ (*handle_held_htlc_available)(const void *this_arg, struct LDKHeldHtlcAvailable message, struct LDKAsyncPaymentsContext context, struct LDKResponder responder);
-   /**
-    * Handle a [`ReleaseHeldHtlc`] message. If authentication of the message succeeds, an HTLC
-    * should be released to the corresponding payee.
-    */
-   void (*handle_release_held_htlc)(const void *this_arg, struct LDKReleaseHeldHtlc message, struct LDKAsyncPaymentsContext context);
-   /**
-    * Release any [`AsyncPaymentsMessage`]s that need to be sent.
-    *
-    * Typically, this is used for messages initiating an async payment flow rather than in response
-    * to another message.
-    */
-   struct LDKCVec_C2Tuple_AsyncPaymentsMessageMessageSendInstructionsZZ (*release_pending_messages)(const void *this_arg);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKAsyncPaymentsMessageHandler;
-
 
 
 /**
@@ -33113,102 +33463,6 @@ typedef struct MUST_USE_STRUCT LDKIgnoringMessageHandler {
     */
    bool is_owned;
 } LDKIgnoringMessageHandler;
-
-/**
- * A handler for an [`OnionMessage`] containing a DNS(SEC) query or a DNSSEC proof
- *
- * [`OnionMessage`]: crate::ln::msgs::OnionMessage
- */
-typedef struct LDKDNSResolverMessageHandler {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Handle a [`DNSSECQuery`] message.
-    *
-    * If we provide DNS resolution services to third parties, we should respond with a
-    * [`DNSSECProof`] message.
-    *
-    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   struct LDKCOption_C2Tuple_DNSResolverMessageResponseInstructionZZ (*handle_dnssec_query)(const void *this_arg, struct LDKDNSSECQuery message, struct LDKResponder responder);
-   /**
-    * Handle a [`DNSSECProof`] message (in response to a [`DNSSECQuery`] we presumably sent).
-    *
-    * The provided [`DNSResolverContext`] was authenticated by the [`OnionMessenger`] as coming from
-    * a blinded path that we created.
-    *
-    * With this, we should be able to validate the DNS record we requested.
-    *
-    * [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
-    */
-   void (*handle_dnssec_proof)(const void *this_arg, struct LDKDNSSECProof message, struct LDKDNSResolverContext context);
-   /**
-    * Gets the node feature flags which this handler itself supports. Useful for setting the
-    * `dns_resolver` flag if this handler supports returning [`DNSSECProof`] messages in response
-    * to [`DNSSECQuery`] messages.
-    */
-   struct LDKNodeFeatures (*provided_node_features)(const void *this_arg);
-   /**
-    * Release any [`DNSResolverMessage`]s that need to be sent.
-    */
-   struct LDKCVec_C2Tuple_DNSResolverMessageMessageSendInstructionsZZ (*release_pending_messages)(const void *this_arg);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKDNSResolverMessageHandler;
-
-/**
- * Handler for custom onion messages. If you are using [`SimpleArcOnionMessenger`],
- * [`SimpleRefOnionMessenger`], or prefer to ignore inbound custom onion messages,
- * [`IgnoringMessageHandler`] must be provided to [`OnionMessenger::new`]. Otherwise, a custom
- * implementation of this trait must be provided, with [`CustomMessage`] specifying the supported
- * message types.
- *
- * See [`OnionMessenger`] for example usage.
- *
- * [`IgnoringMessageHandler`]: crate::ln::peer_handler::IgnoringMessageHandler
- * [`CustomMessage`]: Self::CustomMessage
- */
-typedef struct LDKCustomOnionMessageHandler {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Called with the custom message that was received, returning a response to send, if any.
-    *
-    * If the provided `context` is `Some`, then the message was sent to a blinded path that we
-    * created and was authenticated as such by the [`OnionMessenger`].
-    *
-    * The returned [`Self::CustomMessage`], if any, is enqueued to be sent by [`OnionMessenger`].
-    *
-    * Note that responder (or a relevant inner pointer) may be NULL or all-0s to represent None
-    */
-   struct LDKCOption_C2Tuple_OnionMessageContentsResponseInstructionZZ (*handle_custom_message)(const void *this_arg, struct LDKOnionMessageContents message, struct LDKCOption_CVec_u8ZZ context, struct LDKResponder responder);
-   /**
-    * Read a custom message of type `message_type` from `buffer`, returning `Ok(None)` if the
-    * message type is unknown.
-    */
-   struct LDKCResult_COption_OnionMessageContentsZDecodeErrorZ (*read_custom_message)(const void *this_arg, uint64_t message_type, struct LDKu8slice buffer);
-   /**
-    * Releases any [`Self::CustomMessage`]s that need to be sent.
-    *
-    * Typically, this is used for messages initiating a message flow rather than in response to
-    * another message. The latter should use the return value of [`Self::handle_custom_message`].
-    */
-   struct LDKCVec_C2Tuple_OnionMessageContentsMessageSendInstructionsZZ (*release_pending_custom_messages)(const void *this_arg);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKCustomOnionMessageHandler;
 
 
 
@@ -33800,146 +34054,6 @@ typedef struct MUST_USE_STRUCT LDKOMNameResolver {
 
 
 /**
- * A sender, receiver and forwarder of [`OnionMessage`]s.
- *
- * # Handling Messages
- *
- * `OnionMessenger` implements [`OnionMessageHandler`], making it responsible for either forwarding
- * messages to peers or delegating to the appropriate handler for the message type. Currently, the
- * available handlers are:
- * * [`OffersMessageHandler`], for responding to [`InvoiceRequest`]s and paying [`Bolt12Invoice`]s
- * * [`CustomOnionMessageHandler`], for handling user-defined message types
- *
- * # Sending Messages
- *
- * [`OnionMessage`]s are sent initially using [`OnionMessenger::send_onion_message`]. When handling
- * a message, the matched handler may return a response message which `OnionMessenger` will send
- * on its behalf.
- *
- * # Example
- *
- * ```
- * # extern crate bitcoin;
- * # use bitcoin::hashes::_export::_core::time::Duration;
- * # use bitcoin::hex::FromHex;
- * # use bitcoin::secp256k1::{PublicKey, Secp256k1, SecretKey, self};
- * # use lightning::blinded_path::EmptyNodeIdLookUp;
- * # use lightning::blinded_path::message::{BlindedMessagePath, MessageForwardNode, MessageContext};
- * # use lightning::sign::{EntropySource, KeysManager};
- * # use lightning::ln::peer_handler::IgnoringMessageHandler;
- * # use lightning::onion_message::messenger::{Destination, MessageRouter, MessageSendInstructions, OnionMessagePath, OnionMessenger};
- * # use lightning::onion_message::packet::OnionMessageContents;
- * # use lightning::sign::{NodeSigner, ReceiveAuthKey};
- * # use lightning::util::logger::{Logger, Record};
- * # use lightning::util::ser::{Writeable, Writer};
- * # use lightning::io;
- * # use std::sync::Arc;
- * # struct FakeLogger;
- * # impl Logger for FakeLogger {
- * #     fn log(&self, record: Record) { println!(\"{:?}\" , record); }
- * # }
- * # struct FakeMessageRouter {}
- * # impl MessageRouter for FakeMessageRouter {
- * #     fn find_path(&self, sender: PublicKey, peers: Vec<PublicKey>, destination: Destination) -> Result<OnionMessagePath, ()> {
- * #         let secp_ctx = Secp256k1::new();
- * #         let node_secret = SecretKey::from_slice(&<Vec<u8>>::from_hex(\"0101010101010101010101010101010101010101010101010101010101010101\").unwrap()[..]).unwrap();
- * #         let hop_node_id1 = PublicKey::from_secret_key(&secp_ctx, &node_secret);
- * #         let hop_node_id2 = hop_node_id1;
- * #         Ok(OnionMessagePath {
- * #             intermediate_nodes: vec![hop_node_id1, hop_node_id2],
- * #             destination,
- * #             first_node_addresses: Vec::new(),
- * #         })
- * #     }
- * #     fn create_blinded_paths<T: secp256k1::Signing + secp256k1::Verification>(
- * #         &self, _recipient: PublicKey, _local_node_receive_key: ReceiveAuthKey,
- * #         _context: MessageContext, _peers: Vec<MessageForwardNode>, _secp_ctx: &Secp256k1<T>
- * #     ) -> Result<Vec<BlindedMessagePath>, ()> {
- * #         unreachable!()
- * #     }
- * # }
- * # let seed = [42u8; 32];
- * # let time = Duration::from_secs(123456);
- * # let keys_manager = KeysManager::new(&seed, time.as_secs(), time.subsec_nanos(), true);
- * # let logger = Arc::new(FakeLogger {});
- * # let node_secret = SecretKey::from_slice(&<Vec<u8>>::from_hex(\"0101010101010101010101010101010101010101010101010101010101010101\").unwrap()[..]).unwrap();
- * # let secp_ctx = Secp256k1::new();
- * # let hop_node_id1 = PublicKey::from_secret_key(&secp_ctx, &node_secret);
- * # let (hop_node_id3, hop_node_id4) = (hop_node_id1, hop_node_id1);
- * # let destination_node_id = hop_node_id1;
- * # let node_id_lookup = EmptyNodeIdLookUp {};
- * # let message_router = Arc::new(FakeMessageRouter {});
- * # let custom_message_handler = IgnoringMessageHandler {};
- * # let offers_message_handler = IgnoringMessageHandler {};
- * # let async_payments_message_handler = IgnoringMessageHandler {};
- * # let dns_resolution_message_handler = IgnoringMessageHandler {};
- * // Create the onion messenger. This must use the same `keys_manager` as is passed to your
- * // ChannelManager.
- * let onion_messenger = OnionMessenger::new(
- *     &keys_manager, &keys_manager, logger, &node_id_lookup, message_router,
- *     &offers_message_handler, &async_payments_message_handler, &dns_resolution_message_handler,
- *     &custom_message_handler,
- * );
- *
- * # #[derive(Clone, Debug)]
- * # struct YourCustomMessage {}
- * impl Writeable for YourCustomMessage {
- * \tfn write<W: Writer>(&self, w: &mut W) -> Result<(), io::Error> {
- * \t\t# Ok(())
- * \t\t// Write your custom onion message to `w`
- * \t}
- * }
- * impl OnionMessageContents for YourCustomMessage {
- * \tfn tlv_type(&self) -> u64 {
- * \t\t# let your_custom_message_type = 42;
- * \t\tyour_custom_message_type
- * \t}
- * \tfn msg_type(&self) -> &'static str { \"YourCustomMessageType\" }
- * }
- * // Send a custom onion message to a node id.
- * let destination = Destination::Node(destination_node_id);
- * let instructions = MessageSendInstructions::WithoutReplyPath { destination };
- * # let message = YourCustomMessage {};
- * onion_messenger.send_onion_message(message, instructions);
- *
- * // Create a blinded path to yourself, for someone to send an onion message to.
- * # let your_node_id = hop_node_id1;
- * let hops = [
- * \tMessageForwardNode { node_id: hop_node_id3, short_channel_id: None },
- * \tMessageForwardNode { node_id: hop_node_id4, short_channel_id: None },
- * ];
- * let context = MessageContext::Custom(Vec::new());
- * let receive_key = keys_manager.get_receive_auth_key();
- * let blinded_path = BlindedMessagePath::new(&hops, your_node_id, receive_key, context, false, &keys_manager, &secp_ctx);
- *
- * // Send a custom onion message to a blinded path.
- * let destination = Destination::BlindedPath(blinded_path);
- * let instructions = MessageSendInstructions::WithoutReplyPath { destination };
- * # let message = YourCustomMessage {};
- * onion_messenger.send_onion_message(message, instructions);
- * ```
- *
- * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
- * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
- */
-typedef struct MUST_USE_STRUCT LDKOnionMessenger {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeOnionMessenger *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKOnionMessenger;
-
-
-
-/**
  * A [`MessageRouter`] that can only route to a directly connected [`Destination`].
  *
  * [`DefaultMessageRouter`] tries to construct compact or private [`BlindedMessagePath`]s based on
@@ -34123,27 +34237,6 @@ typedef struct MUST_USE_STRUCT LDKP2PGossipSync {
     */
    bool is_owned;
 } LDKP2PGossipSync;
-
-
-
-/**
- * A wrapper around [`ChannelInfo`] representing information about the channel as directed from a
- * source node to a target node.
- */
-typedef struct MUST_USE_STRUCT LDKDirectedChannelInfo {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeDirectedChannelInfo *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKDirectedChannelInfo;
 
 /**
  * The effective capacity of a channel for routing purposes.
@@ -36008,6 +36101,26 @@ void CResult_SchnorrSignatureNoneZ_free(struct LDKCResult_SchnorrSignatureNoneZ 
 struct LDKCResult_SchnorrSignatureNoneZ CResult_SchnorrSignatureNoneZ_clone(const struct LDKCResult_SchnorrSignatureNoneZ *NONNULL_PTR orig);
 
 /**
+ * Creates a new CResult_Bolt12InvoiceSignErrorZ in the success state.
+ */
+struct LDKCResult_Bolt12InvoiceSignErrorZ CResult_Bolt12InvoiceSignErrorZ_ok(struct LDKBolt12Invoice o);
+
+/**
+ * Creates a new CResult_Bolt12InvoiceSignErrorZ in the error state.
+ */
+struct LDKCResult_Bolt12InvoiceSignErrorZ CResult_Bolt12InvoiceSignErrorZ_err(struct LDKSignError e);
+
+/**
+ * Checks if the given object is currently in the success state
+ */
+bool CResult_Bolt12InvoiceSignErrorZ_is_ok(const struct LDKCResult_Bolt12InvoiceSignErrorZ *NONNULL_PTR o);
+
+/**
+ * Frees any resources used by the CResult_Bolt12InvoiceSignErrorZ.
+ */
+void CResult_Bolt12InvoiceSignErrorZ_free(struct LDKCResult_Bolt12InvoiceSignErrorZ _res);
+
+/**
  * Frees the buffer pointed to by `data` if `datalen` is non-0.
  */
 void CVec_BlindedPaymentPathZ_free(struct LDKCVec_BlindedPaymentPathZ _res);
@@ -36698,6 +36811,21 @@ struct LDKCResult_C2Tuple_ECDSASignatureCVec_ECDSASignatureZZNoneZ CResult_C2Tup
  * Frees the buffer pointed to by `data` if `datalen` is non-0.
  */
 void CVec_CVec_u8ZZ_free(struct LDKCVec_CVec_u8ZZ _res);
+
+/**
+ * Constructs a new COption_OnionMessengerZ containing a crate::lightning::onion_message::messenger::OnionMessenger
+ */
+struct LDKCOption_OnionMessengerZ COption_OnionMessengerZ_some(struct LDKOnionMessenger o);
+
+/**
+ * Constructs a new COption_OnionMessengerZ containing nothing
+ */
+struct LDKCOption_OnionMessengerZ COption_OnionMessengerZ_none(void);
+
+/**
+ * Frees any resources associated with the crate::lightning::onion_message::messenger::OnionMessenger, if we are in the Some state
+ */
+void COption_OnionMessengerZ_free(struct LDKCOption_OnionMessengerZ _res);
 
 /**
  * Constructs a new COption_WriteableScoreZ containing a crate::lightning::routing::scoring::WriteableScore
@@ -38097,6 +38225,43 @@ void CResult_ChannelUpdateInfoDecodeErrorZ_free(struct LDKCResult_ChannelUpdateI
  * but with all dynamically-allocated buffers duplicated in new buffers.
  */
 struct LDKCResult_ChannelUpdateInfoDecodeErrorZ CResult_ChannelUpdateInfoDecodeErrorZ_clone(const struct LDKCResult_ChannelUpdateInfoDecodeErrorZ *NONNULL_PTR orig);
+
+/**
+ * Creates a new tuple which has the same data as `orig`
+ * but with all dynamically-allocated buffers duplicated in new buffers.
+ */
+struct LDKC2Tuple_DirectedChannelInfoNodeIdZ C2Tuple_DirectedChannelInfoNodeIdZ_clone(const struct LDKC2Tuple_DirectedChannelInfoNodeIdZ *NONNULL_PTR orig);
+
+/**
+ * Creates a new C2Tuple_DirectedChannelInfoNodeIdZ from the contained elements.
+ */
+struct LDKC2Tuple_DirectedChannelInfoNodeIdZ C2Tuple_DirectedChannelInfoNodeIdZ_new(struct LDKDirectedChannelInfo a, struct LDKNodeId b);
+
+/**
+ * Frees any resources used by the C2Tuple_DirectedChannelInfoNodeIdZ.
+ */
+void C2Tuple_DirectedChannelInfoNodeIdZ_free(struct LDKC2Tuple_DirectedChannelInfoNodeIdZ _res);
+
+/**
+ * Constructs a new COption_C2Tuple_DirectedChannelInfoNodeIdZZ containing a crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ
+ */
+struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ COption_C2Tuple_DirectedChannelInfoNodeIdZZ_some(struct LDKC2Tuple_DirectedChannelInfoNodeIdZ o);
+
+/**
+ * Constructs a new COption_C2Tuple_DirectedChannelInfoNodeIdZZ containing nothing
+ */
+struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ COption_C2Tuple_DirectedChannelInfoNodeIdZZ_none(void);
+
+/**
+ * Frees any resources associated with the crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ, if we are in the Some state
+ */
+void COption_C2Tuple_DirectedChannelInfoNodeIdZZ_free(struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ _res);
+
+/**
+ * Creates a new COption_C2Tuple_DirectedChannelInfoNodeIdZZ which has the same data as `orig`
+ * but with all dynamically-allocated buffers duplicated in new buffers.
+ */
+struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ COption_C2Tuple_DirectedChannelInfoNodeIdZZ_clone(const struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ *NONNULL_PTR orig);
 
 /**
  * Creates a new CResult_ChannelInfoDecodeErrorZ in the success state.
@@ -40136,12 +40301,6 @@ void CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ_free(struct LDKCRes
 struct LDKCResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ CResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ_clone(const struct LDKCResult_C2Tuple_BlockLocatorChannelMonitorZDecodeErrorZ *NONNULL_PTR orig);
 
 /**
- * Creates a new tuple which has the same data as `orig`
- * but with all dynamically-allocated buffers duplicated in new buffers.
- */
-struct LDKC2Tuple_PublicKeyTypeZ C2Tuple_PublicKeyTypeZ_clone(const struct LDKC2Tuple_PublicKeyTypeZ *NONNULL_PTR orig);
-
-/**
  * Creates a new C2Tuple_PublicKeyTypeZ from the contained elements.
  */
 struct LDKC2Tuple_PublicKeyTypeZ C2Tuple_PublicKeyTypeZ_new(struct LDKPublicKey a, struct LDKType b);
@@ -40277,12 +40436,6 @@ struct LDKCOption_TypeZ COption_TypeZ_none(void);
 void COption_TypeZ_free(struct LDKCOption_TypeZ _res);
 
 /**
- * Creates a new COption_TypeZ which has the same data as `orig`
- * but with all dynamically-allocated buffers duplicated in new buffers.
- */
-struct LDKCOption_TypeZ COption_TypeZ_clone(const struct LDKCOption_TypeZ *NONNULL_PTR orig);
-
-/**
  * Creates a new CResult_COption_TypeZDecodeErrorZ in the success state.
  */
 struct LDKCResult_COption_TypeZDecodeErrorZ CResult_COption_TypeZDecodeErrorZ_ok(struct LDKCOption_TypeZ o);
@@ -40301,12 +40454,6 @@ bool CResult_COption_TypeZDecodeErrorZ_is_ok(const struct LDKCResult_COption_Typ
  * Frees any resources used by the CResult_COption_TypeZDecodeErrorZ.
  */
 void CResult_COption_TypeZDecodeErrorZ_free(struct LDKCResult_COption_TypeZDecodeErrorZ _res);
-
-/**
- * Creates a new CResult_COption_TypeZDecodeErrorZ which has the same data as `orig`
- * but with all dynamically-allocated buffers duplicated in new buffers.
- */
-struct LDKCResult_COption_TypeZDecodeErrorZ CResult_COption_TypeZDecodeErrorZ_clone(const struct LDKCResult_COption_TypeZDecodeErrorZ *NONNULL_PTR orig);
 
 /**
  * Constructs a new COption_SocketAddressZ containing a crate::lightning::ln::msgs::SocketAddress
@@ -40451,6 +40598,26 @@ void CResult_InvoiceRequestBolt12SemanticErrorZ_free(struct LDKCResult_InvoiceRe
  * but with all dynamically-allocated buffers duplicated in new buffers.
  */
 struct LDKCResult_InvoiceRequestBolt12SemanticErrorZ CResult_InvoiceRequestBolt12SemanticErrorZ_clone(const struct LDKCResult_InvoiceRequestBolt12SemanticErrorZ *NONNULL_PTR orig);
+
+/**
+ * Creates a new CResult_InvoiceRequestSignErrorZ in the success state.
+ */
+struct LDKCResult_InvoiceRequestSignErrorZ CResult_InvoiceRequestSignErrorZ_ok(struct LDKInvoiceRequest o);
+
+/**
+ * Creates a new CResult_InvoiceRequestSignErrorZ in the error state.
+ */
+struct LDKCResult_InvoiceRequestSignErrorZ CResult_InvoiceRequestSignErrorZ_err(struct LDKSignError e);
+
+/**
+ * Checks if the given object is currently in the success state
+ */
+bool CResult_InvoiceRequestSignErrorZ_is_ok(const struct LDKCResult_InvoiceRequestSignErrorZ *NONNULL_PTR o);
+
+/**
+ * Frees any resources used by the CResult_InvoiceRequestSignErrorZ.
+ */
+void CResult_InvoiceRequestSignErrorZ_free(struct LDKCResult_InvoiceRequestSignErrorZ _res);
 
 /**
  * Constructs a new COption_SecretKeyZ containing a crate::c_types::SecretKey
@@ -44524,21 +44691,6 @@ void CResult_Bolt11InvoiceBolt11SemanticErrorZ_free(struct LDKCResult_Bolt11Invo
 struct LDKCResult_Bolt11InvoiceBolt11SemanticErrorZ CResult_Bolt11InvoiceBolt11SemanticErrorZ_clone(const struct LDKCResult_Bolt11InvoiceBolt11SemanticErrorZ *NONNULL_PTR orig);
 
 /**
- * Constructs a new COption_AddressZ containing a crate::c_types::Address
- */
-struct LDKCOption_AddressZ COption_AddressZ_some(struct LDKAddress o);
-
-/**
- * Constructs a new COption_AddressZ containing nothing
- */
-struct LDKCOption_AddressZ COption_AddressZ_none(void);
-
-/**
- * Frees any resources associated with the crate::c_types::Address, if we are in the Some state
- */
-void COption_AddressZ_free(struct LDKCOption_AddressZ _res);
-
-/**
  * Creates a new CResult_DescriptionCreationErrorZ in the success state.
  */
 struct LDKCResult_DescriptionCreationErrorZ CResult_DescriptionCreationErrorZ_ok(struct LDKDescription o);
@@ -46087,6 +46239,21 @@ void CResult_DNSResolverContextDecodeErrorZ_free(struct LDKCResult_DNSResolverCo
  * but with all dynamically-allocated buffers duplicated in new buffers.
  */
 struct LDKCResult_DNSResolverContextDecodeErrorZ CResult_DNSResolverContextDecodeErrorZ_clone(const struct LDKCResult_DNSResolverContextDecodeErrorZ *NONNULL_PTR orig);
+
+/**
+ * Constructs a new COption_AddressZ containing a crate::c_types::Address
+ */
+struct LDKCOption_AddressZ COption_AddressZ_some(struct LDKAddress o);
+
+/**
+ * Constructs a new COption_AddressZ containing nothing
+ */
+struct LDKCOption_AddressZ COption_AddressZ_none(void);
+
+/**
+ * Frees any resources associated with the crate::c_types::Address, if we are in the Some state
+ */
+void COption_AddressZ_free(struct LDKCOption_AddressZ _res);
 
 /**
  * Frees any resources used by the AnchorChannelReserveContext, if is_owned is set and inner is non-NULL.
@@ -49276,6 +49443,16 @@ struct LDKCResult_UtxoDecodeErrorZ Utxo_read(struct LDKu8slice ser);
 MUST_USE_RES struct LDKUtxo Utxo_new_p2pkh(struct LDKOutPoint outpoint, uint64_t value, const uint8_t (*pubkey_hash)[20]);
 
 /**
+ * Returns a `Utxo` with the `satisfaction_weight` estimate for a P2WPKH nested in P2SH output.
+ */
+MUST_USE_RES struct LDKUtxo Utxo_new_nested_p2wpkh(struct LDKOutPoint outpoint, uint64_t value, const uint8_t (*pubkey_hash)[20]);
+
+/**
+ * Returns a `Utxo` with the `satisfaction_weight` estimate for a SegWit v0 P2WPKH output.
+ */
+MUST_USE_RES struct LDKUtxo Utxo_new_v0_p2wpkh(struct LDKOutPoint outpoint, uint64_t value, const uint8_t (*pubkey_hash)[20]);
+
+/**
  * Returns a `Utxo` with the `satisfaction_weight` estimate for a keypath spend of a SegWit v1 P2TR output.
  */
 MUST_USE_RES struct LDKUtxo Utxo_new_v1_p2tr(struct LDKOutPoint outpoint, uint64_t value, struct LDKTweakedPublicKey tweaked_public_key);
@@ -49454,11 +49631,6 @@ MUST_USE_RES struct LDKCoinSelection CoinSelection_new(struct LDKCVec_ConfirmedU
 struct LDKCoinSelection CoinSelection_clone(const struct LDKCoinSelection *NONNULL_PTR orig);
 
 /**
- * Creates a copy of a WalletSourceSync
- */
-struct LDKWalletSourceSync WalletSourceSync_clone(const struct LDKWalletSourceSync *NONNULL_PTR orig);
-
-/**
  * Calls the free function if one is set
  */
 void WalletSourceSync_free(struct LDKWalletSourceSync this_ptr);
@@ -49467,11 +49639,6 @@ void WalletSourceSync_free(struct LDKWalletSourceSync this_ptr);
  * Frees any resources used by the WalletSync, if is_owned is set and inner is non-NULL.
  */
 void WalletSync_free(struct LDKWalletSync this_obj);
-
-/**
- * Creates a copy of the WalletSync
- */
-struct LDKWalletSync WalletSync_clone(const struct LDKWalletSync *NONNULL_PTR orig);
 
 /**
  * Constructs a new [`WalletSync`] instance.
@@ -49630,6 +49797,16 @@ struct LDKCVec_u8Z BlindedHop_write(const struct LDKBlindedHop *NONNULL_PTR obj)
  * Read a BlindedHop from a byte array, created by BlindedHop_write
  */
 struct LDKCResult_BlindedHopDecodeErrorZ BlindedHop_read(struct LDKu8slice ser);
+
+/**
+ * Returns the [`NodeId`] from the inputs corresponding to the direction.
+ */
+MUST_USE_RES struct LDKNodeId Direction_select_node_id(const enum LDKDirection *NONNULL_PTR this_arg, struct LDKNodeId node_a, struct LDKNodeId node_b);
+
+/**
+ * Returns the [`PublicKey`] from the inputs corresponding to the direction.
+ */
+MUST_USE_RES struct LDKPublicKey Direction_select_pubkey(const enum LDKDirection *NONNULL_PTR this_arg, struct LDKPublicKey node_a, struct LDKPublicKey node_b);
 
 /**
  * Frees any resources used by the BlindedMessagePath, if is_owned is set and inner is non-NULL.
@@ -50238,6 +50415,11 @@ MUST_USE_RES struct LDKCResult_NoneNoneZ BlindedPaymentPath_advance_path_by_one(
 MUST_USE_RES struct LDKBlindedPaymentPath BlindedPaymentPath_from_blinded_path_and_payinfo(struct LDKPublicKey introduction_node_id, struct LDKPublicKey blinding_point, struct LDKCVec_BlindedHopZ blinded_hops, struct LDKBlindedPayInfo payinfo);
 
 /**
+ * Creates a copy of the PaymentForwardNode
+ */
+struct LDKPaymentForwardNode PaymentForwardNode_clone(const struct LDKPaymentForwardNode *NONNULL_PTR orig);
+
+/**
  * Frees any resources used by the PaymentForwardNode, if is_owned is set and inner is non-NULL.
  */
 void PaymentForwardNode_free(struct LDKPaymentForwardNode this_obj);
@@ -50278,11 +50460,6 @@ void PaymentForwardNode_set_htlc_maximum_msat(struct LDKPaymentForwardNode *NONN
  * Constructs a new PaymentForwardNode given each field
  */
 MUST_USE_RES struct LDKPaymentForwardNode PaymentForwardNode_new(struct LDKForwardTlvs tlvs_arg, struct LDKPublicKey node_id_arg, uint64_t htlc_maximum_msat_arg);
-
-/**
- * Creates a copy of the PaymentForwardNode
- */
-struct LDKPaymentForwardNode PaymentForwardNode_clone(const struct LDKPaymentForwardNode *NONNULL_PTR orig);
 
 /**
  * Frees any resources used by the ForwardTlvs, if is_owned is set and inner is non-NULL.
@@ -51411,11 +51588,6 @@ struct LDKCVec_u8Z FundingPurpose_write(const enum LDKFundingPurpose *NONNULL_PT
  * Read a FundingPurpose from a byte array, created by FundingPurpose_write
  */
 struct LDKCResult_FundingPurposeDecodeErrorZ FundingPurpose_read(struct LDKu8slice ser);
-
-/**
- * Creates a copy of a BroadcasterInterface
- */
-struct LDKBroadcasterInterface BroadcasterInterface_clone(const struct LDKBroadcasterInterface *NONNULL_PTR orig);
 
 /**
  * Calls the free function if one is set
@@ -63353,24 +63525,19 @@ struct LDKCResult_SocketAddressSocketAddressParseErrorZ SocketAddress_from_str(s
 void UnsignedGossipMessage_free(struct LDKUnsignedGossipMessage this_ptr);
 
 /**
- * Creates a copy of the UnsignedGossipMessage
- */
-struct LDKUnsignedGossipMessage UnsignedGossipMessage_clone(const struct LDKUnsignedGossipMessage *NONNULL_PTR orig);
-
-/**
  * Utility method to constructs a new ChannelAnnouncement-variant UnsignedGossipMessage
  */
-struct LDKUnsignedGossipMessage UnsignedGossipMessage_channel_announcement(struct LDKUnsignedChannelAnnouncement a);
+struct LDKUnsignedGossipMessage UnsignedGossipMessage_channel_announcement(const struct LDKUnsignedChannelAnnouncement *NONNULL_PTR a);
 
 /**
  * Utility method to constructs a new ChannelUpdate-variant UnsignedGossipMessage
  */
-struct LDKUnsignedGossipMessage UnsignedGossipMessage_channel_update(struct LDKUnsignedChannelUpdate a);
+struct LDKUnsignedGossipMessage UnsignedGossipMessage_channel_update(const struct LDKUnsignedChannelUpdate *NONNULL_PTR a);
 
 /**
  * Utility method to constructs a new NodeAnnouncement-variant UnsignedGossipMessage
  */
-struct LDKUnsignedGossipMessage UnsignedGossipMessage_node_announcement(struct LDKUnsignedNodeAnnouncement a);
+struct LDKUnsignedGossipMessage UnsignedGossipMessage_node_announcement(const struct LDKUnsignedNodeAnnouncement *NONNULL_PTR a);
 
 /**
  * Serialize the UnsignedGossipMessage object into a byte array which can be read by UnsignedGossipMessage_read
@@ -66967,11 +67134,6 @@ MUST_USE_RES struct LDKCVec_C2Tuple_u64CVec_u8ZZZ RecipientOnionFields_custom_tl
 void CustomMessageReader_free(struct LDKCustomMessageReader this_ptr);
 
 /**
- * Creates a copy of a Type
- */
-struct LDKType Type_clone(const struct LDKType *NONNULL_PTR orig);
-
-/**
  * Calls the free function if one is set
  */
 void Type_free(struct LDKType this_ptr);
@@ -67940,7 +68102,8 @@ void InvoiceWithExplicitSigningPubkeyBuilder_free(struct LDKInvoiceWithExplicitS
 void InvoiceWithDerivedSigningPubkeyBuilder_free(struct LDKInvoiceWithDerivedSigningPubkeyBuilder this_obj);
 
 /**
- * Builds an unsigned [`Bolt12Invoice`] after checking for valid semantics.
+ * Builds an unsigned [`Bolt12Invoice`] after checking for valid semantics. It can be signed by
+ * [`UnsignedBolt12Invoice::sign`].
  */
 MUST_USE_RES struct LDKCResult_UnsignedBolt12InvoiceBolt12SemanticErrorZ InvoiceWithExplicitSigningPubkeyBuilder_build(struct LDKInvoiceWithExplicitSigningPubkeyBuilder *NONNULL_PTR this_arg);
 
@@ -68064,6 +68227,13 @@ void SignBolt12InvoiceFn_free(struct LDKSignBolt12InvoiceFn this_ptr);
  * Returns the [`TaggedHash`] of the invoice to sign.
  */
 MUST_USE_RES struct LDKTaggedHash UnsignedBolt12Invoice_tagged_hash(const struct LDKUnsignedBolt12Invoice *NONNULL_PTR this_arg);
+
+/**
+ * Signs the [`TaggedHash`] of the invoice using the given function.
+ *
+ * Note: The hash computation may have included unknown, odd TLV records.
+ */
+MUST_USE_RES struct LDKCResult_Bolt12InvoiceSignErrorZ UnsignedBolt12Invoice_sign(struct LDKUnsignedBolt12Invoice *NONNULL_PTR this_arg, struct LDKSignBolt12InvoiceFn sign);
 
 /**
  * Frees any resources used by the Bolt12Invoice, if is_owned is set and inner is non-NULL.
@@ -68810,6 +68980,13 @@ void SignInvoiceRequestFn_free(struct LDKSignInvoiceRequestFn this_ptr);
 MUST_USE_RES struct LDKTaggedHash UnsignedInvoiceRequest_tagged_hash(const struct LDKUnsignedInvoiceRequest *NONNULL_PTR this_arg);
 
 /**
+ * Signs the [`TaggedHash`] of the invoice request using the given function.
+ *
+ * Note: The hash computation may have included unknown, odd TLV records.
+ */
+MUST_USE_RES struct LDKCResult_InvoiceRequestSignErrorZ UnsignedInvoiceRequest_sign(struct LDKUnsignedInvoiceRequest *NONNULL_PTR this_arg, struct LDKSignInvoiceRequestFn sign);
+
+/**
  * Frees any resources used by the InvoiceRequest, if is_owned is set and inner is non-NULL.
  */
 void InvoiceRequest_free(struct LDKInvoiceRequest this_obj);
@@ -69434,6 +69611,128 @@ MUST_USE_RES struct LDKCResult_InvoiceWithDerivedSigningPubkeyBuilderBolt12Seman
  * [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
  */
 MUST_USE_RES struct LDKCResult_InvoiceWithDerivedSigningPubkeyBuilderBolt12SemanticErrorZ VerifiedInvoiceRequest_respond_using_derived_keys_no_std(const struct LDKVerifiedInvoiceRequest *NONNULL_PTR this_arg, struct LDKCVec_BlindedPaymentPathZ payment_paths, struct LDKThirtyTwoBytes payment_hash, uint64_t created_at);
+
+/**
+ * The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
+ * Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
+ * for the selected chain.
+ */
+MUST_USE_RES struct LDKCVec_ThirtyTwoBytesZ InvoiceRequestVerifiedFromOffer_chains(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * Opaque bytes set by the originator. Useful for authentication and validating fields since it
+ * is reflected in `invoice_request` messages along with all the other fields from the `offer`.
+ */
+MUST_USE_RES struct LDKCOption_CVec_u8ZZ InvoiceRequestVerifiedFromOffer_metadata(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * The minimum amount required for a successful payment of a single item.
+ */
+MUST_USE_RES struct LDKCOption_AmountZ InvoiceRequestVerifiedFromOffer_amount(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * Features pertaining to the offer.
+ */
+MUST_USE_RES struct LDKOfferFeatures InvoiceRequestVerifiedFromOffer_offer_features(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * Duration since the Unix epoch when an invoice should no longer be requested.
+ *
+ * If `None`, the offer does not expire.
+ */
+MUST_USE_RES struct LDKCOption_u64Z InvoiceRequestVerifiedFromOffer_absolute_expiry(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
+ * recipient privacy by obfuscating its node id.
+ */
+MUST_USE_RES struct LDKCVec_BlindedMessagePathZ InvoiceRequestVerifiedFromOffer_paths(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * The quantity of items supported.
+ */
+MUST_USE_RES struct LDKQuantity InvoiceRequestVerifiedFromOffer_supported_quantity(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * The public key corresponding to the key used by the recipient to sign invoices.
+ * - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
+ *   sending an [`InvoiceRequest`].
+ * - If [`Offer::paths`] is not empty, MAY be `Some` and contain a transient id.
+ * - If `None`, the signing pubkey will be the final blinded node id from the
+ *   [`BlindedMessagePath`] in [`Offer::paths`] used to send the [`InvoiceRequest`].
+ *
+ * See also [`Bolt12Invoice::signing_pubkey`].
+ *
+ * [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+ * [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
+ *
+ * Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+ */
+MUST_USE_RES struct LDKPublicKey InvoiceRequestVerifiedFromOffer_issuer_signing_pubkey(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * An unpredictable series of bytes, typically containing information about the derivation of
+ * [`payer_signing_pubkey`].
+ *
+ * [`payer_signing_pubkey`]: Self::payer_signing_pubkey
+ */
+MUST_USE_RES struct LDKCVec_u8Z InvoiceRequestVerifiedFromOffer_payer_metadata(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * A chain from [`Offer::chains`] that the offer is valid for.
+ */
+MUST_USE_RES struct LDKThirtyTwoBytes InvoiceRequestVerifiedFromOffer_chain(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * The amount to pay in msats (i.e., the minimum lightning-payable unit for [`chain`]), which
+ * must be greater than or equal to [`Offer::amount`], converted if necessary.
+ *
+ * [`chain`]: Self::chain
+ */
+MUST_USE_RES struct LDKCOption_u64Z InvoiceRequestVerifiedFromOffer_amount_msats(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * Returns whether an amount was set in the request; otherwise, if [`amount_msats`] is `Some`
+ * then it was inferred from the [`Offer::amount`] and [`quantity`].
+ *
+ * [`amount_msats`]: Self::amount_msats
+ * [`quantity`]: Self::quantity
+ */
+MUST_USE_RES bool InvoiceRequestVerifiedFromOffer_has_amount_msats(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * Features pertaining to requesting an invoice.
+ */
+MUST_USE_RES struct LDKInvoiceRequestFeatures InvoiceRequestVerifiedFromOffer_invoice_request_features(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
+ */
+MUST_USE_RES struct LDKCOption_u64Z InvoiceRequestVerifiedFromOffer_quantity(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * A possibly transient pubkey used to sign the invoice request.
+ */
+MUST_USE_RES struct LDKPublicKey InvoiceRequestVerifiedFromOffer_payer_signing_pubkey(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
+ * builder to indicate the original [`HumanReadableName`] which was resolved.
+ *
+ * Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+ */
+MUST_USE_RES struct LDKHumanReadableName InvoiceRequestVerifiedFromOffer_offer_from_hrn(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
+
+/**
+ * Fetch the [`InvoiceRequestFields`] for this verified invoice.
+ *
+ * These are fields which we expect to be useful when receiving a payment for this invoice
+ * request, and include the returned [`InvoiceRequestFields`] in the
+ * [`PaymentContext::Bolt12Offer`].
+ *
+ * [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
+ */
+MUST_USE_RES struct LDKInvoiceRequestFields InvoiceRequestVerifiedFromOffer_fields(const struct LDKInvoiceRequestVerifiedFromOffer *NONNULL_PTR this_arg);
 
 /**
  * Serialize the UnsignedInvoiceRequest object into a byte array which can be read by UnsignedInvoiceRequest_read
@@ -72327,6 +72626,18 @@ struct LDKChannelInfo ChannelInfo_clone(const struct LDKChannelInfo *NONNULL_PTR
  * Two objects with NULL inner values will be considered "equal" here.
  */
 bool ChannelInfo_eq(const struct LDKChannelInfo *NONNULL_PTR a, const struct LDKChannelInfo *NONNULL_PTR b);
+
+/**
+ * Returns a [`DirectedChannelInfo`] for the channel directed to the given `target` from a
+ * returned `source`, or `None` if `target` is not one of the channel's counterparties.
+ */
+MUST_USE_RES struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ ChannelInfo_as_directed_to(const struct LDKChannelInfo *NONNULL_PTR this_arg, const struct LDKNodeId *NONNULL_PTR target);
+
+/**
+ * Returns a [`DirectedChannelInfo`] for the channel directed from the given `source` to a
+ * returned `target`, or `None` if `source` is not one of the channel's counterparties.
+ */
+MUST_USE_RES struct LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ ChannelInfo_as_directed_from(const struct LDKChannelInfo *NONNULL_PTR this_arg, const struct LDKNodeId *NONNULL_PTR source);
 
 /**
  * Returns a [`ChannelUpdateInfo`] based on the direction implied by the channel_flag.
@@ -75977,12 +76288,6 @@ struct LDKChannelSigner InMemorySigner_as_ChannelSigner(const struct LDKInMemory
 struct LDKEcdsaChannelSigner InMemorySigner_as_EcdsaChannelSigner(const struct LDKInMemorySigner *NONNULL_PTR this_arg);
 
 /**
- * Constructs a new BaseEcdsaChannelSigner which calls the relevant methods on this_arg.
- * This copies the `inner` pointer in this_arg and thus the returned BaseEcdsaChannelSigner must be freed before this_arg is
- */
-struct LDKBaseEcdsaChannelSigner InMemorySigner_as_BaseEcdsaChannelSigner(const struct LDKInMemorySigner *NONNULL_PTR this_arg);
-
-/**
  * Frees any resources used by the KeysManager, if is_owned is set and inner is non-NULL.
  */
 void KeysManager_free(struct LDKKeysManager this_obj);
@@ -76161,9 +76466,67 @@ struct LDKEcdsaChannelSigner EcdsaChannelSigner_clone(const struct LDKEcdsaChann
 void EcdsaChannelSigner_free(struct LDKEcdsaChannelSigner this_ptr);
 
 /**
- * Calls the free function if one is set
+ * Checks if two InitFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
  */
-void BaseEcdsaChannelSigner_free(struct LDKBaseEcdsaChannelSigner this_ptr);
+bool InitFeatures_eq(const struct LDKInitFeatures *NONNULL_PTR a, const struct LDKInitFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two NodeFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool NodeFeatures_eq(const struct LDKNodeFeatures *NONNULL_PTR a, const struct LDKNodeFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two ChannelFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool ChannelFeatures_eq(const struct LDKChannelFeatures *NONNULL_PTR a, const struct LDKChannelFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two Bolt11InvoiceFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool Bolt11InvoiceFeatures_eq(const struct LDKBolt11InvoiceFeatures *NONNULL_PTR a, const struct LDKBolt11InvoiceFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two OfferFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool OfferFeatures_eq(const struct LDKOfferFeatures *NONNULL_PTR a, const struct LDKOfferFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two InvoiceRequestFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool InvoiceRequestFeatures_eq(const struct LDKInvoiceRequestFeatures *NONNULL_PTR a, const struct LDKInvoiceRequestFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two Bolt12InvoiceFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool Bolt12InvoiceFeatures_eq(const struct LDKBolt12InvoiceFeatures *NONNULL_PTR a, const struct LDKBolt12InvoiceFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two BlindedHopFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool BlindedHopFeatures_eq(const struct LDKBlindedHopFeatures *NONNULL_PTR a, const struct LDKBlindedHopFeatures *NONNULL_PTR b);
+
+/**
+ * Checks if two ChannelTypeFeaturess contain equal inner contents.
+ * This ignores pointers and is_owned flags and looks at the values in fields.
+ * Two objects with NULL inner values will be considered "equal" here.
+ */
+bool ChannelTypeFeatures_eq(const struct LDKChannelTypeFeatures *NONNULL_PTR a, const struct LDKChannelTypeFeatures *NONNULL_PTR b);
 
 /**
  * Creates a copy of the InitFeatures
@@ -78978,11 +79341,6 @@ struct LDKStr PrintableString_to_str(const struct LDKPrintableString *NONNULL_PT
 void FilesystemStore_free(struct LDKFilesystemStore this_obj);
 
 /**
- * Creates a copy of the FilesystemStore
- */
-struct LDKFilesystemStore FilesystemStore_clone(const struct LDKFilesystemStore *NONNULL_PTR orig);
-
-/**
  * Constructs a new [`FilesystemStore`].
  */
 MUST_USE_RES struct LDKFilesystemStore FilesystemStore_new(struct LDKStr data_dir);
@@ -79033,11 +79391,6 @@ struct LDKFilesystemStoreV2Error FilesystemStoreV2Error_from_IOError(enum LDKIOE
  * Frees any resources used by the FilesystemStoreV2, if is_owned is set and inner is non-NULL.
  */
 void FilesystemStoreV2_free(struct LDKFilesystemStoreV2 this_obj);
-
-/**
- * Creates a copy of the FilesystemStoreV2
- */
-struct LDKFilesystemStoreV2 FilesystemStoreV2_clone(const struct LDKFilesystemStoreV2 *NONNULL_PTR orig);
 
 /**
  * Constructs a new [`FilesystemStoreV2`].
@@ -79145,7 +79498,7 @@ struct LDKGossipSync GossipSync_none(void);
  *
  * Note that sweeper (or a relevant inner pointer) may be NULL or all-0s to represent None
  */
-MUST_USE_RES struct LDKBackgroundProcessor BackgroundProcessor_start(struct LDKKVStoreSync kv_store, struct LDKEventHandler event_handler, const struct LDKChainMonitor *NONNULL_PTR chain_monitor, const struct LDKChannelManager *NONNULL_PTR channel_manager, const struct LDKOnionMessenger *NONNULL_PTR onion_messenger, struct LDKGossipSync gossip_sync, const struct LDKPeerManager *NONNULL_PTR peer_manager, struct LDKOutputSweeperSync sweeper, struct LDKLogger logger, struct LDKCOption_WriteableScoreZ scorer);
+MUST_USE_RES struct LDKBackgroundProcessor BackgroundProcessor_start(struct LDKKVStoreSync kv_store, struct LDKEventHandler event_handler, const struct LDKChainMonitor *NONNULL_PTR chain_monitor, const struct LDKChannelManager *NONNULL_PTR channel_manager, struct LDKCOption_OnionMessengerZ onion_messenger, struct LDKGossipSync gossip_sync, const struct LDKPeerManager *NONNULL_PTR peer_manager, struct LDKOutputSweeperSync sweeper, struct LDKLogger logger, struct LDKCOption_WriteableScoreZ scorer);
 
 /**
  * Join `BackgroundProcessor`'s thread, returning any error that occurred while persisting
@@ -79950,13 +80303,6 @@ MUST_USE_RES uint64_t Bolt11Invoice_min_final_cltv_expiry_delta(const struct LDK
  * Returns a list of all fallback addresses as [`Address`]es
  */
 MUST_USE_RES struct LDKCVec_AddressZ Bolt11Invoice_fallback_addresses(const struct LDKBolt11Invoice *NONNULL_PTR this_arg);
-
-/**
- * Returns the first fallback address as an [`Address`].
- *
- * See [`Self::fallback_addresses`] to fetch all addresses of known type.
- */
-MUST_USE_RES struct LDKCOption_AddressZ Bolt11Invoice_first_fallback_address(const struct LDKBolt11Invoice *NONNULL_PTR this_arg);
 
 /**
  * Returns a list of all routes included in the invoice

@@ -2972,31 +2972,31 @@ impl CandidateRouteHop {
 		match self {
 			CandidateRouteHop::FirstHop (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
-				nativeCandidateRouteHop::FirstHop (
+				CandidateRouteHopImport::FirstHop (
 					*unsafe { Box::from_raw(a_nonref.take_inner()) },
 				)
 			},
 			CandidateRouteHop::PublicHop (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
-				nativeCandidateRouteHop::PublicHop (
+				CandidateRouteHopImport::PublicHop (
 					*unsafe { Box::from_raw(a_nonref.take_inner()) },
 				)
 			},
 			CandidateRouteHop::PrivateHop (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
-				nativeCandidateRouteHop::PrivateHop (
+				CandidateRouteHopImport::PrivateHop (
 					*unsafe { Box::from_raw(a_nonref.take_inner()) },
 				)
 			},
 			CandidateRouteHop::Blinded (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
-				nativeCandidateRouteHop::Blinded (
+				CandidateRouteHopImport::Blinded (
 					*unsafe { Box::from_raw(a_nonref.take_inner()) },
 				)
 			},
 			CandidateRouteHop::OneHopBlinded (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
-				nativeCandidateRouteHop::OneHopBlinded (
+				CandidateRouteHopImport::OneHopBlinded (
 					*unsafe { Box::from_raw(a_nonref.take_inner()) },
 				)
 			},
@@ -3006,27 +3006,27 @@ impl CandidateRouteHop {
 	pub(crate) fn into_native(self) -> nativeCandidateRouteHop {
 		match self {
 			CandidateRouteHop::FirstHop (mut a, ) => {
-				nativeCandidateRouteHop::FirstHop (
+				CandidateRouteHopImport::FirstHop (
 					*unsafe { Box::from_raw(a.take_inner()) },
 				)
 			},
 			CandidateRouteHop::PublicHop (mut a, ) => {
-				nativeCandidateRouteHop::PublicHop (
+				CandidateRouteHopImport::PublicHop (
 					*unsafe { Box::from_raw(a.take_inner()) },
 				)
 			},
 			CandidateRouteHop::PrivateHop (mut a, ) => {
-				nativeCandidateRouteHop::PrivateHop (
+				CandidateRouteHopImport::PrivateHop (
 					*unsafe { Box::from_raw(a.take_inner()) },
 				)
 			},
 			CandidateRouteHop::Blinded (mut a, ) => {
-				nativeCandidateRouteHop::Blinded (
+				CandidateRouteHopImport::Blinded (
 					*unsafe { Box::from_raw(a.take_inner()) },
 				)
 			},
 			CandidateRouteHop::OneHopBlinded (mut a, ) => {
-				nativeCandidateRouteHop::OneHopBlinded (
+				CandidateRouteHopImport::OneHopBlinded (
 					*unsafe { Box::from_raw(a.take_inner()) },
 				)
 			},
@@ -3036,31 +3036,31 @@ impl CandidateRouteHop {
 	pub(crate) fn from_native(native: &CandidateRouteHopImport<'_, >) -> Self {
 		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeCandidateRouteHop) };
 		match native {
-			nativeCandidateRouteHop::FirstHop (ref a, ) => {
+			CandidateRouteHopImport::FirstHop (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				CandidateRouteHop::FirstHop (
 					crate::lightning::routing::router::FirstHopCandidate { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::PublicHop (ref a, ) => {
+			CandidateRouteHopImport::PublicHop (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				CandidateRouteHop::PublicHop (
 					crate::lightning::routing::router::PublicHopCandidate { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::PrivateHop (ref a, ) => {
+			CandidateRouteHopImport::PrivateHop (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				CandidateRouteHop::PrivateHop (
 					crate::lightning::routing::router::PrivateHopCandidate { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::Blinded (ref a, ) => {
+			CandidateRouteHopImport::Blinded (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				CandidateRouteHop::Blinded (
 					crate::lightning::routing::router::BlindedPathCandidate { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::OneHopBlinded (ref a, ) => {
+			CandidateRouteHopImport::OneHopBlinded (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				CandidateRouteHop::OneHopBlinded (
 					crate::lightning::routing::router::OneHopBlindedPathCandidate { inner: ObjOps::heap_alloc(a_nonref), is_owned: true },
@@ -3071,27 +3071,27 @@ impl CandidateRouteHop {
 	#[allow(unused)]
 	pub(crate) fn native_into(native: nativeCandidateRouteHop) -> Self {
 		match native {
-			nativeCandidateRouteHop::FirstHop (mut a, ) => {
+			CandidateRouteHopImport::FirstHop (mut a, ) => {
 				CandidateRouteHop::FirstHop (
 					crate::lightning::routing::router::FirstHopCandidate { inner: ObjOps::heap_alloc(a), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::PublicHop (mut a, ) => {
+			CandidateRouteHopImport::PublicHop (mut a, ) => {
 				CandidateRouteHop::PublicHop (
 					crate::lightning::routing::router::PublicHopCandidate { inner: ObjOps::heap_alloc(a), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::PrivateHop (mut a, ) => {
+			CandidateRouteHopImport::PrivateHop (mut a, ) => {
 				CandidateRouteHop::PrivateHop (
 					crate::lightning::routing::router::PrivateHopCandidate { inner: ObjOps::heap_alloc(a), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::Blinded (mut a, ) => {
+			CandidateRouteHopImport::Blinded (mut a, ) => {
 				CandidateRouteHop::Blinded (
 					crate::lightning::routing::router::BlindedPathCandidate { inner: ObjOps::heap_alloc(a), is_owned: true },
 				)
 			},
-			nativeCandidateRouteHop::OneHopBlinded (mut a, ) => {
+			CandidateRouteHopImport::OneHopBlinded (mut a, ) => {
 				CandidateRouteHop::OneHopBlinded (
 					crate::lightning::routing::router::OneHopBlindedPathCandidate { inner: ObjOps::heap_alloc(a), is_owned: true },
 				)

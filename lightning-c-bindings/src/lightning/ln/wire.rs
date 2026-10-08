@@ -107,10 +107,6 @@ pub struct Type {
 	pub debug_str: extern "C" fn (this_arg: *const c_void) -> crate::c_types::Str,
 	/// Serialize the object into a byte array
 	pub write: extern "C" fn (this_arg: *const c_void) -> crate::c_types::derived::CVec_u8Z,
-	/// Called, if set, after this Type has been cloned into a duplicate object.
-	/// The new Type is provided, and should be mutated as needed to perform a
-	/// deep copy of the object pointed to by this_arg or avoid any double-freeing.
-	pub cloned: Option<extern "C" fn (new_Type: &mut Type)>,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -124,7 +120,6 @@ pub(crate) fn Type_clone_fields(orig: &Type) -> Type {
 		type_id: Clone::clone(&orig.type_id),
 		debug_str: Clone::clone(&orig.debug_str),
 		write: Clone::clone(&orig.write),
-		cloned: Clone::clone(&orig.cloned),
 		free: Clone::clone(&orig.free),
 	}
 }
@@ -148,23 +143,6 @@ impl lightning::util::ser::Writeable for TypeRef {
 	fn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), crate::c_types::io::Error> {
 		let vec = (self.0.write)(self.0.this_arg);
 		w.write_all(vec.as_slice())
-	}
-}
-#[no_mangle]
-/// Creates a copy of a Type
-pub extern "C" fn Type_clone(orig: &Type) -> Type {
-	let mut res = Type_clone_fields(orig);
-	if let Some(f) = orig.cloned { (f)(&mut res) };
-	res
-}
-impl Clone for Type {
-	fn clone(&self) -> Self {
-		Type_clone(self)
-	}
-}
-impl Clone for TypeRef {
-	fn clone(&self) -> Self {
-		Self(Type_clone(&self.0))
 	}
 }
 

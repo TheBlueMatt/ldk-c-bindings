@@ -48,7 +48,7 @@ impl FilesystemStoreV2Error {
 			FilesystemStoreV2Error::Io (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				nativeFilesystemStoreV2Error::Io (
-					a_nonref.to_std_kind(),
+					a_nonref.to_rust_std(),
 				)
 			},
 		}
@@ -63,7 +63,7 @@ impl FilesystemStoreV2Error {
 			},
 			FilesystemStoreV2Error::Io (mut a, ) => {
 				nativeFilesystemStoreV2Error::Io (
-					a.to_std_kind(),
+					a.to_rust_std(),
 				)
 			},
 		}
@@ -79,9 +79,8 @@ impl FilesystemStoreV2Error {
 				)
 			},
 			nativeFilesystemStoreV2Error::Io (ref a, ) => {
-				let mut a_nonref = Clone::clone(a);
 				FilesystemStoreV2Error::Io (
-					crate::c_types::IOError::from_std_kind(a_nonref),
+					crate::c_types::IOError::from_std_kind(a.kind()),
 				)
 			},
 		}
@@ -96,7 +95,7 @@ impl FilesystemStoreV2Error {
 			},
 			nativeFilesystemStoreV2Error::Io (mut a, ) => {
 				FilesystemStoreV2Error::Io (
-					crate::c_types::IOError::from_std_kind(a),
+					crate::c_types::IOError::from_rust(a),
 				)
 			},
 		}
@@ -227,25 +226,6 @@ impl FilesystemStoreV2 {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
-impl Clone for FilesystemStoreV2 {
-	fn clone(&self) -> Self {
-		Self {
-			inner: if <*mut nativeFilesystemStoreV2>::is_null(self.inner) { core::ptr::null_mut() } else {
-				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
-			is_owned: true,
-		}
-	}
-}
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn FilesystemStoreV2_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeFilesystemStoreV2) }))) as *mut c_void
-}
-#[no_mangle]
-/// Creates a copy of the FilesystemStoreV2
-pub extern "C" fn FilesystemStoreV2_clone(orig: &FilesystemStoreV2) -> FilesystemStoreV2 {
-	Clone::clone(orig)
-}
 /// Constructs a new [`FilesystemStoreV2`].
 ///
 /// Returns [`FilesystemStoreV2Error::V1DataDetected`] if the data directory already exists
@@ -291,7 +271,7 @@ pub extern "C" fn FilesystemStoreV2_as_KVStoreSync(this_arg: &FilesystemStoreV2)
 		write: FilesystemStoreV2_KVStoreSync_write,
 		remove: FilesystemStoreV2_KVStoreSync_remove,
 		list: FilesystemStoreV2_KVStoreSync_list,
-		cloned: Some(KVStoreSync_FilesystemStoreV2_cloned),
+		cloned: None,
 	}
 }
 
@@ -320,10 +300,6 @@ extern "C" fn FilesystemStoreV2_KVStoreSync_list(this_arg: *const c_void, mut pr
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { item.into() }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
 }
-extern "C" fn KVStoreSync_FilesystemStoreV2_cloned(new_obj: &mut crate::lightning::util::persist::KVStoreSync) {
-	new_obj.this_arg = FilesystemStoreV2_clone_void(new_obj.this_arg);
-	new_obj.free = Some(FilesystemStoreV2_free_void);
-}
 
 impl From<nativeFilesystemStoreV2> for crate::lightning::util::persist::PaginatedKVStoreSync {
 	fn from(obj: nativeFilesystemStoreV2) -> Self {
@@ -350,9 +326,9 @@ pub extern "C" fn FilesystemStoreV2_as_PaginatedKVStoreSync(this_arg: &Filesyste
 			write: FilesystemStoreV2_KVStoreSync_write,
 			remove: FilesystemStoreV2_KVStoreSync_remove,
 			list: FilesystemStoreV2_KVStoreSync_list,
-		cloned: Some(KVStoreSync_FilesystemStoreV2_cloned),
+		cloned: None,
 		},
-		cloned: Some(PaginatedKVStoreSync_FilesystemStoreV2_cloned),
+		cloned: None,
 	}
 }
 
@@ -362,12 +338,6 @@ extern "C" fn FilesystemStoreV2_PaginatedKVStoreSync_list_paginated(this_arg: *c
 	let mut ret = <nativeFilesystemStoreV2 as lightning::util::persist::PaginatedKVStoreSync>::list_paginated(unsafe { &mut *(this_arg as *mut nativeFilesystemStoreV2) }, primary_namespace.into_str(), secondary_namespace.into_str(), local_page_token);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::util::persist::PaginatedListResponse { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
-}
-extern "C" fn PaginatedKVStoreSync_FilesystemStoreV2_cloned(new_obj: &mut crate::lightning::util::persist::PaginatedKVStoreSync) {
-	new_obj.this_arg = FilesystemStoreV2_clone_void(new_obj.this_arg);
-	new_obj.free = Some(FilesystemStoreV2_free_void);
-	new_obj.KVStoreSync.this_arg = new_obj.this_arg;
-	new_obj.KVStoreSync.free = None;
 }
 
 impl From<nativeFilesystemStoreV2> for crate::lightning::util::persist::MigratableKVStoreSync {
@@ -395,9 +365,9 @@ pub extern "C" fn FilesystemStoreV2_as_MigratableKVStoreSync(this_arg: &Filesyst
 			write: FilesystemStoreV2_KVStoreSync_write,
 			remove: FilesystemStoreV2_KVStoreSync_remove,
 			list: FilesystemStoreV2_KVStoreSync_list,
-		cloned: Some(KVStoreSync_FilesystemStoreV2_cloned),
+		cloned: None,
 		},
-		cloned: Some(MigratableKVStoreSync_FilesystemStoreV2_cloned),
+		cloned: None,
 	}
 }
 
@@ -406,11 +376,5 @@ extern "C" fn FilesystemStoreV2_MigratableKVStoreSync_list_all_keys(this_arg: *c
 	let mut ret = <nativeFilesystemStoreV2 as lightning::util::persist::MigratableKVStoreSync>::list_all_keys(unsafe { &mut *(this_arg as *mut nativeFilesystemStoreV2) }, );
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1, mut orig_ret_0_0_2) = item; let mut local_ret_0_0 = (orig_ret_0_0_0.into(), orig_ret_0_0_1.into(), orig_ret_0_0_2.into()).into(); local_ret_0_0 }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
-}
-extern "C" fn MigratableKVStoreSync_FilesystemStoreV2_cloned(new_obj: &mut crate::lightning::util::persist::MigratableKVStoreSync) {
-	new_obj.this_arg = FilesystemStoreV2_clone_void(new_obj.this_arg);
-	new_obj.free = Some(FilesystemStoreV2_free_void);
-	new_obj.KVStoreSync.this_arg = new_obj.this_arg;
-	new_obj.KVStoreSync.free = None;
 }
 

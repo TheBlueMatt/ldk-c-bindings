@@ -572,3 +572,19 @@ pub extern "C" fn BlindedHop_read(ser: crate::c_types::u8slice) -> crate::c_type
 	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::blinded_path::BlindedHop { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }
+/// Returns the [`NodeId`] from the inputs corresponding to the direction.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Direction_select_node_id(this_arg: &crate::lightning::blinded_path::Direction, mut node_a: crate::lightning::routing::gossip::NodeId, mut node_b: crate::lightning::routing::gossip::NodeId) -> crate::lightning::routing::gossip::NodeId {
+	let mut ret = this_arg.to_native().select_node_id(*unsafe { Box::from_raw(node_a.take_inner()) }, *unsafe { Box::from_raw(node_b.take_inner()) });
+	crate::lightning::routing::gossip::NodeId { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
+/// Returns the [`PublicKey`] from the inputs corresponding to the direction.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Direction_select_pubkey(this_arg: &crate::lightning::blinded_path::Direction, mut node_a: crate::c_types::PublicKey, mut node_b: crate::c_types::PublicKey) -> crate::c_types::PublicKey {
+	let mut ret = this_arg.to_native().select_pubkey(&node_a.into_rust(), &node_b.into_rust()).clone();
+	crate::c_types::PublicKey::from_rust(&ret)
+}
+

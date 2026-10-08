@@ -1177,6 +1177,26 @@ pub extern "C" fn ChannelInfo_eq(a: &ChannelInfo, b: &ChannelInfo) -> bool {
 	if a.inner.is_null() || b.inner.is_null() { return false; }
 	if a.get_native_ref() == b.get_native_ref() { true } else { false }
 }
+/// Returns a [`DirectedChannelInfo`] for the channel directed to the given `target` from a
+/// returned `source`, or `None` if `target` is not one of the channel's counterparties.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelInfo_as_directed_to(this_arg: &crate::lightning::routing::gossip::ChannelInfo, target: &crate::lightning::routing::gossip::NodeId) -> crate::c_types::derived::COption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.as_directed_to(target.get_native_ref());
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_C2Tuple_DirectedChannelInfoNodeIdZZ::None } else { crate::c_types::derived::COption_C2Tuple_DirectedChannelInfoNodeIdZZ::Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = (ret.unwrap()); let mut local_ret_0 = (crate::lightning::routing::gossip::DirectedChannelInfo { inner: ObjOps::heap_alloc(orig_ret_0_0), is_owned: true }, crate::lightning::routing::gossip::NodeId { inner: unsafe { ObjOps::nonnull_ptr_to_inner((orig_ret_0_1 as *const lightning::routing::gossip::NodeId<>) as *mut _) }, is_owned: false }).into(); local_ret_0 }) };
+	local_ret
+}
+
+/// Returns a [`DirectedChannelInfo`] for the channel directed from the given `source` to a
+/// returned `target`, or `None` if `source` is not one of the channel's counterparties.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn ChannelInfo_as_directed_from(this_arg: &crate::lightning::routing::gossip::ChannelInfo, source: &crate::lightning::routing::gossip::NodeId) -> crate::c_types::derived::COption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.as_directed_from(source.get_native_ref());
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_C2Tuple_DirectedChannelInfoNodeIdZZ::None } else { crate::c_types::derived::COption_C2Tuple_DirectedChannelInfoNodeIdZZ::Some( { let (mut orig_ret_0_0, mut orig_ret_0_1) = (ret.unwrap()); let mut local_ret_0 = (crate::lightning::routing::gossip::DirectedChannelInfo { inner: ObjOps::heap_alloc(orig_ret_0_0), is_owned: true }, crate::lightning::routing::gossip::NodeId { inner: unsafe { ObjOps::nonnull_ptr_to_inner((orig_ret_0_1 as *const lightning::routing::gossip::NodeId<>) as *mut _) }, is_owned: false }).into(); local_ret_0 }) };
+	local_ret
+}
+
 /// Returns a [`ChannelUpdateInfo`] based on the direction implied by the channel_flag.
 ///
 /// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
@@ -1880,7 +1900,7 @@ pub extern "C" fn NodeAnnouncementInfo_eq(a: &NodeAnnouncementInfo, b: &NodeAnno
 #[must_use]
 #[no_mangle]
 pub extern "C" fn NodeAnnouncementInfo_features(this_arg: &crate::lightning::routing::gossip::NodeAnnouncementInfo) -> crate::lightning_types::features::NodeFeatures {
-	let mut ret = this_arg.to_native().features();
+	let mut ret = this_arg.to_native().features().clone();
 	crate::lightning_types::features::NodeFeatures { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -1908,7 +1928,7 @@ pub extern "C" fn NodeAnnouncementInfo_rgb(this_arg: &crate::lightning::routing:
 #[must_use]
 #[no_mangle]
 pub extern "C" fn NodeAnnouncementInfo_alias(this_arg: &crate::lightning::routing::gossip::NodeAnnouncementInfo) -> crate::lightning::routing::gossip::NodeAlias {
-	let mut ret = this_arg.to_native().alias();
+	let mut ret = this_arg.to_native().alias().clone();
 	crate::lightning::routing::gossip::NodeAlias { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -1916,7 +1936,7 @@ pub extern "C" fn NodeAnnouncementInfo_alias(this_arg: &crate::lightning::routin
 #[must_use]
 #[no_mangle]
 pub extern "C" fn NodeAnnouncementInfo_addresses(this_arg: &crate::lightning::routing::gossip::NodeAnnouncementInfo) -> crate::c_types::derived::CVec_SocketAddressZ {
-	let mut ret = this_arg.to_native().addresses();
+	let mut ret = this_arg.to_native().addresses().to_vec();
 	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { crate::lightning::ln::msgs::SocketAddress::native_into(item) }); };
 	local_ret.into()
 }
@@ -1929,7 +1949,7 @@ pub extern "C" fn NodeAnnouncementInfo_addresses(this_arg: &crate::lightning::ro
 #[must_use]
 #[no_mangle]
 pub extern "C" fn NodeAnnouncementInfo_announcement_message(this_arg: &crate::lightning::routing::gossip::NodeAnnouncementInfo) -> crate::lightning::ln::msgs::NodeAnnouncement {
-	let mut ret = this_arg.to_native().announcement_message();
+	let mut ret = this_arg.to_native().announcement_message().cloned();
 	let mut local_ret = crate::lightning::ln::msgs::NodeAnnouncement { inner: if ret.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((ret.unwrap())) } }, is_owned: true };
 	local_ret
 }

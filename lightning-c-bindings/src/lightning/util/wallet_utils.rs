@@ -370,6 +370,22 @@ pub extern "C" fn Utxo_new_p2pkh(mut outpoint: crate::lightning::chain::transact
 	crate::lightning::util::wallet_utils::Utxo { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
+/// Returns a `Utxo` with the `satisfaction_weight` estimate for a P2WPKH nested in P2SH output.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Utxo_new_nested_p2wpkh(mut outpoint: crate::lightning::chain::transaction::OutPoint, mut value: u64, pubkey_hash: *const [u8; 20]) -> crate::lightning::util::wallet_utils::Utxo {
+	let mut ret = lightning::util::wallet_utils::Utxo::new_nested_p2wpkh(crate::c_types::C_to_bitcoin_outpoint(outpoint), ::bitcoin::amount::Amount::from_sat(value), &bitcoin::WPubkeyHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *pubkey_hash }.clone())));
+	crate::lightning::util::wallet_utils::Utxo { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
+/// Returns a `Utxo` with the `satisfaction_weight` estimate for a SegWit v0 P2WPKH output.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Utxo_new_v0_p2wpkh(mut outpoint: crate::lightning::chain::transaction::OutPoint, mut value: u64, pubkey_hash: *const [u8; 20]) -> crate::lightning::util::wallet_utils::Utxo {
+	let mut ret = lightning::util::wallet_utils::Utxo::new_v0_p2wpkh(crate::c_types::C_to_bitcoin_outpoint(outpoint), ::bitcoin::amount::Amount::from_sat(value), &bitcoin::WPubkeyHash::from_raw_hash(bitcoin::hashes::Hash::from_byte_array(unsafe { *pubkey_hash }.clone())));
+	crate::lightning::util::wallet_utils::Utxo { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
 /// Returns a `Utxo` with the `satisfaction_weight` estimate for a keypath spend of a SegWit v1 P2TR output.
 #[must_use]
 #[no_mangle]
@@ -782,10 +798,6 @@ pub struct WalletSourceSync {
 	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
 	/// [`TxIn::witness`]: bitcoin::TxIn::witness
 	pub sign_psbt: extern "C" fn (this_arg: *const c_void, psbt: crate::c_types::derived::CVec_u8Z) -> crate::c_types::derived::CResult_TransactionNoneZ,
-	/// Called, if set, after this WalletSourceSync has been cloned into a duplicate object.
-	/// The new WalletSourceSync is provided, and should be mutated as needed to perform a
-	/// deep copy of the object pointed to by this_arg or avoid any double-freeing.
-	pub cloned: Option<extern "C" fn (new_WalletSourceSync: &mut WalletSourceSync)>,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -800,25 +812,7 @@ pub(crate) fn WalletSourceSync_clone_fields(orig: &WalletSourceSync) -> WalletSo
 		get_prevtx: Clone::clone(&orig.get_prevtx),
 		get_change_script: Clone::clone(&orig.get_change_script),
 		sign_psbt: Clone::clone(&orig.sign_psbt),
-		cloned: Clone::clone(&orig.cloned),
 		free: Clone::clone(&orig.free),
-	}
-}
-#[no_mangle]
-/// Creates a copy of a WalletSourceSync
-pub extern "C" fn WalletSourceSync_clone(orig: &WalletSourceSync) -> WalletSourceSync {
-	let mut res = WalletSourceSync_clone_fields(orig);
-	if let Some(f) = orig.cloned { (f)(&mut res) };
-	res
-}
-impl Clone for WalletSourceSync {
-	fn clone(&self) -> Self {
-		WalletSourceSync_clone(self)
-	}
-}
-impl Clone for WalletSourceSyncRef {
-	fn clone(&self) -> Self {
-		Self(WalletSourceSync_clone(&self.0))
 	}
 }
 
@@ -957,25 +951,6 @@ impl WalletSync {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
-impl Clone for WalletSync {
-	fn clone(&self) -> Self {
-		Self {
-			inner: if <*mut nativeWalletSync>::is_null(self.inner) { core::ptr::null_mut() } else {
-				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
-			is_owned: true,
-		}
-	}
-}
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn WalletSync_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeWalletSync) }))) as *mut c_void
-}
-#[no_mangle]
-/// Creates a copy of the WalletSync
-pub extern "C" fn WalletSync_clone(orig: &WalletSync) -> WalletSync {
-	Clone::clone(orig)
-}
 /// Constructs a new [`WalletSync`] instance.
 #[must_use]
 #[no_mangle]
@@ -1003,7 +978,7 @@ pub extern "C" fn WalletSync_as_CoinSelectionSourceSync(this_arg: &WalletSync) -
 		free: None,
 		select_confirmed_utxos: WalletSync_CoinSelectionSourceSync_select_confirmed_utxos,
 		sign_psbt: WalletSync_CoinSelectionSourceSync_sign_psbt,
-		cloned: Some(CoinSelectionSourceSync_WalletSync_cloned),
+		cloned: None,
 	}
 }
 
@@ -1021,10 +996,6 @@ extern "C" fn WalletSync_CoinSelectionSourceSync_sign_psbt(this_arg: *const c_vo
 	let mut ret = <nativeWalletSync as lightning::util::wallet_utils::CoinSelectionSourceSync>::sign_psbt(unsafe { &mut *(this_arg as *mut nativeWalletSync) }, ::bitcoin::Psbt::deserialize(psbt.as_slice()).expect("Invalid PSBT format"));
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::Transaction::from_bitcoin(&o) }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
-}
-extern "C" fn CoinSelectionSourceSync_WalletSync_cloned(new_obj: &mut crate::lightning::util::wallet_utils::CoinSelectionSourceSync) {
-	new_obj.this_arg = WalletSync_clone_void(new_obj.this_arg);
-	new_obj.free = Some(WalletSync_free_void);
 }
 
 /// An abstraction over a bitcoin wallet that can perform coin selection over a set of UTXOs and can

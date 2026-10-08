@@ -79,25 +79,6 @@ impl FilesystemStore {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
-impl Clone for FilesystemStore {
-	fn clone(&self) -> Self {
-		Self {
-			inner: if <*mut nativeFilesystemStore>::is_null(self.inner) { core::ptr::null_mut() } else {
-				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
-			is_owned: true,
-		}
-	}
-}
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn FilesystemStore_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeFilesystemStore) }))) as *mut c_void
-}
-#[no_mangle]
-/// Creates a copy of the FilesystemStore
-pub extern "C" fn FilesystemStore_clone(orig: &FilesystemStore) -> FilesystemStore {
-	Clone::clone(orig)
-}
 /// Constructs a new [`FilesystemStore`].
 #[must_use]
 #[no_mangle]
@@ -135,7 +116,7 @@ pub extern "C" fn FilesystemStore_as_KVStoreSync(this_arg: &FilesystemStore) -> 
 		write: FilesystemStore_KVStoreSync_write,
 		remove: FilesystemStore_KVStoreSync_remove,
 		list: FilesystemStore_KVStoreSync_list,
-		cloned: Some(KVStoreSync_FilesystemStore_cloned),
+		cloned: None,
 	}
 }
 
@@ -164,10 +145,6 @@ extern "C" fn FilesystemStore_KVStoreSync_list(this_arg: *const c_void, mut prim
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { item.into() }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
 }
-extern "C" fn KVStoreSync_FilesystemStore_cloned(new_obj: &mut crate::lightning::util::persist::KVStoreSync) {
-	new_obj.this_arg = FilesystemStore_clone_void(new_obj.this_arg);
-	new_obj.free = Some(FilesystemStore_free_void);
-}
 
 impl From<nativeFilesystemStore> for crate::lightning::util::persist::MigratableKVStoreSync {
 	fn from(obj: nativeFilesystemStore) -> Self {
@@ -194,9 +171,9 @@ pub extern "C" fn FilesystemStore_as_MigratableKVStoreSync(this_arg: &Filesystem
 			write: FilesystemStore_KVStoreSync_write,
 			remove: FilesystemStore_KVStoreSync_remove,
 			list: FilesystemStore_KVStoreSync_list,
-		cloned: Some(KVStoreSync_FilesystemStore_cloned),
+		cloned: None,
 		},
-		cloned: Some(MigratableKVStoreSync_FilesystemStore_cloned),
+		cloned: None,
 	}
 }
 
@@ -205,11 +182,5 @@ extern "C" fn FilesystemStore_MigratableKVStoreSync_list_all_keys(this_arg: *con
 	let mut ret = <nativeFilesystemStore as lightning::util::persist::MigratableKVStoreSync>::list_all_keys(unsafe { &mut *(this_arg as *mut nativeFilesystemStore) }, );
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { let mut local_ret_0 = Vec::new(); for mut item in o.drain(..) { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1, mut orig_ret_0_0_2) = item; let mut local_ret_0_0 = (orig_ret_0_0_0.into(), orig_ret_0_0_1.into(), orig_ret_0_0_2.into()).into(); local_ret_0_0 }); }; local_ret_0.into() }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::c_types::IOError::from_bitcoin(e) }).into() };
 	local_ret
-}
-extern "C" fn MigratableKVStoreSync_FilesystemStore_cloned(new_obj: &mut crate::lightning::util::persist::MigratableKVStoreSync) {
-	new_obj.this_arg = FilesystemStore_clone_void(new_obj.this_arg);
-	new_obj.free = Some(FilesystemStore_free_void);
-	new_obj.KVStoreSync.this_arg = new_obj.this_arg;
-	new_obj.KVStoreSync.free = None;
 }
 

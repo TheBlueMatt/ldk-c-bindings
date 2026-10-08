@@ -15,7 +15,7 @@
 //! The payment recipient must include a [`PaymentHash`], so as to reveal the preimage upon payment
 //! receipt, and one or more [`BlindedPaymentPath`]s for the payer to use when sending the payment.
 //!
-//! ```ignore
+//! ```
 //! extern crate bitcoin;
 //! extern crate lightning;
 //!
@@ -240,7 +240,8 @@ impl InvoiceWithDerivedSigningPubkeyBuilder {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
-/// Builds an unsigned [`Bolt12Invoice`] after checking for valid semantics.
+/// Builds an unsigned [`Bolt12Invoice`] after checking for valid semantics. It can be signed by
+/// [`UnsignedBolt12Invoice::sign`].
 #[must_use]
 #[no_mangle]
 pub extern "C" fn InvoiceWithExplicitSigningPubkeyBuilder_build(this_arg: &mut crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder) -> crate::c_types::derived::CResult_UnsignedBolt12InvoiceBolt12SemanticErrorZ {
@@ -544,6 +545,17 @@ impl Drop for SignBolt12InvoiceFn {
 pub extern "C" fn UnsignedBolt12Invoice_tagged_hash(this_arg: &crate::lightning::offers::invoice::UnsignedBolt12Invoice) -> crate::lightning::offers::merkle::TaggedHash {
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.tagged_hash();
 	crate::lightning::offers::merkle::TaggedHash { inner: unsafe { ObjOps::nonnull_ptr_to_inner((ret as *const lightning::offers::merkle::TaggedHash<>) as *mut _) }, is_owned: false }
+}
+
+/// Signs the [`TaggedHash`] of the invoice using the given function.
+///
+/// Note: The hash computation may have included unknown, odd TLV records.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn UnsignedBolt12Invoice_sign(this_arg: &mut crate::lightning::offers::invoice::UnsignedBolt12Invoice, mut sign: crate::lightning::offers::invoice::SignBolt12InvoiceFn) -> crate::c_types::derived::CResult_Bolt12InvoiceSignErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice::nativeUnsignedBolt12Invoice)) }.sign(sign);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice::Bolt12Invoice { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::merkle::SignError::native_into(e) }).into() };
+	local_ret
 }
 
 

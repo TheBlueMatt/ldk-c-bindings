@@ -2083,6 +2083,85 @@ impl Clone for CResult_SchnorrSignatureNoneZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_SchnorrSignatureNoneZ_clone(orig: &CResult_SchnorrSignatureNoneZ) -> CResult_SchnorrSignatureNoneZ { Clone::clone(&orig) }
 #[repr(C)]
+/// The contents of CResult_Bolt12InvoiceSignErrorZ
+pub union CResult_Bolt12InvoiceSignErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::offers::invoice::Bolt12Invoice,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::offers::merkle::SignError,
+}
+#[repr(C)]
+/// A CResult_Bolt12InvoiceSignErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::offers::invoice::Bolt12Invoice on success and a crate::lightning::offers::merkle::SignError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_Bolt12InvoiceSignErrorZ {
+	/// The contents of this CResult_Bolt12InvoiceSignErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_Bolt12InvoiceSignErrorZPtr,
+	/// Whether this CResult_Bolt12InvoiceSignErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_Bolt12InvoiceSignErrorZ in the success state.
+pub extern "C" fn CResult_Bolt12InvoiceSignErrorZ_ok(o: crate::lightning::offers::invoice::Bolt12Invoice) -> CResult_Bolt12InvoiceSignErrorZ {
+	CResult_Bolt12InvoiceSignErrorZ {
+		contents: CResult_Bolt12InvoiceSignErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_Bolt12InvoiceSignErrorZ in the error state.
+pub extern "C" fn CResult_Bolt12InvoiceSignErrorZ_err(e: crate::lightning::offers::merkle::SignError) -> CResult_Bolt12InvoiceSignErrorZ {
+	CResult_Bolt12InvoiceSignErrorZ {
+		contents: CResult_Bolt12InvoiceSignErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_Bolt12InvoiceSignErrorZ_is_ok(o: &CResult_Bolt12InvoiceSignErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_Bolt12InvoiceSignErrorZ.
+pub extern "C" fn CResult_Bolt12InvoiceSignErrorZ_free(_res: CResult_Bolt12InvoiceSignErrorZ) { }
+impl Drop for CResult_Bolt12InvoiceSignErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::offers::invoice::Bolt12Invoice, crate::lightning::offers::merkle::SignError>> for CResult_Bolt12InvoiceSignErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::offers::invoice::Bolt12Invoice, crate::lightning::offers::merkle::SignError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_Bolt12InvoiceSignErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_Bolt12InvoiceSignErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
+#[repr(C)]
 /// A dynamically-allocated array of crate::lightning::blinded_path::payment::BlindedPaymentPaths of arbitrary size.
 /// This corresponds to std::vector in C++
 pub struct CVec_BlindedPaymentPathZ {
@@ -4525,6 +4604,38 @@ impl Clone for CVec_CVec_u8ZZ {
 		Self::from(res)
 	}
 }
+#[repr(C)]
+/// An enum which can either contain a crate::lightning::onion_message::messenger::OnionMessenger or not
+pub enum COption_OnionMessengerZ {
+	/// When we're in this state, this COption_OnionMessengerZ contains a crate::lightning::onion_message::messenger::OnionMessenger
+	Some(crate::lightning::onion_message::messenger::OnionMessenger),
+	/// When we're in this state, this COption_OnionMessengerZ contains nothing
+	None
+}
+impl COption_OnionMessengerZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::lightning::onion_message::messenger::OnionMessenger {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_OnionMessengerZ containing a crate::lightning::onion_message::messenger::OnionMessenger
+pub extern "C" fn COption_OnionMessengerZ_some(o: crate::lightning::onion_message::messenger::OnionMessenger) -> COption_OnionMessengerZ {
+	COption_OnionMessengerZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_OnionMessengerZ containing nothing
+pub extern "C" fn COption_OnionMessengerZ_none() -> COption_OnionMessengerZ {
+	COption_OnionMessengerZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::lightning::onion_message::messenger::OnionMessenger, if we are in the Some state
+pub extern "C" fn COption_OnionMessengerZ_free(_res: COption_OnionMessengerZ) { }
 #[repr(C)]
 /// An enum which can either contain a crate::lightning::routing::scoring::WriteableScore or not
 pub enum COption_WriteableScoreZ {
@@ -9743,6 +9854,85 @@ impl Clone for CResult_ChannelUpdateInfoDecodeErrorZ {
 /// Creates a new CResult_ChannelUpdateInfoDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_ChannelUpdateInfoDecodeErrorZ_clone(orig: &CResult_ChannelUpdateInfoDecodeErrorZ) -> CResult_ChannelUpdateInfoDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// A tuple of 2 elements. See the individual fields for the types contained.
+pub struct C2Tuple_DirectedChannelInfoNodeIdZ {
+	/// The element at position 0
+	pub a: crate::lightning::routing::gossip::DirectedChannelInfo,
+	/// The element at position 1
+	pub b: crate::lightning::routing::gossip::NodeId,
+}
+impl From<(crate::lightning::routing::gossip::DirectedChannelInfo, crate::lightning::routing::gossip::NodeId)> for C2Tuple_DirectedChannelInfoNodeIdZ {
+	fn from (tup: (crate::lightning::routing::gossip::DirectedChannelInfo, crate::lightning::routing::gossip::NodeId)) -> Self {
+		Self {
+			a: tup.0,
+			b: tup.1,
+		}
+	}
+}
+impl C2Tuple_DirectedChannelInfoNodeIdZ {
+	#[allow(unused)] pub(crate) fn to_rust(mut self) -> (crate::lightning::routing::gossip::DirectedChannelInfo, crate::lightning::routing::gossip::NodeId) {
+		(self.a, self.b)
+	}
+}
+impl Clone for C2Tuple_DirectedChannelInfoNodeIdZ {
+	fn clone(&self) -> Self {
+		Self {
+			a: Clone::clone(&self.a),
+			b: Clone::clone(&self.b),
+		}
+	}
+}
+#[no_mangle]
+/// Creates a new tuple which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn C2Tuple_DirectedChannelInfoNodeIdZ_clone(orig: &C2Tuple_DirectedChannelInfoNodeIdZ) -> C2Tuple_DirectedChannelInfoNodeIdZ { Clone::clone(&orig) }
+/// Creates a new C2Tuple_DirectedChannelInfoNodeIdZ from the contained elements.
+#[no_mangle]
+pub extern "C" fn C2Tuple_DirectedChannelInfoNodeIdZ_new(a: crate::lightning::routing::gossip::DirectedChannelInfo, b: crate::lightning::routing::gossip::NodeId) -> C2Tuple_DirectedChannelInfoNodeIdZ {
+	C2Tuple_DirectedChannelInfoNodeIdZ { a, b, }
+}
+
+#[no_mangle]
+/// Frees any resources used by the C2Tuple_DirectedChannelInfoNodeIdZ.
+pub extern "C" fn C2Tuple_DirectedChannelInfoNodeIdZ_free(_res: C2Tuple_DirectedChannelInfoNodeIdZ) { }
+#[repr(C)]
+#[derive(Clone)]
+/// An enum which can either contain a crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ or not
+pub enum COption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+	/// When we're in this state, this COption_C2Tuple_DirectedChannelInfoNodeIdZZ contains a crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ
+	Some(crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ),
+	/// When we're in this state, this COption_C2Tuple_DirectedChannelInfoNodeIdZZ contains nothing
+	None
+}
+impl COption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_C2Tuple_DirectedChannelInfoNodeIdZZ containing a crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ
+pub extern "C" fn COption_C2Tuple_DirectedChannelInfoNodeIdZZ_some(o: crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ) -> COption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+	COption_C2Tuple_DirectedChannelInfoNodeIdZZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_C2Tuple_DirectedChannelInfoNodeIdZZ containing nothing
+pub extern "C" fn COption_C2Tuple_DirectedChannelInfoNodeIdZZ_none() -> COption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+	COption_C2Tuple_DirectedChannelInfoNodeIdZZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::c_types::derived::C2Tuple_DirectedChannelInfoNodeIdZ, if we are in the Some state
+pub extern "C" fn COption_C2Tuple_DirectedChannelInfoNodeIdZZ_free(_res: COption_C2Tuple_DirectedChannelInfoNodeIdZZ) { }
+#[no_mangle]
+/// Creates a new COption_C2Tuple_DirectedChannelInfoNodeIdZZ which has the same data as `orig`
+/// but with all dynamically-allocated buffers duplicated in new buffers.
+pub extern "C" fn COption_C2Tuple_DirectedChannelInfoNodeIdZZ_clone(orig: &COption_C2Tuple_DirectedChannelInfoNodeIdZZ) -> COption_C2Tuple_DirectedChannelInfoNodeIdZZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_ChannelInfoDecodeErrorZ
 pub union CResult_ChannelInfoDecodeErrorZPtr {
@@ -16546,18 +16736,6 @@ impl C2Tuple_PublicKeyTypeZ {
 		(self.a, self.b)
 	}
 }
-impl Clone for C2Tuple_PublicKeyTypeZ {
-	fn clone(&self) -> Self {
-		Self {
-			a: Clone::clone(&self.a),
-			b: Clone::clone(&self.b),
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new tuple which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn C2Tuple_PublicKeyTypeZ_clone(orig: &C2Tuple_PublicKeyTypeZ) -> C2Tuple_PublicKeyTypeZ { Clone::clone(&orig) }
 /// Creates a new C2Tuple_PublicKeyTypeZ from the contained elements.
 #[no_mangle]
 pub extern "C" fn C2Tuple_PublicKeyTypeZ_new(a: crate::c_types::PublicKey, b: crate::lightning::ln::wire::Type) -> C2Tuple_PublicKeyTypeZ {
@@ -16603,14 +16781,6 @@ impl Drop for CVec_C2Tuple_PublicKeyTypeZZ {
 	fn drop(&mut self) {
 		if self.datalen == 0 { return; }
 		let _ = unsafe { Box::from_raw(crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen)) };
-	}
-}
-impl Clone for CVec_C2Tuple_PublicKeyTypeZZ {
-	fn clone(&self) -> Self {
-		let mut res = Vec::new();
-		if self.datalen == 0 { return Self::from(res); }
-		res.extend_from_slice(unsafe { crate::c_types::from_raw_parts_safer_mut(self.data, self.datalen) });
-		Self::from(res)
 	}
 }
 #[repr(C)]
@@ -16914,7 +17084,6 @@ impl Clone for CVec_C2Tuple_OnionMessageContentsMessageSendInstructionsZZ {
 	}
 }
 #[repr(C)]
-#[derive(Clone)]
 /// An enum which can either contain a crate::lightning::ln::wire::Type or not
 pub enum COption_TypeZ {
 	/// When we're in this state, this COption_TypeZ contains a crate::lightning::ln::wire::Type
@@ -16946,10 +17115,6 @@ pub extern "C" fn COption_TypeZ_none() -> COption_TypeZ {
 #[no_mangle]
 /// Frees any resources associated with the crate::lightning::ln::wire::Type, if we are in the Some state
 pub extern "C" fn COption_TypeZ_free(_res: COption_TypeZ) { }
-#[no_mangle]
-/// Creates a new COption_TypeZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn COption_TypeZ_clone(orig: &COption_TypeZ) -> COption_TypeZ { Clone::clone(&orig) }
 #[repr(C)]
 /// The contents of CResult_COption_TypeZDecodeErrorZ
 pub union CResult_COption_TypeZDecodeErrorZPtr {
@@ -17029,23 +17194,6 @@ impl From<crate::c_types::CResultTempl<crate::c_types::derived::COption_TypeZ, c
 		}
 	}
 }
-impl Clone for CResult_COption_TypeZDecodeErrorZ {
-	fn clone(&self) -> Self {
-		if self.result_ok {
-			Self { result_ok: true, contents: CResult_COption_TypeZDecodeErrorZPtr {
-				result: Box::into_raw(Box::new(<crate::c_types::derived::COption_TypeZ>::clone(unsafe { &*self.contents.result })))
-			} }
-		} else {
-			Self { result_ok: false, contents: CResult_COption_TypeZDecodeErrorZPtr {
-				err: Box::into_raw(Box::new(<crate::lightning::ln::msgs::DecodeError>::clone(unsafe { &*self.contents.err })))
-			} }
-		}
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_COption_TypeZDecodeErrorZ which has the same data as `orig`
-/// but with all dynamically-allocated buffers duplicated in new buffers.
-pub extern "C" fn CResult_COption_TypeZDecodeErrorZ_clone(orig: &CResult_COption_TypeZDecodeErrorZ) -> CResult_COption_TypeZDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
 #[derive(Clone)]
 /// An enum which can either contain a crate::lightning::ln::msgs::SocketAddress or not
@@ -17563,6 +17711,85 @@ impl Clone for CResult_InvoiceRequestBolt12SemanticErrorZ {
 /// Creates a new CResult_InvoiceRequestBolt12SemanticErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_InvoiceRequestBolt12SemanticErrorZ_clone(orig: &CResult_InvoiceRequestBolt12SemanticErrorZ) -> CResult_InvoiceRequestBolt12SemanticErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// The contents of CResult_InvoiceRequestSignErrorZ
+pub union CResult_InvoiceRequestSignErrorZPtr {
+	/// A pointer to the contents in the success state.
+	/// Reading from this pointer when `result_ok` is not set is undefined.
+	pub result: *mut crate::lightning::offers::invoice_request::InvoiceRequest,
+	/// A pointer to the contents in the error state.
+	/// Reading from this pointer when `result_ok` is set is undefined.
+	pub err: *mut crate::lightning::offers::merkle::SignError,
+}
+#[repr(C)]
+/// A CResult_InvoiceRequestSignErrorZ represents the result of a fallible operation,
+/// containing a crate::lightning::offers::invoice_request::InvoiceRequest on success and a crate::lightning::offers::merkle::SignError on failure.
+/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
+pub struct CResult_InvoiceRequestSignErrorZ {
+	/// The contents of this CResult_InvoiceRequestSignErrorZ, accessible via either
+	/// `err` or `result` depending on the state of `result_ok`.
+	pub contents: CResult_InvoiceRequestSignErrorZPtr,
+	/// Whether this CResult_InvoiceRequestSignErrorZ represents a success state.
+	pub result_ok: bool,
+}
+#[no_mangle]
+/// Creates a new CResult_InvoiceRequestSignErrorZ in the success state.
+pub extern "C" fn CResult_InvoiceRequestSignErrorZ_ok(o: crate::lightning::offers::invoice_request::InvoiceRequest) -> CResult_InvoiceRequestSignErrorZ {
+	CResult_InvoiceRequestSignErrorZ {
+		contents: CResult_InvoiceRequestSignErrorZPtr {
+			result: Box::into_raw(Box::new(o)),
+		},
+		result_ok: true,
+	}
+}
+#[no_mangle]
+/// Creates a new CResult_InvoiceRequestSignErrorZ in the error state.
+pub extern "C" fn CResult_InvoiceRequestSignErrorZ_err(e: crate::lightning::offers::merkle::SignError) -> CResult_InvoiceRequestSignErrorZ {
+	CResult_InvoiceRequestSignErrorZ {
+		contents: CResult_InvoiceRequestSignErrorZPtr {
+			err: Box::into_raw(Box::new(e)),
+		},
+		result_ok: false,
+	}
+}
+/// Checks if the given object is currently in the success state
+#[no_mangle]
+pub extern "C" fn CResult_InvoiceRequestSignErrorZ_is_ok(o: &CResult_InvoiceRequestSignErrorZ) -> bool {
+	o.result_ok
+}
+#[no_mangle]
+/// Frees any resources used by the CResult_InvoiceRequestSignErrorZ.
+pub extern "C" fn CResult_InvoiceRequestSignErrorZ_free(_res: CResult_InvoiceRequestSignErrorZ) { }
+impl Drop for CResult_InvoiceRequestSignErrorZ {
+	fn drop(&mut self) {
+		if self.result_ok {
+			if unsafe { !(self.contents.result as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.result) };
+			}
+		} else {
+			if unsafe { !(self.contents.err as *mut ()).is_null() } {
+				let _ = unsafe { Box::from_raw(self.contents.err) };
+			}
+		}
+	}
+}
+impl From<crate::c_types::CResultTempl<crate::lightning::offers::invoice_request::InvoiceRequest, crate::lightning::offers::merkle::SignError>> for CResult_InvoiceRequestSignErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::offers::invoice_request::InvoiceRequest, crate::lightning::offers::merkle::SignError>) -> Self {
+		let contents = if o.result_ok {
+			let result = unsafe { o.contents.result };
+			unsafe { o.contents.result = core::ptr::null_mut() };
+			CResult_InvoiceRequestSignErrorZPtr { result }
+		} else {
+			let err = unsafe { o.contents.err };
+			unsafe { o.contents.err = core::ptr::null_mut(); }
+			CResult_InvoiceRequestSignErrorZPtr { err }
+		};
+		Self {
+			contents,
+			result_ok: o.result_ok,
+		}
+	}
+}
 #[repr(C)]
 #[derive(Clone)]
 /// An enum which can either contain a crate::c_types::SecretKey or not
@@ -32460,38 +32687,6 @@ impl Clone for CResult_Bolt11InvoiceBolt11SemanticErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_Bolt11InvoiceBolt11SemanticErrorZ_clone(orig: &CResult_Bolt11InvoiceBolt11SemanticErrorZ) -> CResult_Bolt11InvoiceBolt11SemanticErrorZ { Clone::clone(&orig) }
 #[repr(C)]
-/// An enum which can either contain a crate::c_types::Address or not
-pub enum COption_AddressZ {
-	/// When we're in this state, this COption_AddressZ contains a crate::c_types::Address
-	Some(crate::c_types::Address),
-	/// When we're in this state, this COption_AddressZ contains nothing
-	None
-}
-impl COption_AddressZ {
-	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
-		if let Self::None = self { false } else { true }
-	}
-	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
-		!self.is_some()
-	}
-	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::Address {
-		if let Self::Some(v) = self { v } else { unreachable!() }
-	}
-}
-#[no_mangle]
-/// Constructs a new COption_AddressZ containing a crate::c_types::Address
-pub extern "C" fn COption_AddressZ_some(o: crate::c_types::Address) -> COption_AddressZ {
-	COption_AddressZ::Some(o)
-}
-#[no_mangle]
-/// Constructs a new COption_AddressZ containing nothing
-pub extern "C" fn COption_AddressZ_none() -> COption_AddressZ {
-	COption_AddressZ::None
-}
-#[no_mangle]
-/// Frees any resources associated with the crate::c_types::Address, if we are in the Some state
-pub extern "C" fn COption_AddressZ_free(_res: COption_AddressZ) { }
-#[repr(C)]
 /// The contents of CResult_DescriptionCreationErrorZ
 pub union CResult_DescriptionCreationErrorZPtr {
 	/// A pointer to the contents in the success state.
@@ -38204,3 +38399,35 @@ impl Clone for CResult_DNSResolverContextDecodeErrorZ {
 /// Creates a new CResult_DNSResolverContextDecodeErrorZ which has the same data as `orig`
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_DNSResolverContextDecodeErrorZ_clone(orig: &CResult_DNSResolverContextDecodeErrorZ) -> CResult_DNSResolverContextDecodeErrorZ { Clone::clone(&orig) }
+#[repr(C)]
+/// An enum which can either contain a crate::c_types::Address or not
+pub enum COption_AddressZ {
+	/// When we're in this state, this COption_AddressZ contains a crate::c_types::Address
+	Some(crate::c_types::Address),
+	/// When we're in this state, this COption_AddressZ contains nothing
+	None
+}
+impl COption_AddressZ {
+	#[allow(unused)] pub(crate) fn is_some(&self) -> bool {
+		if let Self::None = self { false } else { true }
+	}
+	#[allow(unused)] pub(crate) fn is_none(&self) -> bool {
+		!self.is_some()
+	}
+	#[allow(unused)] pub(crate) fn take(mut self) -> crate::c_types::Address {
+		if let Self::Some(v) = self { v } else { unreachable!() }
+	}
+}
+#[no_mangle]
+/// Constructs a new COption_AddressZ containing a crate::c_types::Address
+pub extern "C" fn COption_AddressZ_some(o: crate::c_types::Address) -> COption_AddressZ {
+	COption_AddressZ::Some(o)
+}
+#[no_mangle]
+/// Constructs a new COption_AddressZ containing nothing
+pub extern "C" fn COption_AddressZ_none() -> COption_AddressZ {
+	COption_AddressZ::None
+}
+#[no_mangle]
+/// Frees any resources associated with the crate::c_types::Address, if we are in the Some state
+pub extern "C" fn COption_AddressZ_free(_res: COption_AddressZ) { }

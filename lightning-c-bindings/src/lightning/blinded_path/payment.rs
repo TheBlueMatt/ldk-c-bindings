@@ -358,7 +358,7 @@ pub extern "C" fn BlindedPaymentPath_one_hop(mut payee_node_id: crate::c_types::
 #[no_mangle]
 pub extern "C" fn BlindedPaymentPath_new(mut intermediate_nodes: crate::c_types::derived::CVec_PaymentForwardNodeZ, mut payee_node_id: crate::c_types::PublicKey, mut local_node_receive_key: crate::lightning::sign::ReceiveAuthKey, mut payee_tlvs: crate::lightning::blinded_path::payment::ReceiveTlvs, mut htlc_maximum_msat: u64, mut min_final_cltv_expiry_delta: u16, mut entropy_source: crate::lightning::sign::EntropySource) -> crate::c_types::derived::CResult_BlindedPaymentPathNoneZ {
 	let mut local_intermediate_nodes = Vec::new(); for mut item in intermediate_nodes.into_rust().drain(..) { local_intermediate_nodes.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::new(local_intermediate_nodes, payee_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, *unsafe { Box::from_raw(payee_tlvs.take_inner()) }, htlc_maximum_msat, min_final_cltv_expiry_delta, entropy_source, secp256k1::global::SECP256K1);
+	let mut ret = lightning::blinded_path::payment::BlindedPaymentPath::new(&local_intermediate_nodes[..], payee_node_id.into_rust(), *unsafe { Box::from_raw(local_node_receive_key.take_inner()) }, *unsafe { Box::from_raw(payee_tlvs.take_inner()) }, htlc_maximum_msat, min_final_cltv_expiry_delta, entropy_source, secp256k1::global::SECP256K1);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret
 }
@@ -443,6 +443,28 @@ use crate::c_types::*;
 use alloc::{vec::Vec, boxed::Box};
 
 }
+impl Clone for PaymentForwardNode {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativePaymentForwardNode>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn PaymentForwardNode_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativePaymentForwardNode) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the PaymentForwardNode
+pub extern "C" fn PaymentForwardNode_clone(orig: &PaymentForwardNode) -> PaymentForwardNode {
+	Clone::clone(orig)
+}
+/// Get a string which allows debug introspection of a PaymentForwardNode object
+pub extern "C" fn PaymentForwardNode_debug_str_void(o: *const c_void) -> Str {
+	alloc::format!("{:?}", unsafe { o as *const crate::lightning::blinded_path::payment::PaymentForwardNode }).into()}
 
 use lightning::blinded_path::payment::PaymentForwardNode as nativePaymentForwardNodeImport;
 pub(crate) type nativePaymentForwardNode = nativePaymentForwardNodeImport;
@@ -548,28 +570,6 @@ pub extern "C" fn PaymentForwardNode_new(mut tlvs_arg: crate::lightning::blinded
 		htlc_maximum_msat: htlc_maximum_msat_arg,
 	}), is_owned: true }
 }
-impl Clone for PaymentForwardNode {
-	fn clone(&self) -> Self {
-		Self {
-			inner: if <*mut nativePaymentForwardNode>::is_null(self.inner) { core::ptr::null_mut() } else {
-				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
-			is_owned: true,
-		}
-	}
-}
-#[allow(unused)]
-/// Used only if an object of this type is returned as a trait impl by a method
-pub(crate) extern "C" fn PaymentForwardNode_clone_void(this_ptr: *const c_void) -> *mut c_void {
-	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativePaymentForwardNode) }))) as *mut c_void
-}
-#[no_mangle]
-/// Creates a copy of the PaymentForwardNode
-pub extern "C" fn PaymentForwardNode_clone(orig: &PaymentForwardNode) -> PaymentForwardNode {
-	Clone::clone(orig)
-}
-/// Get a string which allows debug introspection of a PaymentForwardNode object
-pub extern "C" fn PaymentForwardNode_debug_str_void(o: *const c_void) -> Str {
-	alloc::format!("{:?}", unsafe { o as *const crate::lightning::blinded_path::payment::PaymentForwardNode }).into()}
 
 use lightning::blinded_path::payment::ForwardTlvs as nativeForwardTlvsImport;
 pub(crate) type nativeForwardTlvs = nativeForwardTlvsImport;
@@ -1567,7 +1567,7 @@ pub extern "C" fn PaymentContext_eq(a: &PaymentContext, b: &PaymentContext) -> b
 #[must_use]
 #[no_mangle]
 pub extern "C" fn PaymentContext_payment_metadata(this_arg: &crate::lightning::blinded_path::payment::PaymentContext) -> crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ {
-	let mut ret = this_arg.to_native().payment_metadata();
+	let mut ret = this_arg.to_native().payment_metadata().cloned();
 	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::None } else { crate::c_types::derived::COption_CVec_C2Tuple_u64CVec_u8ZZZZ::Some( { let mut local_ret_0 = Vec::new(); for mut item in ret.unwrap().into_iter() { local_ret_0.push( { let (mut orig_ret_0_0_0, mut orig_ret_0_0_1) = item; let mut local_orig_ret_0_0_1 = Vec::new(); for mut item in orig_ret_0_0_1.drain(..) { local_orig_ret_0_0_1.push( { item }); }; let mut local_ret_0_0 = (orig_ret_0_0_0, local_orig_ret_0_0_1.into()).into(); local_ret_0_0 }); }; local_ret_0.into() }) };
 	local_ret
 }

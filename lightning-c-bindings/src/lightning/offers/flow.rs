@@ -86,7 +86,7 @@ impl OffersMessageFlow {
 #[must_use]
 #[no_mangle]
 pub extern "C" fn OffersMessageFlow_new(mut chain_hash: crate::c_types::ThirtyTwoBytes, mut best_block: crate::lightning::chain::BlockLocator, mut our_network_pubkey: crate::c_types::PublicKey, mut current_timestamp: u32, mut inbound_payment_key: crate::lightning::ln::inbound_payment::ExpandedKey, mut receive_auth_key: crate::lightning::sign::ReceiveAuthKey, mut message_router: crate::lightning::onion_message::messenger::MessageRouter, mut logger: crate::lightning::util::logger::Logger) -> crate::lightning::offers::flow::OffersMessageFlow {
-	let mut ret = lightning::offers::flow::OffersMessageFlow::new(::bitcoin::constants::ChainHash::from(&chain_hash.data), *unsafe { Box::from_raw(best_block.take_inner()) }, our_network_pubkey.into_rust(), current_timestamp, *unsafe { Box::from_raw(inbound_payment_key.take_inner()) }, *unsafe { Box::from_raw(receive_auth_key.take_inner()) }, message_router, logger);
+	let mut ret = lightning::offers::flow::OffersMessageFlow::new(::bitcoin::constants::ChainHash::from(&chain_hash.data), *unsafe { Box::from_raw(best_block.take_inner()) }, our_network_pubkey.into_rust(), current_timestamp, *unsafe { Box::from_raw(inbound_payment_key.take_inner()) }, *unsafe { Box::from_raw(receive_auth_key.take_inner()) }, Clone::clone(&**secp256k1::global::SECP256K1), message_router, logger);
 	crate::lightning::offers::flow::OffersMessageFlow { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
@@ -414,7 +414,7 @@ pub extern "C" fn OffersMessageFlow_verify_invoice_request(this_arg: &crate::lig
 #[must_use]
 #[no_mangle]
 pub extern "C" fn OffersMessageFlow_verify_bolt12_invoice(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, invoice: &crate::lightning::offers::invoice::Bolt12Invoice, mut context: crate::c_types::derived::COption_OffersContextZ) -> crate::c_types::derived::CResult_ThirtyTwoBytesNoneZ {
-	let mut local_context = { /*context*/ let context_opt = context; if context_opt.is_none() { None } else { Some({ { { context_opt.take() }.into_native() }})} };
+	let mut local_context_base = { /*context*/ let context_opt = context; if context_opt.is_none() { None } else { Some({ { { context_opt.take() }.into_native() }})} }; let mut local_context = local_context_base.as_ref();
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.verify_bolt12_invoice(invoice.get_native_ref(), local_context);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::c_types::ThirtyTwoBytes { data: o.0 } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { () /*e*/ }).into() };
 	local_ret

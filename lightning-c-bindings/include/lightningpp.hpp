@@ -146,7 +146,6 @@ class APIError;
 class DecryptedOurPeerStorage;
 class EncryptedOurPeerStorage;
 class EcdsaChannelSigner;
-class BaseEcdsaChannelSigner;
 class OffersMessageFlow;
 class InvreqResponseInstructions;
 class HeldHtlcReplyPath;
@@ -479,6 +478,7 @@ class C2Tuple__u1632_u1632Z;
 class COption_ECDSASignatureZ;
 class C2Tuple_HumanReadableNameThirtyTwoBytesZ;
 class CResult_ClosingSignedFeeRangeDecodeErrorZ;
+class COption_OnionMessengerZ;
 class COption_TransactionZ;
 class CResult_ErrorMessageDecodeErrorZ;
 class CResult_LocalHTLCFailureReasonDecodeErrorZ;
@@ -578,6 +578,7 @@ class CResult_TrackedSpendableOutputDecodeErrorZ;
 class CVec_SpendableOutputDescriptorZ;
 class CResult_ClosingSigDecodeErrorZ;
 class CResult_ResponderDecodeErrorZ;
+class CResult_Bolt12InvoiceSignErrorZ;
 class CResult_WitnessNoneZ;
 class COption_C2Tuple_u64u64ZZ;
 class CResult_ChannelAnnouncementDecodeErrorZ;
@@ -743,9 +744,9 @@ class C2Tuple_OnionMessageContentsResponseInstructionZ;
 class CResult_StaticInvoicePersistedDecodeErrorZ;
 class C2Tuple_ThirtyTwoBytesCVec_C2Tuple_u32CVec_u8ZZZZ;
 class CVec_C3Tuple_StrStrStrZZ;
+class COption_C2Tuple_DirectedChannelInfoNodeIdZZ;
 class CResult_COption_APIErrorZDecodeErrorZ;
 class CResult_CommitmentSignedDecodeErrorZ;
-class COption_OutPointZ;
 class CResult_StaticPaymentOutputDescriptorDecodeErrorZ;
 class COption_u32Z;
 class CResult_CVec_StrZIOErrorZ;
@@ -755,6 +756,7 @@ class CResult_CommitmentTransactionDecodeErrorZ;
 class CResult_TransactionNoneZ;
 class CResult_OfferPathsDecodeErrorZ;
 class CResult_InvoiceWithExplicitSigningPubkeyBuilderBolt12SemanticErrorZ;
+class COption_OutPointZ;
 class CResult_StfuDecodeErrorZ;
 class CResult_OpenChannelDecodeErrorZ;
 class CResult_OfferPathsRequestDecodeErrorZ;
@@ -850,6 +852,7 @@ class CResult_TxCompleteDecodeErrorZ;
 class CResult_ReplyShortChannelIdsEndDecodeErrorZ;
 class CResult_TxSignaturesDecodeErrorZ;
 class COption_PathFailureZ;
+class CResult_InvoiceRequestSignErrorZ;
 class CVec_ECDSASignatureZ;
 class CVec_UpdateFailHTLCZ;
 class CVec_C2Tuple_ChannelIdu64ZZ;
@@ -866,6 +869,7 @@ class CVec_OutPointZ;
 class CResult_TxInitRbfDecodeErrorZ;
 class COption_WriteableScoreZ;
 class CResult_SpliceAckDecodeErrorZ;
+class C2Tuple_DirectedChannelInfoNodeIdZ;
 class CResult_ChannelMonitorUpdateDecodeErrorZ;
 class CResult_ReplyChannelRangeDecodeErrorZ;
 class CResult_UnsignedNodeAnnouncementDecodeErrorZ;
@@ -1685,6 +1689,9 @@ public:
 	inline LDK::CResult_RecoverableSignatureNoneZ sign_invoice(const struct LDKRawBolt11Invoice *NONNULL_PTR invoice, enum LDKRecipient recipient);
 	/**
 	 *  Signs the [`TaggedHash`] of a BOLT 12 invoice.
+	 * 
+	 *  May be called by a function passed to [`UnsignedBolt12Invoice::sign`] where `invoice` is the
+	 *  callee.
 	 * 
 	 *  Implementors may check that the `invoice` is expected rather than blindly signing the tagged
 	 *  hash. An `Ok` result should sign `invoice.tagged_hash().as_digest()` with the node's signing
@@ -3682,21 +3689,6 @@ public:
 	LDKEcdsaChannelSigner* operator ->() { return &self; }
 	const LDKEcdsaChannelSigner* operator &() const { return &self; }
 	const LDKEcdsaChannelSigner* operator ->() const { return &self; }
-};
-class BaseEcdsaChannelSigner {
-private:
-	LDKBaseEcdsaChannelSigner self;
-public:
-	BaseEcdsaChannelSigner(const BaseEcdsaChannelSigner&) = delete;
-	BaseEcdsaChannelSigner(BaseEcdsaChannelSigner&& o) : self(o.self) { memset(&o, 0, sizeof(BaseEcdsaChannelSigner)); }
-	BaseEcdsaChannelSigner(LDKBaseEcdsaChannelSigner&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKBaseEcdsaChannelSigner)); }
-	operator LDKBaseEcdsaChannelSigner() && { LDKBaseEcdsaChannelSigner res = self; memset(&self, 0, sizeof(LDKBaseEcdsaChannelSigner)); return res; }
-	~BaseEcdsaChannelSigner() { BaseEcdsaChannelSigner_free(self); }
-	BaseEcdsaChannelSigner& operator=(BaseEcdsaChannelSigner&& o) { BaseEcdsaChannelSigner_free(self); self = o.self; memset(&o, 0, sizeof(BaseEcdsaChannelSigner)); return *this; }
-	LDKBaseEcdsaChannelSigner* operator &() { return &self; }
-	LDKBaseEcdsaChannelSigner* operator ->() { return &self; }
-	const LDKBaseEcdsaChannelSigner* operator &() const { return &self; }
-	const LDKBaseEcdsaChannelSigner* operator ->() const { return &self; }
 	/**
 	 *  Create a signature for a counterparty's commitment transaction and associated HTLC transactions.
 	 * 
@@ -9700,6 +9692,21 @@ public:
 	const LDKCResult_ClosingSignedFeeRangeDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_ClosingSignedFeeRangeDecodeErrorZ* operator ->() const { return &self; }
 };
+class COption_OnionMessengerZ {
+private:
+	LDKCOption_OnionMessengerZ self;
+public:
+	COption_OnionMessengerZ(const COption_OnionMessengerZ&) = delete;
+	COption_OnionMessengerZ(COption_OnionMessengerZ&& o) : self(o.self) { memset(&o, 0, sizeof(COption_OnionMessengerZ)); }
+	COption_OnionMessengerZ(LDKCOption_OnionMessengerZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCOption_OnionMessengerZ)); }
+	operator LDKCOption_OnionMessengerZ() && { LDKCOption_OnionMessengerZ res = self; memset(&self, 0, sizeof(LDKCOption_OnionMessengerZ)); return res; }
+	~COption_OnionMessengerZ() { COption_OnionMessengerZ_free(self); }
+	COption_OnionMessengerZ& operator=(COption_OnionMessengerZ&& o) { COption_OnionMessengerZ_free(self); self = o.self; memset(&o, 0, sizeof(COption_OnionMessengerZ)); return *this; }
+	LDKCOption_OnionMessengerZ* operator &() { return &self; }
+	LDKCOption_OnionMessengerZ* operator ->() { return &self; }
+	const LDKCOption_OnionMessengerZ* operator &() const { return &self; }
+	const LDKCOption_OnionMessengerZ* operator ->() const { return &self; }
+};
 class COption_TransactionZ {
 private:
 	LDKCOption_TransactionZ self;
@@ -11184,6 +11191,21 @@ public:
 	LDKCResult_ResponderDecodeErrorZ* operator ->() { return &self; }
 	const LDKCResult_ResponderDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_ResponderDecodeErrorZ* operator ->() const { return &self; }
+};
+class CResult_Bolt12InvoiceSignErrorZ {
+private:
+	LDKCResult_Bolt12InvoiceSignErrorZ self;
+public:
+	CResult_Bolt12InvoiceSignErrorZ(const CResult_Bolt12InvoiceSignErrorZ&) = delete;
+	CResult_Bolt12InvoiceSignErrorZ(CResult_Bolt12InvoiceSignErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_Bolt12InvoiceSignErrorZ)); }
+	CResult_Bolt12InvoiceSignErrorZ(LDKCResult_Bolt12InvoiceSignErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_Bolt12InvoiceSignErrorZ)); }
+	operator LDKCResult_Bolt12InvoiceSignErrorZ() && { LDKCResult_Bolt12InvoiceSignErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_Bolt12InvoiceSignErrorZ)); return res; }
+	~CResult_Bolt12InvoiceSignErrorZ() { CResult_Bolt12InvoiceSignErrorZ_free(self); }
+	CResult_Bolt12InvoiceSignErrorZ& operator=(CResult_Bolt12InvoiceSignErrorZ&& o) { CResult_Bolt12InvoiceSignErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_Bolt12InvoiceSignErrorZ)); return *this; }
+	LDKCResult_Bolt12InvoiceSignErrorZ* operator &() { return &self; }
+	LDKCResult_Bolt12InvoiceSignErrorZ* operator ->() { return &self; }
+	const LDKCResult_Bolt12InvoiceSignErrorZ* operator &() const { return &self; }
+	const LDKCResult_Bolt12InvoiceSignErrorZ* operator ->() const { return &self; }
 };
 class CResult_WitnessNoneZ {
 private:
@@ -13660,6 +13682,21 @@ public:
 	const LDKCVec_C3Tuple_StrStrStrZZ* operator &() const { return &self; }
 	const LDKCVec_C3Tuple_StrStrStrZZ* operator ->() const { return &self; }
 };
+class COption_C2Tuple_DirectedChannelInfoNodeIdZZ {
+private:
+	LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ self;
+public:
+	COption_C2Tuple_DirectedChannelInfoNodeIdZZ(const COption_C2Tuple_DirectedChannelInfoNodeIdZZ&) = delete;
+	COption_C2Tuple_DirectedChannelInfoNodeIdZZ(COption_C2Tuple_DirectedChannelInfoNodeIdZZ&& o) : self(o.self) { memset(&o, 0, sizeof(COption_C2Tuple_DirectedChannelInfoNodeIdZZ)); }
+	COption_C2Tuple_DirectedChannelInfoNodeIdZZ(LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ)); }
+	operator LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ() && { LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ res = self; memset(&self, 0, sizeof(LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ)); return res; }
+	~COption_C2Tuple_DirectedChannelInfoNodeIdZZ() { COption_C2Tuple_DirectedChannelInfoNodeIdZZ_free(self); }
+	COption_C2Tuple_DirectedChannelInfoNodeIdZZ& operator=(COption_C2Tuple_DirectedChannelInfoNodeIdZZ&& o) { COption_C2Tuple_DirectedChannelInfoNodeIdZZ_free(self); self = o.self; memset(&o, 0, sizeof(COption_C2Tuple_DirectedChannelInfoNodeIdZZ)); return *this; }
+	LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ* operator &() { return &self; }
+	LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ* operator ->() { return &self; }
+	const LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ* operator &() const { return &self; }
+	const LDKCOption_C2Tuple_DirectedChannelInfoNodeIdZZ* operator ->() const { return &self; }
+};
 class CResult_COption_APIErrorZDecodeErrorZ {
 private:
 	LDKCResult_COption_APIErrorZDecodeErrorZ self;
@@ -13689,21 +13726,6 @@ public:
 	LDKCResult_CommitmentSignedDecodeErrorZ* operator ->() { return &self; }
 	const LDKCResult_CommitmentSignedDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_CommitmentSignedDecodeErrorZ* operator ->() const { return &self; }
-};
-class COption_OutPointZ {
-private:
-	LDKCOption_OutPointZ self;
-public:
-	COption_OutPointZ(const COption_OutPointZ&) = delete;
-	COption_OutPointZ(COption_OutPointZ&& o) : self(o.self) { memset(&o, 0, sizeof(COption_OutPointZ)); }
-	COption_OutPointZ(LDKCOption_OutPointZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCOption_OutPointZ)); }
-	operator LDKCOption_OutPointZ() && { LDKCOption_OutPointZ res = self; memset(&self, 0, sizeof(LDKCOption_OutPointZ)); return res; }
-	~COption_OutPointZ() { COption_OutPointZ_free(self); }
-	COption_OutPointZ& operator=(COption_OutPointZ&& o) { COption_OutPointZ_free(self); self = o.self; memset(&o, 0, sizeof(COption_OutPointZ)); return *this; }
-	LDKCOption_OutPointZ* operator &() { return &self; }
-	LDKCOption_OutPointZ* operator ->() { return &self; }
-	const LDKCOption_OutPointZ* operator &() const { return &self; }
-	const LDKCOption_OutPointZ* operator ->() const { return &self; }
 };
 class CResult_StaticPaymentOutputDescriptorDecodeErrorZ {
 private:
@@ -13839,6 +13861,21 @@ public:
 	LDKCResult_InvoiceWithExplicitSigningPubkeyBuilderBolt12SemanticErrorZ* operator ->() { return &self; }
 	const LDKCResult_InvoiceWithExplicitSigningPubkeyBuilderBolt12SemanticErrorZ* operator &() const { return &self; }
 	const LDKCResult_InvoiceWithExplicitSigningPubkeyBuilderBolt12SemanticErrorZ* operator ->() const { return &self; }
+};
+class COption_OutPointZ {
+private:
+	LDKCOption_OutPointZ self;
+public:
+	COption_OutPointZ(const COption_OutPointZ&) = delete;
+	COption_OutPointZ(COption_OutPointZ&& o) : self(o.self) { memset(&o, 0, sizeof(COption_OutPointZ)); }
+	COption_OutPointZ(LDKCOption_OutPointZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCOption_OutPointZ)); }
+	operator LDKCOption_OutPointZ() && { LDKCOption_OutPointZ res = self; memset(&self, 0, sizeof(LDKCOption_OutPointZ)); return res; }
+	~COption_OutPointZ() { COption_OutPointZ_free(self); }
+	COption_OutPointZ& operator=(COption_OutPointZ&& o) { COption_OutPointZ_free(self); self = o.self; memset(&o, 0, sizeof(COption_OutPointZ)); return *this; }
+	LDKCOption_OutPointZ* operator &() { return &self; }
+	LDKCOption_OutPointZ* operator ->() { return &self; }
+	const LDKCOption_OutPointZ* operator &() const { return &self; }
+	const LDKCOption_OutPointZ* operator ->() const { return &self; }
 };
 class CResult_StfuDecodeErrorZ {
 private:
@@ -15265,6 +15302,21 @@ public:
 	const LDKCOption_PathFailureZ* operator &() const { return &self; }
 	const LDKCOption_PathFailureZ* operator ->() const { return &self; }
 };
+class CResult_InvoiceRequestSignErrorZ {
+private:
+	LDKCResult_InvoiceRequestSignErrorZ self;
+public:
+	CResult_InvoiceRequestSignErrorZ(const CResult_InvoiceRequestSignErrorZ&) = delete;
+	CResult_InvoiceRequestSignErrorZ(CResult_InvoiceRequestSignErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_InvoiceRequestSignErrorZ)); }
+	CResult_InvoiceRequestSignErrorZ(LDKCResult_InvoiceRequestSignErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_InvoiceRequestSignErrorZ)); }
+	operator LDKCResult_InvoiceRequestSignErrorZ() && { LDKCResult_InvoiceRequestSignErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_InvoiceRequestSignErrorZ)); return res; }
+	~CResult_InvoiceRequestSignErrorZ() { CResult_InvoiceRequestSignErrorZ_free(self); }
+	CResult_InvoiceRequestSignErrorZ& operator=(CResult_InvoiceRequestSignErrorZ&& o) { CResult_InvoiceRequestSignErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_InvoiceRequestSignErrorZ)); return *this; }
+	LDKCResult_InvoiceRequestSignErrorZ* operator &() { return &self; }
+	LDKCResult_InvoiceRequestSignErrorZ* operator ->() { return &self; }
+	const LDKCResult_InvoiceRequestSignErrorZ* operator &() const { return &self; }
+	const LDKCResult_InvoiceRequestSignErrorZ* operator ->() const { return &self; }
+};
 class CVec_ECDSASignatureZ {
 private:
 	LDKCVec_ECDSASignatureZ self;
@@ -15504,6 +15556,21 @@ public:
 	LDKCResult_SpliceAckDecodeErrorZ* operator ->() { return &self; }
 	const LDKCResult_SpliceAckDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_SpliceAckDecodeErrorZ* operator ->() const { return &self; }
+};
+class C2Tuple_DirectedChannelInfoNodeIdZ {
+private:
+	LDKC2Tuple_DirectedChannelInfoNodeIdZ self;
+public:
+	C2Tuple_DirectedChannelInfoNodeIdZ(const C2Tuple_DirectedChannelInfoNodeIdZ&) = delete;
+	C2Tuple_DirectedChannelInfoNodeIdZ(C2Tuple_DirectedChannelInfoNodeIdZ&& o) : self(o.self) { memset(&o, 0, sizeof(C2Tuple_DirectedChannelInfoNodeIdZ)); }
+	C2Tuple_DirectedChannelInfoNodeIdZ(LDKC2Tuple_DirectedChannelInfoNodeIdZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKC2Tuple_DirectedChannelInfoNodeIdZ)); }
+	operator LDKC2Tuple_DirectedChannelInfoNodeIdZ() && { LDKC2Tuple_DirectedChannelInfoNodeIdZ res = self; memset(&self, 0, sizeof(LDKC2Tuple_DirectedChannelInfoNodeIdZ)); return res; }
+	~C2Tuple_DirectedChannelInfoNodeIdZ() { C2Tuple_DirectedChannelInfoNodeIdZ_free(self); }
+	C2Tuple_DirectedChannelInfoNodeIdZ& operator=(C2Tuple_DirectedChannelInfoNodeIdZ&& o) { C2Tuple_DirectedChannelInfoNodeIdZ_free(self); self = o.self; memset(&o, 0, sizeof(C2Tuple_DirectedChannelInfoNodeIdZ)); return *this; }
+	LDKC2Tuple_DirectedChannelInfoNodeIdZ* operator &() { return &self; }
+	LDKC2Tuple_DirectedChannelInfoNodeIdZ* operator ->() { return &self; }
+	const LDKC2Tuple_DirectedChannelInfoNodeIdZ* operator &() const { return &self; }
+	const LDKC2Tuple_DirectedChannelInfoNodeIdZ* operator ->() const { return &self; }
 };
 class CResult_ChannelMonitorUpdateDecodeErrorZ {
 private:
@@ -17466,43 +17533,43 @@ inline void Filter::register_tx(const uint8_t (*txid)[32], struct LDKu8slice scr
 inline void Filter::register_output(struct LDKWatchedOutput output) {
 	(self.register_output)(self.this_arg, output);
 }
-inline LDK::CResult_C2Tuple_ECDSASignatureCVec_ECDSASignatureZZNoneZ BaseEcdsaChannelSigner::sign_counterparty_commitment(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKCommitmentTransaction *NONNULL_PTR commitment_tx, struct LDKCVec_ThirtyTwoBytesZ inbound_htlc_preimages, struct LDKCVec_ThirtyTwoBytesZ outbound_htlc_preimages) {
+inline LDK::CResult_C2Tuple_ECDSASignatureCVec_ECDSASignatureZZNoneZ EcdsaChannelSigner::sign_counterparty_commitment(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKCommitmentTransaction *NONNULL_PTR commitment_tx, struct LDKCVec_ThirtyTwoBytesZ inbound_htlc_preimages, struct LDKCVec_ThirtyTwoBytesZ outbound_htlc_preimages) {
 	LDK::CResult_C2Tuple_ECDSASignatureCVec_ECDSASignatureZZNoneZ ret = (self.sign_counterparty_commitment)(self.this_arg, channel_parameters, commitment_tx, inbound_htlc_preimages, outbound_htlc_preimages);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_holder_commitment(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKHolderCommitmentTransaction *NONNULL_PTR commitment_tx) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_holder_commitment(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKHolderCommitmentTransaction *NONNULL_PTR commitment_tx) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_holder_commitment)(self.this_arg, channel_parameters, commitment_tx);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_justice_revoked_output(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction justice_tx, uintptr_t input, uint64_t amount, const uint8_t (*per_commitment_key)[32]) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_justice_revoked_output(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction justice_tx, uintptr_t input, uint64_t amount, const uint8_t (*per_commitment_key)[32]) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_justice_revoked_output)(self.this_arg, channel_parameters, justice_tx, input, amount, per_commitment_key);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_justice_revoked_htlc(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction justice_tx, uintptr_t input, uint64_t amount, const uint8_t (*per_commitment_key)[32], const struct LDKHTLCOutputInCommitment *NONNULL_PTR htlc) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_justice_revoked_htlc(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction justice_tx, uintptr_t input, uint64_t amount, const uint8_t (*per_commitment_key)[32], const struct LDKHTLCOutputInCommitment *NONNULL_PTR htlc) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_justice_revoked_htlc)(self.this_arg, channel_parameters, justice_tx, input, amount, per_commitment_key, htlc);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_holder_htlc_transaction(struct LDKTransaction htlc_tx, uintptr_t input, const struct LDKHTLCDescriptor *NONNULL_PTR htlc_descriptor) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_holder_htlc_transaction(struct LDKTransaction htlc_tx, uintptr_t input, const struct LDKHTLCDescriptor *NONNULL_PTR htlc_descriptor) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_holder_htlc_transaction)(self.this_arg, htlc_tx, input, htlc_descriptor);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_counterparty_htlc_transaction(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction htlc_tx, uintptr_t input, uint64_t amount, struct LDKPublicKey per_commitment_point, const struct LDKHTLCOutputInCommitment *NONNULL_PTR htlc) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_counterparty_htlc_transaction(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction htlc_tx, uintptr_t input, uint64_t amount, struct LDKPublicKey per_commitment_point, const struct LDKHTLCOutputInCommitment *NONNULL_PTR htlc) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_counterparty_htlc_transaction)(self.this_arg, channel_parameters, htlc_tx, input, amount, per_commitment_point, htlc);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_closing_transaction(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKClosingTransaction *NONNULL_PTR closing_tx) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_closing_transaction(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKClosingTransaction *NONNULL_PTR closing_tx) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_closing_transaction)(self.this_arg, channel_parameters, closing_tx);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_holder_keyed_anchor_input(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction anchor_tx, uintptr_t input) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_holder_keyed_anchor_input(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction anchor_tx, uintptr_t input) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_holder_keyed_anchor_input)(self.this_arg, channel_parameters, anchor_tx, input);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_channel_announcement_with_funding_key(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKUnsignedChannelAnnouncement *NONNULL_PTR msg) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_channel_announcement_with_funding_key(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, const struct LDKUnsignedChannelAnnouncement *NONNULL_PTR msg) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_channel_announcement_with_funding_key)(self.this_arg, channel_parameters, msg);
 	return ret;
 }
-inline LDK::CResult_ECDSASignatureNoneZ BaseEcdsaChannelSigner::sign_splice_shared_input(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction tx, uintptr_t input_index) {
+inline LDK::CResult_ECDSASignatureNoneZ EcdsaChannelSigner::sign_splice_shared_input(const struct LDKChannelTransactionParameters *NONNULL_PTR channel_parameters, struct LDKTransaction tx, uintptr_t input_index) {
 	LDK::CResult_ECDSASignatureNoneZ ret = (self.sign_splice_shared_input)(self.this_arg, channel_parameters, tx, input_index);
 	return ret;
 }

@@ -361,6 +361,17 @@ pub extern "C" fn UnsignedInvoiceRequest_tagged_hash(this_arg: &crate::lightning
 	crate::lightning::offers::merkle::TaggedHash { inner: unsafe { ObjOps::nonnull_ptr_to_inner((ret as *const lightning::offers::merkle::TaggedHash<>) as *mut _) }, is_owned: false }
 }
 
+/// Signs the [`TaggedHash`] of the invoice request using the given function.
+///
+/// Note: The hash computation may have included unknown, odd TLV records.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn UnsignedInvoiceRequest_sign(this_arg: &mut crate::lightning::offers::invoice_request::UnsignedInvoiceRequest, mut sign: crate::lightning::offers::invoice_request::SignInvoiceRequestFn) -> crate::c_types::derived::CResult_InvoiceRequestSignErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::invoice_request::nativeUnsignedInvoiceRequest)) }.sign(sign);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice_request::InvoiceRequest { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::merkle::SignError::native_into(e) }).into() };
+	local_ret
+}
+
 
 use lightning::offers::invoice_request::InvoiceRequest as nativeInvoiceRequestImport;
 pub(crate) type nativeInvoiceRequest = nativeInvoiceRequestImport;
@@ -1502,6 +1513,189 @@ pub extern "C" fn VerifiedInvoiceRequest_respond_using_derived_keys_no_std(this_
 	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.respond_using_derived_keys_no_std(local_payment_paths, ::lightning::types::payment::PaymentHash(payment_hash.data), core::time::Duration::from_secs(created_at));
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::parse::Bolt12SemanticError::native_into(e) }).into() };
 	local_ret
+}
+
+/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
+/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
+/// for the selected chain.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_chains(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::CVec_ThirtyTwoBytesZ {
+	let mut ret = this_arg.to_native().chains();
+	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { crate::c_types::ThirtyTwoBytes { data: *item.as_ref() } }); };
+	local_ret.into()
+}
+
+/// Opaque bytes set by the originator. Useful for authentication and validating fields since it
+/// is reflected in `invoice_request` messages along with all the other fields from the `offer`.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_metadata(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::COption_CVec_u8ZZ {
+	let mut ret = this_arg.to_native().metadata().cloned();
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_CVec_u8ZZ::None } else { crate::c_types::derived::COption_CVec_u8ZZ::Some( { let mut local_ret_0 = Vec::new(); for mut item in ret.unwrap().drain(..) { local_ret_0.push( { item }); }; local_ret_0.into() }) };
+	local_ret
+}
+
+/// The minimum amount required for a successful payment of a single item.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_amount(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::COption_AmountZ {
+	let mut ret = this_arg.to_native().amount();
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_AmountZ::None } else { crate::c_types::derived::COption_AmountZ::Some( { crate::lightning::offers::offer::Amount::native_into(ret.unwrap()) }) };
+	local_ret
+}
+
+/// Features pertaining to the offer.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_offer_features(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::lightning_types::features::OfferFeatures {
+	let mut ret = this_arg.to_native().offer_features().clone();
+	crate::lightning_types::features::OfferFeatures { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
+/// Duration since the Unix epoch when an invoice should no longer be requested.
+///
+/// If `None`, the offer does not expire.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_absolute_expiry(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::COption_u64Z {
+	let mut ret = this_arg.to_native().absolute_expiry();
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { ret.unwrap().as_secs() }) };
+	local_ret
+}
+
+/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
+/// recipient privacy by obfuscating its node id.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_paths(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::CVec_BlindedMessagePathZ {
+	let mut ret = this_arg.to_native().paths().to_vec();
+	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { crate::lightning::blinded_path::message::BlindedMessagePath { inner: ObjOps::heap_alloc(item), is_owned: true } }); };
+	local_ret.into()
+}
+
+/// The quantity of items supported.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_supported_quantity(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::lightning::offers::offer::Quantity {
+	let mut ret = this_arg.to_native().supported_quantity();
+	crate::lightning::offers::offer::Quantity::native_into(ret)
+}
+
+/// The public key corresponding to the key used by the recipient to sign invoices.
+/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
+///   sending an [`InvoiceRequest`].
+/// - If [`Offer::paths`] is not empty, MAY be `Some` and contain a transient id.
+/// - If `None`, the signing pubkey will be the final blinded node id from the
+///   [`BlindedMessagePath`] in [`Offer::paths`] used to send the [`InvoiceRequest`].
+///
+/// See also [`Bolt12Invoice::signing_pubkey`].
+///
+/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+/// [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
+///
+/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_issuer_signing_pubkey(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::PublicKey {
+	let mut ret = this_arg.to_native().issuer_signing_pubkey();
+	let mut local_ret = if ret.is_none() { crate::c_types::PublicKey::null() } else {  { crate::c_types::PublicKey::from_rust(&(ret.unwrap())) } };
+	local_ret
+}
+
+/// An unpredictable series of bytes, typically containing information about the derivation of
+/// [`payer_signing_pubkey`].
+///
+/// [`payer_signing_pubkey`]: Self::payer_signing_pubkey
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_payer_metadata(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::CVec_u8Z {
+	let mut ret = this_arg.to_native().payer_metadata().to_vec();
+	let mut local_ret = Vec::new(); for mut item in ret.drain(..) { local_ret.push( { item }); };
+	local_ret.into()
+}
+
+/// A chain from [`Offer::chains`] that the offer is valid for.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_chain(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::ThirtyTwoBytes {
+	let mut ret = this_arg.to_native().chain();
+	crate::c_types::ThirtyTwoBytes { data: *ret.as_ref() }
+}
+
+/// The amount to pay in msats (i.e., the minimum lightning-payable unit for [`chain`]), which
+/// must be greater than or equal to [`Offer::amount`], converted if necessary.
+///
+/// [`chain`]: Self::chain
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_amount_msats(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::COption_u64Z {
+	let mut ret = this_arg.to_native().amount_msats();
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { ret.unwrap() }) };
+	local_ret
+}
+
+/// Returns whether an amount was set in the request; otherwise, if [`amount_msats`] is `Some`
+/// then it was inferred from the [`Offer::amount`] and [`quantity`].
+///
+/// [`amount_msats`]: Self::amount_msats
+/// [`quantity`]: Self::quantity
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_has_amount_msats(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> bool {
+	let mut ret = this_arg.to_native().has_amount_msats();
+	ret
+}
+
+/// Features pertaining to requesting an invoice.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_invoice_request_features(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::lightning_types::features::InvoiceRequestFeatures {
+	let mut ret = this_arg.to_native().invoice_request_features().clone();
+	crate::lightning_types::features::InvoiceRequestFeatures { inner: ObjOps::heap_alloc(ret), is_owned: true }
+}
+
+/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_quantity(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::derived::COption_u64Z {
+	let mut ret = this_arg.to_native().quantity();
+	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_u64Z::None } else { crate::c_types::derived::COption_u64Z::Some( { ret.unwrap() }) };
+	local_ret
+}
+
+/// A possibly transient pubkey used to sign the invoice request.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_payer_signing_pubkey(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::c_types::PublicKey {
+	let mut ret = this_arg.to_native().payer_signing_pubkey();
+	crate::c_types::PublicKey::from_rust(&ret)
+}
+
+/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
+/// builder to indicate the original [`HumanReadableName`] which was resolved.
+///
+/// Note that the return value (or a relevant inner pointer) may be NULL or all-0s to represent None
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_offer_from_hrn(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::lightning::onion_message::dns_resolution::HumanReadableName {
+	let mut ret = this_arg.to_native().offer_from_hrn().clone();
+	let mut local_ret = crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: if ret.is_none() { core::ptr::null_mut() } else {  { ObjOps::heap_alloc((ret.unwrap())) } }, is_owned: true };
+	local_ret
+}
+
+/// Fetch the [`InvoiceRequestFields`] for this verified invoice.
+///
+/// These are fields which we expect to be useful when receiving a payment for this invoice
+/// request, and include the returned [`InvoiceRequestFields`] in the
+/// [`PaymentContext::Bolt12Offer`].
+///
+/// [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
+#[must_use]
+#[no_mangle]
+pub extern "C" fn InvoiceRequestVerifiedFromOffer_fields(this_arg: &crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::lightning::offers::invoice_request::InvoiceRequestFields {
+	let mut ret = this_arg.to_native().fields();
+	crate::lightning::offers::invoice_request::InvoiceRequestFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
 #[no_mangle]

@@ -666,7 +666,7 @@ int main() {
 		LDKSixteenBytes user_id_1 { .data = {45, 0, 0, 0, 0, 0, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0} };
 		LDKThirtyTwoBytes chan_signer_id1 = signer_provider1.generate_channel_keys_id(42, U128_new(user_id_1));
 		LDK::EcdsaChannelSigner chan_signer1 = signer_provider1.derive_channel_signer(chan_signer_id1);
-		LDK::ChannelPublicKeys chan_keys1 = chan_signer1->BaseEcdsaChannelSigner.ChannelSigner.pubkeys(chan_signer1->BaseEcdsaChannelSigner.ChannelSigner.this_arg);
+		LDK::ChannelPublicKeys chan_keys1 = chan_signer1->ChannelSigner.pubkeys(chan_signer1->ChannelSigner.this_arg);
 		LDKPublicKey payment_point = ChannelPublicKeys_get_payment_point(&chan_keys1);
 		assert(memcmp(&payment_point, &null_pk, sizeof(null_pk)));
 

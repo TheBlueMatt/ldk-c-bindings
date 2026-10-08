@@ -2721,17 +2721,6 @@ pub extern "C" fn Bolt11Invoice_fallback_addresses(this_arg: &crate::lightning_i
 	local_ret.into()
 }
 
-/// Returns the first fallback address as an [`Address`].
-///
-/// See [`Self::fallback_addresses`] to fetch all addresses of known type.
-#[must_use]
-#[no_mangle]
-pub extern "C" fn Bolt11Invoice_first_fallback_address(this_arg: &crate::lightning_invoice::Bolt11Invoice) -> crate::c_types::derived::COption_AddressZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.first_fallback_address();
-	let mut local_ret = if ret.is_none() { crate::c_types::derived::COption_AddressZ::None } else { crate::c_types::derived::COption_AddressZ::Some( { crate::c_types::Address::from_rust(&ret.unwrap()) }) };
-	local_ret
-}
-
 /// Returns a list of all routes included in the invoice
 #[must_use]
 #[no_mangle]
