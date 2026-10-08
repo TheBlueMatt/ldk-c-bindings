@@ -928,6 +928,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				syn::Item::Enum(e) => {
 					if let syn::Visibility::Public(_) = e.vis {} else { continue; }
 					if export_status(&e.attrs) != ExportStatus::Export { continue; }
+					// (Uninhabited enums, eg the Bolt11Bech32 checksum marker, have no values to map)
+					if e.variants.is_empty() { continue; }
 					// Enums generic only over lifetimes (eg UnsignedGossipMessage<'a>, holding
 					// references) are mirrored like plain enums, with the references cloned out
 					let lifetimes_only = !e.generics.params.is_empty() &&

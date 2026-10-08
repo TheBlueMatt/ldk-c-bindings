@@ -1933,6 +1933,11 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 		writeln_opaque(w, &e.ident, &format!("{}", e.ident), &e.generics, &e.attrs, types, extra_headers, cpp_headers);
 		return;
 	}
+	if e.variants.is_empty() {
+		// (Uninhabited enums, eg the Bolt11Bech32 checksum marker, have no values to map)
+		eprintln!("Skipping enum {} as it has no variants", e.ident);
+		return;
+	}
 	writeln_docs(w, &e.attrs, "");
 
 	let mut gen_types = GenericTypes::new(None);
@@ -2907,6 +2912,8 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 							ExportStatus::NoExport|ExportStatus::TestOnly => continue,
 							ExportStatus::NotImplementable => panic!("(C-not implementable) must only appear on traits"),
 						}
+						// (Uninhabited enums are not mapped, see writeln_enum)
+						if e.variants.is_empty() { continue; }
 						let enum_path = format!("{}::{}", module, e.ident);
 						crate_types.mirrored_enums.insert(enum_path, &e);
 					}
