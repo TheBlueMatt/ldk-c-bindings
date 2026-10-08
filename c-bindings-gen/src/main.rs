@@ -3101,6 +3101,18 @@ fn main() {
 	// ... finally, do the actual file conversion/mapping, writing out types as we go.
 	convert_file(&libast, &libtypes, &args[1], &mut header_file, &mut cpp_header_file);
 
+	// The hand-written parts of the bindings crate (c_types/mod.rs) use a few derived
+	// container types which the mapped code may not otherwise require, so derive them
+	// regardless.
+	const HANDWRITTEN_CONTAINER_USES: &[&str] = &["Option<bitcoin::Address>"];
+	{
+		let types = get_module_type_resolver!("lightning::lib", &libtypes);
+		for ty in HANDWRITTEN_CONTAINER_USES {
+			let parsed: syn::Type = syn::parse_str(ty).unwrap();
+			types.write_c_type(&mut std::io::sink(), &parsed, None, false);
+		}
+	}
+
 	// If we were given a uniffi output directory, build the parallel uniffi-exported crate.
 	if args.len() == 6 {
 		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
