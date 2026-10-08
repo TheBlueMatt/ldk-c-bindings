@@ -35,7 +35,9 @@ iteratively. Currently mapped:
    methods (eg `Offer.from_str(s)`/`offer.to_str()`, the bech32 `lno1...` encoding; not yet
    for types whose impls live in private modules, eg `Bolt11Invoice`'s in
    `lightning_invoice::de`). Methods returning `&str`, slices, and `Option`-al references are
-   mapped by cloning (eg `Bolt11Invoice::payee_pub_key`, `Offer::paths`).
+   mapped by cloning (eg `Bolt11Invoice::payee_pub_key`, `Offer::paths`), and methods returning
+   `impl Iterator<Item = T>` are collected into `Vec<T>`s (eg
+   `FundingContribution::reserved_inputs`).
  * Exported type aliases binding the parameters of a generic struct (`InitFeatures` and the
    other `Features<Context>` aliases) map as value objects, with methods and serialization
    from any impl blocks written directly against the alias - so features can be passed,
@@ -69,6 +71,12 @@ iteratively. Currently mapped:
    `FutureCallback`, `EntropySource`, `EventHandler`, `KVStoreSync`, `Filter`, and several
    more). For each, a `*Adapter` struct implements the native rust-lightning trait for
    (possibly-foreign) implementations, for use by the generic machinery as it gets mapped.
+   Adapters are substituted by value whether a parameter is bounded directly by the trait or
+   through `Deref` (as upstream mixes the two, eg `NetworkGraph<L: Logger>` inside
+   `BackgroundProcessor::start`'s `L: Deref<Target: Logger>`): like the C bindings' trait
+   structs, each derefs to a transparent `*AdapterRef` carrying the native impl, so that for
+   traits upstream blanket-implements for any `Deref` to an implementor the adapter's own
+   impl comes from that blanket impl rather than conflicting with it.
    Trait methods returning fixed-size byte arrays panic if the implementation returns the wrong
    number of bytes, and methods returning `Result`s are mapped when the native error type can
    be built from an error message (io), out of thin air (empty structs like `ReplayEvent`), or
