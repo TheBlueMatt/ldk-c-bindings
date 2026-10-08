@@ -2406,6 +2406,8 @@ fn convert_file<'a, 'b>(libast: &'a FullLibraryAST, crate_types: &CrateTypes<'a>
 							ExportStatus::NotImplementable => panic!("(C-not implementable) must only appear on traits"),
 						}
 
+						// (Aliases of primitives and non-path types are resolved wherever used)
+						if type_resolver.crate_types.type_aliases.contains_key(&format!("{}::{}", module, t.ident)) { continue; }
 						match &*t.ty {
 							syn::Type::Path(p) => {
 								let real_ty = type_resolver.resolve_path(&p.path, None);
@@ -2786,8 +2788,17 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 							ExportStatus::NotImplementable => panic!("(C-not implementable) must only appear on traits"),
 						}
 						let type_path = format!("{}::{}", module, t.ident);
+						// Aliases of primitives (eg `type SerialId = u64`) are resolved to the
+						// primitive wherever they are used, like non-path aliases
+						let aliases_primitive = if let syn::Type::Path(p) = &*t.ty {
+							match import_resolver.maybe_resolve_path(&p.path, None).as_deref() {
+								Some("u8")|Some("u16")|Some("u32")|Some("u64")|Some("u128")|Some("usize")|
+								Some("i8")|Some("i16")|Some("i32")|Some("i64")|Some("f32")|Some("f64")|Some("bool") => true,
+								_ => false,
+							}
+						} else { false };
 						match &*t.ty {
-							syn::Type::Path(p) => {
+							syn::Type::Path(p) if !aliases_primitive => {
 								// If its a path with no generics, assume we don't map the aliased type and map it opaque
 								let args_obj = p.path.segments.last().unwrap().arguments.clone();
 								match crate_types.reverse_alias_map.entry(import_resolver.maybe_resolve_path(&p.path, None).unwrap()) {
