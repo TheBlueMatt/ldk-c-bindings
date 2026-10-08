@@ -1682,8 +1682,10 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 									let clone_owned_self = takes_owned_self && !is_mirrored_enum &&
 										types.crate_types.is_clonable(&format!("crate::{}", resolved_path));
 									// Methods on mirrored enums run on a temporary native value, so
-									// returned references are cloned into owned values
-									let owned_ret = if is_mirrored_enum { owned_ret_sig(&m.sig) } else { None };
+									// returned references are cloned into owned values. Returned
+									// iterators are collected into Vecs.
+									let owned_ret = if is_mirrored_enum { owned_ret_sig(&m.sig) } else { None }
+										.or_else(|| iter_ret_sig(&m.sig));
 									let (sig, ret_suffix): (&syn::Signature, &str) = match &owned_ret {
 										Some((owned_sig, suffix)) => (owned_sig, suffix),
 										None => (&m.sig, ""),
@@ -2679,6 +2681,39 @@ fn owned_ret_sig(sig: &syn::Signature) -> Option<(syn::Signature, &'static str)>
 	let mut new_sig = sig.clone();
 	new_sig.output = syn::ReturnType::Type(Default::default(), Box::new(new_ty));
 	Some((new_sig, suffix))
+}
+
+/// For a function returning `impl Iterator<Item = T>` (or `Item = &T`), returns the signature
+/// rewritten to return `Vec<T>` and the suffix collecting the iterator into one (cloning
+/// borrowed items), as C has no notion of a lazy iterator.
+fn iter_ret_sig(sig: &syn::Signature) -> Option<(syn::Signature, &'static str)> {
+	let rtype = if let syn::ReturnType::Type(_, ty) = &sig.output { &**ty } else { return None };
+	let it = if let syn::Type::ImplTrait(it) = rtype { it } else { return None };
+	for bound in it.bounds.iter() {
+		if let syn::TypeParamBound::Trait(tb) = bound {
+			let seg = tb.path.segments.last().unwrap();
+			if seg.ident != "Iterator" { continue; }
+			if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+				for arg in args.args.iter() {
+					if let syn::GenericArgument::Binding(b) = arg {
+						if b.ident != "Item" { continue; }
+						let (new_ty, suffix): (syn::Type, &'static str) = match &b.ty {
+							syn::Type::Reference(r) if r.mutability.is_none() => {
+								let elem = &r.elem;
+								(parse_quote!(Vec<#elem>), ".cloned().collect::<Vec<_>>()")
+							},
+							syn::Type::Reference(_) => return None,
+							elem => (parse_quote!(Vec<#elem>), ".collect::<Vec<_>>()"),
+						};
+						let mut new_sig = sig.clone();
+						new_sig.output = syn::ReturnType::Type(Default::default(), Box::new(new_ty));
+						return Some((new_sig, suffix));
+					}
+				}
+			}
+		}
+	}
+	None
 }
 
 /// Returns true if the given return type is (or wraps in an Option) a mapped type with

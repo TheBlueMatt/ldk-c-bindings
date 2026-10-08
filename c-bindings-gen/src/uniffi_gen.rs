@@ -3362,6 +3362,9 @@ enum RetKind {
 	RefSlice(FieldConv),
 	/// The native function returns an Option of a reference, cloned out when present
 	OptRef(FieldConv),
+	/// The native function returns an `impl Iterator`, collected into a Vec. The bool indicates
+	/// the items are references (cloned out) rather than owned.
+	Iter(FieldConv, bool),
 	/// The native function returns a Result with the given mapped ok type (never itself a
 	/// ResultOk). The error type is mapped by Debug-formatting it into an LdkError.
 	ResultOk(Box<RetKind>),
@@ -3377,6 +3380,7 @@ impl RetKind {
 			RetKind::RefToOwned(conv) => Some(conv.uniffi_ty()),
 			RetKind::RefSlice(conv) => Some(format!("Vec<{}>", conv.uniffi_ty())),
 			RetKind::OptRef(conv) => Some(format!("Option<{}>", conv.uniffi_ty())),
+			RetKind::Iter(conv, _) => Some(format!("Vec<{}>", conv.uniffi_ty())),
 			RetKind::ResultOk(inner) => inner.uniffi_ok_ty(),
 		}
 	}
@@ -3395,6 +3399,10 @@ impl RetKind {
 				format!("{}.iter().map(|inner_val| {}).collect()", expr, conv.conv_expr("inner_val")),
 			RetKind::OptRef(conv) =>
 				format!("{}.map(|inner_val| {})", expr, conv.conv_expr("inner_val")),
+			RetKind::Iter(conv, true) =>
+				format!("{}.map(|inner_val| {}).collect()", expr, conv.conv_expr("inner_val")),
+			RetKind::Iter(conv, false) =>
+				format!("{}.map(|inner_val| {}).collect()", expr, conv.to_owned_expr("inner_val")),
 			RetKind::ResultOk(inner) => inner.ok_conv_expr(expr),
 		}
 	}
@@ -3445,6 +3453,29 @@ fn map_ret_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				}
 			}
 			Some(RetKind::Owned(map_field_ty(ty, resolver, crate_types, uniffi, false)?))
+		},
+		syn::Type::ImplTrait(it) => {
+			// `impl Iterator<Item = T>` returns are collected into Vecs
+			for bound in it.bounds.iter() {
+				if let syn::TypeParamBound::Trait(tb) = bound {
+					let seg = tb.path.segments.last().unwrap();
+					if seg.ident != "Iterator" { continue; }
+					if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+						for arg in args.args.iter() {
+							if let syn::GenericArgument::Binding(b) = arg {
+								if b.ident != "Item" { continue; }
+								return match &b.ty {
+									syn::Type::Reference(r) if r.mutability.is_none() =>
+										Some(RetKind::Iter(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?, true)),
+									syn::Type::Reference(_) => None,
+									item => Some(RetKind::Iter(map_field_ty(item, resolver, crate_types, uniffi, false)?, false)),
+								};
+							}
+						}
+					}
+				}
+			}
+			None
 		},
 		_ => Some(RetKind::Owned(map_field_ty(ty, resolver, crate_types, uniffi, false)?)),
 	}
