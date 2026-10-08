@@ -622,8 +622,59 @@ pub fn write_method_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, t
 /// open bracket and converting each function parameter to or from C-mapped types. Ends with "let
 /// mut ret = " assuming the next print will be the unmapped Rust function to call followed by the
 /// parameters we mapped to/from C here.
+/// The names of the reference arguments whose (named) lifetime the method's return type
+/// borrows (eg `fn select_pubkey<'a>(&self, a: &'a PublicKey, b: &'a PublicKey) -> &'a PublicKey`).
+/// Such arguments must be converted into named locals which outlive the call statement,
+/// rather than call-scoped temporaries.
+fn args_borrowed_by_return(sig: &syn::Signature) -> std::collections::HashSet<String> {
+	let mut res = std::collections::HashSet::new();
+	let ret_lifetime = match &sig.output {
+		syn::ReturnType::Type(_, ty) => {
+			let mut ty: &syn::Type = &*ty;
+			// (An Option around the reference borrows the same way)
+			if let syn::Type::Path(p) = ty {
+				if let Some(seg) = p.path.segments.last() {
+					if format!("{}", seg.ident) == "Option" {
+						if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+							if let Some(syn::GenericArgument::Type(inner)) = args.args.first() { ty = inner; }
+						}
+					}
+				}
+			}
+			match ty {
+				syn::Type::Reference(r) => match &r.lifetime {
+					Some(lt) if format!("{}", lt.ident) != "static" && format!("{}", lt.ident) != "_" => format!("{}", lt.ident),
+					_ => return res,
+				},
+				_ => return res,
+			}
+		},
+		_ => return res,
+	};
+	for inp in sig.inputs.iter() {
+		if let syn::FnArg::Typed(arg) = inp {
+			if let (syn::Pat::Ident(id), syn::Type::Reference(r)) = (&*arg.pat, &*arg.ty) {
+				if r.lifetime.as_ref().map(|lt| format!("{}", lt.ident) == ret_lifetime).unwrap_or(false) {
+					res.insert(format!("{}", id.ident));
+				}
+			}
+		}
+	}
+	res
+}
+
+/// Returns true if the from-C conversion of the given (reference) argument type builds a
+/// temporary the reference borrows (eg `&key.into_rust()`), rather than borrowing an object
+/// the C value already holds (eg `obj.get_native_ref()`).
+fn from_c_conversion_is_temporary(types: &TypeResolver, ty: &syn::Type, generics: Option<&GenericTypes>) -> bool {
+	let mut pfx = Vec::new();
+	types.write_from_c_conversion_prefix(&mut pfx, ty, generics);
+	pfx.starts_with(b"&")
+}
+
 pub fn write_method_var_decl_body<W: std::io::Write>(w: &mut W, sig: &syn::Signature, extra_indent: &str, types: &TypeResolver, generics: Option<&GenericTypes>, to_c: bool) {
 	let mut num_unused = 0u32;
+	let borrowed_args = if to_c { std::collections::HashSet::new() } else { args_borrowed_by_return(sig) };
 	for inp in sig.inputs.iter() {
 		match inp {
 			syn::FnArg::Receiver(_) => {},
@@ -631,6 +682,17 @@ pub fn write_method_var_decl_body<W: std::io::Write>(w: &mut W, sig: &syn::Signa
 				if let syn::Pat::Ident(id) = &*arg.pat {
 					if format!("{}", id.ident) == "self" {
 						continue;
+					}
+					if borrowed_args.contains(&format!("{}", id.ident)) && from_c_conversion_is_temporary(types, &*arg.ty, generics) {
+						if let syn::Type::Reference(r) = &*arg.ty {
+							// Convert the referent into a named local the reference borrows
+							write!(w, "let mut local_{} = ", id.ident).unwrap();
+							types.write_from_c_conversion_prefix(w, &*r.elem, generics);
+							write!(w, "{}", id.ident).unwrap();
+							types.write_from_c_conversion_suffix(w, &*r.elem, generics);
+							write!(w, ";\n\t{}", extra_indent).unwrap();
+							continue;
+						}
 					}
 				}
 
@@ -683,6 +745,7 @@ pub fn write_method_var_decl_body<W: std::io::Write>(w: &mut W, sig: &syn::Signa
 pub fn write_method_call_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, extra_indent: &str, types: &TypeResolver, generics: Option<&GenericTypes>, this_type: &str, to_c: bool) {
 	let mut first_arg = true;
 	let mut num_unused = 0;
+	let borrowed_args = if to_c { std::collections::HashSet::new() } else { args_borrowed_by_return(sig) };
 	for inp in sig.inputs.iter() {
 		match inp {
 			syn::FnArg::Receiver(recv) => {
@@ -737,6 +800,14 @@ pub fn write_method_call_params<W: std::io::Write>(w: &mut W, sig: &syn::Signatu
 					syn::Pat::Ident(ident) => {
 						if !ident.attrs.is_empty() || ident.subpat.is_some() {
 							unimplemented!();
+						}
+						if borrowed_args.contains(&format!("{}", ident.ident)) && from_c_conversion_is_temporary(types, &*arg.ty, generics) {
+							// (Bound to a local in write_method_var_decl_body)
+							if !first_arg { write!(w, ", ").unwrap(); }
+							first_arg = false;
+							let mutable = if let syn::Type::Reference(r) = &*arg.ty { r.mutability.is_some() } else { false };
+							write!(w, "&{}local_{}", if mutable { "mut " } else { "" }, ident.ident).unwrap();
+							continue;
 						}
 						write_ident!(ident.ident);
 					},
