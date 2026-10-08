@@ -1867,12 +1867,19 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 	let mut needs_free = false;
 	let mut constr = Vec::new();
 	let mut is_clonable = true;
+	// Enums whose fields are all references (eg UnsignedGossipMessage<'a>) are not clonable,
+	// but the native enum can still be borrowed from the C one (whose variants hold non-owned
+	// pointers), so their conversions out of C borrow rather than clone.
+	let mut all_ref_fields = true;
+	let lifetimes: Vec<String> = e.generics.params.iter().filter_map(|param|
+		if let syn::GenericParam::Lifetime(lt) = param { Some(format!("'{}", lt.lifetime.ident)) } else { None }).collect();
 
 	for var in e.variants.iter() {
 		if let syn::Fields::Named(fields) = &var.fields {
 			needs_free = true;
 			for field in fields.named.iter() {
 				if export_status(&field.attrs) == ExportStatus::TestOnly { continue; }
+				if let syn::Type::Reference(_) = &field.ty {} else { all_ref_fields = false; }
 
 				let mut ty_checks = Vec::new();
 				types.write_c_type(&mut ty_checks, &field.ty, Some(&gen_types), false);
@@ -1882,6 +1889,7 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 			}
 		} else if let syn::Fields::Unnamed(fields) = &var.fields {
 			for field in fields.unnamed.iter() {
+				if let syn::Type::Reference(_) = &field.ty {} else { all_ref_fields = false; }
 				let mut ty_checks = Vec::new();
 				types.write_c_type(&mut ty_checks, &field.ty, Some(&gen_types), false);
 				let ty = String::from_utf8(ty_checks).unwrap();
@@ -1891,6 +1899,7 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 			}
 		}
 	}
+	let borrows_refs = !is_clonable && all_ref_fields && !lifetimes.is_empty();
 
 	if is_clonable {
 		writeln!(w, "#[derive(Clone)]").unwrap();
@@ -1982,6 +1991,10 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 	maybe_write_generics(w, &e.generics, &syn::PathArguments::None, &types, true);
 	writeln!(w, ";\n\nimpl {} {{", e.ident).unwrap();
 
+	// (The native alias fixes any lifetimes to 'static, so enums with lifetimes are matched and
+	// constructed through the import, inferring them)
+	let native_variant_prefix = if lifetimes.is_empty() { format!("native{}", e.ident) } else { format!("{}Import", e.ident) };
+	let c_variant_prefix = format!("{}", e.ident);
 	macro_rules! write_conv {
 		($fn_sig: expr, $to_c: expr, $ref: expr) => {
 			writeln!(w, "\t#[allow(unused)]\n\tpub(crate) fn {} {{", $fn_sig).unwrap();
@@ -1990,7 +2003,7 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 			}
 			writeln!(w, "\t\tmatch {} {{", if $to_c { "native" } else { "self" }).unwrap();
 			for var in e.variants.iter() {
-				write!(w, "\t\t\t{}{}::{} ", if $to_c { "native" } else { "" }, e.ident, var.ident).unwrap();
+				write!(w, "\t\t\t{}::{} ", if $to_c { &native_variant_prefix } else { &c_variant_prefix }, var.ident).unwrap();
 				let mut empty_tuple_variant = false;
 				if let syn::Fields::Named(fields) = &var.fields {
 					write!(w, "{{").unwrap();
@@ -2021,28 +2034,29 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 				macro_rules! handle_field_a {
 					($field: expr, $field_ident: expr) => { {
 						if export_status(&$field.attrs) == ExportStatus::TestOnly { continue; }
+						// Reference fields are borrowed from the C value (rather than cloned)
+						// when converting out of C
+						let borrow_ref = $ref && !$to_c && if let syn::Type::Reference(_) = &$field.ty { true } else { false };
 						let mut sink = ::std::io::sink();
-						let mut out: &mut dyn std::io::Write = if $ref { &mut sink } else { w };
+						let mut out: &mut dyn std::io::Write = if $ref && !borrow_ref { &mut sink } else { w };
 						let new_var = if $to_c {
 							types.write_to_c_conversion_new_var(&mut out, $field_ident, &$field.ty, Some(&gen_types), true)
 						} else {
 							types.write_from_c_conversion_new_var(&mut out, $field_ident, &$field.ty, Some(&gen_types))
 						};
-						if $ref || new_var {
-							if $ref {
-								write!(w, "let mut {}_nonref = Clone::clone({});\n\t\t\t\t", $field_ident, $field_ident).unwrap();
-								if new_var {
-									let nonref_ident = format_ident!("{}_nonref", $field_ident);
-									if $to_c {
-										types.write_to_c_conversion_new_var(w, &nonref_ident, &$field.ty, Some(&gen_types), true);
-									} else {
-										types.write_from_c_conversion_new_var(w, &nonref_ident, &$field.ty, Some(&gen_types));
-									}
-									write!(w, "\n\t\t\t\t").unwrap();
+						if $ref && !borrow_ref {
+							write!(w, "let mut {}_nonref = Clone::clone({});\n\t\t\t\t", $field_ident, $field_ident).unwrap();
+							if new_var {
+								let nonref_ident = format_ident!("{}_nonref", $field_ident);
+								if $to_c {
+									types.write_to_c_conversion_new_var(w, &nonref_ident, &$field.ty, Some(&gen_types), true);
+								} else {
+									types.write_from_c_conversion_new_var(w, &nonref_ident, &$field.ty, Some(&gen_types));
 								}
-							} else {
 								write!(w, "\n\t\t\t\t").unwrap();
 							}
+						} else if new_var {
+							write!(w, "\n\t\t\t\t").unwrap();
 						}
 					} }
 				}
@@ -2060,7 +2074,7 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 					}
 				} else { write!(w, " ").unwrap(); }
 
-				write!(w, "{}{}::{}", if $to_c { "" } else { "native" }, e.ident, var.ident).unwrap();
+				write!(w, "{}::{}", if $to_c { &c_variant_prefix } else { &native_variant_prefix }, var.ident).unwrap();
 
 				macro_rules! handle_field_b {
 					($field: expr, $field_ident: expr) => { {
@@ -2070,8 +2084,9 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 						} else {
 							types.write_from_c_conversion_prefix(w, &$field.ty, Some(&gen_types));
 						}
+						let borrow_ref = $ref && !$to_c && if let syn::Type::Reference(_) = &$field.ty { true } else { false };
 						write!(w, "{}{}", $field_ident,
-							if $ref { "_nonref" } else { "" }).unwrap();
+							if $ref && !borrow_ref { "_nonref" } else { "" }).unwrap();
 						if $to_c {
 							types.write_to_c_conversion_inline_suffix(w, &$field.ty, Some(&gen_types), true);
 						} else {
@@ -2107,17 +2122,28 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 		}
 	}
 
+	// Reference-holding enums are converted at any lifetime (the native alias fixes them to
+	// 'static): values converted into C hold raw pointers, and values converted out of C borrow
+	// from it.
+	let native_ty_at = |lt: &str| format!("{}Import<{}>", e.ident, lifetimes.iter().map(|_| lt).collect::<Vec<_>>().join(", "));
+	let (conv_lt_decl, conv_native_ty) = if borrows_refs {
+		(format!("<{}>", lifetimes.join(", ")), native_ty_at(&lifetimes.join(", ")))
+	} else {
+		(String::new(), format!("native{}", e.ident))
+	};
 	if is_clonable {
 		write_conv!(format!("to_native(&self) -> native{}", e.ident), false, true);
+	} else if borrows_refs {
+		write_conv!(format!("to_native(&self) -> {}", native_ty_at("'_")), false, true);
 	}
-	write_conv!(format!("into_native(self) -> native{}", e.ident), false, false);
-	if is_clonable {
+	write_conv!(format!("into_native{}(self) -> {}", conv_lt_decl, conv_native_ty), false, false);
+	if is_clonable || borrows_refs {
 		let mut args = Vec::new();
 		maybe_write_non_lifetime_generics(&mut args, &e.generics, &syn::PathArguments::None, &types);
 		let fn_line = format!("from_native(native: &{}Import{}) -> Self", e.ident, String::from_utf8(args).unwrap());
 		write_conv!(fn_line, true, true);
 	}
-	write_conv!(format!("native_into(native: native{}) -> Self", e.ident), true, false);
+	write_conv!(format!("native_into{}(native: {}) -> Self", conv_lt_decl, conv_native_ty), true, false);
 	writeln!(w, "}}").unwrap();
 
 	if needs_free {

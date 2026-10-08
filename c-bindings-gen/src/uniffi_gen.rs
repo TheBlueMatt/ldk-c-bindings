@@ -96,6 +96,10 @@ pub struct UniffiTypes<'a> {
 	/// native one is fallible (ie whether any field requires a length-checked byte array
 	/// conversion).
 	pub mirror_enums: HashMap<String, bool>,
+	/// Mirrored enums whose native form holds references (eg UnsignedGossipMessage<'a>): the
+	/// mirror is built by cloning the referents out, and the native enum is only built from
+	/// the mirror via an owned holder (`{Enum}Owned`) which the references borrow from.
+	pub borrowing_enums: HashSet<String>,
 	/// Traits which are mapped as uniffi callback interfaces (implementable in foreign
 	/// languages), with an adapter struct implementing the native trait.
 	pub traits: HashMap<String, MappedTrait<'a>>,
@@ -891,7 +895,11 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				syn::Item::Enum(e) => {
 					if let syn::Visibility::Public(_) = e.vis {} else { continue; }
 					if export_status(&e.attrs) != ExportStatus::Export { continue; }
-					if !e.generics.params.is_empty() {
+					// Enums generic only over lifetimes (eg UnsignedGossipMessage<'a>, holding
+					// references) are mirrored like plain enums, with the references cloned out
+					let lifetimes_only = !e.generics.params.is_empty() &&
+						e.generics.params.iter().all(|param| if let syn::GenericParam::Lifetime(_) = param { true } else { false });
+					if !e.generics.params.is_empty() && !lifetimes_only {
 						// Generic enums (eg GossipSync) are mirrored if their parameters can be
 						// substituted like a generic struct's (decided below)
 						if e.generics.params.iter().all(|param| if let syn::GenericParam::Type(_) = param { true } else { false }) &&
@@ -914,7 +922,11 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						}
 						// Enums which cannot be mirrored (decided below) are mapped as objects,
 						// so insert all of them here and remove the mirrorable ones later.
-						objects.insert(path, (None, &e.ident));
+						// (Lifetime-bound enums cannot be held by value, so are mirrored or not
+						// mapped at all.)
+						if !lifetimes_only {
+							objects.insert(path, (None, &e.ident));
+						}
 					}
 				},
 				syn::Item::Type(t) => {
@@ -978,7 +990,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, generic_enums: HashMap::new(), current_param_substs: Default::default() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, generic_enums: HashMap::new(), current_param_substs: Default::default() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1052,6 +1064,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let mut deferred = false;
 			let mut mappable = true;
 			let mut fallible = false;
+			let mut borrowing = false;
 			'variants: for var in e.variants.iter() {
 				for field in var.fields.iter() {
 					match export_status(&field.attrs) {
@@ -1065,7 +1078,10 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						break 'variants;
 					}
 					match map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true) {
-						Some(conv) => fallible |= conv.from_conv_fallible(),
+						Some(conv) => {
+							fallible |= conv.from_conv_fallible();
+							borrowing |= conv.contains_by_ref();
+						},
 						None => { mappable = false; break 'variants; },
 					}
 				}
@@ -1076,12 +1092,13 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				// Decided either way - unmappable candidates simply stay objects
 				progressed = true;
 				if mappable {
-					decisions.push((path, fallible));
+					decisions.push((path, fallible, borrowing));
 				}
 			}
 		}
-		for (path, fallible) in decisions {
+		for (path, fallible, borrowing) in decisions {
 			uniffi.objects.remove(&path);
+			if borrowing { uniffi.borrowing_enums.insert(path.clone()); }
 			uniffi.mirror_enums.insert(path, fallible);
 		}
 		remaining_mirrors = next_mirrors;
@@ -1281,6 +1298,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						for field in var.fields.iter() {
 							if export_status(&field.attrs) != ExportStatus::Export { mappable = false; break 'variants; }
 							match map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true) {
+								// (Reference-holding generic enums have no owned-holder form)
+								Some(conv) if conv.contains_by_ref() => { mappable = false; break 'variants; },
 								Some(conv) => fallible |= conv.from_conv_fallible(),
 								None => { mappable = false; break 'variants; },
 							}
@@ -1433,9 +1452,10 @@ enum FieldConv {
 	Obj(String),
 	/// A mirrored unit enum
 	UnitEnum(String),
-	/// A mirrored enum with fields. The bool indicates whether conversion into the native enum
-	/// is fallible.
-	MirrorEnum(String, bool),
+	/// A mirrored enum with fields. The first bool indicates whether conversion into the native
+	/// enum is fallible; the second whether the native enum holds references (see
+	/// UniffiTypes::borrowing_enums), in which case it is only built via an owned holder.
+	MirrorEnum(String, bool, bool),
 	/// A mapped object wrapping a generic native type (held via Arc so it can be shared). The
 	/// second string is the concrete instantiation of the native type; the bool indicates the
 	/// object holds it behind a MultiThreadedLockableScore (see UniffiTypes::lock_shared).
@@ -1505,7 +1525,7 @@ impl FieldConv {
 			FieldConv::CloneNative(path) => path.clone(),
 			FieldConv::Obj(path) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::UnitEnum(path) => format!("crate::{}", path),
-			FieldConv::MirrorEnum(path, _) => format!("crate::{}", path),
+			FieldConv::MirrorEnum(path, _, _) => format!("crate::{}", path),
 			FieldConv::SharedObj(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
@@ -1565,6 +1585,9 @@ impl FieldConv {
 	fn ret_only(&self) -> bool {
 		match self {
 			FieldConv::DisplayStr(_)|FieldConv::DerefClone(_, _) => true,
+			// (Reference-holding enums are only built from uniffi values where an owned
+			// holder can be kept alive, see UniffiTypes::borrowing_enums)
+			FieldConv::MirrorEnum(_, _, true) => true,
 			FieldConv::ByRef(inner) => inner.ret_only(),
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.ret_only(),
 			FieldConv::Map(k, v) => k.ret_only() || v.ret_only(),
@@ -1586,7 +1609,7 @@ impl FieldConv {
 			FieldConv::CloneNative(_) => format!("Clone::clone({})", expr),
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Clone::clone({})) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
-			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native({})", path, expr),
+			FieldConv::MirrorEnum(path, _, _) => format!("crate::{}::from_native({})", path, expr),
 			FieldConv::SharedObj(path, _, locked) => {
 				if *locked {
 					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(Clone::clone({}))) }})", path, expr)
@@ -1632,7 +1655,7 @@ impl FieldConv {
 			FieldConv::CloneNative(path) => path.clone(),
 			FieldConv::Obj(path) => path.clone(),
 			FieldConv::UnitEnum(path) => path.clone(),
-			FieldConv::MirrorEnum(path, _) => path.clone(),
+			FieldConv::MirrorEnum(path, _, _) => path.clone(),
 			FieldConv::SharedObj(_, instantiation, _) => instantiation.clone(),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.native_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.native_ty()),
@@ -1665,7 +1688,7 @@ impl FieldConv {
 			FieldConv::CloneNative(_) => expr.to_owned(),
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
-			FieldConv::MirrorEnum(path, _) => format!("crate::{}::from_native(&{})", path, expr),
+			FieldConv::MirrorEnum(path, _, _) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::SharedObj(path, _, locked) => {
 				if *locked {
 					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }})", path, expr)
@@ -1707,7 +1730,7 @@ impl FieldConv {
 	fn from_conv_fallible(&self) -> bool {
 		match self {
 			FieldConv::ByteArr(_) => true,
-			FieldConv::MirrorEnum(_, fallible) => *fallible,
+			FieldConv::MirrorEnum(_, fallible, _) => *fallible,
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.from_conv_fallible(),
 			FieldConv::Map(k, v) => k.from_conv_fallible() || v.from_conv_fallible(),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.from_conv_fallible()),
@@ -1725,7 +1748,7 @@ impl FieldConv {
 		match self {
 			FieldConv::ByteArr(len) =>
 				format!("TryInto::<[u8; {}]>::try_into({}).expect(\"trait implementations must return the correct number of bytes\")", len, expr),
-			FieldConv::MirrorEnum(path, fallible) => {
+			FieldConv::MirrorEnum(_, fallible, _) => {
 				if *fallible {
 					format!("{}.into_native().expect(\"trait implementations must return enums containing correctly-sized byte arrays\")", expr)
 				} else {
@@ -1788,7 +1811,7 @@ impl FieldConv {
 			FieldConv::CloneNative(_) => expr.to_owned(),
 			FieldConv::Obj(_) => format!("{{ let inner_lock = {}.inner.read().unwrap(); Clone::clone(&*inner_lock) }}", expr),
 			FieldConv::UnitEnum(_) => format!("{}.into_native()", expr),
-			FieldConv::MirrorEnum(_, fallible) =>
+			FieldConv::MirrorEnum(_, fallible, _) =>
 				format!("{}.into_native(){}", expr, if *fallible { "?" } else { "" }),
 			FieldConv::SharedObj(_, _, locked) => {
 				if *locked {
@@ -1858,7 +1881,7 @@ impl FieldConv {
 			FieldConv::CloneNative(path) => well_known_custom_type(path)
 				.expect("CloneNative paths are canonical").1.to_owned(),
 			FieldConv::Obj(path)|FieldConv::SharedObj(path, _, _)|FieldConv::UnitEnum(path)|
-			FieldConv::MirrorEnum(path, _) => path.rsplitn(2, "::").next().unwrap().to_owned(),
+			FieldConv::MirrorEnum(path, _, _) => path.rsplitn(2, "::").next().unwrap().to_owned(),
 			FieldConv::Opt(inner) => format!("Option{}", inner.name_token()),
 			FieldConv::List(inner) => format!("Vec{}", inner.name_token()),
 			FieldConv::Map(k, v) => format!("Map{}{}", k.name_token(), v.name_token()),
@@ -1991,7 +2014,8 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 					} else if uniffi.unit_enums.contains_key(&resolved) {
 						Some(FieldConv::UnitEnum(resolved))
 					} else if let Some(fallible) = uniffi.mirror_enums.get(&resolved) {
-						Some(FieldConv::MirrorEnum(resolved, *fallible))
+						let borrowing = uniffi.borrowing_enums.contains(&resolved);
+						Some(FieldConv::MirrorEnum(resolved, *fallible, borrowing))
 					} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&resolved) {
 						if uniffi.consumable.contains(&resolved) { return None; }
 						if require_clonable_objs && !crate_types.is_clonable(&format!("crate::{}", resolved)) {
@@ -2043,12 +2067,17 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			}
 			None
 		},
-		// &'static str fields (eg Record::file) are readable as Strings
+		// &'static str fields (eg Record::file) are readable as Strings; other references (fields
+		// of lifetime-bound enums such as UnsignedGossipMessage<'a>, tuple elements, Option<&T>
+		// returns) are cloned out of the referent
 		syn::Type::Reference(r) if r.mutability.is_none() => {
 			let is_static = r.lifetime.as_ref().map(|lt| format!("{}", lt.ident) == "static").unwrap_or(false);
 			if let syn::Type::Path(p) = &*r.elem {
 				if is_static && p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("str") {
 					return Some(FieldConv::StaticStr);
+				}
+				if !is_static && p.qself.is_none() {
+					return map_field_ty(&r.elem, resolver, crate_types, uniffi, true).map(|c| FieldConv::ByRef(Box::new(c)));
 				}
 			}
 			None
@@ -3097,7 +3126,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 						} else { return None; };
 						TraitRet::ResultRet(ok, err)
 					} else {
-						TraitRet::Plain(map_field_ty(ty, resolver, crate_types, uniffi, true).filter(|c| !c.ret_only())?)
+						TraitRet::Plain(map_field_ty(ty, resolver, crate_types, uniffi, true).filter(|c| !c.ret_only() && !c.contains_by_ref())?)
 					}
 				},
 			}
@@ -4893,6 +4922,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 /// usable when the conversion is not TraitArgConv::RefSliceOfRefs.
 fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 	match conv {
+		TraitArgConv::Owned(FieldConv::MirrorEnum(_, _, true)) => format!("owned_{}.as_native()", arg),
 		TraitArgConv::Owned(conv) => conv.from_conv_expr_or_panic(arg),
 		TraitArgConv::Ref(conv) => match conv {
 			FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
@@ -5139,6 +5169,14 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 					(true, false, false) => "&mut *self.inner.write().unwrap()",
 					(true, false, true) => unreachable!("mutating methods on plain-shared objects are unmappable"),
 				};
+				// Reference-holding enum arguments are built from an owned holder which must
+				// outlive the call
+				for (arg_name, conv) in impl_args.iter() {
+					if let TraitArgConv::Owned(FieldConv::MirrorEnum(_, fallible, true)) = conv {
+						writeln!(w, "\t\tlet owned_{} = {}.into_native_owned(){};", arg_name, arg_name,
+							if *fallible { ".expect(\"trait implementations must pass enums containing correctly-sized byte arrays\")" } else { "" }).unwrap();
+					}
+				}
 				write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident, receiver_expr).unwrap();
 				for (arg_name, conv) in impl_args.iter() {
 					write!(w, ", {}", delegate_arg_expr(conv, arg_name)).unwrap();
@@ -5538,25 +5576,35 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	writeln!(w, "\t\t}}").unwrap();
 	writeln!(w, "\t}}").unwrap();
 
+	// Enums whose native form holds references (eg UnsignedGossipMessage<'a>) cannot be built
+	// directly from the mirror: into_native_owned builds an owned holder of the referents
+	// instead, from which as_native borrows the native enum.
+	let borrowing = uniffi.borrowing_enums.contains(&native_path);
+	let (into_native_name, into_native_ty) = if borrowing {
+		("into_native_owned", format!("{}Owned", e.ident))
+	} else {
+		("into_native", native_ty.clone())
+	};
 	writeln!(w, "\t#[allow(unused)]").unwrap();
 	if fallible {
-		writeln!(w, "\tpub(crate) fn into_native(self) -> Result<{}, crate::LdkError> {{", native_ty).unwrap();
+		writeln!(w, "\tpub(crate) fn {}(self) -> Result<{}, crate::LdkError> {{", into_native_name, into_native_ty).unwrap();
 	} else {
-		writeln!(w, "\tpub(crate) fn into_native(self) -> {} {{", native_ty).unwrap();
+		writeln!(w, "\tpub(crate) fn {}(self) -> {} {{", into_native_name, into_native_ty).unwrap();
 	}
 	writeln!(w, "\t\tmatch self {{").unwrap();
 	let (ok_pfx, ok_sfx) = if fallible { ("Ok(", ")") } else { ("", "") };
+	let target_path = if borrowing { format!("{}Owned", e.ident) } else { native_path.clone() };
 	for var in e.variants.iter() {
 		match &var.fields {
 			syn::Fields::Unit => {
-				writeln!(w, "\t\t\t{}::{} => {}{}::{}{},", e.ident, var.ident, ok_pfx, native_path, var.ident, ok_sfx).unwrap();
+				writeln!(w, "\t\t\t{}::{} => {}{}::{}{},", e.ident, var.ident, ok_pfx, target_path, var.ident, ok_sfx).unwrap();
 			},
 			syn::Fields::Named(fields) => {
 				write!(w, "\t\t\t{}::{} {{ ", e.ident, var.ident).unwrap();
 				for field in fields.named.iter() {
 					write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
 				}
-				writeln!(w, "}} => {}{}::{} {{", ok_pfx, native_path, var.ident).unwrap();
+				writeln!(w, "}} => {}{}::{} {{", ok_pfx, target_path, var.ident).unwrap();
 				for field in fields.named.iter() {
 					let ident = field.ident.as_ref().unwrap();
 					writeln!(w, "\t\t\t\t{}: {},", ident, field_conv(field).from_conv_expr(&format!("{}", ident))).unwrap();
@@ -5569,7 +5617,7 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 					if idx != 0 { write!(w, ", ").unwrap(); }
 					write!(w, "orig_{}", ('a' as u8 + idx as u8) as char).unwrap();
 				}
-				write!(w, ") => {}{}::{}(", ok_pfx, native_path, var.ident).unwrap();
+				write!(w, ") => {}{}::{}(", ok_pfx, target_path, var.ident).unwrap();
 				for (idx, field) in fields.unnamed.iter().enumerate() {
 					if idx != 0 { write!(w, ", ").unwrap(); }
 					write!(w, "{}", field_conv(field).from_conv_expr(&format!("orig_{}", ('a' as u8 + idx as u8) as char))).unwrap();
@@ -5581,6 +5629,80 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	writeln!(w, "\t\t}}").unwrap();
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
+
+	if borrowing {
+		// (The native type of a reference field's holder is the referent's)
+		let owned_ty = |field: &syn::Field| match field_conv(field) {
+			FieldConv::ByRef(inner) => inner.native_ty(),
+			conv => conv.native_ty(),
+		};
+		let as_native_expr = |field: &syn::Field, ident: &str| match field_conv(field) {
+			FieldConv::ByRef(_) => ident.to_owned(),
+			_ => format!("Clone::clone({})", ident),
+		};
+		writeln!(w, "/// The owned form of {}, from which the native enum (which holds references) is borrowed", e.ident).unwrap();
+		writeln!(w, "pub(crate) enum {}Owned {{", e.ident).unwrap();
+		for var in e.variants.iter() {
+			match &var.fields {
+				syn::Fields::Unit => writeln!(w, "\t{},", var.ident).unwrap(),
+				syn::Fields::Named(fields) => {
+					writeln!(w, "\t{} {{", var.ident).unwrap();
+					for field in fields.named.iter() {
+						writeln!(w, "\t\t{}: {},", field.ident.as_ref().unwrap(), owned_ty(field)).unwrap();
+					}
+					writeln!(w, "\t}},").unwrap();
+				},
+				syn::Fields::Unnamed(fields) => {
+					write!(w, "\t{}(", var.ident).unwrap();
+					for (idx, field) in fields.unnamed.iter().enumerate() {
+						if idx != 0 { write!(w, ", ").unwrap(); }
+						write!(w, "{}", owned_ty(field)).unwrap();
+					}
+					writeln!(w, "),").unwrap();
+				},
+			}
+		}
+		writeln!(w, "}}").unwrap();
+		writeln!(w, "impl {}Owned {{", e.ident).unwrap();
+		writeln!(w, "\t#[allow(unused)]").unwrap();
+		writeln!(w, "\tpub(crate) fn as_native(&self) -> {}<'_> {{", native_ty).unwrap();
+		writeln!(w, "\t\tmatch self {{").unwrap();
+		for var in e.variants.iter() {
+			match &var.fields {
+				syn::Fields::Unit => {
+					writeln!(w, "\t\t\t{}Owned::{} => {}::{},", e.ident, var.ident, native_path, var.ident).unwrap();
+				},
+				syn::Fields::Named(fields) => {
+					write!(w, "\t\t\t{}Owned::{} {{ ", e.ident, var.ident).unwrap();
+					for field in fields.named.iter() {
+						write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
+					}
+					writeln!(w, "}} => {}::{} {{", native_path, var.ident).unwrap();
+					for field in fields.named.iter() {
+						let ident = format!("{}", field.ident.as_ref().unwrap());
+						writeln!(w, "\t\t\t\t{}: {},", ident, as_native_expr(field, &ident)).unwrap();
+					}
+					writeln!(w, "\t\t\t}},").unwrap();
+				},
+				syn::Fields::Unnamed(fields) => {
+					write!(w, "\t\t\t{}Owned::{}(", e.ident, var.ident).unwrap();
+					for (idx, _) in fields.unnamed.iter().enumerate() {
+						if idx != 0 { write!(w, ", ").unwrap(); }
+						write!(w, "orig_{}", ('a' as u8 + idx as u8) as char).unwrap();
+					}
+					write!(w, ") => {}::{}(", native_path, var.ident).unwrap();
+					for (idx, field) in fields.unnamed.iter().enumerate() {
+						if idx != 0 { write!(w, ", ").unwrap(); }
+						write!(w, "{}", as_native_expr(field, &format!("orig_{}", ('a' as u8 + idx as u8) as char))).unwrap();
+					}
+					writeln!(w, "),").unwrap();
+				},
+			}
+		}
+		writeln!(w, "\t\t}}").unwrap();
+		writeln!(w, "\t}}").unwrap();
+		writeln!(w, "}}").unwrap();
+	}
 
 	write_enum_free_fns(w, e, &native_path, fallible, impl_methods, claimed_fn_names, resolver, crate_types, uniffi);
 	uniffi.current_param_substs.borrow_mut().clear();
@@ -5595,6 +5717,17 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 	// serialization support and inherent methods are exposed as {snake_case_enum}_-prefixed
 	// free functions instead.
 	let name_snake = snake_case(&format!("{}", e.ident));
+	// Reference-holding enums are converted via an owned holder bound in a prelude statement
+	// (see UniffiTypes::borrowing_enums)
+	let borrowing = uniffi.borrowing_enums.contains(native_path);
+	let native_prelude = |var: &str| if borrowing {
+		format!("\tlet owned_{} = {}.into_native_owned(){};\n", var, var, if fallible { "?" } else { "" })
+	} else { String::new() };
+	let native_expr = |var: &str| if borrowing {
+		format!("owned_{}.as_native()", var)
+	} else {
+		format!("{}.into_native(){}", var, if fallible { "?" } else { "" })
+	};
 	let impl_list = crate_types.trait_impls.get(native_path);
 	let impls_writeable = impl_list.map(|traits|
 		traits.iter().any(|t| t == SER_WRITEABLE)).unwrap_or(false);
@@ -5608,10 +5741,10 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			writeln!(w, "#[uniffi::export]").unwrap();
 			if fallible {
 				writeln!(w, "pub fn {}(obj: crate::{}) -> Result<Vec<u8>, crate::LdkError> {{", fn_name, native_path).unwrap();
-				writeln!(w, "\tOk(lightning::util::ser::Writeable::encode(&obj.into_native()?))").unwrap();
+				writeln!(w, "{}\tOk(lightning::util::ser::Writeable::encode(&{}))", native_prelude("obj"), native_expr("obj")).unwrap();
 			} else {
 				writeln!(w, "pub fn {}(obj: crate::{}) -> Vec<u8> {{", fn_name, native_path).unwrap();
-				writeln!(w, "\tlightning::util::ser::Writeable::encode(&obj.into_native())").unwrap();
+				writeln!(w, "{}\tlightning::util::ser::Writeable::encode(&{})", native_prelude("obj"), native_expr("obj")).unwrap();
 			}
 			writeln!(w, "}}").unwrap();
 		}
@@ -5694,10 +5827,10 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			writeln!(w, "#[uniffi::export]").unwrap();
 			if fallible {
 				writeln!(w, "pub fn {}(obj: crate::{}) -> Result<String, crate::LdkError> {{", fn_name, native_path).unwrap();
-				writeln!(w, "\tOk(format!(\"{{}}\", obj.into_native()?))").unwrap();
+				writeln!(w, "{}\tOk(format!(\"{{}}\", {}))", native_prelude("obj"), native_expr("obj")).unwrap();
 			} else {
 				writeln!(w, "pub fn {}(obj: crate::{}) -> String {{", fn_name, native_path).unwrap();
-				writeln!(w, "\tformat!(\"{{}}\", obj.into_native())").unwrap();
+				writeln!(w, "{}\tformat!(\"{{}}\", {})", native_prelude("obj"), native_expr("obj")).unwrap();
 			}
 			writeln!(w, "}}").unwrap();
 		}
@@ -5779,7 +5912,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		let _ = generics_str;
 		let mut first_arg = true;
 		if let Some(recv_ref) = recv_ref {
-			writeln!(w, "\tlet this_native = this.into_native(){};", if fallible { "?" } else { "" }).unwrap();
+			writeln!(w, "{}\tlet this_native = {};", native_prelude("this"), native_expr("this")).unwrap();
 			for (prelude_arg, prelude_conv) in args.iter() {
 				if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
 			}
