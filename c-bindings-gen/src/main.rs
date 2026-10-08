@@ -580,7 +580,7 @@ fn writeln_trait<'a, 'b, W: std::io::Write>(w: &mut W, t: &'a syn::ItemTrait, ty
 						write_method_var_decl_body(w, &m.sig, "\t", $type_resolver, Some(&meth_gen_types), true);
 						write!(w, "(self{}.{})(", $impl_accessor, m.sig.ident).unwrap();
 						let mut args = Vec::new();
-						write_method_call_params(&mut args, &m.sig, "\t", $type_resolver, Some(&meth_gen_types), "", true);
+						write_method_call_params(&mut args, &m.sig, "\t", $type_resolver, Some(&meth_gen_types), "", true, "");
 						w.write_all(String::from_utf8(args).unwrap().replace("self", &format!("self{}", $impl_accessor)).as_bytes()).unwrap();
 
 						writeln!(w, "\n\t}}").unwrap();
@@ -1361,7 +1361,7 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 										},
 										_ => {},
 									}
-									write_method_call_params(w, &$trait_meth.sig, "", &mut trait_resolver, Some(&meth_gen_types), &real_type, false);
+									write_method_call_params(w, &$trait_meth.sig, "", &mut trait_resolver, Some(&meth_gen_types), &real_type, false, "");
 								}
 								write!(w, "\n}}\n").unwrap();
 								if let syn::ReturnType::Type(_, rtype) = &$m.sig.output {
@@ -1658,9 +1658,16 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 									// reference instead, cloning the underlying object before calling.
 									let clone_owned_self = takes_owned_self && !is_mirrored_enum &&
 										types.crate_types.is_clonable(&format!("crate::{}", resolved_path));
-									write_method_params(w, &m.sig, &ret_type, types, Some(&meth_gen_types), false, true, clone_owned_self);
+									// Methods on mirrored enums run on a temporary native value, so
+									// returned references are cloned into owned values
+									let owned_ret = if is_mirrored_enum { owned_ret_sig(&m.sig) } else { None };
+									let (sig, ret_suffix): (&syn::Signature, &str) = match &owned_ret {
+										Some((owned_sig, suffix)) => (owned_sig, suffix),
+										None => (&m.sig, ""),
+									};
+									write_method_params(w, sig, &ret_type, types, Some(&meth_gen_types), false, true, clone_owned_self);
 									write!(w, " {{\n\t").unwrap();
-									write_method_var_decl_body(w, &m.sig, "", types, Some(&meth_gen_types), false);
+									write_method_var_decl_body(w, sig, "", types, Some(&meth_gen_types), false);
 									if !takes_mut_self && !takes_self {
 										write!(w, "{}::{}(", resolved_path, m.sig.ident).unwrap();
 									} else {
@@ -1680,7 +1687,7 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 											unimplemented!();
 										}
 									}
-									write_method_call_params(w, &m.sig, "", types, Some(&meth_gen_types), &ret_type, false);
+									write_method_call_params(w, sig, "", types, Some(&meth_gen_types), &ret_type, false, ret_suffix);
 									writeln!(w, "\n}}\n").unwrap();
 								}
 							},
@@ -2246,7 +2253,7 @@ fn writeln_fn<'a, 'b, W: std::io::Write>(w: &mut W, f: &'a syn::ItemFn, types: &
 	}
 	write!(w, "(").unwrap();
 
-	write_method_call_params(w, &f.sig, "", types, Some(&gen_types), "", false);
+	write_method_call_params(w, &f.sig, "", types, Some(&gen_types), "", false, "");
 	writeln!(w, "\n}}\n").unwrap();
 }
 
@@ -2602,6 +2609,32 @@ fn walk_ast_second_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 			}
 		}
 	}
+}
+
+/// For methods on mirrored enums (which are called on a temporary native value), returns the
+/// signature with a reference return type (`&T`, `Option<&T>`, `&[T]`) replaced by its owned
+/// form, and the suffix cloning the returned reference into that form.
+fn owned_ret_sig(sig: &syn::Signature) -> Option<(syn::Signature, &'static str)> {
+	let rtype = if let syn::ReturnType::Type(_, ty) = &sig.output { &**ty } else { return None };
+	let (new_ty, suffix): (syn::Type, &'static str) = match rtype {
+		syn::Type::Reference(r) if r.mutability.is_none() => match &*r.elem {
+			syn::Type::Slice(sl) => { let elem = &sl.elem; (parse_quote!(Vec<#elem>), ".to_vec()") },
+			elem => (elem.clone(), ".clone()"),
+		},
+		syn::Type::Path(p) if p.qself.is_none() && p.path.segments.len() == 1 && format!("{}", p.path.segments[0].ident) == "Option" => {
+			if let syn::PathArguments::AngleBracketed(args) = &p.path.segments[0].arguments {
+				if let Some(syn::GenericArgument::Type(syn::Type::Reference(r))) = args.args.first() {
+					if r.mutability.is_some() { return None; }
+					let elem = &r.elem;
+					(parse_quote!(Option<#elem>), ".cloned()")
+				} else { return None; }
+			} else { return None; }
+		},
+		_ => return None,
+	};
+	let mut new_sig = sig.clone();
+	new_sig.output = syn::ReturnType::Type(Default::default(), Box::new(new_ty));
+	Some((new_sig, suffix))
 }
 
 fn bound_is_clone(bound: &syn::TypeParamBound) -> bool {

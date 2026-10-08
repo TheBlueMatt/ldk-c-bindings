@@ -742,7 +742,10 @@ pub fn write_method_var_decl_body<W: std::io::Write>(w: &mut W, sig: &syn::Signa
 ///
 /// The return value is expected to be bound to a variable named `ret` which is available after a
 /// method-call-ending semicolon.
-pub fn write_method_call_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, extra_indent: &str, types: &TypeResolver, generics: Option<&GenericTypes>, this_type: &str, to_c: bool) {
+/// `ret_suffix` is appended to the native call expression (eg `.clone()` for methods on
+/// mirrored enums whose reference return would otherwise borrow a temporary, see
+/// owned_ret_sig).
+pub fn write_method_call_params<W: std::io::Write>(w: &mut W, sig: &syn::Signature, extra_indent: &str, types: &TypeResolver, generics: Option<&GenericTypes>, this_type: &str, to_c: bool, ret_suffix: &str) {
 	let mut first_arg = true;
 	let mut num_unused = 0;
 	let borrowed_args = if to_c { std::collections::HashSet::new() } else { args_borrowed_by_return(sig) };
@@ -821,7 +824,7 @@ pub fn write_method_call_params<W: std::io::Write>(w: &mut W, sig: &syn::Signatu
 			}
 		}
 	}
-	write!(w, ")").unwrap();
+	write!(w, "){}", ret_suffix).unwrap();
 	match &sig.output {
 		syn::ReturnType::Type(_, rtype) => {
 			write!(w, ";\n\t{}", extra_indent).unwrap();
