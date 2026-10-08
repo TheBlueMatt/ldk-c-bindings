@@ -1179,7 +1179,7 @@ impl ChannelManager {
 	///
 	/// [timer tick]: Self::timer_tick_occurred
 	pub fn send_payment_for_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.send_payment_for_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()));
+		let mut ret = self.inner.send_payment_for_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -1503,7 +1503,7 @@ impl ChannelManager {
 	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
 	/// [`APIMisuseError`]: APIError::APIMisuseError
 	pub fn update_partial_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config_update: std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_partial_channel_config(&counterparty_node_id, channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &*config_update.inner.read().unwrap());
+		let mut ret = self.inner.update_partial_channel_config(&counterparty_node_id, &channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], &*config_update.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -1532,7 +1532,7 @@ impl ChannelManager {
 	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
 	/// [`APIMisuseError`]: APIError::APIMisuseError
 	pub fn update_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config: std::sync::Arc<crate::lightning::util::config::ChannelConfig>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.update_channel_config(&counterparty_node_id, channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &*config.inner.read().unwrap());
+		let mut ret = self.inner.update_channel_config(&counterparty_node_id, &channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], &*config.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -2442,7 +2442,7 @@ use crate::lightning::events::EventsProvider;
 #[uniffi::export]
 impl EventsProvider for ChannelManager {
 	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>) {
-		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler }));
+		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, crate::lightning::events::EventHandlerAdapter { inner: handler });
 		ret
 	}
 }

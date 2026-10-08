@@ -347,7 +347,7 @@ impl FundingContribution {
 	pub fn reserved_inputs(&self) -> Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.reserved_inputs();
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(inner_ret) })).collect()
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Returns the outputs this contribution reserved for itself, including any change output:
 	/// those included in it other than any inherited from a splice attempt that remains pending.
@@ -358,7 +358,7 @@ impl FundingContribution {
 	pub fn reserved_outputs(&self) -> Vec<bitcoin::transaction::TxOut> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.reserved_outputs();
-		ret.into_iter().map(|inner_ret| inner_ret).collect()
+		ret.map(|inner_val| Clone::clone(inner_val)).collect()
 	}
 	/// Returns the fee rate used to select `inputs` (the minimum feerate).
 	pub fn feerate(&self) -> bitcoin::FeeRate {

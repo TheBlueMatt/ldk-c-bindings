@@ -133,6 +133,34 @@ pub struct PersistAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Persist>,
 }
+/// Transparent view through which [`PersistAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct PersistAdapterRef(PersistAdapter);
+impl core::ops::Deref for PersistAdapter {
+	type Target = PersistAdapterRef;
+	fn deref(&self) -> &PersistAdapterRef {
+		// SAFETY: PersistAdapterRef is a repr(transparent) wrapper around PersistAdapter
+		unsafe { &*(self as *const PersistAdapter as *const PersistAdapterRef) }
+	}
+}
+impl Clone for PersistAdapterRef {
+	fn clone(&self) -> Self { PersistAdapterRef(self.0.clone()) }
+}
+impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for PersistAdapterRef {
+	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = self.0.inner.persist_new_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
+		ret.into_native()
+	}
+	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = self.0.inner.update_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), monitor_update.map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
+		ret.into_native()
+	}
+	fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
+		let mut ret = self.0.inner.archive_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name));
+		ret
+	}
+}
 impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for PersistAdapter {
 	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
 		let mut ret = self.inner.persist_new_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
@@ -167,7 +195,7 @@ impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::Ecds
 #[derive(uniffi::Object)]
 pub struct ChainMonitor {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, crate::lightning::sign::EntropySourceAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>,
 }
 #[uniffi::export]
 impl ChainMonitor {
@@ -196,7 +224,7 @@ impl ChainMonitor {
 	/// (documentation truncated - see the rust-lightning documentation)
 	#[uniffi::constructor]
 	pub fn new(chain_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, feeest: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, persister: std::sync::Arc<dyn crate::lightning::chain::chainmonitor::Persist>, _entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>, deferred: bool) -> Self {
-		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, std::sync::Arc<crate::lightning::chain::chainmonitor::PersistAdapter>, crate::lightning::sign::EntropySourceAdapter>>::new(chain_source.map(|inner_arg| crate::lightning::chain::FilterAdapter { inner: inner_arg }), crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }, std::sync::Arc::new(crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }), crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }, { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, deferred);
+		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::new(chain_source.map(|inner_arg| crate::lightning::chain::FilterAdapter { inner: inner_arg }), crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }, crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }, crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }, { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, deferred);
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Gets the balances in the contained [`ChannelMonitor`]s which are claimable on-chain or
@@ -453,7 +481,7 @@ use crate::lightning::events::EventsProvider;
 #[uniffi::export]
 impl EventsProvider for ChainMonitor {
 	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>) {
-		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler }));
+		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, crate::lightning::events::EventHandlerAdapter { inner: handler });
 		ret
 	}
 }

@@ -69,6 +69,22 @@ impl Direction {
 	}
 }
 
+/// Returns the [`NodeId`] from the inputs corresponding to the direction.
+#[uniffi::export]
+pub fn direction_select_node_id(this: crate::lightning::blinded_path::Direction, node_a: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, node_b: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+	let this_native = this.into_native();
+	let mut ret = lightning::blinded_path::Direction::select_node_id(&this_native, { let inner_lock = node_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = node_b.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(ret) })
+}
+
+/// Returns the [`PublicKey`] from the inputs corresponding to the direction.
+#[uniffi::export]
+pub fn direction_select_pubkey(this: crate::lightning::blinded_path::Direction, node_a: bitcoin::secp256k1::PublicKey, node_b: bitcoin::secp256k1::PublicKey) -> bitcoin::secp256k1::PublicKey {
+	let this_native = this.into_native();
+	let mut ret = lightning::blinded_path::Direction::select_pubkey(&this_native, &node_a, &node_b);
+	Clone::clone(ret)
+}
+
 /// An interface for looking up the node id of a channel counterparty for the purpose of forwarding
 /// an [`OnionMessage`].
 ///
@@ -91,9 +107,23 @@ pub struct NodeIdLookUpAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn NodeIdLookUp>,
 }
-impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpAdapter {
+/// Transparent view through which [`NodeIdLookUpAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct NodeIdLookUpAdapterRef(NodeIdLookUpAdapter);
+impl core::ops::Deref for NodeIdLookUpAdapter {
+	type Target = NodeIdLookUpAdapterRef;
+	fn deref(&self) -> &NodeIdLookUpAdapterRef {
+		// SAFETY: NodeIdLookUpAdapterRef is a repr(transparent) wrapper around NodeIdLookUpAdapter
+		unsafe { &*(self as *const NodeIdLookUpAdapter as *const NodeIdLookUpAdapterRef) }
+	}
+}
+impl Clone for NodeIdLookUpAdapterRef {
+	fn clone(&self) -> Self { NodeIdLookUpAdapterRef(self.0.clone()) }
+}
+impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpAdapterRef {
 	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = self.inner.next_node_id(short_channel_id);
+		let mut ret = self.0.inner.next_node_id(short_channel_id);
 		ret.map(|inner_arg| inner_arg)
 	}
 }

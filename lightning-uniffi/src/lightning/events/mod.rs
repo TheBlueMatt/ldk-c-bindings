@@ -2126,6 +2126,29 @@ pub struct EventHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn EventHandler>,
 }
+/// Transparent view through which [`EventHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct EventHandlerAdapterRef(EventHandlerAdapter);
+impl core::ops::Deref for EventHandlerAdapter {
+	type Target = EventHandlerAdapterRef;
+	fn deref(&self) -> &EventHandlerAdapterRef {
+		// SAFETY: EventHandlerAdapterRef is a repr(transparent) wrapper around EventHandlerAdapter
+		unsafe { &*(self as *const EventHandlerAdapter as *const EventHandlerAdapterRef) }
+	}
+}
+impl Clone for EventHandlerAdapterRef {
+	fn clone(&self) -> Self { EventHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::events::EventHandler for EventHandlerAdapterRef {
+	fn handle_event(&self, event: lightning::events::Event) -> Result<(), lightning::events::ReplayEvent> {
+		let mut ret = self.0.inner.handle_event(crate::lightning::events::Event::from_native(&event));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(lightning::events::ReplayEvent()),
+		}
+	}
+}
 impl lightning::events::EventHandler for EventHandlerAdapter {
 	fn handle_event(&self, event: lightning::events::Event) -> Result<(), lightning::events::ReplayEvent> {
 		let mut ret = self.inner.handle_event(crate::lightning::events::Event::from_native(&event));

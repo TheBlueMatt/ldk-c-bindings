@@ -63,6 +63,22 @@ pub fn paid_bolt12_invoice_read(ser: Vec<u8>) -> Result<crate::lightning::offers
 	}
 }
 
+/// Returns the [`Bolt12Invoice`] if the payment was for a standard BOLT 12 invoice.
+#[uniffi::export]
+pub fn paid_bolt12_invoice_bolt12_invoice(this: crate::lightning::offers::payer_proof::PaidBolt12Invoice) -> Option<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::payer_proof::PaidBolt12Invoice::bolt12_invoice(&this_native);
+	ret.map(|inner_val| std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+}
+
+/// Returns the [`StaticInvoice`] if the payment was for an async payment.
+#[uniffi::export]
+pub fn paid_bolt12_invoice_static_invoice(this: crate::lightning::offers::payer_proof::PaidBolt12Invoice) -> Option<std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::payer_proof::PaidBolt12Invoice::static_invoice(&this_native);
+	ret.map(|inner_val| std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+}
+
 /// Error when building or verifying a payer proof.
 #[derive(Clone, uniffi::Enum)]
 pub enum PayerProofError {

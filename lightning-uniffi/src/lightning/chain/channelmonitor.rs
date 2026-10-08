@@ -658,7 +658,7 @@ impl ChannelMonitor {
 	/// [`SpendableOutputs`]: crate::events::Event::SpendableOutputs
 	/// [`BumpTransaction`]: crate::events::Event::BumpTransaction
 	pub fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.process_pending_events(&(std::sync::Arc::new(crate::lightning::events::EventHandlerAdapter { inner: handler })), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+		let mut ret = self.inner.process_pending_events(&(crate::lightning::events::EventHandlerAdapter { inner: handler }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

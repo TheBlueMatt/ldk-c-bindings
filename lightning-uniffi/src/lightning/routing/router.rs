@@ -78,16 +78,30 @@ pub struct RouterAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Router>,
 }
-impl lightning::routing::router::Router for RouterAdapter {
+/// Transparent view through which [`RouterAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct RouterAdapterRef(RouterAdapter);
+impl core::ops::Deref for RouterAdapter {
+	type Target = RouterAdapterRef;
+	fn deref(&self) -> &RouterAdapterRef {
+		// SAFETY: RouterAdapterRef is a repr(transparent) wrapper around RouterAdapter
+		unsafe { &*(self as *const RouterAdapter as *const RouterAdapterRef) }
+	}
+}
+impl Clone for RouterAdapterRef {
+	fn clone(&self) -> Self { RouterAdapterRef(self.0.clone()) }
+}
+impl lightning::routing::router::Router for RouterAdapterRef {
 	fn find_route(&self, payer: &bitcoin::secp256k1::PublicKey, route_params: &lightning::routing::router::RouteParameters, first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, inflight_htlcs: lightning::routing::router::InFlightHtlcs) -> Result<lightning::routing::router::Route, &'static str> {
-		let mut ret = self.inner.find_route(Clone::clone(payer), std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: std::sync::RwLock::new(Clone::clone(route_params)) }), first_hops.map(|slice_val| slice_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(Clone::clone((*inner_val))) })).collect()), std::sync::Arc::new(crate::lightning::routing::router::InFlightHtlcs { inner: std::sync::RwLock::new(inflight_htlcs) }));
+		let mut ret = self.0.inner.find_route(Clone::clone(payer), std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: std::sync::RwLock::new(Clone::clone(route_params)) }), first_hops.map(|slice_val| slice_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(Clone::clone((*inner_val))) })).collect()), std::sync::Arc::new(crate::lightning::routing::router::InFlightHtlcs { inner: std::sync::RwLock::new(inflight_htlcs) }));
 		match ret {
 			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			Err(e) => Err(Box::leak(format!("{}", e).into_boxed_str())),
 		}
 	}
 	fn create_blinded_payment_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: lightning::sign::ReceiveAuthKey, first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, tlvs: lightning::blinded_path::payment::ReceiveTlvs, amount_msats: Option<u64>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
-		let mut ret = self.inner.create_blinded_payment_paths(recipient, std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(local_node_receive_key) }), first_hops.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(inner_ret) })).collect(), std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: std::sync::RwLock::new(tlvs) }), amount_msats.map(|inner_ret| inner_ret));
+		let mut ret = self.0.inner.create_blinded_payment_paths(recipient, std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(local_node_receive_key) }), first_hops.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(inner_ret) })).collect(), std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: std::sync::RwLock::new(tlvs) }), amount_msats.map(|inner_ret| inner_ret));
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
 			Err(_) => Err(()),

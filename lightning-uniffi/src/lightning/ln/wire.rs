@@ -29,10 +29,24 @@ pub struct CustomMessageReaderAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn CustomMessageReader>,
 }
-impl lightning::ln::wire::CustomMessageReader for CustomMessageReaderAdapter {
+/// Transparent view through which [`CustomMessageReaderAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct CustomMessageReaderAdapterRef(CustomMessageReaderAdapter);
+impl core::ops::Deref for CustomMessageReaderAdapter {
+	type Target = CustomMessageReaderAdapterRef;
+	fn deref(&self) -> &CustomMessageReaderAdapterRef {
+		// SAFETY: CustomMessageReaderAdapterRef is a repr(transparent) wrapper around CustomMessageReaderAdapter
+		unsafe { &*(self as *const CustomMessageReaderAdapter as *const CustomMessageReaderAdapterRef) }
+	}
+}
+impl Clone for CustomMessageReaderAdapterRef {
+	fn clone(&self) -> Self { CustomMessageReaderAdapterRef(self.0.clone()) }
+}
+impl lightning::ln::wire::CustomMessageReader for CustomMessageReaderAdapterRef {
 	type CustomMessage = crate::lightning::ln::wire::TypeAdapter;
 	fn read<R: lightning::util::ser::LengthLimitedRead>(&self, message_type: u16, buffer: &mut R) -> Result<Option<crate::lightning::ln::wire::TypeAdapter>, lightning::ln::msgs::DecodeError> {
-		let mut ret = self.inner.read(message_type, { let mut buf = Vec::new(); let _ = buffer.read_to_limit(&mut buf, u64::MAX); buf });
+		let mut ret = self.0.inner.read(message_type, { let mut buf = Vec::new(); let _ = buffer.read_to_limit(&mut buf, u64::MAX); buf });
 		match ret {
 			Ok(res) => Ok(res.map(|inner_arg| crate::lightning::ln::wire::TypeAdapter { inner: inner_arg })),
 			Err(e) => Err({ let _ = e; lightning::ln::msgs::DecodeError::InvalidValue }),
@@ -58,9 +72,39 @@ pub struct TypeAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Type>,
 }
+/// Transparent view through which [`TypeAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct TypeAdapterRef(TypeAdapter);
+impl core::ops::Deref for TypeAdapter {
+	type Target = TypeAdapterRef;
+	fn deref(&self) -> &TypeAdapterRef {
+		// SAFETY: TypeAdapterRef is a repr(transparent) wrapper around TypeAdapter
+		unsafe { &*(self as *const TypeAdapter as *const TypeAdapterRef) }
+	}
+}
+impl Clone for TypeAdapterRef {
+	fn clone(&self) -> Self { TypeAdapterRef(self.0.clone()) }
+}
 impl core::fmt::Debug for TypeAdapter {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str("TypeAdapter")
+	}
+}
+impl core::fmt::Debug for TypeAdapterRef {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str("TypeAdapter")
+	}
+}
+impl lightning::ln::wire::Type for TypeAdapterRef {
+	fn type_id(&self) -> u16 {
+		let mut ret = self.0.inner.type_id();
+		ret
+	}
+}
+impl lightning::util::ser::Writeable for TypeAdapterRef {
+	fn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {
+		w.write_all(&self.0.inner.write())
 	}
 }
 impl lightning::ln::wire::Type for TypeAdapter {

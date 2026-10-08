@@ -142,6 +142,30 @@ pub struct ListenAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Listen>,
 }
+/// Transparent view through which [`ListenAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct ListenAdapterRef(ListenAdapter);
+impl core::ops::Deref for ListenAdapter {
+	type Target = ListenAdapterRef;
+	fn deref(&self) -> &ListenAdapterRef {
+		// SAFETY: ListenAdapterRef is a repr(transparent) wrapper around ListenAdapter
+		unsafe { &*(self as *const ListenAdapter as *const ListenAdapterRef) }
+	}
+}
+impl Clone for ListenAdapterRef {
+	fn clone(&self) -> Self { ListenAdapterRef(self.0.clone()) }
+}
+impl lightning::chain::Listen for ListenAdapterRef {
+	fn filtered_block_connected(&self, header: &bitcoin::block::Header, txdata: &[(usize, &bitcoin::transaction::Transaction)], height: u32) {
+		let mut ret = self.0.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
+		ret
+	}
+	fn blocks_disconnected(&self, fork_point_block: lightning::chain::BlockLocator) {
+		let mut ret = self.0.inner.blocks_disconnected(std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(fork_point_block) }));
+		ret
+	}
+}
 impl lightning::chain::Listen for ListenAdapter {
 	fn filtered_block_connected(&self, header: &bitcoin::block::Header, txdata: &[(usize, &bitcoin::transaction::Transaction)], height: u32) {
 		let mut ret = self.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
@@ -246,6 +270,38 @@ pub trait Confirm: Send + Sync {
 pub struct ConfirmAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Confirm>,
+}
+/// Transparent view through which [`ConfirmAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct ConfirmAdapterRef(ConfirmAdapter);
+impl core::ops::Deref for ConfirmAdapter {
+	type Target = ConfirmAdapterRef;
+	fn deref(&self) -> &ConfirmAdapterRef {
+		// SAFETY: ConfirmAdapterRef is a repr(transparent) wrapper around ConfirmAdapter
+		unsafe { &*(self as *const ConfirmAdapter as *const ConfirmAdapterRef) }
+	}
+}
+impl Clone for ConfirmAdapterRef {
+	fn clone(&self) -> Self { ConfirmAdapterRef(self.0.clone()) }
+}
+impl lightning::chain::Confirm for ConfirmAdapterRef {
+	fn transactions_confirmed(&self, header: &bitcoin::block::Header, txdata: &[(usize, &bitcoin::transaction::Transaction)], height: u32) {
+		let mut ret = self.0.inner.transactions_confirmed(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
+		ret
+	}
+	fn transaction_unconfirmed(&self, txid: &bitcoin::hash_types::Txid) {
+		let mut ret = self.0.inner.transaction_unconfirmed(Clone::clone(txid));
+		ret
+	}
+	fn best_block_updated(&self, header: &bitcoin::block::Header, height: u32) {
+		let mut ret = self.0.inner.best_block_updated(Clone::clone(header), height);
+		ret
+	}
+	fn get_relevant_txids(&self) -> Vec<(bitcoin::hash_types::Txid, u32, Option<bitcoin::hash_types::BlockHash>)> {
+		let mut ret = self.0.inner.get_relevant_txids();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b, tuple_conv_val.c.map(|inner_arg| inner_arg)) }).collect()
+	}
 }
 impl lightning::chain::Confirm for ConfirmAdapter {
 	fn transactions_confirmed(&self, header: &bitcoin::block::Header, txdata: &[(usize, &bitcoin::transaction::Transaction)], height: u32) {
@@ -411,20 +467,34 @@ pub struct WatchAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Watch>,
 }
-impl lightning::chain::Watch<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for WatchAdapter {
+/// Transparent view through which [`WatchAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct WatchAdapterRef(WatchAdapter);
+impl core::ops::Deref for WatchAdapter {
+	type Target = WatchAdapterRef;
+	fn deref(&self) -> &WatchAdapterRef {
+		// SAFETY: WatchAdapterRef is a repr(transparent) wrapper around WatchAdapter
+		unsafe { &*(self as *const WatchAdapter as *const WatchAdapterRef) }
+	}
+}
+impl Clone for WatchAdapterRef {
+	fn clone(&self) -> Self { WatchAdapterRef(self.0.clone()) }
+}
+impl lightning::chain::Watch<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for WatchAdapterRef {
 	fn watch_channel(&self, channel_id: lightning::ln::types::ChannelId, monitor: lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> Result<lightning::chain::ChannelMonitorUpdateStatus, ()> {
-		let mut ret = self.inner.watch_channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(monitor) }));
+		let mut ret = self.0.inner.watch_channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(monitor) }));
 		match ret {
 			Ok(res) => Ok(res.into_native()),
 			Err(_) => Err(()),
 		}
 	}
 	fn update_channel(&self, channel_id: lightning::ln::types::ChannelId, update: &lightning::chain::channelmonitor::ChannelMonitorUpdate) -> lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = self.inner.update_channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: std::sync::RwLock::new(Clone::clone(update)) }));
+		let mut ret = self.0.inner.update_channel(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: std::sync::RwLock::new(Clone::clone(update)) }));
 		ret.into_native()
 	}
 	fn release_pending_monitor_events(&self) -> Vec<(lightning::chain::transaction::OutPoint, lightning::ln::types::ChannelId, Vec<lightning::chain::channelmonitor::MonitorEvent>, bitcoin::secp256k1::PublicKey)> {
-		let mut ret = self.inner.release_pending_monitor_events();
+		let mut ret = self.0.inner.release_pending_monitor_events();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.c.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), tuple_conv_val.d) }).collect()
 	}
 }
@@ -478,13 +548,27 @@ pub struct FilterAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Filter>,
 }
-impl lightning::chain::Filter for FilterAdapter {
+/// Transparent view through which [`FilterAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct FilterAdapterRef(FilterAdapter);
+impl core::ops::Deref for FilterAdapter {
+	type Target = FilterAdapterRef;
+	fn deref(&self) -> &FilterAdapterRef {
+		// SAFETY: FilterAdapterRef is a repr(transparent) wrapper around FilterAdapter
+		unsafe { &*(self as *const FilterAdapter as *const FilterAdapterRef) }
+	}
+}
+impl Clone for FilterAdapterRef {
+	fn clone(&self) -> Self { FilterAdapterRef(self.0.clone()) }
+}
+impl lightning::chain::Filter for FilterAdapterRef {
 	fn register_tx(&self, txid: &bitcoin::hash_types::Txid, script_pubkey: &bitcoin::script::Script) {
-		let mut ret = self.inner.register_tx(Clone::clone(txid), script_pubkey.to_owned());
+		let mut ret = self.0.inner.register_tx(Clone::clone(txid), script_pubkey.to_owned());
 		ret
 	}
 	fn register_output(&self, output: lightning::chain::WatchedOutput) {
-		let mut ret = self.inner.register_output(std::sync::Arc::new(crate::lightning::chain::WatchedOutput { inner: std::sync::RwLock::new(output) }));
+		let mut ret = self.0.inner.register_output(std::sync::Arc::new(crate::lightning::chain::WatchedOutput { inner: std::sync::RwLock::new(output) }));
 		ret
 	}
 }

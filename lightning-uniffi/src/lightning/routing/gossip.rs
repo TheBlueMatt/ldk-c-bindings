@@ -1029,7 +1029,7 @@ pub fn node_announcement_info_read(ser: Vec<u8>) -> Result<crate::lightning::rou
 pub fn node_announcement_info_features(this: crate::lightning::routing::gossip::NodeAnnouncementInfo) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
 	let this_native = this.into_native();
 	let mut ret = lightning::routing::gossip::NodeAnnouncementInfo::features(&this_native);
-	std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 }
 
 /// When the last known update to the node state was issued.
@@ -1057,7 +1057,7 @@ pub fn node_announcement_info_rgb(this: crate::lightning::routing::gossip::NodeA
 pub fn node_announcement_info_alias(this: crate::lightning::routing::gossip::NodeAnnouncementInfo) -> std::sync::Arc<crate::lightning::routing::gossip::NodeAlias> {
 	let this_native = this.into_native();
 	let mut ret = lightning::routing::gossip::NodeAnnouncementInfo::alias(&this_native);
-	std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: std::sync::RwLock::new(ret) })
+	std::sync::Arc::new(crate::lightning::routing::gossip::NodeAlias { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 }
 
 /// Internet-level addresses via which one can connect to the node
@@ -1065,7 +1065,7 @@ pub fn node_announcement_info_alias(this: crate::lightning::routing::gossip::Nod
 pub fn node_announcement_info_addresses(this: crate::lightning::routing::gossip::NodeAnnouncementInfo) -> Vec<crate::lightning::ln::msgs::SocketAddress> {
 	let this_native = this.into_native();
 	let mut ret = lightning::routing::gossip::NodeAnnouncementInfo::addresses(&this_native);
-	ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::SocketAddress::from_native(&inner_ret)).collect()
+	ret.iter().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val)).collect()
 }
 
 /// An initial announcement of the node
@@ -1075,7 +1075,7 @@ pub fn node_announcement_info_addresses(this: crate::lightning::routing::gossip:
 pub fn node_announcement_info_announcement_message(this: crate::lightning::routing::gossip::NodeAnnouncementInfo) -> Option<std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>> {
 	let this_native = this.into_native();
 	let mut ret = lightning::routing::gossip::NodeAnnouncementInfo::announcement_message(&this_native);
-	ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(inner_ret) }))
+	ret.map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 }
 
 /// A user-defined name for a node, which may be used when displaying the node in a graph.

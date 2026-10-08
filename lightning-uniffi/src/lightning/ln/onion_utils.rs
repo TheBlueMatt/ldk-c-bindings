@@ -305,6 +305,18 @@ pub fn local_htlc_failure_reason_from_u16(value: u16) -> crate::lightning::ln::o
 	crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(&lightning::ln::onion_utils::LocalHTLCFailureReason::from(value))
 }
 
+/// Build a payment onion, returning the first hop msat and cltv values as well.
+///
+/// `cur_block_height` should be set to the best known block height + 1.
+#[uniffi::export]
+pub fn create_payment_onion(path: std::sync::Arc<crate::lightning::routing::router::Path>, session_priv: bitcoin::secp256k1::SecretKey, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, cur_block_height: u32, payment_hash: lightning_types::payment::PaymentHash, keysend_preimage: Option<lightning_types::payment::PaymentPreimage>, invoice_request: Option<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>>, prng_seed: Vec<u8>) -> Result<crate::tuples::TupleOnionPacketU64U32, crate::LdkError> {
+	let mut ret = lightning::ln::onion_utils::create_payment_onion(&bitcoin::secp256k1::global::SECP256K1, &*path.inner.read().unwrap(), &session_priv, &*recipient_onion.inner.read().unwrap(), cur_block_height, &payment_hash, &(keysend_preimage.map(|inner_arg| inner_arg)), invoice_request.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).as_ref(), prng_seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+	match ret {
+		Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TupleOnionPacketU64U32 { a: std::sync::Arc::new(crate::lightning::ln::msgs::OnionPacket { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, c: orig_c, } }),
+		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+	}
+}
+
 /// Attribution data allows the sender of an HTLC to identify which hop failed an HTLC robustly,
 /// preventing earlier hops from corrupting the HTLC failure information (or at least allowing the
 /// sender to identify the earliest hop which corrupted HTLC failure information).

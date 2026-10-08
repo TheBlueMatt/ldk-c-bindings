@@ -75,6 +75,42 @@ pub struct ScoreUpdateAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn ScoreUpdate>,
 }
+/// Transparent view through which [`ScoreUpdateAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct ScoreUpdateAdapterRef(ScoreUpdateAdapter);
+impl core::ops::Deref for ScoreUpdateAdapter {
+	type Target = ScoreUpdateAdapterRef;
+	fn deref(&self) -> &ScoreUpdateAdapterRef {
+		// SAFETY: ScoreUpdateAdapterRef is a repr(transparent) wrapper around ScoreUpdateAdapter
+		unsafe { &*(self as *const ScoreUpdateAdapter as *const ScoreUpdateAdapterRef) }
+	}
+}
+impl Clone for ScoreUpdateAdapterRef {
+	fn clone(&self) -> Self { ScoreUpdateAdapterRef(self.0.clone()) }
+}
+impl lightning::routing::scoring::ScoreUpdate for ScoreUpdateAdapterRef {
+	fn payment_path_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.payment_path_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn payment_path_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.payment_path_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn probe_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.probe_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn probe_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.probe_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn time_passed(&mut self, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.time_passed(duration_since_epoch);
+		ret
+	}
+}
 impl lightning::routing::scoring::ScoreUpdate for ScoreUpdateAdapter {
 	fn payment_path_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
 		let mut ret = self.inner.payment_path_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);

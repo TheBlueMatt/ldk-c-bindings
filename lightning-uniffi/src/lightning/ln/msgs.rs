@@ -4069,19 +4069,35 @@ impl UnsignedGossipMessage {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::ln::msgs::UnsignedGossipMessage) -> Self {
 		match native {
-			lightning::ln::msgs::UnsignedGossipMessage::ChannelAnnouncement(orig_a, ..) => UnsignedGossipMessage::ChannelAnnouncement(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::ln::msgs::UnsignedGossipMessage::ChannelUpdate(orig_a, ..) => UnsignedGossipMessage::ChannelUpdate(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::ln::msgs::UnsignedGossipMessage::NodeAnnouncement(orig_a, ..) => UnsignedGossipMessage::NodeAnnouncement(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::ln::msgs::UnsignedGossipMessage::ChannelAnnouncement(orig_a, ..) => UnsignedGossipMessage::ChannelAnnouncement(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone((*orig_a))) })),
+			lightning::ln::msgs::UnsignedGossipMessage::ChannelUpdate(orig_a, ..) => UnsignedGossipMessage::ChannelUpdate(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelUpdate { inner: std::sync::RwLock::new(Clone::clone((*orig_a))) })),
+			lightning::ln::msgs::UnsignedGossipMessage::NodeAnnouncement(orig_a, ..) => UnsignedGossipMessage::NodeAnnouncement(std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedNodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone((*orig_a))) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of UnsignedGossipMessage are mapped"),
 		}
 	}
 	#[allow(unused)]
-	pub(crate) fn into_native(self) -> lightning::ln::msgs::UnsignedGossipMessage {
+	pub(crate) fn into_native_owned(self) -> UnsignedGossipMessageOwned {
 		match self {
-			UnsignedGossipMessage::ChannelAnnouncement(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::ChannelAnnouncement({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			UnsignedGossipMessage::ChannelUpdate(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::ChannelUpdate({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			UnsignedGossipMessage::NodeAnnouncement(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::NodeAnnouncement({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			UnsignedGossipMessage::ChannelAnnouncement(orig_a) => UnsignedGossipMessageOwned::ChannelAnnouncement({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			UnsignedGossipMessage::ChannelUpdate(orig_a) => UnsignedGossipMessageOwned::ChannelUpdate({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			UnsignedGossipMessage::NodeAnnouncement(orig_a) => UnsignedGossipMessageOwned::NodeAnnouncement({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}
+	}
+}
+/// The owned form of UnsignedGossipMessage, from which the native enum (which holds references) is borrowed
+pub(crate) enum UnsignedGossipMessageOwned {
+	ChannelAnnouncement(lightning::ln::msgs::UnsignedChannelAnnouncement),
+	ChannelUpdate(lightning::ln::msgs::UnsignedChannelUpdate),
+	NodeAnnouncement(lightning::ln::msgs::UnsignedNodeAnnouncement),
+}
+impl UnsignedGossipMessageOwned {
+	#[allow(unused)]
+	pub(crate) fn as_native(&self) -> lightning::ln::msgs::UnsignedGossipMessage<'_> {
+		match self {
+			UnsignedGossipMessageOwned::ChannelAnnouncement(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::ChannelAnnouncement(orig_a),
+			UnsignedGossipMessageOwned::ChannelUpdate(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::ChannelUpdate(orig_a),
+			UnsignedGossipMessageOwned::NodeAnnouncement(orig_a) => lightning::ln::msgs::UnsignedGossipMessage::NodeAnnouncement(orig_a),
 		}
 	}
 }
@@ -4089,7 +4105,8 @@ impl UnsignedGossipMessage {
 /// Serialize the UnsignedGossipMessage into a byte array which can be read by unsigned_gossip_message_read
 #[uniffi::export]
 pub fn unsigned_gossip_message_write(obj: crate::lightning::ln::msgs::UnsignedGossipMessage) -> Vec<u8> {
-	lightning::util::ser::Writeable::encode(&obj.into_native())
+	let owned_obj = obj.into_native_owned();
+	lightning::util::ser::Writeable::encode(&owned_obj.as_native())
 }
 
 /// The unsigned part of a [`node_announcement`] message.
@@ -5858,25 +5875,39 @@ pub struct BaseMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn BaseMessageHandler>,
 }
-impl lightning::ln::msgs::BaseMessageHandler for BaseMessageHandlerAdapter {
+/// Transparent view through which [`BaseMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct BaseMessageHandlerAdapterRef(BaseMessageHandlerAdapter);
+impl core::ops::Deref for BaseMessageHandlerAdapter {
+	type Target = BaseMessageHandlerAdapterRef;
+	fn deref(&self) -> &BaseMessageHandlerAdapterRef {
+		// SAFETY: BaseMessageHandlerAdapterRef is a repr(transparent) wrapper around BaseMessageHandlerAdapter
+		unsafe { &*(self as *const BaseMessageHandlerAdapter as *const BaseMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for BaseMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { BaseMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::ln::msgs::BaseMessageHandler for BaseMessageHandlerAdapterRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		let mut ret = self.0.inner.get_and_clear_pending_msg_events();
 		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
 	}
 	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = self.inner.peer_disconnected(their_node_id);
+		let mut ret = self.0.inner.peer_disconnected(their_node_id);
 		ret
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = self.inner.provided_node_features();
+		let mut ret = self.0.inner.provided_node_features();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = self.inner.provided_init_features(their_node_id);
+		let mut ret = self.0.inner.provided_init_features(their_node_id);
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
-		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
@@ -6008,182 +6039,196 @@ pub struct ChannelMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn ChannelMessageHandler>,
 }
-impl lightning::ln::msgs::BaseMessageHandler for ChannelMessageHandlerAdapter {
+/// Transparent view through which [`ChannelMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct ChannelMessageHandlerAdapterRef(ChannelMessageHandlerAdapter);
+impl core::ops::Deref for ChannelMessageHandlerAdapter {
+	type Target = ChannelMessageHandlerAdapterRef;
+	fn deref(&self) -> &ChannelMessageHandlerAdapterRef {
+		// SAFETY: ChannelMessageHandlerAdapterRef is a repr(transparent) wrapper around ChannelMessageHandlerAdapter
+		unsafe { &*(self as *const ChannelMessageHandlerAdapter as *const ChannelMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for ChannelMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { ChannelMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::ln::msgs::BaseMessageHandler for ChannelMessageHandlerAdapterRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		let mut ret = self.0.inner.get_and_clear_pending_msg_events();
 		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
 	}
 	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = self.inner.peer_disconnected(their_node_id);
+		let mut ret = self.0.inner.peer_disconnected(their_node_id);
 		ret
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = self.inner.provided_node_features();
+		let mut ret = self.0.inner.provided_node_features();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = self.inner.provided_init_features(their_node_id);
+		let mut ret = self.0.inner.provided_init_features(their_node_id);
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
-		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
 		}
 	}
 }
-impl lightning::ln::msgs::ChannelMessageHandler for ChannelMessageHandlerAdapter {
+impl lightning::ln::msgs::ChannelMessageHandler for ChannelMessageHandlerAdapterRef {
 	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::OpenChannel) {
-		let mut ret = self.inner.handle_open_channel(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_open_channel(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_open_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::OpenChannelV2) {
-		let mut ret = self.inner.handle_open_channel_v2(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_open_channel_v2(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OpenChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_accept_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::AcceptChannel) {
-		let mut ret = self.inner.handle_accept_channel(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_accept_channel(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannel { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_accept_channel_v2(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::AcceptChannelV2) {
-		let mut ret = self.inner.handle_accept_channel_v2(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_accept_channel_v2(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AcceptChannelV2 { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_funding_created(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::FundingCreated) {
-		let mut ret = self.inner.handle_funding_created(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::FundingCreated { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_funding_created(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::FundingCreated { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_funding_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::FundingSigned) {
-		let mut ret = self.inner.handle_funding_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::FundingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_funding_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::FundingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_channel_ready(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ChannelReady) {
-		let mut ret = self.inner.handle_channel_ready(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReady { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_channel_ready(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReady { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_peer_storage(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::PeerStorage) {
-		let mut ret = self.inner.handle_peer_storage(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorage { inner: std::sync::RwLock::new(msg) }));
+		let mut ret = self.0.inner.handle_peer_storage(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorage { inner: std::sync::RwLock::new(msg) }));
 		ret
 	}
 	fn handle_peer_storage_retrieval(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::PeerStorageRetrieval) {
-		let mut ret = self.inner.handle_peer_storage_retrieval(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorageRetrieval { inner: std::sync::RwLock::new(msg) }));
+		let mut ret = self.0.inner.handle_peer_storage_retrieval(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::PeerStorageRetrieval { inner: std::sync::RwLock::new(msg) }));
 		ret
 	}
 	fn handle_shutdown(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Shutdown) {
-		let mut ret = self.inner.handle_shutdown(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Shutdown { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_shutdown(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Shutdown { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_closing_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ClosingSigned) {
-		let mut ret = self.inner.handle_closing_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_closing_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ClosingSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_stfu(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Stfu) {
-		let mut ret = self.inner.handle_stfu(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Stfu { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_stfu(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Stfu { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_splice_init(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::SpliceInit) {
-		let mut ret = self.inner.handle_splice_init(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceInit { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_splice_init(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceInit { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_splice_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::SpliceAck) {
-		let mut ret = self.inner.handle_splice_ack(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceAck { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_splice_ack(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceAck { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_splice_locked(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::SpliceLocked) {
-		let mut ret = self.inner.handle_splice_locked(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceLocked { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_splice_locked(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::SpliceLocked { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_add_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAddInput) {
-		let mut ret = self.inner.handle_tx_add_input(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAddInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_add_input(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAddInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_add_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAddOutput) {
-		let mut ret = self.inner.handle_tx_add_output(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAddOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_add_output(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAddOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_remove_input(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxRemoveInput) {
-		let mut ret = self.inner.handle_tx_remove_input(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_remove_input(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveInput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_remove_output(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxRemoveOutput) {
-		let mut ret = self.inner.handle_tx_remove_output(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_remove_output(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxRemoveOutput { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_complete(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxComplete) {
-		let mut ret = self.inner.handle_tx_complete(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxComplete { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_complete(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxComplete { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxSignatures) {
-		let mut ret = self.inner.handle_tx_signatures(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_signatures(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_init_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxInitRbf) {
-		let mut ret = self.inner.handle_tx_init_rbf(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxInitRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_init_rbf(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxInitRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_ack_rbf(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAckRbf) {
-		let mut ret = self.inner.handle_tx_ack_rbf(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAckRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_ack_rbf(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAckRbf { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_tx_abort(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::TxAbort) {
-		let mut ret = self.inner.handle_tx_abort(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAbort { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_tx_abort(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::TxAbort { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_update_add_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateAddHTLC) {
-		let mut ret = self.inner.handle_update_add_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateAddHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_update_add_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateAddHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_update_fulfill_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::UpdateFulfillHTLC) {
-		let mut ret = self.inner.handle_update_fulfill_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFulfillHTLC { inner: std::sync::RwLock::new(msg) }));
+		let mut ret = self.0.inner.handle_update_fulfill_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFulfillHTLC { inner: std::sync::RwLock::new(msg) }));
 		ret
 	}
 	fn handle_update_fail_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateFailHTLC) {
-		let mut ret = self.inner.handle_update_fail_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_update_fail_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_update_fail_malformed_htlc(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateFailMalformedHTLC) {
-		let mut ret = self.inner.handle_update_fail_malformed_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailMalformedHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_update_fail_malformed_htlc(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFailMalformedHTLC { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_commitment_signed(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::CommitmentSigned) {
-		let mut ret = self.inner.handle_commitment_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_commitment_signed(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentSigned { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_commitment_signed_batch(&self, their_node_id: bitcoin::secp256k1::PublicKey, channel_id: lightning::ln::types::ChannelId, batch: Vec<lightning::ln::msgs::CommitmentSigned>) {
-		let mut ret = self.inner.handle_commitment_signed_batch(their_node_id, std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), batch.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentSigned { inner: std::sync::RwLock::new(inner_ret) })).collect());
+		let mut ret = self.0.inner.handle_commitment_signed_batch(their_node_id, std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(channel_id) }), batch.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::msgs::CommitmentSigned { inner: std::sync::RwLock::new(inner_ret) })).collect());
 		ret
 	}
 	fn handle_revoke_and_ack(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::RevokeAndACK) {
-		let mut ret = self.inner.handle_revoke_and_ack(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::RevokeAndACK { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_revoke_and_ack(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::RevokeAndACK { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_update_fee(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::UpdateFee) {
-		let mut ret = self.inner.handle_update_fee(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFee { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_update_fee(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::UpdateFee { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_announcement_signatures(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::AnnouncementSignatures) {
-		let mut ret = self.inner.handle_announcement_signatures(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AnnouncementSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_announcement_signatures(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::AnnouncementSignatures { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_channel_reestablish(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ChannelReestablish) {
-		let mut ret = self.inner.handle_channel_reestablish(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReestablish { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_channel_reestablish(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelReestablish { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_channel_update(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ChannelUpdate) {
-		let mut ret = self.inner.handle_channel_update(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_channel_update(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn handle_error(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::ErrorMessage) {
-		let mut ret = self.inner.handle_error(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ErrorMessage { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_error(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ErrorMessage { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn get_chain_hashes(&self) -> Option<Vec<bitcoin::constants::ChainHash>> {
-		let mut ret = self.inner.get_chain_hashes();
+		let mut ret = self.0.inner.get_chain_hashes();
 		ret.map(|inner_arg| inner_arg.into_iter().map(|inner_arg| inner_arg).collect())
 	}
 	fn message_received(&self) {
-		let mut ret = self.inner.message_received();
+		let mut ret = self.0.inner.message_received();
 		ret
 	}
 }
@@ -6275,91 +6320,105 @@ pub struct RoutingMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn RoutingMessageHandler>,
 }
-impl lightning::ln::msgs::BaseMessageHandler for RoutingMessageHandlerAdapter {
+/// Transparent view through which [`RoutingMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct RoutingMessageHandlerAdapterRef(RoutingMessageHandlerAdapter);
+impl core::ops::Deref for RoutingMessageHandlerAdapter {
+	type Target = RoutingMessageHandlerAdapterRef;
+	fn deref(&self) -> &RoutingMessageHandlerAdapterRef {
+		// SAFETY: RoutingMessageHandlerAdapterRef is a repr(transparent) wrapper around RoutingMessageHandlerAdapter
+		unsafe { &*(self as *const RoutingMessageHandlerAdapter as *const RoutingMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for RoutingMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { RoutingMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::ln::msgs::BaseMessageHandler for RoutingMessageHandlerAdapterRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		let mut ret = self.0.inner.get_and_clear_pending_msg_events();
 		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
 	}
 	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = self.inner.peer_disconnected(their_node_id);
+		let mut ret = self.0.inner.peer_disconnected(their_node_id);
 		ret
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = self.inner.provided_node_features();
+		let mut ret = self.0.inner.provided_node_features();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = self.inner.provided_init_features(their_node_id);
+		let mut ret = self.0.inner.provided_init_features(their_node_id);
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
-		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
 		}
 	}
 }
-impl lightning::ln::msgs::RoutingMessageHandler for RoutingMessageHandlerAdapter {
+impl lightning::ln::msgs::RoutingMessageHandler for RoutingMessageHandlerAdapterRef {
 	fn handle_node_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: &lightning::ln::msgs::NodeAnnouncement) -> Result<bool, lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_node_announcement(their_node_id.map(|inner_ret| inner_ret), std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_node_announcement(their_node_id.map(|inner_ret| inner_ret), std::sync::Arc::new(crate::lightning::ln::msgs::NodeAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn handle_channel_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: &lightning::ln::msgs::ChannelAnnouncement) -> Result<bool, lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_channel_announcement(their_node_id.map(|inner_ret| inner_ret), std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_channel_announcement(their_node_id.map(|inner_ret| inner_ret), std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn handle_channel_update(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: &lightning::ln::msgs::ChannelUpdate) -> Result<Option<(lightning::routing::gossip::NodeId, lightning::routing::gossip::NodeId)>, lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_channel_update(their_node_id.map(|inner_ret| inner_ret), std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_channel_update(their_node_id.map(|inner_ret| inner_ret), std::sync::Arc::new(crate::lightning::ln::msgs::ChannelUpdate { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		match ret {
 			Ok(res) => Ok(res.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn get_next_channel_announcement(&self, starting_point: u64) -> Option<(lightning::ln::msgs::ChannelAnnouncement, Option<lightning::ln::msgs::ChannelUpdate>, Option<lightning::ln::msgs::ChannelUpdate>)> {
-		let mut ret = self.inner.get_next_channel_announcement(starting_point);
+		let mut ret = self.0.inner.get_next_channel_announcement(starting_point);
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.b.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), tuple_conv_val.c.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })) })
 	}
 	fn get_next_node_announcement(&self, starting_point: Option<&lightning::routing::gossip::NodeId>) -> Option<lightning::ln::msgs::NodeAnnouncement> {
-		let mut ret = self.inner.get_next_node_announcement(starting_point.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })));
+		let mut ret = self.0.inner.get_next_node_announcement(starting_point.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })));
 		ret.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })
 	}
 	fn handle_reply_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::ReplyChannelRange) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_reply_channel_range(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ReplyChannelRange { inner: std::sync::RwLock::new(msg) }));
+		let mut ret = self.0.inner.handle_reply_channel_range(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ReplyChannelRange { inner: std::sync::RwLock::new(msg) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn handle_reply_short_channel_ids_end(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::ReplyShortChannelIdsEnd) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_reply_short_channel_ids_end(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ReplyShortChannelIdsEnd { inner: std::sync::RwLock::new(msg) }));
+		let mut ret = self.0.inner.handle_reply_short_channel_ids_end(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::ReplyShortChannelIdsEnd { inner: std::sync::RwLock::new(msg) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn handle_query_channel_range(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::QueryChannelRange) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_query_channel_range(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::QueryChannelRange { inner: std::sync::RwLock::new(msg) }));
+		let mut ret = self.0.inner.handle_query_channel_range(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::QueryChannelRange { inner: std::sync::RwLock::new(msg) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn handle_query_short_channel_ids(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: lightning::ln::msgs::QueryShortChannelIds) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_query_short_channel_ids(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::QueryShortChannelIds { inner: std::sync::RwLock::new(msg) }));
+		let mut ret = self.0.inner.handle_query_short_channel_ids(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::QueryShortChannelIds { inner: std::sync::RwLock::new(msg) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn processing_queue_high(&self) -> bool {
-		let mut ret = self.inner.processing_queue_high();
+		let mut ret = self.0.inner.processing_queue_high();
 		ret
 	}
 }
@@ -6411,42 +6470,56 @@ pub struct OnionMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn OnionMessageHandler>,
 }
-impl lightning::ln::msgs::BaseMessageHandler for OnionMessageHandlerAdapter {
+/// Transparent view through which [`OnionMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct OnionMessageHandlerAdapterRef(OnionMessageHandlerAdapter);
+impl core::ops::Deref for OnionMessageHandlerAdapter {
+	type Target = OnionMessageHandlerAdapterRef;
+	fn deref(&self) -> &OnionMessageHandlerAdapterRef {
+		// SAFETY: OnionMessageHandlerAdapterRef is a repr(transparent) wrapper around OnionMessageHandlerAdapter
+		unsafe { &*(self as *const OnionMessageHandlerAdapter as *const OnionMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for OnionMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { OnionMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::ln::msgs::BaseMessageHandler for OnionMessageHandlerAdapterRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		let mut ret = self.0.inner.get_and_clear_pending_msg_events();
 		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
 	}
 	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = self.inner.peer_disconnected(their_node_id);
+		let mut ret = self.0.inner.peer_disconnected(their_node_id);
 		ret
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = self.inner.provided_node_features();
+		let mut ret = self.0.inner.provided_node_features();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = self.inner.provided_init_features(their_node_id);
+		let mut ret = self.0.inner.provided_init_features(their_node_id);
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
-		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
 		}
 	}
 }
-impl lightning::ln::msgs::OnionMessageHandler for OnionMessageHandlerAdapter {
+impl lightning::ln::msgs::OnionMessageHandler for OnionMessageHandlerAdapterRef {
 	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::OnionMessage) {
-		let mut ret = self.inner.handle_onion_message(peer_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
+		let mut ret = self.0.inner.handle_onion_message(peer_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::OnionMessage { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		ret
 	}
 	fn next_onion_message_for_peer(&self, peer_node_id: bitcoin::secp256k1::PublicKey) -> Option<lightning::ln::msgs::OnionMessage> {
-		let mut ret = self.inner.next_onion_message_for_peer(peer_node_id);
+		let mut ret = self.0.inner.next_onion_message_for_peer(peer_node_id);
 		ret.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) })
 	}
 	fn timer_tick_occurred(&self) {
-		let mut ret = self.inner.timer_tick_occurred();
+		let mut ret = self.0.inner.timer_tick_occurred();
 		ret
 	}
 }
@@ -6492,32 +6565,46 @@ pub struct SendOnlyMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn SendOnlyMessageHandler>,
 }
-impl lightning::ln::msgs::BaseMessageHandler for SendOnlyMessageHandlerAdapter {
+/// Transparent view through which [`SendOnlyMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct SendOnlyMessageHandlerAdapterRef(SendOnlyMessageHandlerAdapter);
+impl core::ops::Deref for SendOnlyMessageHandlerAdapter {
+	type Target = SendOnlyMessageHandlerAdapterRef;
+	fn deref(&self) -> &SendOnlyMessageHandlerAdapterRef {
+		// SAFETY: SendOnlyMessageHandlerAdapterRef is a repr(transparent) wrapper around SendOnlyMessageHandlerAdapter
+		unsafe { &*(self as *const SendOnlyMessageHandlerAdapter as *const SendOnlyMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for SendOnlyMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { SendOnlyMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::ln::msgs::BaseMessageHandler for SendOnlyMessageHandlerAdapterRef {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = self.inner.get_and_clear_pending_msg_events();
+		let mut ret = self.0.inner.get_and_clear_pending_msg_events();
 		ret.into_iter().map(|inner_arg| inner_arg.into_native()).collect()
 	}
 	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = self.inner.peer_disconnected(their_node_id);
+		let mut ret = self.0.inner.peer_disconnected(their_node_id);
 		ret
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = self.inner.provided_node_features();
+		let mut ret = self.0.inner.provided_node_features();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = self.inner.provided_init_features(their_node_id);
+		let mut ret = self.0.inner.provided_init_features(their_node_id);
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
-		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
 		}
 	}
 }
-impl lightning::ln::msgs::SendOnlyMessageHandler for SendOnlyMessageHandlerAdapter {
+impl lightning::ln::msgs::SendOnlyMessageHandler for SendOnlyMessageHandlerAdapterRef {
 }
 
 /// Information communicated in the onion to the recipient for multi-part tracking and proof that

@@ -385,9 +385,23 @@ pub struct BroadcasterInterfaceAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn BroadcasterInterface>,
 }
-impl lightning::chain::chaininterface::BroadcasterInterface for BroadcasterInterfaceAdapter {
+/// Transparent view through which [`BroadcasterInterfaceAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct BroadcasterInterfaceAdapterRef(BroadcasterInterfaceAdapter);
+impl core::ops::Deref for BroadcasterInterfaceAdapter {
+	type Target = BroadcasterInterfaceAdapterRef;
+	fn deref(&self) -> &BroadcasterInterfaceAdapterRef {
+		// SAFETY: BroadcasterInterfaceAdapterRef is a repr(transparent) wrapper around BroadcasterInterfaceAdapter
+		unsafe { &*(self as *const BroadcasterInterfaceAdapter as *const BroadcasterInterfaceAdapterRef) }
+	}
+}
+impl Clone for BroadcasterInterfaceAdapterRef {
+	fn clone(&self) -> Self { BroadcasterInterfaceAdapterRef(self.0.clone()) }
+}
+impl lightning::chain::chaininterface::BroadcasterInterface for BroadcasterInterfaceAdapterRef {
 	fn broadcast_transactions(&self, txs: &[(&bitcoin::transaction::Transaction, lightning::chain::chaininterface::TransactionType)]) {
-		let mut ret = self.inner.broadcast_transactions(txs.iter().map(|inner_val| crate::tuples::TupleTransactionTransactionType { a: Clone::clone((*(&(inner_val).0))), b: crate::lightning::chain::chaininterface::TransactionType::from_native((&(inner_val).1)), }).collect());
+		let mut ret = self.0.inner.broadcast_transactions(txs.iter().map(|inner_val| crate::tuples::TupleTransactionTransactionType { a: Clone::clone((*(&(inner_val).0))), b: crate::lightning::chain::chaininterface::TransactionType::from_native((&(inner_val).1)), }).collect());
 		ret
 	}
 }
@@ -542,9 +556,23 @@ pub struct FeeEstimatorAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn FeeEstimator>,
 }
-impl lightning::chain::chaininterface::FeeEstimator for FeeEstimatorAdapter {
+/// Transparent view through which [`FeeEstimatorAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct FeeEstimatorAdapterRef(FeeEstimatorAdapter);
+impl core::ops::Deref for FeeEstimatorAdapter {
+	type Target = FeeEstimatorAdapterRef;
+	fn deref(&self) -> &FeeEstimatorAdapterRef {
+		// SAFETY: FeeEstimatorAdapterRef is a repr(transparent) wrapper around FeeEstimatorAdapter
+		unsafe { &*(self as *const FeeEstimatorAdapter as *const FeeEstimatorAdapterRef) }
+	}
+}
+impl Clone for FeeEstimatorAdapterRef {
+	fn clone(&self) -> Self { FeeEstimatorAdapterRef(self.0.clone()) }
+}
+impl lightning::chain::chaininterface::FeeEstimator for FeeEstimatorAdapterRef {
 	fn get_est_sat_per_1000_weight(&self, confirmation_target: lightning::chain::chaininterface::ConfirmationTarget) -> u32 {
-		let mut ret = self.inner.get_est_sat_per_1000_weight(crate::lightning::chain::chaininterface::ConfirmationTarget::from_native(&confirmation_target));
+		let mut ret = self.0.inner.get_est_sat_per_1000_weight(crate::lightning::chain::chaininterface::ConfirmationTarget::from_native(&confirmation_target));
 		ret
 	}
 }

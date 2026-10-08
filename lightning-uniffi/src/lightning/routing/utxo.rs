@@ -96,9 +96,23 @@ pub struct UtxoLookupAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn UtxoLookup>,
 }
-impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapter {
+/// Transparent view through which [`UtxoLookupAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct UtxoLookupAdapterRef(UtxoLookupAdapter);
+impl core::ops::Deref for UtxoLookupAdapter {
+	type Target = UtxoLookupAdapterRef;
+	fn deref(&self) -> &UtxoLookupAdapterRef {
+		// SAFETY: UtxoLookupAdapterRef is a repr(transparent) wrapper around UtxoLookupAdapter
+		unsafe { &*(self as *const UtxoLookupAdapter as *const UtxoLookupAdapterRef) }
+	}
+}
+impl Clone for UtxoLookupAdapterRef {
+	fn clone(&self) -> Self { UtxoLookupAdapterRef(self.0.clone()) }
+}
+impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapterRef {
 	fn get_utxo(&self, chain_hash: &bitcoin::constants::ChainHash, short_channel_id: u64, async_completion_notifier: lightning::routing::utxo::UtxoCompletionNotifier) -> lightning::routing::utxo::UtxoResult {
-		let mut ret = self.inner.get_utxo(Clone::clone(chain_hash), short_channel_id, std::sync::Arc::new(crate::lightning::routing::utxo::UtxoCompletionNotifier { inner: std::sync::RwLock::new(async_completion_notifier) }));
+		let mut ret = self.0.inner.get_utxo(Clone::clone(chain_hash), short_channel_id, std::sync::Arc::new(crate::lightning::routing::utxo::UtxoCompletionNotifier { inner: std::sync::RwLock::new(async_completion_notifier) }));
 		ret.into_native()
 	}
 }

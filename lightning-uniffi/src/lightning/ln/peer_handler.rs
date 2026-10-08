@@ -70,45 +70,59 @@ pub struct CustomMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn CustomMessageHandler>,
 }
-impl lightning::ln::wire::CustomMessageReader for CustomMessageHandlerAdapter {
+/// Transparent view through which [`CustomMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct CustomMessageHandlerAdapterRef(CustomMessageHandlerAdapter);
+impl core::ops::Deref for CustomMessageHandlerAdapter {
+	type Target = CustomMessageHandlerAdapterRef;
+	fn deref(&self) -> &CustomMessageHandlerAdapterRef {
+		// SAFETY: CustomMessageHandlerAdapterRef is a repr(transparent) wrapper around CustomMessageHandlerAdapter
+		unsafe { &*(self as *const CustomMessageHandlerAdapter as *const CustomMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for CustomMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { CustomMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::ln::wire::CustomMessageReader for CustomMessageHandlerAdapterRef {
 	type CustomMessage = crate::lightning::ln::wire::TypeAdapter;
 	fn read<R: lightning::util::ser::LengthLimitedRead>(&self, message_type: u16, buffer: &mut R) -> Result<Option<crate::lightning::ln::wire::TypeAdapter>, lightning::ln::msgs::DecodeError> {
-		let mut ret = self.inner.read(message_type, { let mut buf = Vec::new(); let _ = buffer.read_to_limit(&mut buf, u64::MAX); buf });
+		let mut ret = self.0.inner.read(message_type, { let mut buf = Vec::new(); let _ = buffer.read_to_limit(&mut buf, u64::MAX); buf });
 		match ret {
 			Ok(res) => Ok(res.map(|inner_arg| crate::lightning::ln::wire::TypeAdapter { inner: inner_arg })),
 			Err(e) => Err({ let _ = e; lightning::ln::msgs::DecodeError::InvalidValue }),
 		}
 	}
 }
-impl lightning::ln::peer_handler::CustomMessageHandler for CustomMessageHandlerAdapter {
+impl lightning::ln::peer_handler::CustomMessageHandler for CustomMessageHandlerAdapterRef {
 	fn handle_custom_message(&self, msg: crate::lightning::ln::wire::TypeAdapter, sender_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), lightning::ln::msgs::LightningError> {
-		let mut ret = self.inner.handle_custom_message(msg.inner, sender_node_id);
+		let mut ret = self.0.inner.handle_custom_message(msg.inner, sender_node_id);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(lightning::ln::msgs::LightningError { err: format!("{:?}", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }),
 		}
 	}
 	fn get_and_clear_pending_msg(&self) -> Vec<(bitcoin::secp256k1::PublicKey, crate::lightning::ln::wire::TypeAdapter)> {
-		let mut ret = self.inner.get_and_clear_pending_msg();
+		let mut ret = self.0.inner.get_and_clear_pending_msg();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, crate::lightning::ln::wire::TypeAdapter { inner: tuple_conv_val.b }) }).collect()
 	}
 	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = self.inner.peer_disconnected(their_node_id);
+		let mut ret = self.0.inner.peer_disconnected(their_node_id);
 		ret
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
-		let mut ret = self.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
+		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
 		}
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = self.inner.provided_node_features();
+		let mut ret = self.0.inner.provided_node_features();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> lightning_types::features::InitFeatures {
-		let mut ret = self.inner.provided_init_features(their_node_id);
+		let mut ret = self.0.inner.provided_init_features(their_node_id);
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 }
@@ -930,12 +944,43 @@ pub struct SocketDescriptorAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn SocketDescriptor>,
 }
+/// Transparent view through which [`SocketDescriptorAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct SocketDescriptorAdapterRef(SocketDescriptorAdapter);
+impl core::ops::Deref for SocketDescriptorAdapter {
+	type Target = SocketDescriptorAdapterRef;
+	fn deref(&self) -> &SocketDescriptorAdapterRef {
+		// SAFETY: SocketDescriptorAdapterRef is a repr(transparent) wrapper around SocketDescriptorAdapter
+		unsafe { &*(self as *const SocketDescriptorAdapter as *const SocketDescriptorAdapterRef) }
+	}
+}
+impl Clone for SocketDescriptorAdapterRef {
+	fn clone(&self) -> Self { SocketDescriptorAdapterRef(self.0.clone()) }
+}
 impl core::cmp::PartialEq for SocketDescriptorAdapter {
 	fn eq(&self, other: &Self) -> bool { self.inner.eq(std::sync::Arc::clone(&other.inner)) }
 }
 impl core::cmp::Eq for SocketDescriptorAdapter {}
+impl core::cmp::PartialEq for SocketDescriptorAdapterRef {
+	fn eq(&self, other: &Self) -> bool { self.0.eq(&other.0) }
+}
+impl core::cmp::Eq for SocketDescriptorAdapterRef {}
 impl core::hash::Hash for SocketDescriptorAdapter {
 	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) { hasher.write_u64(self.inner.hash()) }
+}
+impl core::hash::Hash for SocketDescriptorAdapterRef {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) { self.0.hash(hasher) }
+}
+impl lightning::ln::peer_handler::SocketDescriptor for SocketDescriptorAdapterRef {
+	fn send_data(&mut self, data: &[u8], continue_read: bool) -> usize {
+		let mut ret = self.0.inner.send_data(data.iter().map(|inner_val| *inner_val).collect(), continue_read);
+		ret as usize
+	}
+	fn disconnect_socket(&mut self) {
+		let mut ret = self.0.inner.disconnect_socket();
+		ret
+	}
 }
 impl lightning::ln::peer_handler::SocketDescriptor for SocketDescriptorAdapter {
 	fn send_data(&mut self, data: &[u8], continue_read: bool) -> usize {

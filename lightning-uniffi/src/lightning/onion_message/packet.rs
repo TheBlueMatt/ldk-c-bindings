@@ -142,9 +142,43 @@ pub struct OnionMessageContentsAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn OnionMessageContents>,
 }
+/// Transparent view through which [`OnionMessageContentsAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct OnionMessageContentsAdapterRef(OnionMessageContentsAdapter);
+impl core::ops::Deref for OnionMessageContentsAdapter {
+	type Target = OnionMessageContentsAdapterRef;
+	fn deref(&self) -> &OnionMessageContentsAdapterRef {
+		// SAFETY: OnionMessageContentsAdapterRef is a repr(transparent) wrapper around OnionMessageContentsAdapter
+		unsafe { &*(self as *const OnionMessageContentsAdapter as *const OnionMessageContentsAdapterRef) }
+	}
+}
+impl Clone for OnionMessageContentsAdapterRef {
+	fn clone(&self) -> Self { OnionMessageContentsAdapterRef(self.0.clone()) }
+}
 impl core::fmt::Debug for OnionMessageContentsAdapter {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str("OnionMessageContentsAdapter")
+	}
+}
+impl core::fmt::Debug for OnionMessageContentsAdapterRef {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str("OnionMessageContentsAdapter")
+	}
+}
+impl lightning::onion_message::packet::OnionMessageContents for OnionMessageContentsAdapterRef {
+	fn tlv_type(&self) -> u64 {
+		let mut ret = self.0.inner.tlv_type();
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = self.0.inner.msg_type();
+		ret
+	}
+}
+impl lightning::util::ser::Writeable for OnionMessageContentsAdapterRef {
+	fn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {
+		w.write_all(&self.0.inner.write())
 	}
 }
 impl lightning::onion_message::packet::OnionMessageContents for OnionMessageContentsAdapter {

@@ -58,33 +58,47 @@ pub struct AsyncPaymentsMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn AsyncPaymentsMessageHandler>,
 }
-impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for AsyncPaymentsMessageHandlerAdapter {
+/// Transparent view through which [`AsyncPaymentsMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct AsyncPaymentsMessageHandlerAdapterRef(AsyncPaymentsMessageHandlerAdapter);
+impl core::ops::Deref for AsyncPaymentsMessageHandlerAdapter {
+	type Target = AsyncPaymentsMessageHandlerAdapterRef;
+	fn deref(&self) -> &AsyncPaymentsMessageHandlerAdapterRef {
+		// SAFETY: AsyncPaymentsMessageHandlerAdapterRef is a repr(transparent) wrapper around AsyncPaymentsMessageHandlerAdapter
+		unsafe { &*(self as *const AsyncPaymentsMessageHandlerAdapter as *const AsyncPaymentsMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for AsyncPaymentsMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { AsyncPaymentsMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for AsyncPaymentsMessageHandlerAdapterRef {
 	fn handle_offer_paths_request(&self, message: lightning::onion_message::async_payments::OfferPathsRequest, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::OfferPaths, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.inner.handle_offer_paths_request(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.0.inner.handle_offer_paths_request(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn handle_offer_paths(&self, message: lightning::onion_message::async_payments::OfferPaths, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ServeStaticInvoice, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.inner.handle_offer_paths(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.0.inner.handle_offer_paths(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn handle_serve_static_invoice(&self, message: lightning::onion_message::async_payments::ServeStaticInvoice, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) {
-		let mut ret = self.inner.handle_serve_static_invoice(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.0.inner.handle_serve_static_invoice(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret
 	}
 	fn handle_static_invoice_persisted(&self, message: lightning::onion_message::async_payments::StaticInvoicePersisted, context: lightning::blinded_path::message::AsyncPaymentsContext) {
-		let mut ret = self.inner.handle_static_invoice_persisted(std::sync::Arc::new(crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
+		let mut ret = self.0.inner.handle_static_invoice_persisted(std::sync::Arc::new(crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
 		ret
 	}
 	fn handle_held_htlc_available(&self, message: lightning::onion_message::async_payments::HeldHtlcAvailable, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ReleaseHeldHtlc, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.inner.handle_held_htlc_available(std::sync::Arc::new(crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.0.inner.handle_held_htlc_available(std::sync::Arc::new(crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn handle_release_held_htlc(&self, message: lightning::onion_message::async_payments::ReleaseHeldHtlc, context: lightning::blinded_path::message::AsyncPaymentsContext) {
-		let mut ret = self.inner.handle_release_held_htlc(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
+		let mut ret = self.0.inner.handle_release_held_htlc(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
 		ret
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::async_payments::AsyncPaymentsMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.inner.async_payments_message_handler_release_pending_messages();
+		let mut ret = self.0.inner.async_payments_message_handler_release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }

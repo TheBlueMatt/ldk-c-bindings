@@ -24,7 +24,7 @@ impl OffersMessageFlow {
 	/// Creates a new [`OffersMessageFlow`]
 	#[uniffi::constructor]
 	pub fn new(chain_hash: bitcoin::constants::ChainHash, best_block: std::sync::Arc<crate::lightning::chain::BlockLocator>, our_network_pubkey: bitcoin::secp256k1::PublicKey, current_timestamp: u32, inbound_payment_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, receive_auth_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::new(chain_hash, { let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, our_network_pubkey, current_timestamp, { let inner_lock = inbound_payment_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = receive_auth_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }, crate::lightning::util::logger::LoggerAdapter { inner: logger });
+		let mut ret = <lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::new(chain_hash, { let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, our_network_pubkey, current_timestamp, { let inner_lock = inbound_payment_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = receive_auth_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&**bitcoin::secp256k1::global::SECP256K1), crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }, crate::lightning::util::logger::LoggerAdapter { inner: logger });
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build
@@ -98,7 +98,7 @@ impl OffersMessageFlow {
 	///   paths.
 	/// - If neither condition is met, verification fails.
 	pub fn verify_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
-		let mut ret = self.inner.verify_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()));
+		let mut ret = self.inner.verify_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),

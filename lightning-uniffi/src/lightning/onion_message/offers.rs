@@ -42,13 +42,27 @@ pub struct OffersMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn OffersMessageHandler>,
 }
-impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHandlerAdapter {
+/// Transparent view through which [`OffersMessageHandlerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct OffersMessageHandlerAdapterRef(OffersMessageHandlerAdapter);
+impl core::ops::Deref for OffersMessageHandlerAdapter {
+	type Target = OffersMessageHandlerAdapterRef;
+	fn deref(&self) -> &OffersMessageHandlerAdapterRef {
+		// SAFETY: OffersMessageHandlerAdapterRef is a repr(transparent) wrapper around OffersMessageHandlerAdapter
+		unsafe { &*(self as *const OffersMessageHandlerAdapter as *const OffersMessageHandlerAdapterRef) }
+	}
+}
+impl Clone for OffersMessageHandlerAdapterRef {
+	fn clone(&self) -> Self { OffersMessageHandlerAdapterRef(self.0.clone()) }
+}
+impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHandlerAdapterRef {
 	fn handle_message(&self, message: lightning::onion_message::offers::OffersMessage, context: Option<lightning::blinded_path::message::OffersContext>, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.inner.handle_message(crate::lightning::onion_message::offers::OffersMessage::from_native(&message), context.map(|inner_ret| crate::lightning::blinded_path::message::OffersContext::from_native(&inner_ret)), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.0.inner.handle_message(crate::lightning::onion_message::offers::OffersMessage::from_native(&message), context.map(|inner_ret| crate::lightning::blinded_path::message::OffersContext::from_native(&inner_ret)), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.inner.offers_message_handler_release_pending_messages();
+		let mut ret = self.0.inner.offers_message_handler_release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }

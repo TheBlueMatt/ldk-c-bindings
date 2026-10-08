@@ -71,6 +71,26 @@ pub struct FutureCallbackAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn FutureCallback>,
 }
+/// Transparent view through which [`FutureCallbackAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct FutureCallbackAdapterRef(FutureCallbackAdapter);
+impl core::ops::Deref for FutureCallbackAdapter {
+	type Target = FutureCallbackAdapterRef;
+	fn deref(&self) -> &FutureCallbackAdapterRef {
+		// SAFETY: FutureCallbackAdapterRef is a repr(transparent) wrapper around FutureCallbackAdapter
+		unsafe { &*(self as *const FutureCallbackAdapter as *const FutureCallbackAdapterRef) }
+	}
+}
+impl Clone for FutureCallbackAdapterRef {
+	fn clone(&self) -> Self { FutureCallbackAdapterRef(self.0.clone()) }
+}
+impl lightning::util::wakers::FutureCallback for FutureCallbackAdapterRef {
+	fn call(&self) {
+		let mut ret = self.0.inner.call();
+		ret
+	}
+}
 impl lightning::util::wakers::FutureCallback for FutureCallbackAdapter {
 	fn call(&self) {
 		let mut ret = self.inner.call();

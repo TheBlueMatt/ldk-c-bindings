@@ -368,14 +368,6 @@ impl Bolt11Invoice {
 		let mut ret = this_lock.fallback_addresses();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
-	/// Returns the first fallback address as an [`Address`].
-	///
-	/// See [`Self::fallback_addresses`] to fetch all addresses of known type.
-	pub fn first_fallback_address(&self) -> Option<bitcoin::Address> {
-		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.first_fallback_address();
-		ret.map(|inner_ret| inner_ret)
-	}
 	/// Returns a list of all routes included in the invoice
 	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
 		let mut this_lock = self.inner.read().unwrap();

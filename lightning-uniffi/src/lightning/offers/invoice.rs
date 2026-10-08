@@ -15,7 +15,7 @@
 //! The payment recipient must include a [`PaymentHash`], so as to reveal the preimage upon payment
 //! receipt, and one or more [`BlindedPaymentPath`]s for the payer to use when sending the payment.
 //!
-//! ```ignore
+//! ```
 //! extern crate bitcoin;
 //! extern crate lightning;
 //!
@@ -389,6 +389,29 @@ pub trait SignBolt12InvoiceFn: Send + Sync {
 pub struct SignBolt12InvoiceFnAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn SignBolt12InvoiceFn>,
+}
+/// Transparent view through which [`SignBolt12InvoiceFnAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct SignBolt12InvoiceFnAdapterRef(SignBolt12InvoiceFnAdapter);
+impl core::ops::Deref for SignBolt12InvoiceFnAdapter {
+	type Target = SignBolt12InvoiceFnAdapterRef;
+	fn deref(&self) -> &SignBolt12InvoiceFnAdapterRef {
+		// SAFETY: SignBolt12InvoiceFnAdapterRef is a repr(transparent) wrapper around SignBolt12InvoiceFnAdapter
+		unsafe { &*(self as *const SignBolt12InvoiceFnAdapter as *const SignBolt12InvoiceFnAdapterRef) }
+	}
+}
+impl Clone for SignBolt12InvoiceFnAdapterRef {
+	fn clone(&self) -> Self { SignBolt12InvoiceFnAdapterRef(self.0.clone()) }
+}
+impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdapterRef {
+	fn sign_invoice(&self, message: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		let mut ret = self.0.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(message)) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
 }
 impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdapter {
 	fn sign_invoice(&self, message: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {

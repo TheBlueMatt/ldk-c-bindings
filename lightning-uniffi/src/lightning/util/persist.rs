@@ -81,6 +81,50 @@ pub struct KVStoreSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn KVStoreSync>,
 }
+/// Transparent view through which [`KVStoreSyncAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct KVStoreSyncAdapterRef(KVStoreSyncAdapter);
+impl core::ops::Deref for KVStoreSyncAdapter {
+	type Target = KVStoreSyncAdapterRef;
+	fn deref(&self) -> &KVStoreSyncAdapterRef {
+		// SAFETY: KVStoreSyncAdapterRef is a repr(transparent) wrapper around KVStoreSyncAdapter
+		unsafe { &*(self as *const KVStoreSyncAdapter as *const KVStoreSyncAdapterRef) }
+	}
+}
+impl Clone for KVStoreSyncAdapterRef {
+	fn clone(&self) -> Self { KVStoreSyncAdapterRef(self.0.clone()) }
+}
+impl lightning::util::persist::KVStoreSync for KVStoreSyncAdapterRef {
+	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
+		let mut ret = self.0.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn write(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, buf: Vec<u8>) -> Result<(), lightning::io::Error> {
+		let mut ret = self.0.inner.write(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn remove(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, lazy: bool) -> Result<(), lightning::io::Error> {
+		let mut ret = self.0.inner.remove(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn list(&self, primary_namespace: &str, secondary_namespace: &str) -> Result<Vec<String>, lightning::io::Error> {
+		let mut ret = self.0.inner.list(primary_namespace.to_owned(), secondary_namespace.to_owned());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| inner_arg).collect()),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
 impl lightning::util::persist::KVStoreSync for KVStoreSyncAdapter {
 	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
 		let mut ret = self.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
@@ -117,7 +161,7 @@ impl lightning::util::persist::KVStoreSync for KVStoreSyncAdapter {
 #[derive(uniffi::Object)]
 pub struct KVStoreSyncWrapper {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::util::persist::KVStoreSyncWrapper<std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>>>,
+	pub(crate) inner: std::sync::Arc<lightning::util::persist::KVStoreSyncWrapper<crate::lightning::util::persist::KVStoreSyncAdapter>>,
 }
 
 /// An opaque token used for paginated listing operations.
@@ -269,6 +313,59 @@ pub struct PaginatedKVStoreSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn PaginatedKVStoreSync>,
 }
+/// Transparent view through which [`PaginatedKVStoreSyncAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct PaginatedKVStoreSyncAdapterRef(PaginatedKVStoreSyncAdapter);
+impl core::ops::Deref for PaginatedKVStoreSyncAdapter {
+	type Target = PaginatedKVStoreSyncAdapterRef;
+	fn deref(&self) -> &PaginatedKVStoreSyncAdapterRef {
+		// SAFETY: PaginatedKVStoreSyncAdapterRef is a repr(transparent) wrapper around PaginatedKVStoreSyncAdapter
+		unsafe { &*(self as *const PaginatedKVStoreSyncAdapter as *const PaginatedKVStoreSyncAdapterRef) }
+	}
+}
+impl Clone for PaginatedKVStoreSyncAdapterRef {
+	fn clone(&self) -> Self { PaginatedKVStoreSyncAdapterRef(self.0.clone()) }
+}
+impl lightning::util::persist::KVStoreSync for PaginatedKVStoreSyncAdapterRef {
+	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
+		let mut ret = self.0.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn write(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, buf: Vec<u8>) -> Result<(), lightning::io::Error> {
+		let mut ret = self.0.inner.write(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn remove(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, lazy: bool) -> Result<(), lightning::io::Error> {
+		let mut ret = self.0.inner.remove(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn list(&self, primary_namespace: &str, secondary_namespace: &str) -> Result<Vec<String>, lightning::io::Error> {
+		let mut ret = self.0.inner.list(primary_namespace.to_owned(), secondary_namespace.to_owned());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| inner_arg).collect()),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
+impl lightning::util::persist::PaginatedKVStoreSync for PaginatedKVStoreSyncAdapterRef {
+	fn list_paginated(&self, primary_namespace: &str, secondary_namespace: &str, page_token: Option<lightning::util::persist::PageToken>) -> Result<lightning::util::persist::PaginatedListResponse, lightning::io::Error> {
+		let mut ret = self.0.inner.list_paginated(primary_namespace.to_owned(), secondary_namespace.to_owned(), page_token.map(|inner_ret| std::sync::Arc::new(crate::lightning::util::persist::PageToken { inner: std::sync::RwLock::new(inner_ret) })));
+		match ret {
+			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
 impl lightning::util::persist::KVStoreSync for PaginatedKVStoreSyncAdapter {
 	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
 		let mut ret = self.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
@@ -364,6 +461,59 @@ pub struct MigratableKVStoreSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn MigratableKVStoreSync>,
 }
+/// Transparent view through which [`MigratableKVStoreSyncAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct MigratableKVStoreSyncAdapterRef(MigratableKVStoreSyncAdapter);
+impl core::ops::Deref for MigratableKVStoreSyncAdapter {
+	type Target = MigratableKVStoreSyncAdapterRef;
+	fn deref(&self) -> &MigratableKVStoreSyncAdapterRef {
+		// SAFETY: MigratableKVStoreSyncAdapterRef is a repr(transparent) wrapper around MigratableKVStoreSyncAdapter
+		unsafe { &*(self as *const MigratableKVStoreSyncAdapter as *const MigratableKVStoreSyncAdapterRef) }
+	}
+}
+impl Clone for MigratableKVStoreSyncAdapterRef {
+	fn clone(&self) -> Self { MigratableKVStoreSyncAdapterRef(self.0.clone()) }
+}
+impl lightning::util::persist::KVStoreSync for MigratableKVStoreSyncAdapterRef {
+	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
+		let mut ret = self.0.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn write(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, buf: Vec<u8>) -> Result<(), lightning::io::Error> {
+		let mut ret = self.0.inner.write(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn remove(&self, primary_namespace: &str, secondary_namespace: &str, key: &str, lazy: bool) -> Result<(), lightning::io::Error> {
+		let mut ret = self.0.inner.remove(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned(), lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+	fn list(&self, primary_namespace: &str, secondary_namespace: &str) -> Result<Vec<String>, lightning::io::Error> {
+		let mut ret = self.0.inner.list(primary_namespace.to_owned(), secondary_namespace.to_owned());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| inner_arg).collect()),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
+impl lightning::util::persist::MigratableKVStoreSync for MigratableKVStoreSyncAdapterRef {
+	fn list_all_keys(&self) -> Result<Vec<(String, String, String)>, lightning::io::Error> {
+		let mut ret = self.0.inner.list_all_keys();
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b, tuple_conv_val.c) }).collect()),
+			Err(e) => Err(lightning::io::Error::new(lightning::io::ErrorKind::Other, e)),
+		}
+	}
+}
 impl lightning::util::persist::KVStoreSync for MigratableKVStoreSyncAdapter {
 	fn read(&self, primary_namespace: &str, secondary_namespace: &str, key: &str) -> Result<Vec<u8>, lightning::io::Error> {
 		let mut ret = self.inner.read(primary_namespace.to_owned(), secondary_namespace.to_owned(), key.to_owned());
@@ -424,7 +574,7 @@ pub fn migrate_kv_store_data(source_store: std::sync::Arc<dyn crate::lightning::
 /// Read previously persisted [`ChannelMonitor`]s from the store.
 #[uniffi::export]
 pub fn read_channel_monitors(kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, signer_provider: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>) -> Result<Vec<crate::tuples::TupleBlockLocatorChannelMonitor>, crate::LdkError> {
-	let mut ret = lightning::util::persist::read_channel_monitors(std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, crate::lightning::sign::SignerProviderAdapter { inner: signer_provider });
+	let mut ret = lightning::util::persist::read_channel_monitors(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, crate::lightning::sign::SignerProviderAdapter { inner: signer_provider });
 	match ret {
 		Ok(res) => Ok(res.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleBlockLocatorChannelMonitor { a: std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(orig_b) }), } }).collect()),
 		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
@@ -506,7 +656,7 @@ pub fn read_channel_monitors(kv_store: std::sync::Arc<dyn crate::lightning::util
 #[derive(uniffi::Object)]
 pub struct MonitorUpdatingPersister {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::util::persist::MonitorUpdatingPersister<std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::util::persist::MonitorUpdatingPersister<crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter>>,
 }
 #[uniffi::export]
 impl MonitorUpdatingPersister {
@@ -532,7 +682,7 @@ impl MonitorUpdatingPersister {
 	/// implementation for all [`KVStoreSync`]s.
 	#[uniffi::constructor]
 	pub fn new(kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, maximum_pending_updates: u64, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, signer_provider: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>) -> Self {
-		let mut ret = <lightning::util::persist::MonitorUpdatingPersister<std::sync::Arc<crate::lightning::util::persist::KVStoreSyncAdapter>, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter>>::new(std::sync::Arc::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }), crate::lightning::util::logger::LoggerAdapter { inner: logger }, maximum_pending_updates, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, crate::lightning::sign::SignerProviderAdapter { inner: signer_provider }, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator });
+		let mut ret = <lightning::util::persist::MonitorUpdatingPersister<crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter>>::new(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, maximum_pending_updates, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, crate::lightning::sign::SignerProviderAdapter { inner: signer_provider }, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator });
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Reads all stored channel monitors, along with any stored updates for them.

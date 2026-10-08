@@ -218,6 +218,17 @@ pub struct TupleOnionMessageContentsResponseInstruction {
 	pub b: std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>,
 }
 
+/// A mapping of a native 3-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleOnionPacketU64U32 {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::ln::msgs::OnionPacket>,
+	/// The tuple's second element
+	pub b: u64,
+	/// The tuple's third element
+	pub c: u32,
+}
+
 /// A mapping of a native 4-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
 pub struct TupleOutPointChannelIdVecMonitorEventPublicKey {

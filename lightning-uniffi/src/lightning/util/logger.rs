@@ -212,9 +212,23 @@ pub struct LoggerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Logger>,
 }
-impl lightning::util::logger::Logger for LoggerAdapter {
+/// Transparent view through which [`LoggerAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct LoggerAdapterRef(LoggerAdapter);
+impl core::ops::Deref for LoggerAdapter {
+	type Target = LoggerAdapterRef;
+	fn deref(&self) -> &LoggerAdapterRef {
+		// SAFETY: LoggerAdapterRef is a repr(transparent) wrapper around LoggerAdapter
+		unsafe { &*(self as *const LoggerAdapter as *const LoggerAdapterRef) }
+	}
+}
+impl Clone for LoggerAdapterRef {
+	fn clone(&self) -> Self { LoggerAdapterRef(self.0.clone()) }
+}
+impl lightning::util::logger::Logger for LoggerAdapterRef {
 	fn log(&self, record: lightning::util::logger::Record) {
-		let mut ret = self.inner.log(std::sync::Arc::new(crate::lightning::util::logger::Record { inner: std::sync::RwLock::new(record) }));
+		let mut ret = self.0.inner.log(std::sync::Arc::new(crate::lightning::util::logger::Record { inner: std::sync::RwLock::new(record) }));
 		ret
 	}
 }

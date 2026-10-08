@@ -247,6 +247,29 @@ pub struct SignInvoiceRequestFnAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn SignInvoiceRequestFn>,
 }
+/// Transparent view through which [`SignInvoiceRequestFnAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct SignInvoiceRequestFnAdapterRef(SignInvoiceRequestFnAdapter);
+impl core::ops::Deref for SignInvoiceRequestFnAdapter {
+	type Target = SignInvoiceRequestFnAdapterRef;
+	fn deref(&self) -> &SignInvoiceRequestFnAdapterRef {
+		// SAFETY: SignInvoiceRequestFnAdapterRef is a repr(transparent) wrapper around SignInvoiceRequestFnAdapter
+		unsafe { &*(self as *const SignInvoiceRequestFnAdapter as *const SignInvoiceRequestFnAdapterRef) }
+	}
+}
+impl Clone for SignInvoiceRequestFnAdapterRef {
+	fn clone(&self) -> Self { SignInvoiceRequestFnAdapterRef(self.0.clone()) }
+}
+impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceRequestFnAdapterRef {
+	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		let mut ret = self.0.inner.sign_invoice_request(std::sync::Arc::new(crate::lightning::offers::invoice_request::UnsignedInvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(message)) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
 impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceRequestFnAdapter {
 	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
 		let mut ret = self.inner.sign_invoice_request(std::sync::Arc::new(crate::lightning::offers::invoice_request::UnsignedInvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(message)) }));
@@ -884,6 +907,202 @@ pub fn invoice_request_verified_from_offer_offer_id(this: crate::lightning::offe
 	let this_native = this.into_native();
 	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::offer_id(&this_native);
 	std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: std::sync::RwLock::new(ret) })
+}
+
+/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
+/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
+/// for the selected chain.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_chains(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Vec<bitcoin::constants::ChainHash> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::chains(&this_native);
+	ret.into_iter().map(|inner_ret| inner_ret).collect()
+}
+
+/// Opaque bytes set by the originator. Useful for authentication and validating fields since it
+/// is reflected in `invoice_request` messages along with all the other fields from the `offer`.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_metadata(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<Vec<u8>> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::metadata(&this_native);
+	ret.map(|inner_val| inner_val.clone())
+}
+
+/// The minimum amount required for a successful payment of a single item.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_amount(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<crate::lightning::offers::offer::Amount> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::amount(&this_native);
+	ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
+}
+
+/// A complete description of the purpose of the payment. Intended to be displayed to the user
+/// but with the caveat that it has not been verified in any way.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_description(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<String> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::description(&this_native);
+	ret.map(|inner_ret| format!("{}", inner_ret))
+}
+
+/// Features pertaining to the offer.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_offer_features(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::offer_features(&this_native);
+	std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+}
+
+/// Duration since the Unix epoch when an invoice should no longer be requested.
+///
+/// If `None`, the offer does not expire.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_absolute_expiry(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<std::time::Duration> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::absolute_expiry(&this_native);
+	ret.map(|inner_ret| inner_ret)
+}
+
+/// The issuer of the offer, possibly beginning with `user@domain` or `domain`. Intended to be
+/// displayed to the user but with the caveat that it has not been verified in any way.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_issuer(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<String> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::issuer(&this_native);
+	ret.map(|inner_ret| format!("{}", inner_ret))
+}
+
+/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
+/// recipient privacy by obfuscating its node id.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_paths(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::paths(&this_native);
+	ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+}
+
+/// The quantity of items supported.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_supported_quantity(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::supported_quantity(&this_native);
+	std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+}
+
+/// The public key corresponding to the key used by the recipient to sign invoices.
+/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
+///   sending an [`InvoiceRequest`].
+/// - If [`Offer::paths`] is not empty, MAY be `Some` and contain a transient id.
+/// - If `None`, the signing pubkey will be the final blinded node id from the
+///   [`BlindedMessagePath`] in [`Offer::paths`] used to send the [`InvoiceRequest`].
+///
+/// See also [`Bolt12Invoice::signing_pubkey`].
+///
+/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+/// [`Bolt12Invoice::signing_pubkey`]: crate::offers::invoice::Bolt12Invoice::signing_pubkey
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_issuer_signing_pubkey(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<bitcoin::secp256k1::PublicKey> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::issuer_signing_pubkey(&this_native);
+	ret.map(|inner_ret| inner_ret)
+}
+
+/// An unpredictable series of bytes, typically containing information about the derivation of
+/// [`payer_signing_pubkey`].
+///
+/// [`payer_signing_pubkey`]: Self::payer_signing_pubkey
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_payer_metadata(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Vec<u8> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::payer_metadata(&this_native);
+	ret.iter().map(|inner_val| *inner_val).collect()
+}
+
+/// A chain from [`Offer::chains`] that the offer is valid for.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_chain(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> bitcoin::constants::ChainHash {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::chain(&this_native);
+	ret
+}
+
+/// The amount to pay in msats (i.e., the minimum lightning-payable unit for [`chain`]), which
+/// must be greater than or equal to [`Offer::amount`], converted if necessary.
+///
+/// [`chain`]: Self::chain
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_amount_msats(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<u64> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::amount_msats(&this_native);
+	ret.map(|inner_ret| inner_ret)
+}
+
+/// Returns whether an amount was set in the request; otherwise, if [`amount_msats`] is `Some`
+/// then it was inferred from the [`Offer::amount`] and [`quantity`].
+///
+/// [`amount_msats`]: Self::amount_msats
+/// [`quantity`]: Self::quantity
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_has_amount_msats(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> bool {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::has_amount_msats(&this_native);
+	ret
+}
+
+/// Features pertaining to requesting an invoice.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_invoice_request_features(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::invoice_request_features(&this_native);
+	std::sync::Arc::new(crate::lightning_types::features::InvoiceRequestFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+}
+
+/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_quantity(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<u64> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::quantity(&this_native);
+	ret.map(|inner_ret| inner_ret)
+}
+
+/// A possibly transient pubkey used to sign the invoice request.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_payer_signing_pubkey(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> bitcoin::secp256k1::PublicKey {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::payer_signing_pubkey(&this_native);
+	ret
+}
+
+/// A payer-provided note which will be seen by the recipient and reflected back in the invoice
+/// response.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_payer_note(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<String> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::payer_note(&this_native);
+	ret.map(|inner_ret| format!("{}", inner_ret))
+}
+
+/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
+/// builder to indicate the original [`HumanReadableName`] which was resolved.
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_offer_from_hrn(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::offer_from_hrn(&this_native);
+	ret.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+}
+
+/// Fetch the [`InvoiceRequestFields`] for this verified invoice.
+///
+/// These are fields which we expect to be useful when receiving a payment for this invoice
+/// request, and include the returned [`InvoiceRequestFields`] in the
+/// [`PaymentContext::Bolt12Offer`].
+///
+/// [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
+#[uniffi::export]
+pub fn invoice_request_verified_from_offer_fields(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::fields(&this_native);
+	std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestFields { inner: std::sync::RwLock::new(ret) })
 }
 
 /// Fields sent in an [`InvoiceRequest`] message to include in [`PaymentContext::Bolt12Offer`].

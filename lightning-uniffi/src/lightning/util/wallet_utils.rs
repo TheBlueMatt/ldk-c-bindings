@@ -162,6 +162,18 @@ impl Utxo {
 		let mut ret = <lightning::util::wallet_utils::Utxo>::new_p2pkh(outpoint, value, &pubkey_hash);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Returns a `Utxo` with the `satisfaction_weight` estimate for a P2WPKH nested in P2SH output.
+	#[uniffi::constructor]
+	pub fn new_nested_p2wpkh(outpoint: bitcoin::transaction::OutPoint, value: crate::custom_types::SatAmount, pubkey_hash: bitcoin::WPubkeyHash) -> Self {
+		let mut ret = <lightning::util::wallet_utils::Utxo>::new_nested_p2wpkh(outpoint, value, &pubkey_hash);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Returns a `Utxo` with the `satisfaction_weight` estimate for a SegWit v0 P2WPKH output.
+	#[uniffi::constructor]
+	pub fn new_v0_p2wpkh(outpoint: bitcoin::transaction::OutPoint, value: crate::custom_types::SatAmount, pubkey_hash: bitcoin::WPubkeyHash) -> Self {
+		let mut ret = <lightning::util::wallet_utils::Utxo>::new_v0_p2wpkh(outpoint, value, &pubkey_hash);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns a `Utxo` with the `satisfaction_weight` estimate for a keypath spend of a SegWit v1 P2TR output.
 	#[uniffi::constructor]
 	pub fn new_v1_p2tr(outpoint: bitcoin::transaction::OutPoint, value: crate::custom_types::SatAmount, tweaked_public_key: bitcoin::key::TweakedPublicKey) -> Self {
@@ -394,6 +406,50 @@ pub struct WalletSourceSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn WalletSourceSync>,
 }
+/// Transparent view through which [`WalletSourceSyncAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct WalletSourceSyncAdapterRef(WalletSourceSyncAdapter);
+impl core::ops::Deref for WalletSourceSyncAdapter {
+	type Target = WalletSourceSyncAdapterRef;
+	fn deref(&self) -> &WalletSourceSyncAdapterRef {
+		// SAFETY: WalletSourceSyncAdapterRef is a repr(transparent) wrapper around WalletSourceSyncAdapter
+		unsafe { &*(self as *const WalletSourceSyncAdapter as *const WalletSourceSyncAdapterRef) }
+	}
+}
+impl Clone for WalletSourceSyncAdapterRef {
+	fn clone(&self) -> Self { WalletSourceSyncAdapterRef(self.0.clone()) }
+}
+impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapterRef {
+	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
+		let mut ret = self.0.inner.list_confirmed_utxos();
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
+			Err(_) => Err(()),
+		}
+	}
+	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, ()> {
+		let mut ret = self.0.inner.get_prevtx(outpoint);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
+		let mut ret = self.0.inner.get_change_script();
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
+		let mut ret = self.0.inner.sign_psbt(psbt);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(_) => Err(()),
+		}
+	}
+}
 impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter {
 	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
 		let mut ret = self.inner.list_confirmed_utxos();
@@ -433,14 +489,14 @@ impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter
 #[derive(uniffi::Object)]
 pub struct WalletSync {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::util::wallet_utils::WalletSync<std::sync::Arc<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter>, crate::lightning::util::logger::LoggerAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::util::wallet_utils::WalletSync<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter, crate::lightning::util::logger::LoggerAdapter>>,
 }
 #[uniffi::export]
 impl WalletSync {
 	/// Constructs a new [`WalletSync`] instance.
 	#[uniffi::constructor]
 	pub fn new(source: std::sync::Arc<dyn crate::lightning::util::wallet_utils::WalletSourceSync>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning::util::wallet_utils::WalletSync<std::sync::Arc<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter>, crate::lightning::util::logger::LoggerAdapter>>::new(std::sync::Arc::new(crate::lightning::util::wallet_utils::WalletSourceSyncAdapter { inner: source }), crate::lightning::util::logger::LoggerAdapter { inner: logger });
+		let mut ret = <lightning::util::wallet_utils::WalletSync<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter, crate::lightning::util::logger::LoggerAdapter>>::new(crate::lightning::util::wallet_utils::WalletSourceSyncAdapter { inner: source }, crate::lightning::util::logger::LoggerAdapter { inner: logger });
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 }
@@ -504,16 +560,30 @@ pub struct CoinSelectionSourceSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn CoinSelectionSourceSync>,
 }
-impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSourceSyncAdapter {
+/// Transparent view through which [`CoinSelectionSourceSyncAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct CoinSelectionSourceSyncAdapterRef(CoinSelectionSourceSyncAdapter);
+impl core::ops::Deref for CoinSelectionSourceSyncAdapter {
+	type Target = CoinSelectionSourceSyncAdapterRef;
+	fn deref(&self) -> &CoinSelectionSourceSyncAdapterRef {
+		// SAFETY: CoinSelectionSourceSyncAdapterRef is a repr(transparent) wrapper around CoinSelectionSourceSyncAdapter
+		unsafe { &*(self as *const CoinSelectionSourceSyncAdapter as *const CoinSelectionSourceSyncAdapterRef) }
+	}
+}
+impl Clone for CoinSelectionSourceSyncAdapterRef {
+	fn clone(&self) -> Self { CoinSelectionSourceSyncAdapterRef(self.0.clone()) }
+}
+impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSourceSyncAdapterRef {
 	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<lightning::util::wallet_utils::Input>, must_pay_to: &[bitcoin::transaction::TxOut], target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<lightning::util::wallet_utils::CoinSelection, ()> {
-		let mut ret = self.inner.select_confirmed_utxos(claim_id.map(|inner_ret| inner_ret), must_spend.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::Input { inner: std::sync::RwLock::new(inner_ret) })).collect(), must_pay_to.iter().map(|inner_val| Clone::clone(inner_val)).collect(), target_feerate_sat_per_1000_weight, max_tx_weight);
+		let mut ret = self.0.inner.select_confirmed_utxos(claim_id.map(|inner_ret| inner_ret), must_spend.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::Input { inner: std::sync::RwLock::new(inner_ret) })).collect(), must_pay_to.iter().map(|inner_val| Clone::clone(inner_val)).collect(), target_feerate_sat_per_1000_weight, max_tx_weight);
 		match ret {
 			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			Err(_) => Err(()),
 		}
 	}
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
-		let mut ret = self.inner.sign_psbt(psbt);
+		let mut ret = self.0.inner.sign_psbt(psbt);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(_) => Err(()),
