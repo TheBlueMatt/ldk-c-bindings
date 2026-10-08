@@ -2147,8 +2147,9 @@ enum ArgConv {
 	/// The native function takes an Option of a generic parameter
 	OptParam(ParamSubst),
 	/// The native function takes a secp256k1 context, which is not exposed over the FFI at all
-	/// (the global context is passed instead)
-	SkipSecp,
+	/// (the global context is passed instead - cloned, if the context is taken by value, which
+	/// the bool indicates)
+	SkipSecp(bool),
 	/// The native function takes a (possibly mutable) reference to a generic parameter,
 	/// converted per its substitution and passed via a call-scoped temporary. The bool
 	/// indicates a mutable reference.
@@ -2261,7 +2262,7 @@ impl ArgConv {
 			ArgConv::RefOptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::VecRef(conv)|ArgConv::RefSliceRef(conv) => format!("Vec<{}>", conv.uniffi_ty()),
 			ArgConv::GuardOf(path, _, _, _, _) => format!("std::sync::Arc<crate::{}>", path),
-			ArgConv::SkipSecp => unreachable!("skipped arguments have no uniffi type"),
+			ArgConv::SkipSecp(_) => unreachable!("skipped arguments have no uniffi type"),
 		}
 	}
 	/// The native Rust type of the argument, for arguments the native function takes by value
@@ -2272,7 +2273,7 @@ impl ArgConv {
 			ArgConv::Ref(_)|ArgConv::RefSlice(_) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
-			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::GuardOf(_, _, _, _, _) => None,
+			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::GuardOf(_, _, _, _, _) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
 			ArgConv::OwnedRebuild(path, _) => Some(path.clone()),
 		}
@@ -2283,7 +2284,7 @@ impl ArgConv {
 			ArgConv::Owned(conv)|ArgConv::Ref(conv) => conv.from_conv_fallible(),
 			ArgConv::RefSlice(_)|ArgConv::VecRef(_)|ArgConv::GuardOf(_, _, _, _, _) => false,
 			ArgConv::RefSliceRef(conv) => conv.from_conv_fallible(),
-			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp => false,
+			ArgConv::Param(_)|ArgConv::OptParam(_)|ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_) => false,
 			ArgConv::Consume(_, _, _)|ArgConv::OwnedRebuild(_, _) => false,
 		}
 	}
@@ -2365,7 +2366,8 @@ impl ArgConv {
 				format!("{{ let obj_lock = {}.inner.read().unwrap(); {} {{ {}}} }}", arg, path, init)
 			},
 			// The global context stands in for skipped secp context arguments
-			ArgConv::SkipSecp => "&bitcoin::secp256k1::global::SECP256K1".to_owned(),
+			ArgConv::SkipSecp(false) => "&bitcoin::secp256k1::global::SECP256K1".to_owned(),
+			ArgConv::SkipSecp(true) => "Clone::clone(&**bitcoin::secp256k1::global::SECP256K1)".to_owned(),
 		}
 	}
 }
@@ -2462,7 +2464,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				syn::Type::Path(p) if p.qself.is_none() => {
 					let resolved = resolver.maybe_resolve_path(&p.path, None)?;
 					if is_secp_ctx_path(&resolved) {
-						return Some(ArgConv::SkipSecp);
+						return Some(ArgConv::SkipSecp(false));
 					}
 					if let Some((obj_path, method)) = uniffi.guard_producers.get(&resolved) {
 						if r.mutability.is_some() { return None; }
@@ -2514,6 +2516,10 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				}
 			}
 			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				// A context taken by value (eg OffersMessageFlow::new's) is a clone of the global one
+				if is_secp_ctx_path(&resolved) {
+					return Some(ArgConv::SkipSecp(true));
+				}
 				if uniffi.consumable.contains(&resolved) {
 					let (instantiation, ident) = match uniffi.objects.get(&resolved) {
 						Some((Some(instantiation), ident)) => (instantiation.clone(), format!("{}", ident)),
@@ -3858,7 +3864,7 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 			writeln!(methods, "\t/// (Calls `{}` on the native {} returned by `{}`, within this call.)", gm.sig.ident, guard_ident, m.sig.ident).unwrap();
 			write!(methods, "\tpub fn {}(&self", name).unwrap();
 			for (arg_name, conv) in args.iter() {
-				if let ArgConv::SkipSecp = conv { continue; }
+				if let ArgConv::SkipSecp(_) = conv { continue; }
 				write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
 			}
 			write!(methods, ")").unwrap();
@@ -4075,7 +4081,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 			if bm_name == "build" || bm_name == "build_and_sign" {
 				// Terminal methods take only (skipped) secp context arguments; `build` is
 				// preferred where a builder offers both
-				if !setter_args.iter().all(|arg| if let Some(ArgConv::SkipSecp) = arg { true } else { false }) { continue; }
+				if !setter_args.iter().all(|arg| if let Some(ArgConv::SkipSecp(_)) = arg { true } else { false }) { continue; }
 				if bm_name == "build" || build_ret.is_none() {
 					build_ret = map_ret_ty(&bm.sig.output, &builder_resolver, crate_types, uniffi);
 					build_name = bm_name.clone();
@@ -4105,7 +4111,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	writeln!(methods, "\t/// argument, when set, invokes the corresponding builder method before building.").unwrap();
 	write!(methods, "\tpub fn {}(&self", name).unwrap();
 	for (arg_name, conv) in args.iter() {
-		if let ArgConv::SkipSecp = conv { continue; }
+		if let ArgConv::SkipSecp(_) = conv { continue; }
 		write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
 	}
 	for (setter_name, _, conv) in setters.iter() {
@@ -4266,7 +4272,7 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 		first_arg = false;
 	}
 	for (arg_name, conv) in args.iter() {
-		if let ArgConv::SkipSecp = conv { continue; }
+		if let ArgConv::SkipSecp(_) = conv { continue; }
 		if !first_arg { write!(methods, ", ").unwrap(); }
 		first_arg = false;
 		write!(methods, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
@@ -4409,7 +4415,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	write!(w, "pub fn {}(", name).unwrap();
 	let mut first_arg = true;
 	for (arg_name, conv) in args.iter() {
-		if let ArgConv::SkipSecp = conv { continue; }
+		if let ArgConv::SkipSecp(_) = conv { continue; }
 		if !first_arg { write!(w, ", ").unwrap(); }
 		first_arg = false;
 		write!(w, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
@@ -4624,7 +4630,7 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 	writeln!(w, "#[uniffi::export]").unwrap();
 	write!(w, "pub fn {}(ser: Vec<u8>", fn_name).unwrap();
 	for (name, conv) in args.iter() {
-		if let ArgConv::SkipSecp = conv { continue; }
+		if let ArgConv::SkipSecp(_) = conv { continue; }
 		write!(w, ", {}: {}", name, conv.uniffi_ty()).unwrap();
 	}
 	writeln!(w, ") -> Result<{}, crate::LdkError> {{", ret_conv.uniffi_ty()).unwrap();
@@ -5757,7 +5763,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			first_arg = false;
 		}
 		for (arg_name, conv) in args.iter() {
-			if let ArgConv::SkipSecp = conv { continue; }
+			if let ArgConv::SkipSecp(_) = conv { continue; }
 			if !first_arg { write!(w, ", ").unwrap(); }
 			first_arg = false;
 			write!(w, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();

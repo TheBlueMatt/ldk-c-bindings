@@ -2393,11 +2393,17 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 			syn::Type::Path(p) => {
 				if p.qself.is_some() { unimplemented!(); }
 				if let Some(full_path) = self.maybe_resolve_path(&p.path, generics) {
-					write!(w, "{}", self.no_arg_path_to_rust(&full_path)).unwrap();
+					// Contexts taken by value are cloned from the global one
+					write!(w, "Clone::clone(&**{})", self.no_arg_path_to_rust(&full_path)).unwrap();
 				}
 			},
 			syn::Type::Reference(r) => {
-				self.no_arg_to_rust(w, &*r.elem, generics);
+				if let syn::Type::Path(p) = &*r.elem {
+					if p.qself.is_some() { unimplemented!(); }
+					if let Some(full_path) = self.maybe_resolve_path(&p.path, generics) {
+						write!(w, "{}", self.no_arg_path_to_rust(&full_path)).unwrap();
+					}
+				}
 			},
 			_ => {},
 		}
