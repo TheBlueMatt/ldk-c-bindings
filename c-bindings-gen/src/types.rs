@@ -1747,9 +1747,11 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 
 			"std::time::Duration"|"core::time::Duration" => Some(""),
 			"std::time::SystemTime" => Some(""),
-			"std::io::Error" => Some("crate::c_types::IOError::from_rust("),
+			"std::io::Error" if !is_ref => Some("crate::c_types::IOError::from_rust("),
+			"std::io::Error" if is_ref => Some("crate::c_types::IOError::from_std_kind("),
 			"std::io::ErrorKind" => Some("crate::c_types::IOError::from_std_kind("),
-			"lightning::io::Error" => Some("crate::c_types::IOError::from_bitcoin("),
+			"lightning::io::Error" if !is_ref => Some("crate::c_types::IOError::from_bitcoin("),
+			"lightning::io::Error" if is_ref => Some("crate::c_types::IOError::from_rust_kind("),
 			"lightning::io::ErrorKind" => Some("crate::c_types::IOError::from_rust_kind("),
 			"core::fmt::Arguments" => Some("alloc::format!(\"{}\", "),
 
@@ -1870,6 +1872,7 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 
 			"std::time::Duration"|"core::time::Duration" => Some(".as_secs()"),
 			"std::time::SystemTime" => Some(".duration_since(::std::time::SystemTime::UNIX_EPOCH).expect(\"Times must be post-1970\").as_secs()"),
+			"std::io::Error"|"lightning::io::Error" if is_ref => Some(".kind())"),
 			"std::io::Error"|"lightning::io::Error"|"lightning::io::ErrorKind" => Some(")"),
 			"std::io::ErrorKind" => Some(")"),
 			"core::fmt::Arguments" => Some(").into()"),
@@ -2779,6 +2782,25 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 	pub fn write_to_c_conversion_inline_prefix<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>, ptr_for_ref: bool) {
 		self.write_to_c_conversion_inline_prefix_inner(w, t, generics, false, ptr_for_ref, false);
 	}
+	/// Like write_to_c_conversion_inline_prefix, but converting from a reference to the type
+	/// (yielding an owned C value, for types which support it, see `is_known_non_clone`).
+	pub fn write_to_c_conversion_from_ref_inline_prefix<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>) {
+		self.write_to_c_conversion_inline_prefix_inner(w, t, generics, true, false, false);
+	}
+	/// Whether the given type is a well-known foreign type which is not `Clone` but which can
+	/// be converted to its (owned) C form from a reference, see
+	/// write_to_c_conversion_from_ref_inline_prefix.
+	pub fn is_known_non_clone(&self, t: &syn::Type, generics: Option<&GenericTypes>) -> bool {
+		if let syn::Type::Path(p) = t {
+			if let Some(full_path) = self.maybe_resolve_path(&p.path, generics) {
+				return match full_path.as_str() {
+					"std::io::Error"|"lightning::io::Error" => true,
+					_ => false,
+				};
+			}
+		}
+		false
+	}
 	fn write_to_c_conversion_inline_suffix_inner<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>, is_ref: bool, ptr_for_ref: bool, from_ptr: bool) {
 		self.write_conversion_inline_intern(w, t, generics, is_ref, false, ptr_for_ref, "*/", false, |_, _| ".into()".to_owned(),
 				|a, b, c| self.to_c_conversion_inline_suffix_from_path(a, b, c),
@@ -2818,6 +2840,10 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 	}
 	pub fn write_to_c_conversion_inline_suffix<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>, ptr_for_ref: bool) {
 		self.write_to_c_conversion_inline_suffix_inner(w, t, generics, false, ptr_for_ref, false);
+	}
+	/// See write_to_c_conversion_from_ref_inline_prefix
+	pub fn write_to_c_conversion_from_ref_inline_suffix<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>) {
+		self.write_to_c_conversion_inline_suffix_inner(w, t, generics, true, false, false);
 	}
 
 	fn write_from_c_conversion_prefix_inner<W: std::io::Write>(&self, w: &mut W, t: &syn::Type, generics: Option<&GenericTypes>, is_ref: bool, _ptr_for_ref: bool) {

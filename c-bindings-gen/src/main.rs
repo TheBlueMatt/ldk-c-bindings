@@ -2114,8 +2114,10 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 					($field: expr, $field_ident: expr) => { {
 						if export_status(&$field.attrs) == ExportStatus::TestOnly { continue; }
 						// Reference fields are borrowed from the C value (rather than cloned)
-						// when converting out of C
+						// when converting out of C, and well-known non-`Clone` types are
+						// converted into C from the reference rather than cloned first
 						let borrow_ref = $ref && !$to_c && if let syn::Type::Reference(_) = &$field.ty { true } else { false };
+						let borrow_ref = borrow_ref || ($ref && $to_c && types.is_known_non_clone(&$field.ty, Some(&gen_types)));
 						let mut sink = ::std::io::sink();
 						let mut out: &mut dyn std::io::Write = if $ref && !borrow_ref { &mut sink } else { w };
 						let new_var = if $to_c {
@@ -2158,15 +2160,20 @@ fn writeln_enum<'a, 'b, W: std::io::Write>(w: &mut W, e: &'a syn::ItemEnum, type
 				macro_rules! handle_field_b {
 					($field: expr, $field_ident: expr) => { {
 						if export_status(&$field.attrs) == ExportStatus::TestOnly { continue; }
-						if $to_c {
+						let from_ref = $ref && $to_c && types.is_known_non_clone(&$field.ty, Some(&gen_types));
+						if from_ref {
+							types.write_to_c_conversion_from_ref_inline_prefix(w, &$field.ty, Some(&gen_types));
+						} else if $to_c {
 							types.write_to_c_conversion_inline_prefix(w, &$field.ty, Some(&gen_types), true);
 						} else {
 							types.write_from_c_conversion_prefix(w, &$field.ty, Some(&gen_types));
 						}
 						let borrow_ref = $ref && !$to_c && if let syn::Type::Reference(_) = &$field.ty { true } else { false };
 						write!(w, "{}{}", $field_ident,
-							if $ref && !borrow_ref { "_nonref" } else { "" }).unwrap();
-						if $to_c {
+							if $ref && !borrow_ref && !from_ref { "_nonref" } else { "" }).unwrap();
+						if from_ref {
+							types.write_to_c_conversion_from_ref_inline_suffix(w, &$field.ty, Some(&gen_types));
+						} else if $to_c {
 							types.write_to_c_conversion_inline_suffix(w, &$field.ty, Some(&gen_types), true);
 						} else {
 							types.write_from_c_conversion_suffix(w, &$field.ty, Some(&gen_types));
