@@ -20,6 +20,12 @@
 
 uniffi::setup_scaffolding!("ldk");
 
+// None of the error types foreign trait implementations raise converts uniffi's
+// UnexpectedUniFFICallbackError: an unexpected exception thrown by a foreign implementation
+// (anything but the method's declared error type, including a return value of the wrong type)
+// is a bug in that implementation, which uniffi turns into a panic inside the native call
+// rather than being passed off as some error the native code would then handle.
+
 /// The error of native APIs which fail with the unit type `()`, carrying no information beyond
 /// the failure itself (eg `Features::set_required_feature_bit`, or `NodeSigner::sign_invoice` when
 /// a signer is unavailable). It is raised, rather than the result being made Option-al, so that
@@ -34,11 +40,6 @@ impl core::fmt::Display for UnitError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result { f.write_str("()") }
 }
 impl std::error::Error for UnitError {}
-// (Unexpected exceptions thrown by foreign implementations of methods which raise UnitError
-// are failures like any other - the unit error cannot carry their message)
-impl From<uniffi::UnexpectedUniFFICallbackError> for UnitError {
-	fn from(_: uniffi::UnexpectedUniFFICallbackError) -> Self { UnitError::Unit }
-}
 
 /// The error of native APIs which fail with a bare message (a `&'static str` or `String`)
 /// rather than a structured error type, eg `Router::find_route` and `build_route_from_hops`.
@@ -58,11 +59,6 @@ impl core::fmt::Display for StrError {
 	}
 }
 impl std::error::Error for StrError {}
-// (Unexpected exceptions thrown by foreign implementations of methods which raise StrError
-// become its message, like any other string error)
-impl From<uniffi::UnexpectedUniFFICallbackError> for StrError {
-	fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self { StrError::Str { msg: e.reason } }
-}
 
 /// A secp256k1 error, mirroring `bitcoin::secp256k1::Error` (as raised by eg `NodeId::as_pubkey`
 /// and `recover_pk`, and carried by eg `Bolt11ParseError::MalformedSignature`).
@@ -424,10 +420,6 @@ impl core::fmt::Display for IoError {
 	}
 }
 impl std::error::Error for IoError {}
-// (Unexpected exceptions thrown by foreign I/O implementations are passed on as errors)
-impl From<uniffi::UnexpectedUniFFICallbackError> for IoError {
-	fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self { IoError::Other { msg: e.reason } }
-}
 
 /// Interns the error messages returned by foreign implementations of trait methods whose
 /// native signature returns a `&'static str` (Router::find_route), so that repeated errors
