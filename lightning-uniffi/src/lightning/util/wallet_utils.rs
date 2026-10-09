@@ -256,6 +256,86 @@ impl ConfirmedUtxo {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates an input spending a P2WPKH output from the given `prevtx` at index `vout`.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2wpkh(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wpkh(prevtx, vout);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Creates an input spending a P2WSH output from the given `prevtx` at index `vout`.
+	///
+	/// Requires passing the weight of witness needed to satisfy the output's script.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2wsh(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wsh(prevtx, vout, witness_weight);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
+	///
+	/// This is meant for inputs spending a taproot output using the key path. See
+	/// [`new_p2tr_script_spend`] for when spending using a script path.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`new_p2tr_script_spend`]: Self::new_p2tr_script_spend
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2tr_key_spend(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_key_spend(prevtx, vout);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
+	///
+	/// Requires passing the weight of witness needed to satisfy a script path of the taproot
+	/// output. See [`new_p2tr_key_spend`] for when spending using the key path.
+	///
+	/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
+	/// by [`set_sequence`].
+	///
+	/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
+	///
+	/// [`new_p2tr_key_spend`]: Self::new_p2tr_key_spend
+	///
+	/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
+	/// [`set_sequence`]: Self::set_sequence
+	#[uniffi::constructor]
+	pub fn new_p2tr_script_spend(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_script_spend(prevtx, vout, witness_weight);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
 	/// The outpoint of the UTXO being spent.
 	pub fn outpoint(&self) -> bitcoin::transaction::OutPoint {
 		let mut this_lock = self.inner.read().unwrap();
@@ -295,99 +375,6 @@ impl ConfirmedUtxo {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.into_output();
 		ret
-	}
-}
-
-/// Creates an input spending a P2WPKH output from the given `prevtx` at index `vout`.
-///
-/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
-/// by [`set_sequence`].
-///
-/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
-///
-/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
-/// [`set_sequence`]: Self::set_sequence
-///
-/// (An associated function of ConfirmedUtxo which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn confirmed_utxo_new_p2wpkh(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Option<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
-	let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wpkh(prevtx, vout);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
-	}
-}
-/// Creates an input spending a P2WSH output from the given `prevtx` at index `vout`.
-///
-/// Requires passing the weight of witness needed to satisfy the output's script.
-///
-/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
-/// by [`set_sequence`].
-///
-/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
-///
-/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
-/// [`set_sequence`]: Self::set_sequence
-///
-/// (An associated function of ConfirmedUtxo which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn confirmed_utxo_new_p2wsh(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Option<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
-	let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wsh(prevtx, vout, witness_weight);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
-	}
-}
-/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
-///
-/// This is meant for inputs spending a taproot output using the key path. See
-/// [`new_p2tr_script_spend`] for when spending using a script path.
-///
-/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
-/// by [`set_sequence`].
-///
-/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
-///
-/// [`new_p2tr_script_spend`]: Self::new_p2tr_script_spend
-///
-/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
-/// [`set_sequence`]: Self::set_sequence
-///
-/// (An associated function of ConfirmedUtxo which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn confirmed_utxo_new_p2tr_key_spend(prevtx: bitcoin::transaction::Transaction, vout: u32) -> Option<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
-	let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_key_spend(prevtx, vout);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
-	}
-}
-/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
-///
-/// Requires passing the weight of witness needed to satisfy a script path of the taproot
-/// output. See [`new_p2tr_key_spend`] for when spending using the key path.
-///
-/// Uses [`Sequence::ENABLE_RBF_NO_LOCKTIME`] as the [`TxIn::sequence`], which can be overridden
-/// by [`set_sequence`].
-///
-/// Returns `Err` if no such output exists in `prevtx` at index `vout`.
-///
-/// [`new_p2tr_key_spend`]: Self::new_p2tr_key_spend
-///
-/// [`TxIn::sequence`]: bitcoin::TxIn::sequence
-/// [`set_sequence`]: Self::set_sequence
-///
-/// (An associated function of ConfirmedUtxo which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn confirmed_utxo_new_p2tr_script_spend(prevtx: bitcoin::transaction::Transaction, vout: u32, witness_weight: bitcoin::Weight) -> Option<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
-	let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_script_spend(prevtx, vout, witness_weight);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
 	}
 }
 
@@ -451,12 +438,12 @@ impl CoinSelection {
 #[uniffi::export(with_foreign)]
 pub trait WalletSourceSync: Send + Sync {
 	/// Returns all UTXOs, with at least 1 confirmation each, that are available to spend.
-	fn list_confirmed_utxos(&self) -> Option<Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Utxo>>>;
+	fn list_confirmed_utxos(&self) -> Result<Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Utxo>>, crate::UnitError>;
 	/// Returns the previous transaction containing the UTXO referenced by the outpoint.
-	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Option<bitcoin::transaction::Transaction>;
+	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, crate::UnitError>;
 	/// Returns a script to use for change above dust resulting from a successful coin selection
 	/// attempt.
-	fn get_change_script(&self) -> Option<bitcoin::script::ScriptBuf>;
+	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, crate::UnitError>;
 	/// Signs and provides the full [`TxIn::script_sig`] and [`TxIn::witness`] for all inputs within
 	/// the transaction known to the wallet (i.e., any provided via
 	/// [`WalletSource::list_confirmed_utxos`]).
@@ -466,7 +453,7 @@ pub trait WalletSourceSync: Send + Sync {
 	///
 	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
 	/// [`TxIn::witness`]: bitcoin::TxIn::witness
-	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Option<bitcoin::transaction::Transaction>;
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of WalletSourceSync,
@@ -494,29 +481,29 @@ impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter
 	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
 		let mut ret = self.0.inner.list_confirmed_utxos();
 		match ret {
-			Some(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
-			None => Err(()),
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, ()> {
 		let mut ret = self.0.inner.get_prevtx(outpoint);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
 		let mut ret = self.0.inner.get_change_script();
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
 		let mut ret = self.0.inner.sign_psbt(psbt);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 }
@@ -524,29 +511,29 @@ impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter
 	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
 		let mut ret = self.inner.list_confirmed_utxos();
 		match ret {
-			Some(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
-			None => Err(()),
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, ()> {
 		let mut ret = self.inner.get_prevtx(outpoint);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
 		let mut ret = self.inner.get_change_script();
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
 		let mut ret = self.inner.sign_psbt(psbt);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 }
@@ -573,18 +560,18 @@ impl WalletSync {
 
 // (Reached by foreign code through the as_coin_selection_source_sync view below)
 impl crate::lightning::util::wallet_utils::CoinSelectionSourceSync for WalletSync {
-	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Option<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>> {
+	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>, crate::UnitError> {
 		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::select_confirmed_utxos(&*self.inner, claim_id.map(|inner_arg| inner_arg), must_spend.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &must_pay_to.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..], target_feerate_sat_per_1000_weight, max_tx_weight);
 		match ret {
-			Ok(res) => Some(std::sync::Arc::new(crate::lightning::util::wallet_utils::CoinSelection { inner: std::sync::RwLock::new(res) })),
-			Err(_) => None,
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::util::wallet_utils::CoinSelection { inner: std::sync::RwLock::new(res) })),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
-	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Option<bitcoin::transaction::Transaction> {
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
 		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::sign_psbt(&*self.inner, psbt);
 		match ret {
-			Ok(res) => Some(res),
-			Err(_) => None,
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }
@@ -621,13 +608,13 @@ pub trait CoinSelectionSourceSync: Send + Sync {
 	/// 3. Enough inputs must be selected/contributed for the resulting transaction (including the
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Option<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>>;
+	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>, crate::UnitError>;
 	/// Signs and provides the full witness for all inputs within the transaction known to the
 	/// trait (i.e., any provided via [`CoinSelectionSourceSync::select_confirmed_utxos`]).
 	///
 	/// If your wallet does not support signing PSBTs you can call `psbt.extract_tx()` to get the
 	/// unsigned transaction and then sign it with your wallet.
-	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Option<bitcoin::transaction::Transaction>;
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of CoinSelectionSourceSync,
@@ -655,15 +642,15 @@ impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSou
 	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<lightning::util::wallet_utils::Input>, must_pay_to: &[bitcoin::transaction::TxOut], target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<lightning::util::wallet_utils::CoinSelection, ()> {
 		let mut ret = self.0.inner.select_confirmed_utxos(claim_id.map(|inner_ret| inner_ret), must_spend.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::Input { inner: std::sync::RwLock::new(inner_ret) })).collect(), must_pay_to.iter().map(|inner_val| Clone::clone(inner_val)).collect(), target_feerate_sat_per_1000_weight, max_tx_weight);
 		match ret {
-			Some(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			None => Err(()),
+			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
 		let mut ret = self.0.inner.sign_psbt(psbt);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 }

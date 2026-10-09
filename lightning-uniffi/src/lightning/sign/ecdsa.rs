@@ -36,7 +36,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// must be called.
 	///
 	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
-	fn get_per_commitment_point(&self, idx: u64) -> Option<bitcoin::secp256k1::PublicKey>;
+	fn get_per_commitment_point(&self, idx: u64) -> Result<bitcoin::secp256k1::PublicKey, crate::UnitError>;
 	/// Gets the commitment secret for a specific commitment number as part of the revocation process
 	///
 	/// An external signer implementation should error here if the commitment was already signed
@@ -51,7 +51,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// previously returning an `Err`, [`ChannelManager::signer_unblocked`] must be called.
 	///
 	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
-	fn release_commitment_secret(&self, idx: u64) -> Option<crate::custom_types::Bytes32>;
+	fn release_commitment_secret(&self, idx: u64) -> Result<crate::custom_types::Bytes32, crate::UnitError>;
 	/// Validate the counterparty's signatures on the holder commitment transaction and HTLCs.
 	///
 	/// This is required in order for the signer to make sure that releasing a commitment
@@ -70,7 +70,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// closed. If you wish to make this operation asynchronous, you should instead return `Ok(())`
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn validate_holder_commitment(&self, holder_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> bool;
+	fn validate_holder_commitment(&self, holder_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), crate::UnitError>;
 	/// Validate the counterparty's revocation.
 	///
 	/// This is required in order for the signer to make sure that the state has moved
@@ -79,7 +79,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// This method is *not* asynchronous. If an `Err` is returned, the channel will be immediately
 	/// closed. If you wish to make this operation asynchronous, you should instead return `Ok(())`
 	/// and pause future signing operations until this validation completes.
-	fn validate_counterparty_revocation(&self, idx: u64, secret: bitcoin::secp256k1::SecretKey) -> bool;
+	fn validate_counterparty_revocation(&self, idx: u64, secret: bitcoin::secp256k1::SecretKey) -> Result<(), crate::UnitError>;
 	/// Returns the holder channel public keys and basepoints. This should only be called once
 	/// during channel creation and as such implementations are allowed undefined behavior if
 	/// called more than once.
@@ -121,7 +121,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn sign_counterparty_commitment(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>, inbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Option<crate::tuples::TupleECDSASignatureVecECDSASignature>;
+	fn sign_counterparty_commitment(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>, inbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<crate::tuples::TupleECDSASignatureVecECDSASignature, crate::UnitError>;
 	/// Creates a signature for a holder's commitment transaction.
 	///
 	/// This will be called
@@ -139,7 +139,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	/// [`ChannelMonitor::signer_unblocked`]: crate::chain::channelmonitor::ChannelMonitor::signer_unblocked
 	/// [`ChainMonitor::signer_unblocked`]: crate::chain::chainmonitor::ChainMonitor::signer_unblocked
-	fn sign_holder_commitment(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_holder_commitment(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Create a signature for the given input in a transaction spending an HTLC transaction output
 	/// or a commitment transaction `to_local` output when our counterparty broadcasts an old state.
 	///
@@ -157,7 +157,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn sign_justice_revoked_output(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, justice_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_key: bitcoin::secp256k1::SecretKey) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_justice_revoked_output(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, justice_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_key: bitcoin::secp256k1::SecretKey) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Create a signature for the given input in a transaction spending a commitment transaction
 	/// HTLC output when our counterparty broadcasts an old state.
 	///
@@ -177,7 +177,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// `htlc` holds HTLC elements (hash, timelock), thus changing the format of the witness script
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn sign_justice_revoked_htlc(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, justice_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_key: bitcoin::secp256k1::SecretKey, htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_justice_revoked_htlc(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, justice_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_key: bitcoin::secp256k1::SecretKey, htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Computes the signature for a commitment transaction's HTLC output used as an input within
 	/// `htlc_tx`, which spends the commitment transaction at index `input`. The signature returned
 	/// must be be computed using [`EcdsaSighashType::All`].
@@ -193,7 +193,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn sign_holder_htlc_transaction(&self, htlc_tx: bitcoin::transaction::Transaction, input: u64, htlc_descriptor: std::sync::Arc<crate::lightning::sign::HTLCDescriptor>) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_holder_htlc_transaction(&self, htlc_tx: bitcoin::transaction::Transaction, input: u64, htlc_descriptor: std::sync::Arc<crate::lightning::sign::HTLCDescriptor>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Create a signature for a claiming transaction for a HTLC output on a counterparty's commitment
 	/// transaction, either offered or received.
 	///
@@ -214,7 +214,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn sign_counterparty_htlc_transaction(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, htlc_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_point: bitcoin::secp256k1::PublicKey, htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_counterparty_htlc_transaction(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, htlc_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_point: bitcoin::secp256k1::PublicKey, htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Create a signature for a (proposed) closing transaction.
 	///
 	/// Note that, due to rounding, there may be one \"missing\" satoshi, and either party may have
@@ -225,7 +225,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// previously returning an `Err`, [`ChannelManager::signer_unblocked`] must be called.
 	///
 	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
-	fn sign_closing_transaction(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, closing_tx: std::sync::Arc<crate::lightning::ln::chan_utils::ClosingTransaction>) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_closing_transaction(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, closing_tx: std::sync::Arc<crate::lightning::ln::chan_utils::ClosingTransaction>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Computes the signature for a commitment transaction's keyed anchor output used as an
 	/// input within `anchor_tx`, which spends the commitment transaction, at index `input`.
 	///
@@ -236,7 +236,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	/// [`ChannelMonitor::signer_unblocked`]: crate::chain::channelmonitor::ChannelMonitor::signer_unblocked
 	/// [`ChainMonitor::signer_unblocked`]: crate::chain::chainmonitor::ChainMonitor::signer_unblocked
-	fn sign_holder_keyed_anchor_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, anchor_tx: bitcoin::transaction::Transaction, input: u64) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_holder_keyed_anchor_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, anchor_tx: bitcoin::transaction::Transaction, input: u64) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Signs a channel announcement message with our funding key proving it comes from one of the
 	/// channel participants.
 	///
@@ -248,7 +248,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// us for violating the protocol.
 	///
 	/// [`NodeSigner::sign_gossip_message`]: crate::sign::NodeSigner::sign_gossip_message
-	fn sign_channel_announcement_with_funding_key(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelAnnouncement>) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_channel_announcement_with_funding_key(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelAnnouncement>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 	/// Signs the shared input of a splice transaction with our funding key.
 	///
 	/// In splicing, the previous funding transaction output is spent as the input of
@@ -267,7 +267,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> Option<bitcoin::secp256k1::ecdsa::Signature>;
+	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of EcdsaChannelSigner,
@@ -295,24 +295,30 @@ impl lightning::sign::ChannelSigner for EcdsaChannelSignerAdapterRef {
 	fn get_per_commitment_point(&self, idx: u64, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::PublicKey, ()> {
 		let mut ret = self.0.inner.get_per_commitment_point(idx);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn release_commitment_secret(&self, idx: u64) -> Result<[u8; 32], ()> {
 		let mut ret = self.0.inner.release_commitment_secret(idx);
 		match ret {
-			Some(res) => Ok(res.0),
-			None => Err(()),
+			Ok(res) => Ok(res.0),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn validate_holder_commitment(&self, holder_tx: &lightning::ln::chan_utils::HolderCommitmentTransaction, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), ()> {
 		let mut ret = self.0.inner.validate_holder_commitment(std::sync::Arc::new(crate::lightning::ln::chan_utils::HolderCommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(holder_tx)) }), outbound_htlc_preimages.into_iter().map(|inner_ret| inner_ret).collect());
-		if ret { Ok(()) } else { Err(()) }
+		match ret {
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
+		}
 	}
 	fn validate_counterparty_revocation(&self, idx: u64, secret: &bitcoin::secp256k1::SecretKey) -> Result<(), ()> {
 		let mut ret = self.0.inner.validate_counterparty_revocation(idx, Clone::clone(secret));
-		if ret { Ok(()) } else { Err(()) }
+		match ret {
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
+		}
 	}
 	fn pubkeys(&self, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> lightning::ln::chan_utils::ChannelPublicKeys {
 		let mut ret = self.0.inner.pubkeys();
@@ -331,71 +337,71 @@ impl lightning::sign::ecdsa::EcdsaChannelSigner for EcdsaChannelSignerAdapterRef
 	fn sign_counterparty_commitment(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, commitment_tx: &lightning::ln::chan_utils::CommitmentTransaction, inbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<(bitcoin::secp256k1::ecdsa::Signature, Vec<bitcoin::secp256k1::ecdsa::Signature>), ()> {
 		let mut ret = self.0.inner.sign_counterparty_commitment(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(commitment_tx)) }), inbound_htlc_preimages.into_iter().map(|inner_ret| inner_ret).collect(), outbound_htlc_preimages.into_iter().map(|inner_ret| inner_ret).collect());
 		match ret {
-			Some(res) => Ok({ let tuple_conv_val = res; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| inner_arg).collect()) }),
-			None => Err(()),
+			Ok(res) => Ok({ let tuple_conv_val = res; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| inner_arg).collect()) }),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_holder_commitment(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, commitment_tx: &lightning::ln::chan_utils::HolderCommitmentTransaction, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_holder_commitment(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::chan_utils::HolderCommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(commitment_tx)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_justice_revoked_output(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, justice_tx: &bitcoin::transaction::Transaction, input: usize, amount: u64, per_commitment_key: &bitcoin::secp256k1::SecretKey, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_justice_revoked_output(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(justice_tx), input as u64, amount, Clone::clone(per_commitment_key));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_justice_revoked_htlc(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, justice_tx: &bitcoin::transaction::Transaction, input: usize, amount: u64, per_commitment_key: &bitcoin::secp256k1::SecretKey, htlc: &lightning::ln::chan_utils::HTLCOutputInCommitment, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_justice_revoked_htlc(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(justice_tx), input as u64, amount, Clone::clone(per_commitment_key), std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(htlc)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_holder_htlc_transaction(&self, htlc_tx: &bitcoin::transaction::Transaction, input: usize, htlc_descriptor: &lightning::sign::HTLCDescriptor, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_holder_htlc_transaction(Clone::clone(htlc_tx), input as u64, std::sync::Arc::new(crate::lightning::sign::HTLCDescriptor { inner: std::sync::RwLock::new(Clone::clone(htlc_descriptor)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_counterparty_htlc_transaction(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, htlc_tx: &bitcoin::transaction::Transaction, input: usize, amount: u64, per_commitment_point: &bitcoin::secp256k1::PublicKey, htlc: &lightning::ln::chan_utils::HTLCOutputInCommitment, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_counterparty_htlc_transaction(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(htlc_tx), input as u64, amount, Clone::clone(per_commitment_point), std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(htlc)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_closing_transaction(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, closing_tx: &lightning::ln::chan_utils::ClosingTransaction, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_closing_transaction(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::chan_utils::ClosingTransaction { inner: std::sync::RwLock::new(Clone::clone(closing_tx)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_holder_keyed_anchor_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, anchor_tx: &bitcoin::transaction::Transaction, input: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_holder_keyed_anchor_input(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(anchor_tx), input as u64);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_channel_announcement_with_funding_key(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, msg: &lightning::ln::msgs::UnsignedChannelAnnouncement, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_channel_announcement_with_funding_key(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_splice_shared_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, tx: &bitcoin::transaction::Transaction, input_index: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.0.inner.sign_splice_shared_input(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(tx), input_index as u64);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 }
@@ -403,24 +409,30 @@ impl lightning::sign::ChannelSigner for EcdsaChannelSignerAdapter {
 	fn get_per_commitment_point(&self, idx: u64, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::PublicKey, ()> {
 		let mut ret = self.inner.get_per_commitment_point(idx);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn release_commitment_secret(&self, idx: u64) -> Result<[u8; 32], ()> {
 		let mut ret = self.inner.release_commitment_secret(idx);
 		match ret {
-			Some(res) => Ok(res.0),
-			None => Err(()),
+			Ok(res) => Ok(res.0),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn validate_holder_commitment(&self, holder_tx: &lightning::ln::chan_utils::HolderCommitmentTransaction, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), ()> {
 		let mut ret = self.inner.validate_holder_commitment(std::sync::Arc::new(crate::lightning::ln::chan_utils::HolderCommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(holder_tx)) }), outbound_htlc_preimages.into_iter().map(|inner_ret| inner_ret).collect());
-		if ret { Ok(()) } else { Err(()) }
+		match ret {
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
+		}
 	}
 	fn validate_counterparty_revocation(&self, idx: u64, secret: &bitcoin::secp256k1::SecretKey) -> Result<(), ()> {
 		let mut ret = self.inner.validate_counterparty_revocation(idx, Clone::clone(secret));
-		if ret { Ok(()) } else { Err(()) }
+		match ret {
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
+		}
 	}
 	fn pubkeys(&self, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> lightning::ln::chan_utils::ChannelPublicKeys {
 		let mut ret = self.inner.pubkeys();
@@ -439,71 +451,71 @@ impl lightning::sign::ecdsa::EcdsaChannelSigner for EcdsaChannelSignerAdapter {
 	fn sign_counterparty_commitment(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, commitment_tx: &lightning::ln::chan_utils::CommitmentTransaction, inbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<(bitcoin::secp256k1::ecdsa::Signature, Vec<bitcoin::secp256k1::ecdsa::Signature>), ()> {
 		let mut ret = self.inner.sign_counterparty_commitment(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(commitment_tx)) }), inbound_htlc_preimages.into_iter().map(|inner_ret| inner_ret).collect(), outbound_htlc_preimages.into_iter().map(|inner_ret| inner_ret).collect());
 		match ret {
-			Some(res) => Ok({ let tuple_conv_val = res; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| inner_arg).collect()) }),
-			None => Err(()),
+			Ok(res) => Ok({ let tuple_conv_val = res; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| inner_arg).collect()) }),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_holder_commitment(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, commitment_tx: &lightning::ln::chan_utils::HolderCommitmentTransaction, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_holder_commitment(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::chan_utils::HolderCommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(commitment_tx)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_justice_revoked_output(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, justice_tx: &bitcoin::transaction::Transaction, input: usize, amount: u64, per_commitment_key: &bitcoin::secp256k1::SecretKey, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_justice_revoked_output(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(justice_tx), input as u64, amount, Clone::clone(per_commitment_key));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_justice_revoked_htlc(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, justice_tx: &bitcoin::transaction::Transaction, input: usize, amount: u64, per_commitment_key: &bitcoin::secp256k1::SecretKey, htlc: &lightning::ln::chan_utils::HTLCOutputInCommitment, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_justice_revoked_htlc(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(justice_tx), input as u64, amount, Clone::clone(per_commitment_key), std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(htlc)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_holder_htlc_transaction(&self, htlc_tx: &bitcoin::transaction::Transaction, input: usize, htlc_descriptor: &lightning::sign::HTLCDescriptor, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_holder_htlc_transaction(Clone::clone(htlc_tx), input as u64, std::sync::Arc::new(crate::lightning::sign::HTLCDescriptor { inner: std::sync::RwLock::new(Clone::clone(htlc_descriptor)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_counterparty_htlc_transaction(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, htlc_tx: &bitcoin::transaction::Transaction, input: usize, amount: u64, per_commitment_point: &bitcoin::secp256k1::PublicKey, htlc: &lightning::ln::chan_utils::HTLCOutputInCommitment, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_counterparty_htlc_transaction(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(htlc_tx), input as u64, amount, Clone::clone(per_commitment_point), std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(htlc)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_closing_transaction(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, closing_tx: &lightning::ln::chan_utils::ClosingTransaction, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_closing_transaction(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::chan_utils::ClosingTransaction { inner: std::sync::RwLock::new(Clone::clone(closing_tx)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_holder_keyed_anchor_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, anchor_tx: &bitcoin::transaction::Transaction, input: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_holder_keyed_anchor_input(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(anchor_tx), input as u64);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_channel_announcement_with_funding_key(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, msg: &lightning::ln::msgs::UnsignedChannelAnnouncement, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_channel_announcement_with_funding_key(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), std::sync::Arc::new(crate::lightning::ln::msgs::UnsignedChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(msg)) }));
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_splice_shared_input(&self, channel_parameters: &lightning::ln::chan_utils::ChannelTransactionParameters, tx: &bitcoin::transaction::Transaction, input_index: usize, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
 		let mut ret = self.inner.sign_splice_shared_input(std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(Clone::clone(channel_parameters)) }), Clone::clone(tx), input_index as u64);
 		match ret {
-			Some(res) => Ok(res),
-			None => Err(()),
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 }

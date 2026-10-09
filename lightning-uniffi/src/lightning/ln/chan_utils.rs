@@ -154,10 +154,13 @@ impl CounterpartyCommitmentSecrets {
 	}
 	/// Inserts the `secret` at `idx`. Returns `Ok(())` if the secret
 	/// was generated in accordance with BOLT 3 and is consistent with previous secrets.
-	pub fn provide_secret(&self, idx: u64, secret: crate::custom_types::Bytes32) -> bool {
+	pub fn provide_secret(&self, idx: u64, secret: crate::custom_types::Bytes32) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.provide_secret(idx, secret.0);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Returns the secret at `idx`.
 	/// Returns `None` if `idx` is < [`CounterpartyCommitmentSecrets::get_min_seen_secret`].
@@ -1377,13 +1380,13 @@ impl CommitmentTransaction {
 	/// fee rates may be built.
 	///
 	/// (Calls `build_to_local_justice_tx` on the native TrustedCommitmentTransaction returned by `trust`, within this call.)
-	pub fn build_to_local_justice_tx(&self, feerate_per_kw: u64, destination_script: bitcoin::script::ScriptBuf) -> Option<bitcoin::transaction::Transaction> {
+	pub fn build_to_local_justice_tx(&self, feerate_per_kw: u64, destination_script: bitcoin::script::ScriptBuf) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
 		let this_guard = self.inner.read().unwrap();
 		let lock_guard = <lightning::ln::chan_utils::CommitmentTransaction>::trust(&*this_guard);
 		let mut ret = lock_guard.build_to_local_justice_tx(feerate_per_kw, destination_script);
 		match ret {
-			Ok(res) => Some(res),
-			Err(_) => None,
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }

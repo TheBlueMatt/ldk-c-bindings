@@ -187,10 +187,13 @@ impl InitFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -199,10 +202,13 @@ impl InitFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -211,10 +217,13 @@ impl InitFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -223,10 +232,13 @@ impl InitFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Set this feature as optional.
 	pub fn set_data_loss_protect_optional(&self) {
@@ -1097,10 +1109,13 @@ impl NodeFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -1109,10 +1124,13 @@ impl NodeFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -1121,10 +1139,13 @@ impl NodeFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -1133,10 +1154,13 @@ impl NodeFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Set this feature as optional.
 	pub fn set_data_loss_protect_optional(&self) {
@@ -2043,10 +2067,13 @@ impl ChannelFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -2055,10 +2082,13 @@ impl ChannelFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2067,10 +2097,13 @@ impl ChannelFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2079,10 +2112,13 @@ impl ChannelFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -2191,10 +2227,13 @@ impl Bolt11InvoiceFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -2203,10 +2242,13 @@ impl Bolt11InvoiceFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2215,10 +2257,13 @@ impl Bolt11InvoiceFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2227,10 +2272,13 @@ impl Bolt11InvoiceFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Set this feature as optional.
 	pub fn set_variable_length_onion_optional(&self) {
@@ -2465,10 +2513,13 @@ impl OfferFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -2477,10 +2528,13 @@ impl OfferFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2489,10 +2543,13 @@ impl OfferFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2501,10 +2558,13 @@ impl OfferFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -2589,10 +2649,13 @@ impl InvoiceRequestFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -2601,10 +2664,13 @@ impl InvoiceRequestFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2613,10 +2679,13 @@ impl InvoiceRequestFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2625,10 +2694,13 @@ impl InvoiceRequestFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -2725,10 +2797,13 @@ impl Bolt12InvoiceFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -2737,10 +2812,13 @@ impl Bolt12InvoiceFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2749,10 +2827,13 @@ impl Bolt12InvoiceFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2761,10 +2842,13 @@ impl Bolt12InvoiceFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Set this feature as optional.
 	pub fn set_basic_mpp_optional(&self) {
@@ -2921,10 +3005,13 @@ impl BlindedHopFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -2933,10 +3020,13 @@ impl BlindedHopFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2945,10 +3035,13 @@ impl BlindedHopFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -2957,10 +3050,13 @@ impl BlindedHopFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -3084,10 +3180,13 @@ impl ChannelTypeFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_required_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_required_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
 	/// by [BOLT 9].
@@ -3096,10 +3195,13 @@ impl ChannelTypeFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [BOLT 9]: https://github.com/lightning/bolts/blob/master/09-features.md
-	pub fn set_optional_feature_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_feature_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -3108,10 +3210,13 @@ impl ChannelTypeFeatures {
 	/// be set instead (i.e., `bit - 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_required_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_required_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
 	/// by [bLIP 2] or if it is a known `T` feature.
@@ -3120,10 +3225,13 @@ impl ChannelTypeFeatures {
 	/// set instead (i.e., `bit + 1`).
 	///
 	/// [bLIP 2]: https://github.com/lightning/blips/blob/master/blip-0002.md#feature-bits
-	pub fn set_optional_custom_bit(&self, bit: u64) -> bool {
+	pub fn set_optional_custom_bit(&self, bit: u64) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Set this feature as optional.
 	pub fn set_static_remote_key_optional(&self) {

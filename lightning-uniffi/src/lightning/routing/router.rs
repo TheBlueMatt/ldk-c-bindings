@@ -40,11 +40,11 @@ impl crate::lightning::routing::router::Router for DefaultRouter {
 			Err(e) => Err(crate::StrError::Str { msg: e.to_owned() }),
 		}
 	}
-	fn create_blinded_payment_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, first_hops: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, amount_msats: Option<u64>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>> {
+	fn create_blinded_payment_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, first_hops: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, amount_msats: Option<u64>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, crate::UnitError> {
 		let mut ret = lightning::routing::router::Router::create_blinded_payment_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, first_hops.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), { let inner_lock = tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, amount_msats.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
-			Ok(res) => Some(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
-			Err(_) => None,
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }
@@ -75,7 +75,7 @@ pub trait Router: Send + Sync {
 	/// blinded path construction is allowed.
 	///
 	/// [`PaymentContext::payment_metadata`]: crate::blinded_path::payment::PaymentContext::payment_metadata
-	fn create_blinded_payment_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, first_hops: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, amount_msats: Option<u64>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>>;
+	fn create_blinded_payment_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, first_hops: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, amount_msats: Option<u64>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, crate::UnitError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of Router,
@@ -110,8 +110,8 @@ impl lightning::routing::router::Router for RouterAdapterRef {
 	fn create_blinded_payment_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: lightning::sign::ReceiveAuthKey, first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, tlvs: lightning::blinded_path::payment::ReceiveTlvs, amount_msats: Option<u64>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
 		let mut ret = self.0.inner.create_blinded_payment_paths(recipient, std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(local_node_receive_key) }), first_hops.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(inner_ret) })).collect(), std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: std::sync::RwLock::new(tlvs) }), amount_msats.map(|inner_ret| inner_ret));
 		match ret {
-			Some(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
-			None => Err(()),
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 }
@@ -847,10 +847,13 @@ impl RouteParameters {
 	}
 	/// Sets the maximum number of hops that can be included in a payment path, based on the provided
 	/// [`RecipientOnionFields`] and blinded paths.
-	pub fn set_max_path_length(&self, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, is_keysend: bool, best_block_height: u32) -> bool {
+	pub fn set_max_path_length(&self, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, is_keysend: bool, best_block_height: u32) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.set_max_path_length(&*recipient_onion.inner.read().unwrap(), is_keysend, best_block_height);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 

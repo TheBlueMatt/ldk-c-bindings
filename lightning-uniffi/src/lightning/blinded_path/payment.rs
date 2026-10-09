@@ -169,6 +169,28 @@ impl BlindedPaymentPath {
 	pub fn set_payinfo(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPayInfo>) {
 		self.inner.write().unwrap().payinfo = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
+	/// Create a one-hop blinded path for a payment.
+	#[uniffi::constructor]
+	pub fn one_hop(payee_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::one_hop(payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Create a blinded path for a payment, to be forwarded along `intermediate_nodes`.
+	///
+	/// Errors if:
+	/// * [`BlindedPayInfo`] calculation results in an integer overflow
+	/// * any unknown features are required in the provided [`ForwardTlvs`]
+	#[uniffi::constructor]
+	pub fn new(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::PaymentForwardNode>>, payee_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, htlc_maximum_msat: u64, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::new(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, htlc_maximum_msat, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
 	/// Returns the introduction [`NodeId`] of the blinded path, if it is publicly reachable (i.e.,
 	/// it is found in the network graph).
 	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
@@ -201,10 +223,13 @@ impl BlindedPaymentPath {
 	/// introduction node.
 	///
 	/// Will only modify `self` when returning `Ok`.
-	pub fn advance_path_by_one(&self, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>) -> bool {
+	pub fn advance_path_by_one(&self, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>) -> Result<(), crate::UnitError> {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.advance_path_by_one(&(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), &(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), &bitcoin::secp256k1::global::SECP256K1);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Builds a new [`BlindedPaymentPath`] from its constituent parts.
 	///
@@ -219,35 +244,6 @@ impl BlindedPaymentPath {
 	pub fn from_blinded_path_and_payinfo(introduction_node_id: bitcoin::secp256k1::PublicKey, blinding_point: bitcoin::secp256k1::PublicKey, blinded_hops: Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>>, payinfo: std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPayInfo>) -> Self {
 		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::from_blinded_path_and_payinfo(introduction_node_id, blinding_point, blinded_hops.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), { let inner_lock = payinfo.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		Self { inner: std::sync::RwLock::new(ret) }
-	}
-}
-
-/// Create a one-hop blinded path for a payment.
-///
-/// (An associated function of BlindedPaymentPath which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn blinded_payment_path_one_hop(payee_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Option<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>> {
-	let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::one_hop(payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
-	}
-}
-/// Create a blinded path for a payment, to be forwarded along `intermediate_nodes`.
-///
-/// Errors if:
-/// * [`BlindedPayInfo`] calculation results in an integer overflow
-/// * any unknown features are required in the provided [`ForwardTlvs`]
-///
-/// (An associated function of BlindedPaymentPath which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn blinded_payment_path_new(intermediate_nodes: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::PaymentForwardNode>>, payee_node_id: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, payee_tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, htlc_maximum_msat: u64, min_final_cltv_expiry_delta: u16, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Option<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>> {
-	let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::new(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, htlc_maximum_msat, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
 	}
 }
 

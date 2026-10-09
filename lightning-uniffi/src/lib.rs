@@ -20,6 +20,26 @@
 
 uniffi::setup_scaffolding!("ldk");
 
+/// The error of native APIs which fail with the unit type `()`, carrying no information beyond
+/// the failure itself (eg `Features::set_required_feature_bit`, or `NodeSigner::sign_invoice` when
+/// a signer is unavailable). It is raised, rather than the result being made Option-al, so that
+/// failure can no more be ignored than a native `Result` can; foreign implementations of such
+/// trait methods raise it to fail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum UnitError {
+	/// The failure, mirroring the native `Err(())`
+	Unit,
+}
+impl core::fmt::Display for UnitError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result { f.write_str("()") }
+}
+impl std::error::Error for UnitError {}
+// (Unexpected exceptions thrown by foreign implementations of methods which raise UnitError
+// are failures like any other - the unit error cannot carry their message)
+impl From<uniffi::UnexpectedUniFFICallbackError> for UnitError {
+	fn from(_: uniffi::UnexpectedUniFFICallbackError) -> Self { UnitError::Unit }
+}
+
 /// The error of native APIs which fail with a bare message (a `&'static str` or `String`)
 /// rather than a structured error type, eg `Router::find_route` and `build_route_from_hops`.
 /// Foreign implementations of such trait methods raise it (the message is then interned,

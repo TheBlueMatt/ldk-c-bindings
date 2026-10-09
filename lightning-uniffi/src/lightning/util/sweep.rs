@@ -302,9 +302,12 @@ impl OutputSweeperSync {
 	/// Returns `Err` on persistence failure, in which case the call may be safely retried.
 	///
 	/// [`Event::SpendableOutputs`]: crate::events::Event::SpendableOutputs
-	pub fn track_spendable_outputs(&self, output_descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, counterparty_node_id: Option<bitcoin::secp256k1::PublicKey>, exclude_static_outputs: bool, delay_until_height: Option<u32>) -> bool {
+	pub fn track_spendable_outputs(&self, output_descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, counterparty_node_id: Option<bitcoin::secp256k1::PublicKey>, exclude_static_outputs: bool, delay_until_height: Option<u32>) -> Result<(), crate::UnitError> {
 		let mut ret = self.inner.track_spendable_outputs(output_descriptors.into_iter().map(|inner_arg| inner_arg.into_native()).collect(), channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), counterparty_node_id.map(|inner_arg| inner_arg), exclude_static_outputs, delay_until_height.map(|inner_arg| inner_arg));
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Returns a list of the currently tracked spendable outputs.
 	///
@@ -323,9 +326,12 @@ impl OutputSweeperSync {
 	/// no-op if a sweep is already pending.
 	///
 	/// Wraps [`OutputSweeper::regenerate_and_broadcast_spend_if_necessary`].
-	pub fn regenerate_and_broadcast_spend_if_necessary(&self) -> bool {
+	pub fn regenerate_and_broadcast_spend_if_necessary(&self) -> Result<(), crate::UnitError> {
 		let mut ret = self.inner.regenerate_and_broadcast_spend_if_necessary();
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 

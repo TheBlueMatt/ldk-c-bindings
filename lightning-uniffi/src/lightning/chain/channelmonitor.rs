@@ -626,9 +626,12 @@ impl ChannelMonitor {
 	/// itself.
 	///
 	/// panics if the given update is not the next update by update_id.
-	pub fn update_monitor(&self, updates: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> bool {
+	pub fn update_monitor(&self, updates: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::UnitError> {
 		let mut ret = self.inner.update_monitor(&*updates.inner.read().unwrap(), &(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), &(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Gets the update_id from the latest ChannelMonitorUpdate which was applied to this
 	/// ChannelMonitor.
@@ -760,11 +763,11 @@ impl ChannelMonitor {
 	///
 	/// [`EcdsaChannelSigner::sign_justice_revoked_output`]: crate::sign::ecdsa::EcdsaChannelSigner::sign_justice_revoked_output
 	/// [`Persist`]: crate::chain::chainmonitor::Persist
-	pub fn sign_to_local_justice_tx(&self, justice_tx: bitcoin::transaction::Transaction, input_idx: u64, value: u64, commitment_number: u64) -> Option<bitcoin::transaction::Transaction> {
+	pub fn sign_to_local_justice_tx(&self, justice_tx: bitcoin::transaction::Transaction, input_idx: u64, value: u64, commitment_number: u64) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
 		let mut ret = self.inner.sign_to_local_justice_tx(justice_tx, input_idx as usize, value, commitment_number);
 		match ret {
-			Ok(res) => Some(res),
-			Err(_) => None,
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 	/// Gets the `node_id` of the counterparty for this channel.

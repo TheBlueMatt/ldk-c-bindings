@@ -48,7 +48,7 @@ pub trait CustomMessageHandler: Send + Sync {
 	/// disconnecting them will prevent.
 	///
 	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool;
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError>;
 	/// Gets the node feature flags which this handler itself supports. All available handlers are
 	/// queried similarly and their feature flags are OR'd together to form the [`NodeFeatures`]
 	/// which are broadcasted in our [`NodeAnnouncement`] message.
@@ -112,7 +112,10 @@ impl lightning::ln::peer_handler::CustomMessageHandler for CustomMessageHandlerA
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
 		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
-		if ret { Ok(()) } else { Err(()) }
+		match ret {
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
+		}
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
 		let mut ret = self.0.inner.provided_node_features();
@@ -159,9 +162,12 @@ impl crate::lightning::ln::msgs::BaseMessageHandler for IgnoringMessageHandler {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -183,9 +189,12 @@ impl crate::lightning::ln::msgs::RoutingMessageHandler for IgnoringMessageHandle
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	fn handle_node_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<bool, crate::lightning::ln::msgs::LightningError> {
 		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_node_announcement(&*self.inner.read().unwrap(), their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
@@ -268,9 +277,12 @@ impl crate::lightning::ln::msgs::OnionMessageHandler for IgnoringMessageHandler 
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>) {
 		let mut ret = lightning::ln::msgs::OnionMessageHandler::handle_onion_message(&*self.inner.read().unwrap(), peer_node_id, &*msg.inner.read().unwrap());
@@ -382,9 +394,12 @@ impl crate::lightning::ln::msgs::SendOnlyMessageHandler for IgnoringMessageHandl
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -427,9 +442,12 @@ impl crate::lightning::ln::peer_handler::CustomMessageHandler for IgnoringMessag
 		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::peer_disconnected(&*self.inner.read().unwrap(), their_node_id);
 		ret
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
 		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::provided_node_features(&*self.inner.read().unwrap());
@@ -530,9 +548,12 @@ impl crate::lightning::ln::msgs::BaseMessageHandler for ErroringMessageHandler {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -554,9 +575,12 @@ impl crate::lightning::ln::msgs::ChannelMessageHandler for ErroringMessageHandle
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner.read().unwrap(), their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>) {
 		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_open_channel(&*self.inner.read().unwrap(), their_node_id, &*msg.inner.read().unwrap());

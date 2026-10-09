@@ -203,9 +203,12 @@ impl crate::lightning::ln::msgs::BaseMessageHandler for OnionMessenger {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -227,9 +230,12 @@ impl crate::lightning::ln::msgs::OnionMessageHandler for OnionMessenger {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>) {
 		let mut ret = lightning::ln::msgs::OnionMessageHandler::handle_onion_message(&*self.inner, peer_node_id, &*msg.inner.read().unwrap());
@@ -434,7 +440,7 @@ impl MessageSendInstructions {
 #[uniffi::export(with_foreign)]
 pub trait MessageRouter: Send + Sync {
 	/// Returns a route for sending an [`OnionMessage`] to the given [`Destination`].
-	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>>;
+	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Result<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, crate::UnitError>;
 	/// Creates [`BlindedMessagePath`]s to the `recipient` node. The nodes in `peers` are assumed to
 	/// be direct peers with the `recipient`.
 	///
@@ -442,7 +448,7 @@ pub trait MessageRouter: Send + Sync {
 	/// [`OffersContext::InvoiceRequest::payment_metadata`] prior to blinded path construction is
 	/// allowed.
 	///
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>>;
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::UnitError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of MessageRouter,
@@ -470,15 +476,15 @@ impl lightning::onion_message::messenger::MessageRouter for MessageRouterAdapter
 	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: lightning::onion_message::messenger::Destination) -> Result<lightning::onion_message::messenger::OnionMessagePath, ()> {
 		let mut ret = self.0.inner.find_path(sender, peers.into_iter().map(|inner_ret| inner_ret).collect(), crate::lightning::onion_message::messenger::Destination::from_native(&destination));
 		match ret {
-			Some(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			None => Err(()),
+			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn create_blinded_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: lightning::sign::ReceiveAuthKey, context: lightning::blinded_path::message::MessageContext, peers: Vec<lightning::blinded_path::message::MessageForwardNode>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::message::BlindedMessagePath>, ()> {
 		let mut ret = self.0.inner.create_blinded_paths(recipient, std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(local_node_receive_key) }), crate::lightning::blinded_path::message::MessageContext::from_native(&context), peers.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::MessageForwardNode { inner: std::sync::RwLock::new(inner_ret) })).collect());
 		match ret {
-			Some(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
-			None => Err(()),
+			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
+			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 }
@@ -527,18 +533,18 @@ impl DefaultMessageRouter {
 
 // (Reached by foreign code through the as_message_router view below)
 impl crate::lightning::onion_message::messenger::MessageRouter for DefaultMessageRouter {
-	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>> {
+	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Result<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, crate::UnitError> {
 		let mut ret = lightning::onion_message::messenger::MessageRouter::find_path(&*self.inner, sender, peers.into_iter().map(|inner_arg| inner_arg).collect(), destination.into_native());
 		match ret {
-			Ok(res) => Some(std::sync::Arc::new(crate::lightning::onion_message::messenger::OnionMessagePath { inner: std::sync::RwLock::new(res) })),
-			Err(_) => None,
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::onion_message::messenger::OnionMessagePath { inner: std::sync::RwLock::new(res) })),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>> {
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::UnitError> {
 		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
-			Ok(res) => Some(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
-			Err(_) => None,
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }
@@ -586,18 +592,18 @@ impl NodeIdMessageRouter {
 
 // (Reached by foreign code through the as_message_router view below)
 impl crate::lightning::onion_message::messenger::MessageRouter for NodeIdMessageRouter {
-	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>> {
+	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Result<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, crate::UnitError> {
 		let mut ret = lightning::onion_message::messenger::MessageRouter::find_path(&*self.inner, sender, peers.into_iter().map(|inner_arg| inner_arg).collect(), destination.into_native());
 		match ret {
-			Ok(res) => Some(std::sync::Arc::new(crate::lightning::onion_message::messenger::OnionMessagePath { inner: std::sync::RwLock::new(res) })),
-			Err(_) => None,
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::onion_message::messenger::OnionMessagePath { inner: std::sync::RwLock::new(res) })),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>> {
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::UnitError> {
 		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
-			Ok(res) => Some(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
-			Err(_) => None,
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }
@@ -644,18 +650,18 @@ impl NullMessageRouter {
 
 // (Reached by foreign code through the as_message_router view below)
 impl crate::lightning::onion_message::messenger::MessageRouter for NullMessageRouter {
-	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Option<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>> {
+	fn find_path(&self, sender: bitcoin::secp256k1::PublicKey, peers: Vec<bitcoin::secp256k1::PublicKey>, destination: crate::lightning::onion_message::messenger::Destination) -> Result<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessagePath>, crate::UnitError> {
 		let mut ret = lightning::onion_message::messenger::MessageRouter::find_path(&*self.inner.read().unwrap(), sender, peers.into_iter().map(|inner_arg| inner_arg).collect(), destination.into_native());
 		match ret {
-			Ok(res) => Some(std::sync::Arc::new(crate::lightning::onion_message::messenger::OnionMessagePath { inner: std::sync::RwLock::new(res) })),
-			Err(_) => None,
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::onion_message::messenger::OnionMessagePath { inner: std::sync::RwLock::new(res) })),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
-	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>> {
+	fn create_blinded_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, context: crate::lightning::blinded_path::message::MessageContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::UnitError> {
 		let mut ret = lightning::onion_message::messenger::MessageRouter::create_blinded_paths(&*self.inner.read().unwrap(), recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
-			Ok(res) => Some(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
-			Err(_) => None,
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }
@@ -1034,10 +1040,10 @@ pub fn create_onion_message(entropy_source: std::sync::Arc<dyn crate::lightning:
 /// Returns either the next layer of the onion for forwarding or the decrypted content for the
 /// receiver.
 #[uniffi::export]
-pub fn peel_onion_message(msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, custom_handler: std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>) -> Option<crate::lightning::onion_message::messenger::PeeledOnion> {
+pub fn peel_onion_message(msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, custom_handler: std::sync::Arc<dyn crate::lightning::onion_message::messenger::CustomOnionMessageHandler>) -> Result<crate::lightning::onion_message::messenger::PeeledOnion, crate::UnitError> {
 	let mut ret = lightning::onion_message::messenger::peel_onion_message(&*msg.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1, crate::lightning::sign::NodeSignerAdapter { inner: node_signer }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::onion_message::messenger::CustomOnionMessageHandlerAdapter { inner: custom_handler });
 	match ret {
-		Ok(res) => Some(crate::lightning::onion_message::messenger::PeeledOnion::from_native(&res)),
-		Err(_) => None,
+		Ok(res) => Ok(crate::lightning::onion_message::messenger::PeeledOnion::from_native(&res)),
+		Err(()) => Err(crate::UnitError::Unit),
 	}
 }

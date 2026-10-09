@@ -231,6 +231,28 @@ impl HumanReadableName {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Constructs a new [`HumanReadableName`] from the `user` and `domain` parts. See the
+	/// struct-level documentation for more on the requirements on each.
+	#[uniffi::constructor]
+	pub fn new(user: String, domain: String) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::new(&user, &domain);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Constructs a new [`HumanReadableName`] from the standard encoding - `user`@`domain`.
+	///
+	/// If `user` includes the standard BIP 353 ₿ prefix it is automatically removed as required by
+	/// BIP 353.
+	#[uniffi::constructor]
+	pub fn from_encoded(encoded: String) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::from_encoded(&encoded);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
 	/// Gets the `user` part of this Human Readable Name
 	pub fn user(&self) -> String {
 		let mut this_lock = self.inner.read().unwrap();
@@ -242,35 +264,6 @@ impl HumanReadableName {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.domain();
 		ret.to_owned()
-	}
-}
-
-/// Constructs a new [`HumanReadableName`] from the `user` and `domain` parts. See the
-/// struct-level documentation for more on the requirements on each.
-///
-/// (An associated function of HumanReadableName which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn human_readable_name_new(user: String, domain: String) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
-	let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::new(&user, &domain);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
-	}
-}
-/// Constructs a new [`HumanReadableName`] from the standard encoding - `user`@`domain`.
-///
-/// If `user` includes the standard BIP 353 ₿ prefix it is automatically removed as required by
-/// BIP 353.
-///
-/// (An associated function of HumanReadableName which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn human_readable_name_from_encoded(encoded: String) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
-	let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::from_encoded(&encoded);
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
 	}
 }
 
@@ -334,12 +327,12 @@ impl OMNameResolver {
 	///
 	/// Returns a [`DNSSECQuery`] onion message and a [`DNSResolverContext`] which should be sent
 	/// to a resolver (with the context used to generate the blinded response path) on success.
-	pub fn resolve_name(&self, payment_id: lightning::ln::channelmanager::PaymentId, name: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Option<crate::tuples::TupleDNSSECQueryDNSResolverContext> {
+	pub fn resolve_name(&self, payment_id: lightning::ln::channelmanager::PaymentId, name: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<crate::tuples::TupleDNSSECQueryDNSResolverContext, crate::UnitError> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.resolve_name(payment_id, { let inner_lock = name.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }));
 		match ret {
-			Ok(res) => Some({ let (orig_a, orig_b) = res; crate::tuples::TupleDNSSECQueryDNSResolverContext { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(orig_b) }), } }),
-			Err(_) => None,
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleDNSSECQueryDNSResolverContext { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(orig_b) }), } }),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 	/// Handles a [`DNSSECProof`] message, attempting to verify it and match it against a pending

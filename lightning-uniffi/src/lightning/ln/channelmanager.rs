@@ -1778,11 +1778,11 @@ impl ChannelManager {
 	/// interactively building a [`StaticInvoice`] with the static invoice server.
 	///
 	/// Useful for posting offers to receive payments later, such as posting an offer on a website.
-	pub fn get_async_receive_offer(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Offer>> {
+	pub fn get_async_receive_offer(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::UnitError> {
 		let mut ret = self.inner.get_async_receive_offer();
 		match ret {
-			Ok(res) => Some(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
-			Err(_) => None,
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 	/// Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build
@@ -1791,9 +1791,12 @@ impl ChannelManager {
 	///
 	/// This method only needs to be called once when the server first takes on the recipient as a
 	/// client, or when the paths change, e.g. if the paths are set to expire at a particular time.
-	pub fn set_paths_to_static_invoice_server(&self, paths_to_static_invoice_server: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>) -> bool {
+	pub fn set_paths_to_static_invoice_server(&self, paths_to_static_invoice_server: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>) -> Result<(), crate::UnitError> {
 		let mut ret = self.inner.set_paths_to_static_invoice_server(paths_to_static_invoice_server.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Pays for an [`Offer`] using the given parameters by creating an [`InvoiceRequest`] and
 	/// enqueuing it to be sent via an onion message. [`ChannelManager`] will pay the actual
@@ -1926,11 +1929,11 @@ impl ChannelManager {
 	/// [`PaymentClaimable::purpose`]: events::Event::PaymentClaimable::purpose
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn create_inbound_payment(&self, min_value_msat: Option<u64>, invoice_expiry_delta_secs: u32, min_final_cltv_expiry_delta: Option<u16>, payment_metadata: Option<Vec<u8>>) -> Option<crate::tuples::TuplePaymentHashPaymentSecretOptionBytes> {
+	pub fn create_inbound_payment(&self, min_value_msat: Option<u64>, invoice_expiry_delta_secs: u32, min_final_cltv_expiry_delta: Option<u16>, payment_metadata: Option<Vec<u8>>) -> Result<crate::tuples::TuplePaymentHashPaymentSecretOptionBytes, crate::UnitError> {
 		let mut ret = self.inner.create_inbound_payment(min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 		match ret {
-			Ok(res) => Some({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TuplePaymentHashPaymentSecretOptionBytes { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }),
-			Err(_) => None,
+			Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TuplePaymentHashPaymentSecretOptionBytes { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 	/// Gets a [`PaymentSecret`] for a given [`PaymentHash`] (for which the payment preimage is
@@ -1957,11 +1960,11 @@ impl ChannelManager {
 	/// After this many seconds, we will remove the inbound payment, resulting in any attempts to
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn create_inbound_payment_for_hash(&self, payment_hash: lightning_types::payment::PaymentHash, min_value_msat: Option<u64>, invoice_expiry_delta_secs: u32, min_final_cltv_expiry: Option<u16>, payment_metadata: Option<Vec<u8>>) -> Option<crate::tuples::TuplePaymentSecretOptionBytes> {
+	pub fn create_inbound_payment_for_hash(&self, payment_hash: lightning_types::payment::PaymentHash, min_value_msat: Option<u64>, invoice_expiry_delta_secs: u32, min_final_cltv_expiry: Option<u16>, payment_metadata: Option<Vec<u8>>) -> Result<crate::tuples::TuplePaymentSecretOptionBytes, crate::UnitError> {
 		let mut ret = self.inner.create_inbound_payment_for_hash(payment_hash, min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, min_final_cltv_expiry.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 		match ret {
-			Ok(res) => Some({ let (orig_a, orig_b) = res; crate::tuples::TuplePaymentSecretOptionBytes { a: orig_a, b: orig_b.map(|inner_ret| inner_ret), } }),
-			Err(_) => None,
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TuplePaymentSecretOptionBytes { a: orig_a, b: orig_b.map(|inner_ret| inner_ret), } }),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 	/// [`BlindedMessagePath`]s for an async recipient to communicate with this node and interactively
@@ -1984,11 +1987,11 @@ impl ChannelManager {
 	/// The provided `recipient_id` must uniquely identify the recipient, and will be surfaced later
 	/// when the recipient provides us with a static invoice to persist and serve to payers on their
 	/// behalf.
-	pub fn blinded_paths_for_async_recipient(&self, recipient_id: Vec<u8>, relative_expiry: Option<std::time::Duration>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>> {
+	pub fn blinded_paths_for_async_recipient(&self, recipient_id: Vec<u8>, relative_expiry: Option<std::time::Duration>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::UnitError> {
 		let mut ret = self.inner.blinded_paths_for_async_recipient(recipient_id, relative_expiry.map(|inner_arg| inner_arg));
 		match ret {
-			Ok(res) => Some(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
-			Err(_) => None,
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 	/// Gets a fake short channel id for use in receiving [phantom node payments]. These fake scids
@@ -2223,9 +2226,12 @@ impl crate::lightning::ln::msgs::BaseMessageHandler for ChannelManager {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 }
 
@@ -2287,9 +2293,12 @@ impl crate::lightning::ln::msgs::ChannelMessageHandler for ChannelManager {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		ret.is_ok()
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>) {
 		let mut ret = lightning::ln::msgs::ChannelMessageHandler::handle_open_channel(&*self.inner, their_node_id, &*msg.inner.read().unwrap());

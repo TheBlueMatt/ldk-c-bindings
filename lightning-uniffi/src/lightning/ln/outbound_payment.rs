@@ -310,32 +310,28 @@ pub struct RecipientCustomTlvs {
 }
 #[uniffi::export]
 impl RecipientCustomTlvs {
+	/// Each TLV is provided as a `(u64, Vec<u8>)` for the type number and
+	/// serialized value respectively. TLV type numbers must be unique and
+	/// within the range reserved for custom types, i.e. >= 2^16, otherwise
+	/// this method will return `Err(())`.
+	///
+	/// This method will also error for TLV types in the experimental range
+	/// which have since been standardized within the protocol. This currently
+	/// includes 5482373484 (keysend) and 77_777 (invoice requests for async
+	/// payments).
+	#[uniffi::constructor]
+	pub fn new(tlvs: Vec<crate::tuples::TupleU64Bytes>) -> Result<Self, crate::UnitError> {
+		let mut ret = <lightning::ln::outbound_payment::RecipientCustomTlvs>::new(tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
 	/// Borrow the inner TLV list.
 	pub fn as_slice(&self) -> Vec<crate::tuples::TupleU64Bytes> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.as_slice();
 		ret.iter().map(|inner_val| crate::tuples::TupleU64Bytes { a: *(&(inner_val).0), b: (&(inner_val).1).clone(), }).collect()
-	}
-}
-
-/// Each TLV is provided as a `(u64, Vec<u8>)` for the type number and
-/// serialized value respectively. TLV type numbers must be unique and
-/// within the range reserved for custom types, i.e. >= 2^16, otherwise
-/// this method will return `Err(())`.
-///
-/// This method will also error for TLV types in the experimental range
-/// which have since been standardized within the protocol. This currently
-/// includes 5482373484 (keysend) and 77_777 (invoice requests for async
-/// payments).
-///
-/// (An associated function of RecipientCustomTlvs which may fail without further information, exposed as a
-/// free function returning None on failure, as uniffi constructors cannot.)
-#[uniffi::export]
-pub fn recipient_custom_tlvs_new(tlvs: Vec<crate::tuples::TupleU64Bytes>) -> Option<std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs>> {
-	let mut ret = <lightning::ln::outbound_payment::RecipientCustomTlvs>::new(tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
-	match ret {
-		Ok(res) => Some(std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientCustomTlvs { inner: std::sync::RwLock::new(res) })),
-		Err(_) => None,
 	}
 }
 
