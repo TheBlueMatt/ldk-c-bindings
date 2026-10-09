@@ -136,10 +136,35 @@ pub struct UniffiTypes<'a> {
 	/// even when the struct is not Clone, by rebuilding it field-by-field (eg
 	/// OptionalOfferPaymentParams, see ArgConv::OwnedRebuild).
 	pub value_fields: HashMap<String, Vec<String>>,
-	/// Types with (possibly cross-module) FromStr impls, which get from_str constructors
-	pub fromstr_impls: HashSet<String>,
-	/// Types with (possibly cross-module) Display impls, which get to_str methods
-	pub display_impls: HashSet<String>,
+	/// Types with (possibly cross-module) FromStr impls, which get from_str constructors, with
+	/// the (resolved) path of the impl's `Err` type where it is a plain path
+	pub fromstr_impls: HashMap<String, Option<String>>,
+	/// The std traits (Display, Debug, PartialEq, Hash) each type implements, by (possibly
+	/// cross-module) manual impls or derives. Objects export these as uniffi's Display/Debug/
+	/// Eq/Hash traits (foreign-language string conversion, equality and hashing), via impls on
+	/// the wrapper delegating to the native type's.
+	pub std_impls: HashMap<String, HashSet<String>>,
+	/// The lengths of the fixed-size byte arrays (`[u8; N]`) encountered while mapping, each
+	/// mapped as a length-checked uniffi custom type (`Bytes{N}`, see the generated
+	/// custom_types module). Filled lazily like `tuples`.
+	pub byte_arrays: std::cell::RefCell<std::collections::BTreeSet<String>>,
+	/// The (resolved) paths of the types appearing as the error type of some `Result`-returning
+	/// native function, method, trait method or `FromStr` impl. Mapped enums among them are
+	/// declared as uniffi Errors (raisable and catchable in foreign languages) rather than plain
+	/// enums.
+	pub error_types: HashSet<String>,
+	/// Non-generic structs used as the error type of a mapped trait method (eg LightningError,
+	/// ReplayEvent), mirrored as single-variant uniffi Error enums (named after the struct, the
+	/// variant likewise) rather than mapped as objects: uniffi callback interfaces can only
+	/// raise enum errors. Requires all the struct's fields to be public and mappable. The value
+	/// is the struct's construction suffix for field-less structs (see unit_structs), or None
+	/// for structs with named fields.
+	pub mirror_structs: HashMap<String, Option<&'static str>>,
+	/// Non-Clone value objects with consuming (`self`) methods (eg BackgroundProcessor's
+	/// stop/join), whose wrappers hold the native value in an `Option` so that consuming
+	/// methods can take it out. Any use of the wrapper after a consuming method panics (an
+	/// InternalError on the foreign side), as the C bindings' moved objects do.
+	pub option_held: HashSet<String>,
 	/// Lifetime-bound guard structs (eg LockedChannelMonitor) which Deref to a mapped object,
 	/// mapped to the object's path. Methods returning such a guard return a clone of the
 	/// deref'd object (see FieldConv::DerefClone).
@@ -373,20 +398,32 @@ fn well_known_reader_drain(resolved_trait: &str) -> Option<&'static str> {
 	}
 }
 
-/// Native error types which failures of (foreign) trait implementations can be converted into,
-/// with the construction expression (`e` being the foreign error, a crate::LdkError).
-fn well_known_error_construction(resolved_path: &str) -> Option<&'static str> {
+/// Well-known non-rust-lightning enums (and enum-like types) mirrored as uniffi enums defined
+/// in the generated lib.rs, mapping the resolved path of the type as it appears in the source
+/// to the (uniffi, native) type names used in generated code. `IoError` (a uniffi Error, so
+/// that foreign code can raise and catch I/O errors by kind - eg the `ErrorKind::NotFound`
+/// the `KVStoreSync` API requires for missing keys) mirrors `lightning::io::Error` (the
+/// re-exported bitcoin-io error; `std::io::Error` converts into it) and `IoErrorKind` mirrors
+/// its `ErrorKind`.
+fn well_known_tabulated_enum(resolved_path: &str) -> Option<(&'static str, &'static str)> {
 	match resolved_path {
-		"lightning::io::Error"|"bitcoin::io::Error"|"std::io::Error" =>
-			Some("lightning::io::Error::new(lightning::io::ErrorKind::Other, e)"),
-		// The offending peer is ignored (the least-drastic action)
-		"lightning::ln::msgs::LightningError" =>
-			Some("lightning::ln::msgs::LightningError { err: format!(\"{:?}\", e), action: lightning::ln::msgs::ErrorAction::IgnoreError }"),
-		"lightning::ln::msgs::DecodeError" =>
-			Some("{ let _ = e; lightning::ln::msgs::DecodeError::InvalidValue }"),
+		"lightning::io::Error"|"bitcoin::io::Error"|"bitcoin_io::Error" => Some(("IoError", "lightning::io::Error")),
+		"std::io::Error" => Some(("IoError", "std::io::Error")),
+		"lightning::io::ErrorKind"|"bitcoin::io::ErrorKind"|"bitcoin_io::ErrorKind" => Some(("IoErrorKind", "lightning::io::ErrorKind")),
 		_ => None,
 	}
 }
+
+/// The variants of `io::ErrorKind` shared by std and bitcoin-io, mirrored by the generated
+/// `IoErrorKind` enum and `IoError` error (one variant per kind, each carrying the message).
+const IO_ERROR_KINDS: &[&str] = &[
+	"NotFound", "PermissionDenied", "ConnectionRefused", "ConnectionReset", "ConnectionAborted",
+	"NotConnected", "AddrInUse", "AddrNotAvailable", "BrokenPipe", "AlreadyExists", "WouldBlock",
+	"InvalidInput", "InvalidData", "TimedOut", "WriteZero", "Interrupted", "UnexpectedEof", "Other",
+];
+
+/// The path of the error type native deserialization (`Readable` and friends) fails with
+const SER_DECODE_ERROR: &str = "lightning::ln::msgs::DecodeError";
 
 /// Resolves a trait bound to a reader drain expression (see well_known_reader_drain), walking
 /// the supertraits of local traits (eg LengthLimitedRead: Read).
@@ -943,6 +980,10 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	for name in well_known_custom_type_names() {
 		claimed_idents.insert(name.to_string());
 	}
+	// The std traits non-generic types derive (manual impls are collected below). Derives on
+	// generic types bound each type parameter by the trait, which the substituted adapters do
+	// not generally satisfy, so only manual impls count for those.
+	let mut derived_std: HashMap<String, HashSet<String>> = HashMap::new();
 
 	for (module, astmod) in ast_storage.modules.iter() {
 		for item in astmod.items.iter() {
@@ -971,6 +1012,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					}
 					if s.generics.params.is_empty() {
 						let path = format!("{}::{}", module, s.ident);
+						derived_std.insert(path.clone(), derive_names(&s.attrs));
 						match &s.fields {
 							syn::Fields::Unit => { unit_structs.insert(path.clone(), ""); },
 							syn::Fields::Unnamed(f) if f.unnamed.is_empty() => { unit_structs.insert(path.clone(), "()"); },
@@ -1015,6 +1057,9 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						continue;
 					}
 					let path = format!("{}::{}", module, e.ident);
+					if !lifetimes_only {
+						derived_std.insert(path.clone(), derive_names(&e.attrs));
+					}
 					if !is_enum_opaque(e) && is_unit_enum(e) {
 						unit_enums.insert(path, e);
 					} else {
@@ -1091,7 +1136,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashSet::new(), display_impls: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashMap::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1114,15 +1159,28 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						}
 						continue;
 					}
-					if trait_name != "FromStr" && trait_name != "Display" { continue; }
+					match &trait_name as &str {
+						"FromStr"|"Display"|"Debug"|"PartialEq"|"Hash" => {},
+						_ => continue,
+					}
 					if let syn::Type::Path(p) = &*i.self_ty {
 						if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
 							// Recorded for any local type (objects and mirrored enums alike);
 							// the writers check what they map.
 							if trait_name == "FromStr" {
-								uniffi.fromstr_impls.insert(resolved);
-							} else {
-								uniffi.display_impls.insert(resolved);
+								let err_path = i.items.iter().find_map(|it| match it {
+									syn::ImplItem::Type(t) if format!("{}", t.ident) == "Err" => match &t.ty {
+										syn::Type::Path(ep) if ep.qself.is_none() => resolver.maybe_resolve_path(&ep.path, None),
+										_ => None,
+									},
+									_ => None,
+								});
+								uniffi.fromstr_impls.insert(resolved, err_path);
+							} else if !generics_bound_by_std_traits(&i.generics) {
+								// (Impls requiring the type's parameters to implement the trait
+								// themselves - eg ChannelMonitor's PartialEq, `where Signer:
+								// PartialEq` - are not satisfied by the substituted adapters)
+								uniffi.std_impls.entry(resolved).or_insert_with(HashSet::new).insert(trait_name);
 							}
 						}
 					}
@@ -1205,6 +1263,78 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		remaining_mirrors = next_mirrors;
 		if !progressed || remaining_mirrors.is_empty() { break; }
 	}
+
+	// Structs used as the error type of some exported trait's method (eg LightningError in
+	// RoutingMessageHandler's, ReplayEvent in EventHandler's) are mirrored as single-variant
+	// uniffi Error enums (see UniffiTypes::mirror_structs) rather than mapped as objects, as
+	// uniffi callback interfaces can only raise enum errors. Requires all fields to be public
+	// and mappable (like a mirrored enum's), and literal construction (no non_exhaustive).
+	let mut trait_error_structs = HashSet::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let t = if let syn::Item::Trait(t) = item { t } else { continue; };
+			if matches!(export_status(&t.attrs), ExportStatus::NoExport|ExportStatus::TestOnly) { continue; }
+			for ti in t.items.iter() {
+				if let syn::TraitItem::Method(m) = ti {
+					if let Some(err) = result_err_path(&m.sig.output, &resolver) {
+						trait_error_structs.insert(err);
+					}
+				}
+			}
+		}
+	}
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let s = if let syn::Item::Struct(s) = item { s } else { continue; };
+			let path = format!("{}::{}", module, s.ident);
+			if !trait_error_structs.contains(&path) { continue; }
+			if !matches!(uniffi.objects.get(&path), Some((None, _))) { continue; }
+			if has_attr(&s.attrs, "non_exhaustive") { continue; }
+			let mappable = s.fields.iter().all(|field|
+				matches!(field.vis, syn::Visibility::Public(_)) && export_status(&field.attrs) == ExportStatus::Export &&
+				map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true).map(|conv| !conv.ret_only() && !conv.contains_by_ref()).unwrap_or(false));
+			if !mappable { continue; }
+			let suffix = match &s.fields {
+				syn::Fields::Named(f) if !f.named.is_empty() => None,
+				syn::Fields::Unnamed(f) if !f.unnamed.is_empty() => continue,
+				_ => Some(*uniffi.unit_structs.get(&path).expect("field-less structs are unit structs")),
+			};
+			uniffi.objects.remove(&path);
+			uniffi.mirror_structs.insert(path, suffix);
+		}
+	}
+
+	// Non-Clone value objects with consuming methods (eg BackgroundProcessor::stop/join) hold
+	// the native value in an Option so such methods can take it (see UniffiTypes::option_held).
+	// Structs rebuilt field-by-field when passed by value (see UniffiTypes::value_fields) keep
+	// that mapping instead.
+	let mut option_held = HashSet::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+			if i.trait_.is_some() || !i.generics.params.is_empty() { continue; }
+			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			if !matches!(uniffi.objects.get(&self_resolved), Some((None, _))) { continue; }
+			if uniffi.value_fields.contains_key(&self_resolved) { continue; }
+			if crate_types.is_clonable(&format!("crate::{}", self_resolved)) { continue; }
+			let is_struct = astmod.items.iter().any(|it| if let syn::Item::Struct(st) = it {
+				format!("{}::{}", module, st.ident) == self_resolved } else { false });
+			if !is_struct { continue; }
+			let consumes = i.items.iter().any(|ii| if let syn::ImplItem::Method(m) = ii {
+				matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export &&
+					m.sig.inputs.iter().any(|inp| matches!(inp, syn::FnArg::Receiver(recv) if recv.reference.is_none()))
+			} else { false });
+			if consumes { option_held.insert(self_resolved); }
+		}
+	}
+	uniffi.option_held = option_held;
 
 	// Finally, decide which trait candidates have fully-mappable methods and which generic
 	// structs have fully-substitutable parameters. Traits, generic structs, and generic traits
@@ -1531,6 +1661,43 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	for guard_path in ambiguous_guards.iter() { guard_producers.remove(guard_path); }
 	uniffi.guard_producers = guard_producers;
 
+
+	// The types used as the error type of some Result-returning function, method, trait method
+	// or FromStr impl (see UniffiTypes::error_types): mapped enums among them are declared as
+	// uniffi Errors. Deserialization errors are always raised (by read constructors).
+	let mut error_types = HashSet::new();
+	error_types.insert(SER_DECODE_ERROR.to_owned());
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			match item {
+				syn::Item::Fn(f) => {
+					if let Some(err) = result_err_path(&f.sig.output, &resolver) { error_types.insert(err); }
+				},
+				syn::Item::Impl(i) => {
+					for ii in i.items.iter() {
+						if let syn::ImplItem::Method(m) = ii {
+							if let Some(err) = result_err_path(&m.sig.output, &resolver) { error_types.insert(err); }
+						}
+					}
+				},
+				syn::Item::Trait(t) => {
+					for ti in t.items.iter() {
+						if let syn::TraitItem::Method(m) = ti {
+							if let Some(err) = result_err_path(&m.sig.output, &resolver) { error_types.insert(err); }
+						}
+					}
+				},
+				_ => {},
+			}
+		}
+	}
+	for err in uniffi.fromstr_impls.values() {
+		if let Some(err) = err { error_types.insert(err.clone()); }
+	}
+	uniffi.error_types = error_types;
+
 	uniffi
 }
 
@@ -1543,10 +1710,23 @@ enum FieldConv {
 	UsizeAsU64,
 	/// A String, cloned across the FFI boundary
 	Str,
-	/// A fixed-length byte array ([u8; N]), mapped as Vec<u8>
+	/// A fixed-length byte array ([u8; N]), mapped as the length-checked `Bytes{N}` custom type
+	/// (see UniffiTypes::byte_arrays), so that wrong-length values are rejected at the FFI
+	/// boundary (like any other custom type) rather than inside mapped code
 	ByteArr(String),
 	/// A Vec<u8>
 	Bytes,
+	/// A well-known non-rust-lightning enum (eg io::ErrorKind) or enum-like type (io::Error)
+	/// mirrored by a uniffi enum defined in the generated lib.rs (see
+	/// well_known_tabulated_enum). Contains the native path and the uniffi enum's name.
+	TabulatedEnum(String, String),
+	/// A struct mirrored as a single-variant uniffi Error enum (see
+	/// UniffiTypes::mirror_structs)
+	MirrorStruct(String),
+	/// A non-Clone value object with consuming methods (see UniffiTypes::option_held), whose
+	/// wrapper holds the native value in an Option. Passed by value to native code by taking
+	/// the value out of the wrapper.
+	TakeableObj(String),
 	/// A well-known type which is registered with uniffi as a "custom type" (passed over the FFI
 	/// as a byte Vec, see the generated bitcoin_types.rs), used in its native form here.
 	CloneNative(String),
@@ -1623,11 +1803,13 @@ impl FieldConv {
 			FieldConv::Prim(p) => p.clone(),
 			FieldConv::UsizeAsU64 => "u64".to_owned(),
 			FieldConv::Str => "String".to_owned(),
-			FieldConv::ByteArr(_)|FieldConv::Bytes => "Vec<u8>".to_owned(),
+			FieldConv::ByteArr(len) => format!("crate::custom_types::Bytes{}", len),
+			FieldConv::Bytes => "Vec<u8>".to_owned(),
 			FieldConv::CloneNative(path) => path.clone(),
-			FieldConv::Obj(path) => format!("std::sync::Arc<crate::{}>", path),
+			FieldConv::Obj(path)|FieldConv::TakeableObj(path) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::UnitEnum(path) => format!("crate::{}", path),
-			FieldConv::MirrorEnum(path, _, _) => format!("crate::{}", path),
+			FieldConv::MirrorEnum(path, _, _)|FieldConv::MirrorStruct(path) => format!("crate::{}", path),
+			FieldConv::TabulatedEnum(_, name) => format!("crate::{}", name),
 			FieldConv::SharedObj(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.uniffi_ty()),
@@ -1706,12 +1888,15 @@ impl FieldConv {
 			FieldConv::Prim(_) => format!("*{}", expr),
 			FieldConv::UsizeAsU64 => format!("(*{}) as u64", expr),
 			FieldConv::Str => format!("{}.clone()", expr),
-			FieldConv::ByteArr(_) => format!("{}.to_vec()", expr),
+			FieldConv::ByteArr(len) => format!("crate::custom_types::Bytes{}(*{})", len, expr),
 			FieldConv::Bytes => format!("{}.clone()", expr),
 			FieldConv::CloneNative(_) => format!("Clone::clone({})", expr),
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Clone::clone({})) }})", path, expr),
+			// (Only reachable for clonable types, which option-held objects never are)
+			FieldConv::TakeableObj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Some(Clone::clone({}))) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
-			FieldConv::MirrorEnum(path, _, _) => format!("crate::{}::from_native({})", path, expr),
+			FieldConv::MirrorEnum(path, _, _)|FieldConv::MirrorStruct(path) => format!("crate::{}::from_native({})", path, expr),
+			FieldConv::TabulatedEnum(_, name) => format!("crate::{}::from_native({})", name, expr),
 			FieldConv::SharedObj(path, _, locked) => {
 				if *locked {
 					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(Clone::clone({}))) }})", path, expr)
@@ -1755,9 +1940,10 @@ impl FieldConv {
 			FieldConv::ByteArr(len) => format!("[u8; {}]", len),
 			FieldConv::Bytes => "Vec<u8>".to_owned(),
 			FieldConv::CloneNative(path) => path.clone(),
-			FieldConv::Obj(path) => path.clone(),
+			FieldConv::Obj(path)|FieldConv::TakeableObj(path) => path.clone(),
 			FieldConv::UnitEnum(path) => path.clone(),
-			FieldConv::MirrorEnum(path, _, _) => path.clone(),
+			FieldConv::MirrorEnum(path, _, _)|FieldConv::MirrorStruct(path) => path.clone(),
+			FieldConv::TabulatedEnum(native, _) => native.clone(),
 			FieldConv::SharedObj(_, instantiation, _) => instantiation.clone(),
 			FieldConv::Opt(inner) => format!("Option<{}>", inner.native_ty()),
 			FieldConv::List(inner) => format!("Vec<{}>", inner.native_ty()),
@@ -1785,12 +1971,14 @@ impl FieldConv {
 			FieldConv::Prim(_) => expr.to_owned(),
 			FieldConv::UsizeAsU64 => format!("{} as u64", expr),
 			FieldConv::Str => expr.to_owned(),
-			FieldConv::ByteArr(_) => format!("{}.to_vec()", expr),
+			FieldConv::ByteArr(len) => format!("crate::custom_types::Bytes{}({})", len, expr),
 			FieldConv::Bytes => expr.to_owned(),
 			FieldConv::CloneNative(_) => expr.to_owned(),
 			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}) }})", path, expr),
+			FieldConv::TakeableObj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Some({})) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
-			FieldConv::MirrorEnum(path, _, _) => format!("crate::{}::from_native(&{})", path, expr),
+			FieldConv::MirrorEnum(path, _, _)|FieldConv::MirrorStruct(path) => format!("crate::{}::from_native(&{})", path, expr),
+			FieldConv::TabulatedEnum(_, name) => format!("crate::{}::from_native(&{})", name, expr),
 			FieldConv::SharedObj(path, _, locked) => {
 				if *locked {
 					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }})", path, expr)
@@ -1831,7 +2019,6 @@ impl FieldConv {
 	/// `Result<_, crate::LdkError>`-returning context (ie uses the `?` operator).
 	fn from_conv_fallible(&self) -> bool {
 		match self {
-			FieldConv::ByteArr(_) => true,
 			FieldConv::MirrorEnum(_, fallible, _) => *fallible,
 			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.from_conv_fallible(),
 			FieldConv::Map(k, v) => k.from_conv_fallible() || v.from_conv_fallible(),
@@ -1848,8 +2035,6 @@ impl FieldConv {
 	/// bug in that implementation.
 	fn from_conv_expr_or_panic(&self, expr: &str) -> String {
 		match self {
-			FieldConv::ByteArr(len) =>
-				format!("TryInto::<[u8; {}]>::try_into({}).expect(\"trait implementations must return the correct number of bytes\")", len, expr),
 			FieldConv::MirrorEnum(_, fallible, _) => {
 				if *fallible {
 					format!("{}.into_native().expect(\"trait implementations must return enums containing correctly-sized byte arrays\")", expr)
@@ -1908,13 +2093,18 @@ impl FieldConv {
 			FieldConv::Prim(_) => expr.to_owned(),
 			FieldConv::UsizeAsU64 => format!("{} as usize", expr),
 			FieldConv::Str => expr.to_owned(),
-			FieldConv::ByteArr(_) => format!("{}.try_into().map_err(|_| crate::LdkError::Decode {{ msg: \"byte array of invalid length\".to_owned() }})?", expr),
+			FieldConv::ByteArr(_) => format!("{}.0", expr),
 			FieldConv::Bytes => expr.to_owned(),
 			FieldConv::CloneNative(_) => expr.to_owned(),
 			FieldConv::Obj(_) => format!("{{ let inner_lock = {}.inner.read().unwrap(); Clone::clone(&*inner_lock) }}", expr),
+			// (Passing an option-held object by value moves the native value out of the wrapper)
+			FieldConv::TakeableObj(path) => format!("{}.inner.write().unwrap().take().expect(\"{} was consumed by an earlier call and can no longer be used\")", expr, path.rsplitn(2, "::").next().unwrap()),
 			FieldConv::UnitEnum(_) => format!("{}.into_native()", expr),
 			FieldConv::MirrorEnum(_, fallible, _) =>
 				format!("{}.into_native(){}", expr, if *fallible { "?" } else { "" }),
+			FieldConv::MirrorStruct(_) => format!("{}.into_native()", expr),
+			// (std::io::Error converts from the lightning::io::Error into_native builds)
+			FieldConv::TabulatedEnum(native, _) => format!("<{}>::from({}.into_native())", native, expr),
 			FieldConv::SharedObj(_, _, locked) => {
 				if *locked {
 					format!("Clone::clone(&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner))", expr)
@@ -1961,7 +2151,7 @@ impl FieldConv {
 			FieldConv::ListRef(_)|FieldConv::StaticStr =>
 				format!("{{ let _ = {}; unreachable!(\"return-only conversions never map arguments\") }}", expr),
 			FieldConv::OptUnit => format!("if {} {{ Some(()) }} else {{ None }}", expr),
-			FieldConv::PrimArr(_, _) => format!("{}.try_into().map_err(|_| crate::LdkError::Decode {{ msg: \"array of invalid length\".to_owned() }})?", expr),
+			FieldConv::PrimArr(_, _) => format!("{}.try_into().map_err(|_| crate::LdkError::Other {{ msg: \"array of invalid length\".to_owned() }})?", expr),
 			FieldConv::TraitObj(trait_path) => format!("crate::{} {{ inner: {} }}", adapter_path(trait_path), expr),
 			FieldConv::Never => format!("{{ let _ = {}; unreachable!(\"the native implementation accepts no such values\") }}", expr),
 			FieldConv::ParamObj(subst) => subst.arg_conv_expr(expr),
@@ -1983,7 +2173,9 @@ impl FieldConv {
 			FieldConv::CloneNative(path) => well_known_custom_type(path)
 				.expect("CloneNative paths are canonical").1.to_owned(),
 			FieldConv::Obj(path)|FieldConv::SharedObj(path, _, _)|FieldConv::UnitEnum(path)|
-			FieldConv::MirrorEnum(path, _, _) => path.rsplitn(2, "::").next().unwrap().to_owned(),
+			FieldConv::MirrorEnum(path, _, _)|FieldConv::MirrorStruct(path)|FieldConv::TakeableObj(path) =>
+				path.rsplitn(2, "::").next().unwrap().to_owned(),
+			FieldConv::TabulatedEnum(_, name) => name.clone(),
 			FieldConv::Opt(inner) => format!("Option{}", inner.name_token()),
 			FieldConv::List(inner) => format!("Vec{}", inner.name_token()),
 			FieldConv::Map(k, v) => format!("Map{}{}", k.name_token(), v.name_token()),
@@ -2025,11 +2217,59 @@ fn first_type_arg(path: &syn::Path) -> Option<&syn::Type> {
 	None
 }
 
+/// Maps a (resolved) path naming a well-known or mapped type into its FieldConv, if the type
+/// is mapped (type aliases, which require a resolver to follow, are handled by map_field_ty).
+fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, require_clonable_objs: bool) -> Option<FieldConv> {
+	let resolved = resolved.to_owned();
+	if let Some((canonical_path, _)) = well_known_custom_type(&resolved) {
+		Some(FieldConv::CloneNative(canonical_path.to_owned()))
+	} else if let Some((name, native)) = well_known_tabulated_enum(&resolved) {
+		Some(FieldConv::TabulatedEnum(native.to_owned(), name.to_owned()))
+	} else if uniffi.unit_enums.contains_key(&resolved) {
+		Some(FieldConv::UnitEnum(resolved))
+	} else if let Some(fallible) = uniffi.mirror_enums.get(&resolved) {
+		let borrowing = uniffi.borrowing_enums.contains(&resolved);
+		Some(FieldConv::MirrorEnum(resolved, *fallible, borrowing))
+	} else if uniffi.mirror_structs.contains_key(&resolved) {
+		Some(FieldConv::MirrorStruct(resolved))
+	} else if uniffi.option_held.contains(&resolved) {
+		// (Never clonable - values are only built from owned natives, and taken out of the
+		// wrapper when passed by value)
+		if require_clonable_objs { return None; }
+		Some(FieldConv::TakeableObj(resolved))
+	} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&resolved) {
+		if uniffi.consumable.contains(&resolved) { return None; }
+		if require_clonable_objs && !crate_types.is_clonable(&format!("crate::{}", resolved)) {
+			return None;
+		}
+		if let Some(instantiation) = shared_instantiation {
+			let locked = uniffi.lock_shared.contains(&resolved);
+			Some(FieldConv::SharedObj(resolved, instantiation.clone(), locked))
+		} else {
+			Some(FieldConv::Obj(resolved))
+		}
+	} else if uniffi.lifetime_structs.contains(&resolved) && uniffi.std_impls.get(&resolved).map(|t| t.contains("Display")).unwrap_or(false) {
+		Some(FieldConv::DisplayStr(resolved))
+	} else if let Some(target) = uniffi.guard_derefs.get(&resolved) {
+		// The guard's deref target is cloned out, so it must be clonable
+		if !crate_types.is_clonable(&format!("crate::{}", target)) { return None; }
+		let (shared_instantiation, _) = uniffi.objects.get(target)?;
+		let inner = if let Some(instantiation) = shared_instantiation {
+			let locked = uniffi.lock_shared.contains(target);
+			FieldConv::SharedObj(target.clone(), instantiation.clone(), locked)
+		} else {
+			FieldConv::Obj(target.clone())
+		};
+		Some(FieldConv::DerefClone(resolved, Box::new(inner)))
+	} else { None }
+}
+
 /// Maps a native field type into a FieldConv describing how we map it into the uniffi crate, or
 /// None if we cannot (yet) map fields of this type.
 ///
 /// If require_clonable_objs is set, mapped object types are only returned if the native type is
 /// clonable (required anywhere the conversion may need to clone the native object, ie anywhere
+
 /// other than owned-return-value conversions).
 fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, require_clonable_objs: bool) -> Option<FieldConv> {
 	match ty {
@@ -2117,41 +2357,12 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 					Some(FieldConv::Result(Box::new(ok), Box::new(err), name))
 				},
 				_ => {
-					if let Some((canonical_path, _)) = well_known_custom_type(&resolved) {
-						Some(FieldConv::CloneNative(canonical_path.to_owned()))
-					} else if uniffi.unit_enums.contains_key(&resolved) {
-						Some(FieldConv::UnitEnum(resolved))
-					} else if let Some(fallible) = uniffi.mirror_enums.get(&resolved) {
-						let borrowing = uniffi.borrowing_enums.contains(&resolved);
-						Some(FieldConv::MirrorEnum(resolved, *fallible, borrowing))
-					} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&resolved) {
-						if uniffi.consumable.contains(&resolved) { return None; }
-						if require_clonable_objs && !crate_types.is_clonable(&format!("crate::{}", resolved)) {
-							return None;
-						}
-						if let Some(instantiation) = shared_instantiation {
-							let locked = uniffi.lock_shared.contains(&resolved);
-							Some(FieldConv::SharedObj(resolved, instantiation.clone(), locked))
-						} else {
-							Some(FieldConv::Obj(resolved))
-						}
+					if let Some(conv) = map_resolved_simple(&resolved, crate_types, uniffi, require_clonable_objs) {
+						Some(conv)
 					} else if let Some(aliased) = crate_types.type_aliases.get(&resolved) {
 						// Non-path type aliases (eg TransactionOutputs = (Txid, Vec<(u32, TxOut)>))
 						// map as their (already fully-resolved) target type
 						map_field_ty(aliased, resolver, crate_types, uniffi, require_clonable_objs)
-					} else if uniffi.lifetime_structs.contains(&resolved) && uniffi.display_impls.contains(&resolved) {
-						Some(FieldConv::DisplayStr(resolved))
-					} else if let Some(target) = uniffi.guard_derefs.get(&resolved) {
-						// The guard's deref target is cloned out, so it must be clonable
-						if !crate_types.is_clonable(&format!("crate::{}", target)) { return None; }
-						let (shared_instantiation, _) = uniffi.objects.get(target)?;
-						let inner = if let Some(instantiation) = shared_instantiation {
-							let locked = uniffi.lock_shared.contains(target);
-							FieldConv::SharedObj(target.clone(), instantiation.clone(), locked)
-						} else {
-							FieldConv::Obj(target.clone())
-						};
-						Some(FieldConv::DerefClone(resolved, Box::new(inner)))
 					} else { None }
 				},
 			}
@@ -2172,7 +2383,10 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 						if let Some(len) = len {
 							let len = &len;
 							match &elem_resolved as &str {
-								"u8" => return Some(FieldConv::ByteArr(len.to_owned())),
+								"u8" => {
+									uniffi.byte_arrays.borrow_mut().insert(len.to_owned());
+									return Some(FieldConv::ByteArr(len.to_owned()));
+								},
 								"u16"|"u32"|"u64"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
 									return Some(FieldConv::PrimArr(elem_resolved.clone(), len.to_owned())),
 								_ => {},
@@ -2463,6 +2677,7 @@ impl ArgConv {
 			ArgConv::Ref(conv) => match conv {
 				// Borrow the native object via a (call-scoped) read guard, no clone required
 				FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
+				FieldConv::TakeableObj(path) => format!("{}.inner.read().unwrap().as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", arg, path.rsplitn(2, "::").next().unwrap()),
 				FieldConv::SharedObj(_, _, locked) => {
 					if *locked {
 						format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", arg)
@@ -2642,6 +2857,9 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					}
 					// References to mapped objects can be passed by borrowing the wrapped native
 					// object directly, without requiring the native type be clonable.
+					if uniffi.option_held.contains(&resolved) {
+						return Some(ArgConv::Ref(FieldConv::TakeableObj(resolved)));
+					}
 					if let Some((shared_instantiation, _)) = uniffi.objects.get(&resolved) {
 						if well_known_custom_type(&resolved).is_none() {
 							if let Some(instantiation) = shared_instantiation {
@@ -2719,8 +2937,12 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 			}
 			// By-value arguments of non-Clone value objects (eg pay_for_offer's
 			// OptionalOfferPaymentParams) are rebuilt field-by-field from the wrapper, which
-			// works whenever all the struct's fields are public
+			// works whenever all the struct's fields are public; option-held objects are
+			// moved out of their wrappers instead
 			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				if uniffi.option_held.contains(&resolved) {
+					return Some(ArgConv::Owned(FieldConv::TakeableObj(resolved)));
+				}
 				if let Some((None, _)) = uniffi.objects.get(&resolved) {
 					if let Some(fields) = uniffi.value_fields.get(&resolved) {
 						return Some(ArgConv::OwnedRebuild(resolved, fields.clone()));
@@ -2967,21 +3189,59 @@ enum TraitRet {
 	TraitObj(String, String),
 }
 
-/// Describes how an LdkError returned by a (possibly-foreign) trait implementation is converted
-/// into the native error type a trait method requires.
+/// Describes how the error returned by a (possibly-foreign) trait implementation is converted
+/// into the native error type a trait method requires, and vice versa for objects' native
+/// implementations.
 #[derive(Clone)]
 enum TraitErrConv {
-	/// A well-known native error type (see well_known_error_construction), with its path and
-	/// the expression constructing it from the foreign error `e`
-	Known(String, String),
-	/// The native error is an empty struct, constructed out of thin air (the error contents,
-	/// beyond the fact that an error occurred, are dropped). The second string is the suffix
-	/// required to construct the struct.
-	UnitStruct(String, String),
-	/// The native error is the unit type
+	/// The native error type is mapped as a uniffi enum (a mirrored enum, a mirrored struct or
+	/// a tabulated enum), which the uniffi trait returns directly: foreign implementations
+	/// raise the native error's own type. (uniffi callback interfaces can only raise enum
+	/// errors, never objects.)
+	Typed(FieldConv),
+	/// The native error is the unit type, carrying no information: the uniffi trait returns
+	/// crate::LdkError (foreign implementations raise LdkError::Unspecified).
 	UnitTuple,
-	/// The native error is a &'static str, built by leaking the (rare, small) error message
+	/// The native error is a &'static str (Router::find_route under cfg=c_bindings): the uniffi
+	/// trait returns crate::LdkError, whose message is interned (see lib.rs's
+	/// intern_static_str) to produce the static str.
 	StaticStr,
+}
+
+impl TraitErrConv {
+	/// The uniffi-exportable error type
+	fn uniffi_ty(&self) -> String {
+		match self {
+			TraitErrConv::Typed(conv) => conv.uniffi_ty(),
+			TraitErrConv::UnitTuple|TraitErrConv::StaticStr => "crate::LdkError".to_owned(),
+		}
+	}
+	/// The native error type
+	fn native_ty(&self) -> String {
+		match self {
+			TraitErrConv::Typed(conv) => conv.native_ty(),
+			TraitErrConv::UnitTuple => "()".to_owned(),
+			TraitErrConv::StaticStr => "&'static str".to_owned(),
+		}
+	}
+	/// A match arm converting the uniffi error `e` (returned by a possibly-foreign
+	/// implementation) into the native error
+	fn to_native_arm(&self) -> String {
+		match self {
+			TraitErrConv::Typed(conv) => format!("Err(e) => Err({}),", conv.from_conv_expr_or_panic("e")),
+			TraitErrConv::UnitTuple => "Err(_) => Err(()),".to_owned(),
+			TraitErrConv::StaticStr => "Err(e) => Err(crate::intern_static_str(format!(\"{}\", e))),".to_owned(),
+		}
+	}
+	/// A match arm converting the native error `e` (returned by an object's native
+	/// implementation) into the uniffi error
+	fn from_native_arm(&self) -> String {
+		match self {
+			TraitErrConv::Typed(conv) => format!("Err(e) => Err({}),", conv.to_owned_expr("e")),
+			TraitErrConv::UnitTuple => "Err(_) => Err(crate::LdkError::Unspecified),".to_owned(),
+			TraitErrConv::StaticStr => "Err(e) => Err(crate::LdkError::Other { msg: e.to_owned() }),".to_owned(),
+		}
+	}
 }
 
 impl TraitRet {
@@ -2990,8 +3250,8 @@ impl TraitRet {
 		match self {
 			TraitRet::Unit => None,
 			TraitRet::Plain(conv) => Some(conv.uniffi_ty()),
-			TraitRet::ResultRet(ok, _) =>
-				Some(format!("Result<{}, crate::LdkError>", ok.as_ref().map(|c| c.uniffi_ty()).unwrap_or_else(|| "()".to_owned()))),
+			TraitRet::ResultRet(ok, err) =>
+				Some(format!("Result<{}, {}>", ok.as_ref().map(|c| c.uniffi_ty()).unwrap_or_else(|| "()".to_owned()), err.uniffi_ty())),
 			TraitRet::TraitObj(trait_path, _) =>
 				Some(format!("std::sync::Arc<dyn crate::{}>", trait_path)),
 		}
@@ -3001,18 +3261,21 @@ impl TraitRet {
 		match self {
 			TraitRet::Unit => None,
 			TraitRet::Plain(conv) => Some(conv.native_ty()),
-			TraitRet::ResultRet(ok, err) => {
-				let err_ty = match err {
-					TraitErrConv::UnitStruct(path, _) => path.clone(),
-					TraitErrConv::UnitTuple => "()".to_owned(),
-					TraitErrConv::StaticStr => "&'static str".to_owned(),
-					TraitErrConv::Known(path, _) => path.clone(),
-				};
-				Some(format!("Result<{}, {}>", ok.as_ref().map(|c| c.native_ty()).unwrap_or_else(|| "()".to_owned()), err_ty))
-			},
+			TraitRet::ResultRet(ok, err) =>
+				Some(format!("Result<{}, {}>", ok.as_ref().map(|c| c.native_ty()).unwrap_or_else(|| "()".to_owned()), err.native_ty())),
 			TraitRet::TraitObj(trait_path, _) =>
 				Some(format!("crate::{}", adapter_path(trait_path))),
 		}
+	}
+}
+
+/// Returns true if the given conversion maps a type usable as the error of a uniffi callback
+/// interface method (which must be a uniffi enum: uniffi cannot lift objects as errors).
+fn is_enum_error_conv(conv: &FieldConv) -> bool {
+	match conv {
+		FieldConv::UnitEnum(_)|FieldConv::MirrorStruct(_)|FieldConv::TabulatedEnum(_, _) => true,
+		FieldConv::MirrorEnum(_, _, borrowing) => !borrowing,
+		_ => false,
 	}
 }
 
@@ -3230,13 +3493,14 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 							ty => Some(map_field_ty(ty, resolver, crate_types, uniffi, true)?),
 						};
 						// Errors from (foreign) implementations can only be mapped into native
-						// error types we can construct from an error message (or nothing).
+						// error types mapped as uniffi enums (see TraitErrConv), or ones
+						// constructible from nothing or a message.
 						if let syn::Type::Tuple(tup) = err_ty {
 							if tup.elems.is_empty() {
 								return Some((args, TraitRet::ResultRet(ok, TraitErrConv::UnitTuple), generics_str, uses_param, mut_self));
 							}
 						}
-						// &'static str errors (used by Router under cfg=c_bindings) leak the
+						// &'static str errors (used by Router under cfg=c_bindings) intern the
 						// (rare, small) error message
 						if let syn::Type::Reference(err_r) = err_ty {
 							if let syn::Type::Path(err_p) = &*err_r.elem {
@@ -3246,16 +3510,9 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 								}
 							}
 						}
-						let err_resolved = if let syn::Type::Path(p) = err_ty {
-							if p.qself.is_some() { return None; }
-							resolver.maybe_resolve_path(&p.path, None)?
-						} else { return None; };
-						let err = if let Some(construction) = well_known_error_construction(&err_resolved) {
-							TraitErrConv::Known(err_resolved.clone(), construction.to_owned())
-						} else if let Some(suffix) = uniffi.unit_structs.get(&err_resolved) {
-							TraitErrConv::UnitStruct(err_resolved.clone(), suffix.to_string())
-						} else { return None; };
-						TraitRet::ResultRet(ok, err)
+						let err_conv = map_field_ty(err_ty, resolver, crate_types, uniffi, false)?;
+						if !is_enum_error_conv(&err_conv) { return None; }
+						TraitRet::ResultRet(ok, TraitErrConv::Typed(err_conv))
 					} else {
 						TraitRet::Plain(map_field_ty(ty, resolver, crate_types, uniffi, true).filter(|c| !c.ret_only() && !c.contains_by_ref())?)
 					}
@@ -3348,6 +3605,7 @@ fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_
 }
 
 /// Describes how a native function return value is mapped into a uniffi-exportable type.
+#[derive(Clone)]
 enum RetKind {
 	/// The native function returns nothing (or the unit type)
 	Unit,
@@ -3366,8 +3624,100 @@ enum RetKind {
 	/// the items are references (cloned out) rather than owned.
 	Iter(FieldConv, bool),
 	/// The native function returns a Result with the given mapped ok type (never itself a
-	/// ResultOk). The error type is mapped by Debug-formatting it into an LdkError.
-	ResultOk(Box<RetKind>),
+	/// ResultOk) and the given error mapping.
+	ResultOk(Box<RetKind>, ErrRet),
+}
+
+/// Describes how the error of a native `Result`-returning function is exposed.
+#[derive(Clone)]
+enum ErrRet {
+	/// The native error type is mapped (as an enum or an object), and returned as such: the
+	/// function raises the native error's own type in foreign languages.
+	Typed(FieldConv),
+	/// The native error is the unit type, exposed as LdkError::Unspecified
+	Unit,
+	/// The native error is a String, exposed as LdkError::Other with it as the message
+	Str,
+	/// The native error type is not mapped (eg an external crate's error type), exposed as
+	/// LdkError::Other with its Debug form as the message
+	Flat,
+}
+
+impl ErrRet {
+	/// The uniffi-exportable error type
+	fn uniffi_ty(&self) -> String {
+		match self {
+			ErrRet::Typed(conv) => conv.uniffi_ty(),
+			ErrRet::Unit|ErrRet::Str|ErrRet::Flat => "crate::LdkError".to_owned(),
+		}
+	}
+	/// An expression converting the native error `e` into the uniffi error
+	fn conv_expr(&self, e: &str) -> String {
+		match self {
+			ErrRet::Typed(conv) => conv.to_owned_expr(e),
+			ErrRet::Unit => format!("{{ let _ = {}; crate::LdkError::Unspecified }}", e),
+			ErrRet::Str => format!("crate::LdkError::Other {{ msg: {} }}", e),
+			ErrRet::Flat => format!("crate::LdkError::Other {{ msg: format!(\"{{:?}}\", {}) }}", e),
+		}
+	}
+	/// A match arm converting the native error `e` into the uniffi error
+	fn arm(&self) -> String {
+		format!("Err(e) => Err({}),", self.conv_expr("e"))
+	}
+}
+
+/// Maps the error type of a native `Result` return
+fn map_err_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> ErrRet {
+	match ty {
+		syn::Type::Tuple(tup) if tup.elems.is_empty() => ErrRet::Unit,
+		syn::Type::Path(p) if p.qself.is_none() => {
+			match resolver.maybe_resolve_path(&p.path, None).as_deref() {
+				Some("String")|Some("alloc::string::String")|Some("std::string::String") => return ErrRet::Str,
+				_ => {},
+			}
+			match map_field_ty(ty, resolver, crate_types, uniffi, false) {
+				// (Objects can be raised by exported functions, unlike by callback interfaces)
+				Some(conv) if is_enum_error_conv(&conv) || matches!(conv, FieldConv::Obj(_)) => ErrRet::Typed(conv),
+				_ => ErrRet::Flat,
+			}
+		},
+		_ => ErrRet::Flat,
+	}
+}
+
+/// The error mapping of a native deserialization (`DecodeError`) failure
+fn decode_err_ret(crate_types: &CrateTypes, uniffi: &UniffiTypes) -> ErrRet {
+	match map_resolved_simple(SER_DECODE_ERROR, crate_types, uniffi, false) {
+		Some(conv) if is_enum_error_conv(&conv) || matches!(conv, FieldConv::Obj(_)) => ErrRet::Typed(conv),
+		_ => ErrRet::Flat,
+	}
+}
+
+/// The error mapping of a native `FromStr` failure for the given type
+fn fromstr_err_ret(native_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> ErrRet {
+	let err_path = match uniffi.fromstr_impls.get(native_path) {
+		Some(Some(err_path)) => err_path,
+		_ => return ErrRet::Flat,
+	};
+	match map_resolved_simple(err_path, crate_types, uniffi, false) {
+		Some(conv) if is_enum_error_conv(&conv) || matches!(conv, FieldConv::Obj(_)) => ErrRet::Typed(conv),
+		_ => ErrRet::Flat,
+	}
+}
+
+/// The error type of a mapped function's `Result` return given whether its argument
+/// conversions can fail (which raises LdkError): Ok(None) if the function is infallible,
+/// Ok(Some(error type)) otherwise, or Err(()) if the two are incompatible (a typed native
+/// error alongside fallible argument conversions).
+fn fn_err_ty(args_fallible: bool, ret: &RetKind) -> Result<Option<String>, ()> {
+	match ret {
+		RetKind::ResultOk(_, err) => {
+			if args_fallible && !matches!(err, ErrRet::Unit|ErrRet::Str|ErrRet::Flat) { return Err(()); }
+			Ok(Some(err.uniffi_ty()))
+		},
+		_ if args_fallible => Ok(Some("crate::LdkError".to_owned())),
+		_ => Ok(None),
+	}
 }
 
 impl RetKind {
@@ -3381,11 +3731,18 @@ impl RetKind {
 			RetKind::RefSlice(conv) => Some(format!("Vec<{}>", conv.uniffi_ty())),
 			RetKind::OptRef(conv) => Some(format!("Option<{}>", conv.uniffi_ty())),
 			RetKind::Iter(conv, _) => Some(format!("Vec<{}>", conv.uniffi_ty())),
-			RetKind::ResultOk(inner) => inner.uniffi_ok_ty(),
+			RetKind::ResultOk(inner, _) => inner.uniffi_ok_ty(),
 		}
 	}
 	fn is_result(&self) -> bool {
-		if let RetKind::ResultOk(_) = self { true } else { false }
+		if let RetKind::ResultOk(_, _) = self { true } else { false }
+	}
+	/// A copy with the error mapping replaced (for Results)
+	fn with_err(&self, err: ErrRet) -> RetKind {
+		match self {
+			RetKind::ResultOk(inner, _) => RetKind::ResultOk(inner.clone(), err),
+			other => other.clone(),
+		}
 	}
 	/// An expression converting `expr` (the ok-path native return value, or a reference thereto
 	/// for RefClone) into the mapped type. Not used for Unit.
@@ -3403,7 +3760,45 @@ impl RetKind {
 				format!("{}.map(|inner_val| {}).collect()", expr, conv.conv_expr("inner_val")),
 			RetKind::Iter(conv, false) =>
 				format!("{}.map(|inner_val| {}).collect()", expr, conv.to_owned_expr("inner_val")),
-			RetKind::ResultOk(inner) => inner.ok_conv_expr(expr),
+			RetKind::ResultOk(inner, _) => inner.ok_conv_expr(expr),
+		}
+	}
+	/// Writes the statements converting the native return value `ret` into the mapped return
+	/// value (as the final expression of a function body), given whether the function returns
+	/// a Result (`fallible`) and an optional conversion override for the Ok value (used by
+	/// constructors to wrap `Self`).
+	fn write_ret_conv<W: Write>(&self, w: &mut W, indent: &str, fallible: bool, ok_override: Option<&dyn Fn(&str) -> String>) {
+		match self {
+			RetKind::ResultOk(inner, err) => {
+				writeln!(w, "{}match ret {{", indent).unwrap();
+				let ok_expr = match (ok_override, &**inner) {
+					(Some(f), _) => f("res"),
+					(None, RetKind::Unit) => "()".to_owned(),
+					(None, inner) => inner.ok_conv_expr("res"),
+				};
+				writeln!(w, "{}\tOk(res) => Ok({}),", indent, ok_expr).unwrap();
+				writeln!(w, "{}\t{}", indent, err.arm()).unwrap();
+				writeln!(w, "{}}}", indent).unwrap();
+			},
+			RetKind::Unit => {
+				if fallible {
+					writeln!(w, "{}let _ = ret;", indent).unwrap();
+					writeln!(w, "{}Ok(())", indent).unwrap();
+				} else {
+					writeln!(w, "{}ret", indent).unwrap();
+				}
+			},
+			_ => {
+				let ok_expr = match ok_override {
+					Some(f) => f("ret"),
+					None => self.ok_conv_expr("ret"),
+				};
+				if fallible {
+					writeln!(w, "{}Ok({})", indent, ok_expr).unwrap();
+				} else {
+					writeln!(w, "{}{}", indent, ok_expr).unwrap();
+				}
+			},
 		}
 	}
 }
@@ -3443,7 +3838,8 @@ fn map_ret_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				if !allow_result { return None; }
 				let ok_ty = first_type_arg(&p.path)?;
 				let inner = map_ret_ty_intern(ok_ty, resolver, crate_types, uniffi, false)?;
-				return Some(RetKind::ResultOk(Box::new(inner)));
+				let err = map_err_ty(nth_type_arg(&p.path, 1)?, resolver, crate_types, uniffi);
+				return Some(RetKind::ResultOk(Box::new(inner), err));
 			}
 			if resolved == "Option" {
 				// Option-al references (eg Bolt11Invoice::payee_pub_key) are cloned out
@@ -3547,11 +3943,69 @@ fn has_attr(attrs: &[syn::Attribute], attr_name: &str) -> bool {
 	})
 }
 
+/// The std traits among the names listed in the item's `#[derive(...)]` attributes which
+/// objects can export to uniffi (Debug, PartialEq, Hash)
+fn derive_names(attrs: &[syn::Attribute]) -> HashSet<String> {
+	let mut names = HashSet::new();
+	for attr in attrs.iter() {
+		if !attr.path.is_ident("derive") { continue; }
+		if let Ok(syn::Meta::List(l)) = attr.parse_meta() {
+			for nested in l.nested.iter() {
+				if let syn::NestedMeta::Meta(syn::Meta::Path(p)) = nested {
+					let name = format!("{}", p.segments.last().unwrap().ident);
+					if name == "Debug" || name == "PartialEq" || name == "Hash" {
+						names.insert(name);
+					}
+				}
+			}
+		}
+	}
+	names
+}
+
+/// The resolved path of the error type of a `Result<_, E>` return type, if the return type is
+/// one and `E` is a (resolvable) path
+fn result_err_path(output: &syn::ReturnType, resolver: &ImportResolver) -> Option<String> {
+	let ty = if let syn::ReturnType::Type(_, ty) = output { ty } else { return None; };
+	let p = if let syn::Type::Path(p) = &**ty { p } else { return None; };
+	if p.qself.is_some() || resolver.maybe_resolve_path(&p.path, None).as_deref() != Some("Result") { return None; }
+	match nth_type_arg(&p.path, 1)? {
+		syn::Type::Path(ep) if ep.qself.is_none() => resolver.maybe_resolve_path(&ep.path, None),
+		_ => None,
+	}
+}
+
+/// Returns true if the given (impl block) generics bound any parameter by one of the std traits
+/// objects export (Debug, Display, PartialEq, Eq, Hash), inline or in a where clause
+fn generics_bound_by_std_traits(generics: &syn::Generics) -> bool {
+	let is_std_bound = |bound: &syn::TypeParamBound| if let syn::TypeParamBound::Trait(tr) = bound {
+		match &format!("{}", tr.path.segments.last().unwrap().ident) as &str {
+			"Debug"|"Display"|"PartialEq"|"Eq"|"Hash" => true,
+			_ => false,
+		}
+	} else { false };
+	for param in generics.params.iter() {
+		if let syn::GenericParam::Type(tp) = param {
+			if tp.bounds.iter().any(|b| is_std_bound(b)) { return true; }
+		}
+	}
+	if let Some(wc) = &generics.where_clause {
+		for pred in wc.predicates.iter() {
+			if let syn::WherePredicate::Type(pt) = pred {
+				if pt.bounds.iter().any(|b| is_std_bound(b)) { return true; }
+			}
+		}
+	}
+	false
+}
+
 /// Writes out a `new` constructor (into the given method block buffer) which takes each field of
 /// the struct, if all fields are public, exported, and mappable (and the struct is not marked
 /// non_exhaustive, which prevents literal construction from another crate).
-fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::Attribute], fields: &syn::Fields, native_path: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::Attribute], fields: &syn::Fields, native_path: &str, held: bool, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	if has_attr(attrs, "non_exhaustive") { return; }
+	// (Option-held objects wrap the value in Some)
+	let (wrap_pfx, wrap_sfx) = if held { ("Some(", ")") } else { ("", "") };
 
 	// (arg_name, field_initializer_prefix, conv)
 	let mut field_convs = Vec::new();
@@ -3599,17 +4053,17 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 	}
 	let (self_pfx, self_sfx) = if fallible { ("Ok(", ")") } else { ("", "") };
 	if named {
-		writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({} {{", self_pfx, native_path).unwrap();
+		writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({}{} {{", self_pfx, wrap_pfx, native_path).unwrap();
 		for (arg_name, field_pfx, conv) in field_convs.iter() {
 			writeln!(methods, "\t\t\t{}{},", field_pfx, conv.from_conv_expr(arg_name)).unwrap();
 		}
-		writeln!(methods, "\t\t}}) }}{}", self_sfx).unwrap();
+		writeln!(methods, "\t\t}}{}) }}{}", wrap_sfx, self_sfx).unwrap();
 	} else {
-		writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({}(", self_pfx, native_path).unwrap();
+		writeln!(methods, "\t\t{}Self {{ inner: std::sync::RwLock::new({}{}(", self_pfx, wrap_pfx, native_path).unwrap();
 		for (arg_name, _, conv) in field_convs.iter() {
 			writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
 		}
-		writeln!(methods, "\t\t)) }}{}", self_sfx).unwrap();
+		writeln!(methods, "\t\t){}) }}{}", wrap_sfx, self_sfx).unwrap();
 	}
 	writeln!(methods, "\t}}").unwrap();
 }
@@ -3617,7 +4071,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 /// Writes out a `read` constructor (into the given method block buffer) deserializing the
 /// native type via its ReadableArgs implementation, taking each of the (tuple) args as a
 /// constructor argument, if all args are mappable.
-fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: bool, held: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let arg_tys: Vec<&syn::Type> = if let syn::Type::Tuple(tup) = args_ty {
 		tup.elems.iter().collect()
 	} else {
@@ -3641,7 +4095,8 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 	for (arg_name, conv) in args.iter() {
 		write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
 	}
-	writeln!(methods, ") -> Result<Self, crate::LdkError> {{").unwrap();
+	let decode_err = decode_err_ret(crate_types, uniffi);
+	writeln!(methods, ") -> Result<Self, {}> {{", decode_err.uniffi_ty()).unwrap();
 	if let syn::Type::Tuple(_) = args_ty {
 		for (prelude_arg, prelude_conv) in args.iter() {
 			if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
@@ -3670,16 +4125,41 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 		args[0].1.owned_native_ty().unwrap()
 	};
 	writeln!(methods, "\t\tmatch <{} as lightning::util::ser::ReadableArgs<{}>>::read(&mut &ser[..], args) {{", self_native_ty, args_native_ty).unwrap();
-	if locked {
-		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(res)) }}),").unwrap();
-	} else if shared {
-		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::Arc::new(res) }}),").unwrap();
-	} else {
-		writeln!(methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::RwLock::new(res) }}),").unwrap();
-	}
-	writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+	writeln!(methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(shared, locked, held, "res")).unwrap();
+	writeln!(methods, "\t\t\t{}", decode_err.arm()).unwrap();
 	writeln!(methods, "\t\t}}").unwrap();
 	writeln!(methods, "\t}}").unwrap();
+}
+
+/// An expression wrapping the native value `expr` into a new wrapper object (`Self`), given the
+/// object's holding kind (shared, lock-shared, option-held)
+fn wrap_self_expr(shared: bool, locked: bool, held: bool, expr: &str) -> String {
+	if locked {
+		format!("Self {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }}", expr)
+	} else if shared {
+		format!("Self {{ inner: std::sync::Arc::new({}) }}", expr)
+	} else if held {
+		format!("Self {{ inner: std::sync::RwLock::new(Some({})) }}", expr)
+	} else {
+		format!("Self {{ inner: std::sync::RwLock::new({}) }}", expr)
+	}
+}
+
+/// The last segment of a (possibly instantiated) type path
+fn path_ident(path: &str) -> &str {
+	let path = path.splitn(2, '<').next().unwrap();
+	path.rsplitn(2, "::").next().unwrap()
+}
+
+/// The expression yielding a reference to the native value of a value object (held behind a
+/// RwLock, and in an Option for option-held objects - see UniffiTypes::option_held) from its
+/// read guard `guard`
+fn value_ref_expr(held: bool, ident: &str, guard: &str) -> String {
+	if held {
+		format!("{}.as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", guard, ident)
+	} else {
+		format!("&*{}", guard)
+	}
 }
 
 /// Appends an underscore to names which are Rust keywords (eg `async`), as generated function
@@ -3856,7 +4336,10 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 
 /// Writes out getter methods (into the given method block buffer) for any fields of the given
 /// struct which we know how to map.
-fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_getters(methods: &mut Vec<u8>, ident: &str, fields: &syn::Fields, shared: bool, held: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let write_target = if held {
+		format!("self.inner.write().unwrap().as_mut().expect(\"{} was consumed by an earlier call and can no longer be used\")", ident)
+	} else { "self.inner.write().unwrap()".to_owned() };
 	let mut write_getter = |getter_name: &str, accessor: &str, field: &syn::Field| {
 		if let syn::Visibility::Public(_) = field.vis {} else { return; }
 		if export_status(&field.attrs) != ExportStatus::Export { return; }
@@ -3868,7 +4351,7 @@ fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used
 					writeln!(methods, "\t\tlet inner_val = &self.inner.{};", accessor).unwrap();
 				} else {
 					writeln!(methods, "\t\tlet inner_lock = self.inner.read().unwrap();").unwrap();
-					writeln!(methods, "\t\tlet inner_val = &inner_lock.{};", accessor).unwrap();
+					writeln!(methods, "\t\tlet inner_val = &({}).{};", value_ref_expr(held, ident, "inner_lock"), accessor).unwrap();
 				}
 				writeln!(methods, "\t\t{}", conv.conv_expr("inner_val")).unwrap();
 				writeln!(methods, "\t}}").unwrap();
@@ -3879,11 +4362,11 @@ fn write_getters(methods: &mut Vec<u8>, fields: &syn::Fields, shared: bool, used
 				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
 				if conv.from_conv_fallible() {
 					writeln!(methods, "\tpub fn set_{}(&self, val: {}) -> Result<(), crate::LdkError> {{", getter_name, conv.uniffi_ty()).unwrap();
-					writeln!(methods, "\t\tself.inner.write().unwrap().{} = {};", accessor, conv.from_conv_expr("val")).unwrap();
+					writeln!(methods, "\t\t{}.{} = {};", write_target, accessor, conv.from_conv_expr("val")).unwrap();
 					writeln!(methods, "\t\tOk(())").unwrap();
 				} else {
 					writeln!(methods, "\tpub fn set_{}(&self, val: {}) {{", getter_name, conv.uniffi_ty()).unwrap();
-					writeln!(methods, "\t\tself.inner.write().unwrap().{} = {};", accessor, conv.from_conv_expr("val")).unwrap();
+					writeln!(methods, "\t\t{}.{} = {};", write_target, accessor, conv.from_conv_expr("val")).unwrap();
 				}
 				writeln!(methods, "\t}}").unwrap();
 			}
@@ -3974,7 +4457,7 @@ fn is_lifetime_guard_struct(guard_path: &str, libast: &FullLibraryAST) -> bool {
 /// method's hoisted names are prefixed with its own name, less any leading `as_`). Only
 /// argument-less &self methods returning such a guard are hoisted from (see
 /// guard_return_path). Returns the hoisted names.
-fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_prefix: Option<&str>, self_native_ty: &str, shared: bool, locked: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Vec<String> {
+fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_prefix: Option<&str>, self_native_ty: &str, shared: bool, locked: bool, held: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Vec<String> {
 	let guard_path = match guard_return_path(m, locked, resolver, uniffi) {
 		Some(guard_path) => guard_path,
 		None => return Vec::new(),
@@ -4048,7 +4531,9 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 				Some(ret) => ret,
 				None => continue,
 			};
-			let fallible = args.iter().any(|(_, conv)| conv.fallible()) || ret.is_result();
+			let args_fallible = args.iter().any(|(_, conv)| conv.fallible());
+			let err_ty = match fn_err_ty(args_fallible, &ret) { Ok(err_ty) => err_ty, Err(()) => continue };
+			let fallible = err_ty.is_some();
 
 			writeln_docs_capped(methods, &gm.attrs, "\t", 1200);
 			writeln!(methods, "\t///").unwrap();
@@ -4059,8 +4544,8 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 				write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
 			}
 			write!(methods, ")").unwrap();
-			if fallible {
-				write!(methods, " -> Result<{}, crate::LdkError>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned())).unwrap();
+			if let Some(err_ty) = &err_ty {
+				write!(methods, " -> Result<{}, {}>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
 			} else if let Some(ty) = ret.uniffi_ok_ty() {
 				write!(methods, " -> {}", ty).unwrap();
 			}
@@ -4069,7 +4554,7 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 				"&*self.inner".to_owned()
 			} else {
 				writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
-				"&*this_guard".to_owned()
+				value_ref_expr(held, path_ident(self_native_ty), "this_guard")
 			};
 			writeln!(methods, "\t\tlet lock_guard = <{}>::{}({});", self_native_ty, m.sig.ident, receiver_expr).unwrap();
 			for (prelude_arg, prelude_conv) in args.iter() {
@@ -4083,30 +4568,7 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 				write!(methods, "{}", conv.conv_expr(arg_name)).unwrap();
 			}
 			writeln!(methods, ");").unwrap();
-			match &ret {
-				RetKind::ResultOk(inner) => {
-					writeln!(methods, "\t\tmatch ret {{").unwrap();
-					let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
-					writeln!(methods, "\t\t\tOk(res) => Ok({}),", ok_expr).unwrap();
-					writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
-					writeln!(methods, "\t\t}}").unwrap();
-				},
-				RetKind::Unit => {
-					if fallible {
-						writeln!(methods, "\t\tlet _ = ret;").unwrap();
-						writeln!(methods, "\t\tOk(())").unwrap();
-					} else {
-						writeln!(methods, "\t\tret").unwrap();
-					}
-				},
-				_ => {
-					if fallible {
-						writeln!(methods, "\t\tOk({})", ret.ok_conv_expr("ret")).unwrap();
-					} else {
-						writeln!(methods, "\t\t{}", ret.ok_conv_expr("ret")).unwrap();
-					}
-				},
-			}
+			ret.write_ret_conv(methods, "\t\t", fallible, None);
 			writeln!(methods, "\t}}").unwrap();
 			hoisted.push(name);
 		}
@@ -4122,7 +4584,7 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 /// (), which is the shape detected here. The synthesized method drops the native method's
 /// `_builder` suffix (eg create_offer). Returns the synthesized name if the method was
 /// written.
-fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: bool, held: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
@@ -4296,6 +4758,34 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	}
 	let build_ret = build_ret?;
 
+	// The method raises the builder constructor's error, the build's error, or (where the two
+	// differ, or argument conversions can fail too) LdkError
+	let ctor_err = if ctor_fallible {
+		match ret_ty {
+			syn::Type::Path(p) => nth_type_arg(&p.path, 1).map(|e| map_err_ty(e, resolver, crate_types, uniffi)),
+			_ => None,
+		}
+	} else { None };
+	let build_err = if let RetKind::ResultOk(_, err) = &build_ret { Some(err.clone()) } else { None };
+	let args_fallible = args.iter().any(|(_, conv)| conv.fallible()) || setters.iter().any(|(_, _, conv)| conv.fallible());
+	let typed = |e: &ErrRet| !matches!(e, ErrRet::Unit|ErrRet::Str|ErrRet::Flat);
+	let method_err: Option<ErrRet> = match (&ctor_err, &build_err) {
+		(None, None) if !args_fallible => None,
+		(None, None) => Some(ErrRet::Flat),
+		(Some(c), Some(b)) if c.uniffi_ty() == b.uniffi_ty() && !(args_fallible && typed(b)) => Some(b.clone()),
+		(Some(c), None) if !(args_fallible && typed(c)) => Some(c.clone()),
+		(None, Some(b)) if !(args_fallible && typed(b)) => Some(b.clone()),
+		_ => Some(ErrRet::Flat),
+	};
+	let ctor_arm_err = match (&ctor_err, &method_err) {
+		(Some(c), Some(m)) if c.uniffi_ty() == m.uniffi_ty() => c.clone(),
+		_ => ErrRet::Flat,
+	};
+	let build_ret = match (&build_err, &method_err) {
+		(Some(b), Some(m)) if b.uniffi_ty() != m.uniffi_ty() => build_ret.with_err(ErrRet::Flat),
+		_ => build_ret,
+	};
+
 	writeln_docs_capped(methods, &m.attrs, "\t", 1200);
 	writeln!(methods, "\t///").unwrap();
 	writeln!(methods, "\t/// The builder this returns in native Rust is applied immediately: each Option-al").unwrap();
@@ -4308,13 +4798,18 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	for (setter_name, _, conv) in setters.iter() {
 		write!(methods, ", {}: Option<{}>", setter_name, conv.uniffi_ty()).unwrap();
 	}
-	let ok_ty = build_ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned());
-	writeln!(methods, ") -> Result<{}, crate::LdkError> {{", ok_ty).unwrap();
+	match &method_err {
+		Some(err) => writeln!(methods, ") -> Result<{}, {}> {{", build_ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned()), err.uniffi_ty()).unwrap(),
+		None => match build_ret.uniffi_ok_ty() {
+			Some(ty) => writeln!(methods, ") -> {} {{", ty).unwrap(),
+			None => writeln!(methods, ") {{").unwrap(),
+		},
+	}
 	let receiver_expr = if shared {
 		"&*self.inner".to_owned()
 	} else {
 		writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
-		"&*this_guard".to_owned()
+		value_ref_expr(held, path_ident(self_native_ty), "this_guard")
 	};
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
@@ -4330,7 +4825,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		}
 		writeln!(methods, "\t\tlet mut builder = match builder {{").unwrap();
 		writeln!(methods, "\t\t\tOk(builder) => builder,").unwrap();
-		writeln!(methods, "\t\t\tErr(e) => return Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+		writeln!(methods, "\t\t\tErr(e) => return Err({}),", ctor_arm_err.conv_expr("e")).unwrap();
 		writeln!(methods, "\t\t}};").unwrap();
 	}
 	for (setter_name, _, conv) in setters.iter() {
@@ -4342,22 +4837,12 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	}
 	writeln!(methods, "\t\tlet mut ret = builder.{}({});", build_name,
 		if build_secp { "&bitcoin::secp256k1::global::SECP256K1" } else { "" }).unwrap();
-	match &build_ret {
-		RetKind::ResultOk(inner) => {
-			writeln!(methods, "\t\tmatch ret {{").unwrap();
-			let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
-			writeln!(methods, "\t\t\tOk(res) => Ok({}),", ok_expr).unwrap();
-			writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
-			writeln!(methods, "\t\t}}").unwrap();
-		},
-		RetKind::Unit => writeln!(methods, "\t\tOk(ret)").unwrap(),
-		_ => writeln!(methods, "\t\tOk({})", build_ret.ok_conv_expr("ret")).unwrap(),
-	}
+	build_ret.write_ret_conv(methods, "\t\t", method_err.is_some(), None);
 	writeln!(methods, "\t}}").unwrap();
 	Some(name)
 }
 
-fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, held: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
@@ -4398,9 +4883,11 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 			syn::FnArg::Receiver(recv) => {
 				if recv.reference.is_none() {
 					// Consuming methods are mapped by consuming a clone of the native object
-					// (the wrapper remains usable, unlike the native semantics). Lock-shared
-					// scorers are only ever accessed through their lock.
-					if locked || !crate_types.is_clonable(&format!("crate::{}", native_path)) {
+					// (the wrapper remains usable, unlike the native semantics), or, for
+					// option-held (non-Clone) objects, by taking the native object out of the
+					// wrapper (which can no longer be used, like the native semantics).
+					// Lock-shared scorers are only ever accessed through their lock.
+					if locked || (!held && !crate_types.is_clonable(&format!("crate::{}", native_path))) {
 						return None;
 					}
 					receiver = 3;
@@ -4434,23 +4921,25 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	let is_ctor = receiver == 0;
 	if is_ctor {
 		// Associated functions can only be mapped if they return Self (as named constructors)
-		let inner = if let RetKind::ResultOk(inner) = &ret { &**inner } else { &ret };
+		let inner = if let RetKind::ResultOk(inner, _) = &ret { &**inner } else { &ret };
 		match inner {
 			RetKind::Owned(FieldConv::Obj(path)) if path == native_path => {},
+			RetKind::Owned(FieldConv::TakeableObj(path)) if path == native_path => {},
 			RetKind::Owned(FieldConv::SharedObj(path, _, _)) if path == native_path => {},
 			_ => return None,
 		}
 	}
-	let wrap_self = |expr: &str| if locked {
-		format!("Self {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }}", expr)
-	} else if shared {
-		format!("Self {{ inner: std::sync::Arc::new({}) }}", expr)
-	} else {
-		format!("Self {{ inner: std::sync::RwLock::new({}) }}", expr)
-	};
+	let wrap_self = |expr: &str| wrap_self_expr(shared, locked, held, expr);
 
 	let args_fallible = args.iter().any(|(_, conv)| conv.fallible());
-	let fallible = args_fallible || ret.is_result();
+	let err_ty = match fn_err_ty(args_fallible, &ret) {
+		Ok(err_ty) => err_ty,
+		Err(()) => {
+			eprintln!("Skipping uniffi mapping of {}::{} as its typed error conflicts with fallible argument conversions", native_path, name);
+			return None;
+		},
+	};
+	let fallible = err_ty.is_some();
 
 	writeln_docs_capped(methods, &m.attrs, "\t", 1500);
 	if is_ctor {
@@ -4470,8 +4959,8 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	}
 	write!(methods, ")").unwrap();
 	let ok_ty = if is_ctor { Some("Self".to_owned()) } else { ret.uniffi_ok_ty() };
-	if fallible {
-		write!(methods, " -> Result<{}, crate::LdkError>", ok_ty.unwrap_or_else(|| "()".to_owned())).unwrap();
+	if let Some(err_ty) = &err_ty {
+		write!(methods, " -> Result<{}, {}>", ok_ty.unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
 	} else if let Some(ty) = &ok_ty {
 		write!(methods, " -> {}", ty).unwrap();
 	}
@@ -4479,12 +4968,24 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 
 	// Bind the receiver (or, for consuming methods, a clone of the native object) as a named
 	// local so that returned references outlive the call statement
+	let consumed_msg = format!("{} was consumed by an earlier call and can no longer be used", path_ident(native_path));
 	match receiver {
 		1 if locked => writeln!(methods, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);").unwrap(),
+		1 if held => {
+			writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
+			writeln!(methods, "\t\tlet mut this_lock = this_guard.as_ref().expect(\"{}\");", consumed_msg).unwrap();
+		},
 		1 if !shared => writeln!(methods, "\t\tlet mut this_lock = self.inner.read().unwrap();").unwrap(),
 		2 if locked => writeln!(methods, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);").unwrap(),
+		2 if held => {
+			writeln!(methods, "\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
+			writeln!(methods, "\t\tlet mut this_lock = this_guard.as_mut().expect(\"{}\");", consumed_msg).unwrap();
+		},
 		2 => writeln!(methods, "\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap(),
 		3 if shared => writeln!(methods, "\t\tlet mut this = Clone::clone(&*self.inner);").unwrap(),
+		// (The write guard is a temporary dropped at the end of the statement, so a consuming
+		// method which blocks - eg BackgroundProcessor::join - does not hold the wrapper's lock)
+		3 if held => writeln!(methods, "\t\tlet mut this = self.inner.write().unwrap().take().expect(\"{}\");", consumed_msg).unwrap(),
 		3 => writeln!(methods, "\t\tlet mut this = Clone::clone(&*self.inner.read().unwrap());").unwrap(),
 		_ => {},
 	}
@@ -4508,41 +5009,8 @@ fn write_native_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, native_pa
 	}
 	writeln!(methods, ");").unwrap();
 
-	match &ret {
-		RetKind::ResultOk(inner) => {
-			writeln!(methods, "\t\tmatch ret {{").unwrap();
-			let ok_expr = if is_ctor {
-				wrap_self("res")
-			} else if let RetKind::Unit = &**inner {
-				"()".to_owned()
-			} else {
-				inner.ok_conv_expr("res")
-			};
-			writeln!(methods, "\t\t\tOk(res) => Ok({}),", ok_expr).unwrap();
-			writeln!(methods, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
-			writeln!(methods, "\t\t}}").unwrap();
-		},
-		RetKind::Unit => {
-			if fallible {
-				writeln!(methods, "\t\tlet _ = ret;").unwrap();
-				writeln!(methods, "\t\tOk(())").unwrap();
-			} else {
-				writeln!(methods, "\t\tret").unwrap();
-			}
-		},
-		_ => {
-			let ok_expr = if is_ctor {
-				wrap_self("ret")
-			} else {
-				ret.ok_conv_expr("ret")
-			};
-			if fallible {
-				writeln!(methods, "\t\tOk({})", ok_expr).unwrap();
-			} else {
-				writeln!(methods, "\t\t{}", ok_expr).unwrap();
-			}
-		},
-	}
+	let ok_override: Option<&dyn Fn(&str) -> String> = if is_ctor { Some(&wrap_self) } else { None };
+	ret.write_ret_conv(methods, "\t\t", fallible, ok_override);
 	writeln!(methods, "\t}}").unwrap();
 	Some(name)
 }
@@ -4598,7 +5066,15 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	}
 
 	let args_fallible = args.iter().any(|(_, conv)| conv.fallible());
-	let fallible = args_fallible || ret.is_result();
+	let err_ty = match fn_err_ty(args_fallible, &ret) {
+		Ok(err_ty) => err_ty,
+		Err(()) => {
+			eprintln!("Skipping uniffi mapping of {}::{} as its typed error conflicts with fallible argument conversions", module, name);
+			claimed_fn_names.remove(&name);
+			return;
+		},
+	};
+	let fallible = err_ty.is_some();
 
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &f.attrs, "", 1500);
@@ -4612,8 +5088,8 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 		write!(w, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 	}
 	write!(w, ")").unwrap();
-	if fallible {
-		write!(w, " -> Result<{}, crate::LdkError>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned())).unwrap();
+	if let Some(err_ty) = &err_ty {
+		write!(w, " -> Result<{}, {}>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
 	} else if let Some(ty) = ret.uniffi_ok_ty() {
 		write!(w, " -> {}", ty).unwrap();
 	}
@@ -4629,30 +5105,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	}
 	writeln!(w, ");").unwrap();
 
-	match &ret {
-		RetKind::ResultOk(inner) => {
-			writeln!(w, "\tmatch ret {{").unwrap();
-			let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
-			writeln!(w, "\t\tOk(res) => Ok({}),", ok_expr).unwrap();
-			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
-			writeln!(w, "\t}}").unwrap();
-		},
-		RetKind::Unit => {
-			if fallible {
-				writeln!(w, "\tlet _ = ret;").unwrap();
-				writeln!(w, "\tOk(())").unwrap();
-			} else {
-				writeln!(w, "\tret").unwrap();
-			}
-		},
-		_ => {
-			if fallible {
-				writeln!(w, "\tOk({})", ret.ok_conv_expr("ret")).unwrap();
-			} else {
-				writeln!(w, "\t{}", ret.ok_conv_expr("ret")).unwrap();
-			}
-		},
-	}
+	ret.write_ret_conv(w, "\t", fallible, None);
 	writeln!(w, "}}").unwrap();
 }
 
@@ -4824,7 +5277,9 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 		if let ArgConv::SkipSecp(_) = conv { continue; }
 		write!(w, ", {}: {}", name, conv.uniffi_ty()).unwrap();
 	}
-	writeln!(w, ") -> Result<{}, crate::LdkError> {{", ret_conv.uniffi_ty()).unwrap();
+	// (Fallible argument conversions raise LdkError, so the decode error must be flattened too)
+	let decode_err = if args.iter().any(|(_, conv)| conv.fallible()) { ErrRet::Flat } else { decode_err_ret(crate_types, uniffi) };
+	writeln!(w, ") -> Result<{}, {}> {{", ret_conv.uniffi_ty(), decode_err.uniffi_ty()).unwrap();
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
 	}
@@ -4832,7 +5287,7 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 	writeln!(w, "\tlet res: Result<{}, _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);", ret_conv.native_ty()).unwrap();
 	writeln!(w, "\tmatch res {{").unwrap();
 	writeln!(w, "\t\tOk(res) => Ok({}),", ret_conv.to_owned_expr("res")).unwrap();
-	writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+	writeln!(w, "\t\t{}", decode_err.arm()).unwrap();
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
 }
@@ -4891,27 +5346,103 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 ///
 /// For generic native types, shared_instantiation is the concrete instantiation of the native
 /// type, which the object holds via an Arc (so it can be shared with other machinery).
-fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, has_fromstr: bool, has_display: bool, shared_instantiation: Option<&str>, module: &str, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, std_impls: &HashSet<String>, shared_instantiation: Option<&str>, module: &str, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, ident);
 	let self_native_ty = shared_instantiation.unwrap_or(&native_path).to_owned();
+	let ident_str = format!("{}", ident);
+	let shared = shared_instantiation.is_some();
+	let locked = uniffi.lock_shared.contains(&native_path);
+	let held = uniffi.option_held.contains(&native_path);
+	let has_fromstr = uniffi.fromstr_impls.contains_key(&native_path);
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, attrs, "", 4000);
 	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
+	// The native type's Display/Debug/PartialEq/Hash impls are exported as uniffi's
+	// Display/Debug/Eq/Hash traits (foreign-language string conversion, equality and hashing)
+	// via the impls on the wrapper written below. (Lock-shared scorers have none.)
+	let exported_std: Vec<&str> = if locked { Vec::new() } else {
+		[("Debug", "Debug"), ("Display", "Display"), ("PartialEq", "Eq"), ("Hash", "Hash")].iter()
+			.filter(|(native, _)| std_impls.contains(*native)).map(|(_, uniffi_trait)| *uniffi_trait).collect()
+	};
+	if !exported_std.is_empty() {
+		writeln!(w, "#[uniffi::export({})]", exported_std.join(", ")).unwrap();
+	}
 	writeln!(w, "pub struct {} {{", ident).unwrap();
-	writeln!(w, "\t/// The underlying native Rust object").unwrap();
-	let locked = uniffi.lock_shared.contains(&native_path);
 	if locked {
 		// Scorers are held behind a MultiThreadedLockableScore so they can be shared with
 		// routers requiring a LockableScore while remaining update-able
+		writeln!(w, "\t/// The underlying native Rust object").unwrap();
 		writeln!(w, "\tpub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<{}>>,", self_native_ty).unwrap();
-	} else if shared_instantiation.is_some() {
+	} else if shared {
+		writeln!(w, "\t/// The underlying native Rust object").unwrap();
 		writeln!(w, "\tpub(crate) inner: std::sync::Arc<{}>,", self_native_ty).unwrap();
+	} else if held {
+		// Non-Clone value objects with consuming methods hold the native object in an Option
+		// which those methods take it out of (see UniffiTypes::option_held)
+		writeln!(w, "\t/// The underlying native Rust object, taken (leaving None) by consuming methods, after").unwrap();
+		writeln!(w, "\t/// which any use of this object panics").unwrap();
+		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<Option<{}>>,", native_path).unwrap();
 	} else {
 		// Value objects are held behind a lock so that native &mut self methods (and field
 		// setters) can be mapped despite uniffi objects always being shared references.
+		writeln!(w, "\t/// The underlying native Rust object").unwrap();
 		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<{}>,", native_path).unwrap();
 	}
 	writeln!(w, "}}").unwrap();
+	// The native value, borrowed for the std trait impls
+	let native_ref = |var: &str| if locked {
+		format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", var)
+	} else if shared {
+		format!("&*{}.inner", var)
+	} else {
+		value_ref_expr(held, &ident_str, &format!("{}.inner.read().unwrap()", var))
+	};
+	let mut fallback_std: Vec<&str> = Vec::new();
+	if uniffi.error_types.contains(&native_path) && !locked {
+		for needed in ["Debug", "Display"] {
+			if !exported_std.contains(&needed) { fallback_std.push(needed); }
+		}
+	}
+	for std_trait in fallback_std.iter() {
+		writeln!(w, "// (Raised types must implement {}, which the native type does not)", std_trait).unwrap();
+		writeln!(w, "impl core::fmt::{} for {} {{", std_trait, ident).unwrap();
+		writeln!(w, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
+		if *std_trait == "Display" && exported_std.contains(&"Debug") {
+			writeln!(w, "\t\tcore::fmt::Debug::fmt({}, f)", native_ref("self")).unwrap();
+		} else {
+			writeln!(w, "\t\tf.write_str(\"{}\")", ident).unwrap();
+		}
+		writeln!(w, "\t}}").unwrap();
+		writeln!(w, "}}").unwrap();
+	}
+	for std_trait in exported_std.iter() {
+		match *std_trait {
+			"Debug"|"Display" => {
+				writeln!(w, "impl core::fmt::{} for {} {{", std_trait, ident).unwrap();
+				writeln!(w, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
+				writeln!(w, "\t\tcore::fmt::{}::fmt({}, f)", std_trait, native_ref("self")).unwrap();
+				writeln!(w, "\t}}").unwrap();
+				writeln!(w, "}}").unwrap();
+			},
+			"Eq" => {
+				writeln!(w, "impl core::cmp::PartialEq for {} {{", ident).unwrap();
+				writeln!(w, "\tfn eq(&self, other: &Self) -> bool {{").unwrap();
+				// (Comparing an object with itself must not take its read lock twice)
+				writeln!(w, "\t\tif std::ptr::eq(self, other) {{ return true; }}").unwrap();
+				writeln!(w, "\t\tcore::cmp::PartialEq::eq({}, {})", native_ref("self"), native_ref("other")).unwrap();
+				writeln!(w, "\t}}").unwrap();
+				writeln!(w, "}}").unwrap();
+			},
+			"Hash" => {
+				writeln!(w, "impl core::hash::Hash for {} {{", ident).unwrap();
+				writeln!(w, "\tfn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {{").unwrap();
+				writeln!(w, "\t\tcore::hash::Hash::hash({}, hasher)", native_ref("self")).unwrap();
+				writeln!(w, "\t}}").unwrap();
+				writeln!(w, "}}").unwrap();
+			},
+			_ => unreachable!(),
+		}
+	}
 
 	// Map the native inherent methods first - where a native method's name conflicts with the
 	// methods we synthesize (the `new` constructor, `write`/`read`, or `get_*` getters), the
@@ -4919,14 +5450,14 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let mut used_names = HashSet::new();
 	let mut native_methods = Vec::new();
 	for (m, param_substs) in impl_methods.iter() {
-		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, &self_native_ty, shared_instantiation.is_some(), locked, param_substs, resolver, crate_types, uniffi, &used_names) {
+		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, &self_native_ty, shared, locked, held, param_substs, resolver, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 		}
 	}
 	// Methods returning (unmappable, lifetime-bound) builders are mapped as one-shot
 	// build-immediately methods instead
 	for (m, _) in impl_methods.iter() {
-		if let Some(name) = try_write_builder_method(&mut native_methods, m, &self_native_ty, shared_instantiation.is_some(), locked, resolver, libast, crate_types, uniffi, &used_names) {
+		if let Some(name) = try_write_builder_method(&mut native_methods, m, &self_native_ty, shared, locked, held, resolver, libast, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 		}
 	}
@@ -4942,7 +5473,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 			let ident = format!("{}", m.sig.ident);
 			Some(ident.strip_prefix("as_").map(|s| s.to_owned()).unwrap_or(ident))
 		} else { None };
-		for name in try_write_guard_methods(&mut native_methods, m, prefix.as_deref(), &self_native_ty, shared_instantiation.is_some(), locked, resolver, libast, crate_types, uniffi, &used_names) {
+		for name in try_write_guard_methods(&mut native_methods, m, prefix.as_deref(), &self_native_ty, shared, locked, held, resolver, libast, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 		}
 	}
@@ -4950,8 +5481,8 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let mut methods = Vec::new();
 
 	if let Some(fields) = fields {
-		if shared_instantiation.is_none() && !used_names.contains("new") {
-			write_constructor(&mut methods, ident, attrs, fields, &native_path, resolver, crate_types, uniffi);
+		if !shared && !used_names.contains("new") {
+			write_constructor(&mut methods, ident, attrs, fields, &native_path, held, resolver, crate_types, uniffi);
 		}
 	}
 
@@ -4960,21 +5491,14 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let impls_default = has_manual_default || impl_list.map(|traits|
 		traits.iter().any(|t| t == "core::default::Default" || t == "std::default::Default")).unwrap_or(false);
 	if impls_default && !used_names.contains("default") {
-		let wrapped = if locked {
-			"std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(Default::default()))"
-		} else if shared_instantiation.is_some() {
-			"std::sync::Arc::new(Default::default())"
-		} else {
-			"std::sync::RwLock::new(Default::default())"
-		};
 		writeln!(&mut methods, "\t/// Constructs a {} with sane defaults", ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn default() -> Self {{").unwrap();
-		writeln!(&mut methods, "\t\tSelf {{ inner: {} }}", wrapped).unwrap();
+		writeln!(&mut methods, "\t\t{}", wrap_self_expr(shared, locked, held, "Default::default()")).unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
 	// `impl From<X> for Self` impls become from_x constructors (for value objects)
-	if shared_instantiation.is_none() {
+	if !shared {
 		if let Some(from_impls) = uniffi.from_impls.get(&native_path) {
 			for (impl_module, src_ty) in from_impls.iter() {
 				if impl_module != module { continue; }
@@ -4990,12 +5514,13 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 				if used_names.contains(&name) || methods_has_fn(&methods, &name) { continue; }
 				writeln!(&mut methods, "\t/// Constructs a {} from a {}", ident, token).unwrap();
 				writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
+				let from_expr = format!("{}::from({})", native_path, conv.conv_expr("value"));
 				if conv.fallible() {
 					writeln!(&mut methods, "\tpub fn {}(value: {}) -> Result<Self, crate::LdkError> {{", name, conv.uniffi_ty()).unwrap();
-					writeln!(&mut methods, "\t\tOk(Self {{ inner: std::sync::RwLock::new({}::from({})) }})", native_path, conv.conv_expr("value")).unwrap();
+					writeln!(&mut methods, "\t\tOk({})", wrap_self_expr(false, false, held, &from_expr)).unwrap();
 				} else {
 					writeln!(&mut methods, "\tpub fn {}(value: {}) -> Self {{", name, conv.uniffi_ty()).unwrap();
-					writeln!(&mut methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}::from({})) }}", native_path, conv.conv_expr("value")).unwrap();
+					writeln!(&mut methods, "\t\t{}", wrap_self_expr(false, false, held, &from_expr)).unwrap();
 				}
 				writeln!(&mut methods, "\t}}").unwrap();
 			}
@@ -5011,56 +5536,42 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	if impls_writeable && !used_names.contains("write") {
 		writeln!(&mut methods, "\t/// Serialize the {} object into a byte array which can be read by {}::read", ident, ident).unwrap();
 		writeln!(&mut methods, "\tpub fn write(&self) -> Vec<u8> {{").unwrap();
-		if locked {
-			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner))").unwrap();
-		} else if shared_instantiation.is_some() {
-			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*self.inner)").unwrap();
-		} else {
-			writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())").unwrap();
-		}
+		writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode({})", native_ref("self")).unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
-	let plain_read = impls_readable && shared_instantiation.is_none() && !used_names.contains("read");
+	let plain_read = impls_readable && !shared && !used_names.contains("read");
 	if plain_read {
+		let decode_err = decode_err_ret(crate_types, uniffi);
 		writeln!(&mut methods, "\t/// Read a {} from a byte array, created by {}::write", ident, ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
-		writeln!(&mut methods, "\tpub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {{").unwrap();
+		writeln!(&mut methods, "\tpub fn read(ser: Vec<u8>) -> Result<Self, {}> {{", decode_err.uniffi_ty()).unwrap();
 		writeln!(&mut methods, "\t\tmatch <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {{", native_path).unwrap();
-		writeln!(&mut methods, "\t\t\tOk(res) => Ok({} {{ inner: std::sync::RwLock::new(res) }}),", ident).unwrap();
-		writeln!(&mut methods, "\t\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, "res")).unwrap();
+		writeln!(&mut methods, "\t\t\t{}", decode_err.arm()).unwrap();
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	} else if !used_names.contains("read") {
 		if let Some((args_ty, param_substs)) = readable_args {
-			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared_instantiation.is_some(), locked, args_ty, param_substs, resolver, crate_types, uniffi);
+			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared, locked, held, args_ty, param_substs, resolver, crate_types, uniffi);
 		}
 	}
-	if has_fromstr && shared_instantiation.is_none() && !used_names.contains("from_str") {
+	if has_fromstr && !shared && !used_names.contains("from_str") {
+		let parse_err = fromstr_err_ret(&native_path, crate_types, uniffi);
 		writeln!(&mut methods, "\t/// Parse a {} from its string representation", ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
-		writeln!(&mut methods, "\tpub fn from_str(s: String) -> Result<Self, crate::LdkError> {{").unwrap();
+		writeln!(&mut methods, "\tpub fn from_str(s: String) -> Result<Self, {}> {{", parse_err.uniffi_ty()).unwrap();
 		writeln!(&mut methods, "\t\tmatch <{} as core::str::FromStr>::from_str(&s) {{", native_path).unwrap();
-		writeln!(&mut methods, "\t\t\tOk(res) => Ok(Self {{ inner: std::sync::RwLock::new(res) }}),").unwrap();
-		writeln!(&mut methods, "\t\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, "res")).unwrap();
+		writeln!(&mut methods, "\t\t\t{}", parse_err.arm()).unwrap();
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
-	if has_display && !locked && !used_names.contains("to_str") {
-		writeln!(&mut methods, "\t/// Get the string representation of a {}", ident).unwrap();
-		writeln!(&mut methods, "\tpub fn to_str(&self) -> String {{").unwrap();
-		if shared_instantiation.is_some() {
-			writeln!(&mut methods, "\t\tformat!(\"{{}}\", &*self.inner)").unwrap();
-		} else {
-			writeln!(&mut methods, "\t\tformat!(\"{{}}\", &*self.inner.read().unwrap())").unwrap();
-		}
-		writeln!(&mut methods, "\t}}").unwrap();
-	}
 	if let Some(fields) = fields {
-		write_getters(&mut methods, fields, shared_instantiation.is_some(), &used_names, resolver, crate_types, uniffi);
+		write_getters(&mut methods, &ident_str, fields, shared, held, &used_names, resolver, crate_types, uniffi);
 	}
 	if let Some(variants) = enum_variants {
 		write_enum_accessors(&mut methods, &native_path, variants, &used_names, resolver, crate_types, uniffi);
-		if shared_instantiation.is_none() {
+		if !shared {
 			write_enum_variant_ctors(&mut methods, attrs, &native_path, variants, &used_names, resolver, crate_types, uniffi);
 		}
 	}
@@ -5077,7 +5588,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// (The synthesized methods - constructors, write/read, getters - count as used names too)
 	let mut all_used_names = used_names.clone();
 	for name in generated_fn_names(&methods) { all_used_names.insert(name); }
-	write_object_trait_impls(w, ident, &native_path, shared_instantiation.is_some(), module, &all_used_names, trait_use_imports, libast, crate_types, uniffi);
+	write_object_trait_impls(w, ident, &native_path, shared, held, module, &all_used_names, trait_use_imports, libast, crate_types, uniffi);
 }
 
 /// An expression converting the owned uniffi argument `arg` into what a native trait method
@@ -5089,6 +5600,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		TraitArgConv::Owned(conv) => conv.from_conv_expr_or_panic(arg),
 		TraitArgConv::Ref(conv) => match conv {
 			FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
+			FieldConv::TakeableObj(path) => format!("{}.inner.read().unwrap().as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", arg, path_ident(path)),
 			FieldConv::SharedObj(_, _, locked) => {
 				if *locked {
 					format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", arg)
@@ -5140,7 +5652,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 /// native_path implements, delegating to the native implementation. This allows the object to
 /// be used directly anywhere an implementation of the trait is expected (eg a FilesystemStore
 /// anywhere a KVStoreSync is required).
-fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, shared: bool, module: &str, used_names: &HashSet<String>, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, shared: bool, held: bool, module: &str, used_names: &HashSet<String>, trait_use_imports: &mut HashSet<String>, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let impl_list = match crate_types.trait_impls.get(native_path) {
 		Some(list) => list,
 		None => return,
@@ -5294,10 +5806,15 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 				writeln!(w, "}}").unwrap();
 			}
 			writeln!(w, "impl {} for {} {{", trait_name, target).unwrap();
+			let ident_str = format!("{}", ident);
+			let read_ref = value_ref_expr(held, &ident_str, "self.inner.read().unwrap()");
+			let write_ref = if held {
+				format!("self.inner.write().unwrap().as_mut().expect(\"{} was consumed by an earlier call and can no longer be used\")", ident)
+			} else { "&mut *self.inner.write().unwrap()".to_owned() };
 			if injected_write {
 				let receiver_expr = if locked {
 					"&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)"
-				} else if shared { "&*self.inner" } else { "&*self.inner.read().unwrap()" };
+				} else if shared { "&*self.inner" } else { &read_ref };
 				writeln!(w, "\tfn write(&self) -> Vec<u8> {{").unwrap();
 				writeln!(w, "\t\tlightning::util::ser::Writeable::encode({})", receiver_expr).unwrap();
 				writeln!(w, "\t}}").unwrap();
@@ -5327,9 +5844,9 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 				let receiver_expr = match (*mut_self, locked, shared) {
 					(false, true, _) => "&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)",
 					(false, false, true) => "&*self.inner",
-					(false, false, false) => "&*self.inner.read().unwrap()",
+					(false, false, false) => &read_ref,
 					(true, true, _) => "&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)",
-					(true, false, false) => "&mut *self.inner.write().unwrap()",
+					(true, false, false) => &write_ref,
 					(true, false, true) => unreachable!("mutating methods on plain-shared objects are unmappable"),
 				};
 				// Reference-holding enum arguments are built from an owned holder which must
@@ -5360,15 +5877,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 							Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.to_owned_expr("res")).unwrap(),
 							None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
 						}
-						match err {
-							// Empty-struct errors may not implement Debug, so use a fixed message
-							TraitErrConv::UnitStruct(_, _) => {
-								writeln!(w, "\t\t\tErr(_) => Err(crate::LdkError::Other {{ msg: \"{} failed\".to_owned() }}),", method_ident).unwrap();
-							},
-							_ => {
-								writeln!(w, "\t\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
-							},
-						}
+						writeln!(w, "\t\t\t{}", err.from_native_arm()).unwrap();
 						writeln!(w, "\t\t}}").unwrap();
 					},
 				}
@@ -5603,20 +6112,7 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 						Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.from_conv_expr_or_panic("res")).unwrap(),
 						None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
 					}
-					match err {
-						TraitErrConv::UnitStruct(path, suffix) => {
-							writeln!(w, "\t\t\tErr(_) => Err({}{}),", path, suffix).unwrap();
-						},
-						TraitErrConv::UnitTuple => {
-							writeln!(w, "\t\t\tErr(_) => Err(()),").unwrap();
-						},
-						TraitErrConv::StaticStr => {
-							writeln!(w, "\t\t\tErr(e) => Err(Box::leak(format!(\"{{}}\", e).into_boxed_str())),").unwrap();
-						},
-						TraitErrConv::Known(_, construction) => {
-							writeln!(w, "\t\t\tErr(e) => Err({}),", construction).unwrap();
-						},
-					}
+					writeln!(w, "\t\t\t{}", err.to_native_arm()).unwrap();
 					writeln!(w, "\t\t}}").unwrap();
 				},
 			}
@@ -5640,7 +6136,10 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 	let native_path = format!("{}::{}", module, e.ident);
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &e.attrs, "", 3000);
-	writeln!(w, "#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]").unwrap();
+	// Enums which native functions or trait methods fail with are uniffi Errors (raisable and
+	// catchable in foreign languages), which remain usable as plain values
+	let uniffi_derive = if uniffi.error_types.contains(&native_path) { "uniffi::Error" } else { "uniffi::Enum" };
+	writeln!(w, "#[derive(Clone, Copy, Debug, PartialEq, Eq, {})]", uniffi_derive).unwrap();
 	writeln!(w, "pub enum {} {{", e.ident).unwrap();
 	for var in e.variants.iter() {
 		writeln_docs_capped(w, &var.attrs, "\t", 600);
@@ -5669,7 +6168,41 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 	writeln!(w, "\t\t}}").unwrap();
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
+	if uniffi.error_types.contains(&native_path) {
+		write_error_fmt_impls(w, &format!("{}", e.ident), &native_path, Some(&e.variants), false, &["Display"], uniffi);
+	}
 	write_enum_free_fns(w, e, &native_path, false, impl_methods, claimed_fn_names, resolver, crate_types, uniffi);
+}
+
+/// Writes Display (and, as requested, Debug) impls for a mirrored enum or struct used as an
+/// error type (uniffi requires both of raised types), delegating to the native type's impl
+/// where it has one (and the mirror converts back to it infallibly), else writing the variant
+/// (or type) name. Also marks the type as a std Error.
+fn write_error_fmt_impls<W: Write>(w: &mut W, ident: &str, native_path: &str, variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, into_native_fallible: bool, traits: &[&str], uniffi: &UniffiTypes) {
+	let native_impls = uniffi.std_impls.get(native_path);
+	for trait_name in traits.iter() {
+		writeln!(w, "impl core::fmt::{} for {} {{", trait_name, ident).unwrap();
+		writeln!(w, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
+		if native_impls.map(|t| t.contains(*trait_name)).unwrap_or(false) && !into_native_fallible {
+			writeln!(w, "\t\tcore::fmt::{}::fmt(&Clone::clone(self).into_native(), f)", trait_name).unwrap();
+		} else if let Some(variants) = variants {
+			writeln!(w, "\t\tf.write_str(match self {{").unwrap();
+			for var in variants.iter() {
+				let pattern = match &var.fields {
+					syn::Fields::Unit => String::new(),
+					syn::Fields::Named(_) => " { .. }".to_owned(),
+					syn::Fields::Unnamed(_) => "(..)".to_owned(),
+				};
+				writeln!(w, "\t\t\t{}::{}{} => \"{}\",", ident, var.ident, pattern, var.ident).unwrap();
+			}
+			writeln!(w, "\t\t}})").unwrap();
+		} else {
+			writeln!(w, "\t\tf.write_str(\"{}\")", ident).unwrap();
+		}
+		writeln!(w, "\t}}").unwrap();
+		writeln!(w, "}}").unwrap();
+	}
+	writeln!(w, "impl std::error::Error for {} {{}}", ident).unwrap();
 }
 
 /// Writes out a uniffi enum with fields mirroring the native enum at module::(e.ident), with
@@ -5708,7 +6241,12 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &e.attrs, "", enum_cap);
 	// Note that we cannot derive Debug/PartialEq as mapped object fields do not implement them.
-	writeln!(w, "#[derive(Clone, uniffi::Enum)]").unwrap();
+	// Enums which native functions or trait methods fail with are uniffi Errors (raisable and
+	// catchable in foreign languages), which remain usable as plain values.
+	// (Reference-holding enums cannot be converted back to native values, so are never raised)
+	let is_error = uniffi.error_types.contains(&native_path) && !uniffi.borrowing_enums.contains(&native_path);
+	let uniffi_derive = if is_error { "uniffi::Error" } else { "uniffi::Enum" };
+	writeln!(w, "#[derive(Clone, {})]", uniffi_derive).unwrap();
 	writeln!(w, "pub enum {} {{", e.ident).unwrap();
 	for var in e.variants.iter() {
 		writeln_docs_capped(w, &var.attrs, "\t", variant_cap);
@@ -5906,8 +6444,80 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 		writeln!(w, "}}").unwrap();
 	}
 
+	if is_error {
+		write_error_fmt_impls(w, &format!("{}", e.ident), &native_path, Some(&e.variants), fallible, &["Display", "Debug"], uniffi);
+	}
 	write_enum_free_fns(w, e, &native_path, fallible, impl_methods, claimed_fn_names, resolver, crate_types, uniffi);
 	uniffi.current_param_substs.borrow_mut().clear();
+}
+
+/// Writes out a single-variant uniffi Error enum mirroring the struct at module::(s.ident) (see
+/// UniffiTypes::mirror_structs), with conversion functions to and from the native type.
+fn writeln_uniffi_mirror_struct<W: Write>(w: &mut W, s: &syn::ItemStruct, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let native_path = format!("{}::{}", module, s.ident);
+	let suffix = *uniffi.mirror_structs.get(&native_path).expect("only mirrored structs are written here");
+	let field_conv = |field: &syn::Field| {
+		map_field_ty(&field.ty, resolver, crate_types, uniffi, true)
+			.expect("mirror struct fields were checked to be mappable")
+	};
+	let named_fields: Vec<&syn::Field> = match &s.fields {
+		syn::Fields::Named(f) => f.named.iter().collect(),
+		_ => Vec::new(),
+	};
+	writeln!(w, "").unwrap();
+	writeln_docs_capped(w, &s.attrs, "", 3000);
+	writeln!(w, "///").unwrap();
+	writeln!(w, "/// (Natively a struct, mapped as a single-variant error enum - named after the struct, as is").unwrap();
+	writeln!(w, "/// its variant - so that trait implementations can raise it.)").unwrap();
+	writeln!(w, "#[derive(Clone, uniffi::Error)]").unwrap();
+	writeln!(w, "pub enum {} {{", s.ident).unwrap();
+	writeln!(w, "\t/// The {}", s.ident).unwrap();
+	if named_fields.is_empty() {
+		writeln!(w, "\t{},", s.ident).unwrap();
+	} else {
+		writeln!(w, "\t{} {{", s.ident).unwrap();
+		for field in named_fields.iter() {
+			writeln_docs_capped(w, &field.attrs, "\t\t", 400);
+			writeln!(w, "\t\t{}: {},", field.ident.as_ref().unwrap(), field_conv(field).uniffi_ty()).unwrap();
+		}
+		writeln!(w, "\t}},").unwrap();
+	}
+	writeln!(w, "}}").unwrap();
+	writeln!(w, "impl {} {{", s.ident).unwrap();
+	writeln!(w, "\t#[allow(unused)]").unwrap();
+	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_path).unwrap();
+	if named_fields.is_empty() {
+		writeln!(w, "\t\tlet _ = native;").unwrap();
+		writeln!(w, "\t\t{}::{}", s.ident, s.ident).unwrap();
+	} else {
+		writeln!(w, "\t\t{}::{} {{", s.ident, s.ident).unwrap();
+		for field in named_fields.iter() {
+			let ident = field.ident.as_ref().unwrap();
+			writeln!(w, "\t\t\t{}: {},", ident, field_conv(field).conv_expr(&format!("(&native.{})", ident))).unwrap();
+		}
+		writeln!(w, "\t\t}}").unwrap();
+	}
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "\t#[allow(unused)]").unwrap();
+	writeln!(w, "\tpub(crate) fn into_native(self) -> {} {{", native_path).unwrap();
+	if named_fields.is_empty() {
+		writeln!(w, "\t\t{}{}", native_path, suffix.unwrap_or("")).unwrap();
+	} else {
+		write!(w, "\t\tlet {}::{} {{ ", s.ident, s.ident).unwrap();
+		for field in named_fields.iter() {
+			write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
+		}
+		writeln!(w, "}} = self;").unwrap();
+		writeln!(w, "\t\t{} {{", native_path).unwrap();
+		for field in named_fields.iter() {
+			let ident = field.ident.as_ref().unwrap();
+			writeln!(w, "\t\t\t{}: {},", ident, field_conv(field).from_conv_expr(&format!("{}", ident))).unwrap();
+		}
+		writeln!(w, "\t\t}}").unwrap();
+	}
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "}}").unwrap();
+	write_error_fmt_impls(w, &format!("{}", s.ident), &native_path, None, false, &["Display", "Debug"], uniffi);
 }
 
 /// Writes out the `{snake_case_enum}_`-prefixed free functions exposing a mirrored (plain
@@ -5955,12 +6565,13 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		let fn_name = format!("{}_read", name_snake);
 		if claimed_fn_names.insert(fn_name.clone()) {
 			writeln!(w, "").unwrap();
+			let decode_err = decode_err_ret(crate_types, uniffi);
 			writeln!(w, "/// Read a {} from a byte array, created by {}_write", e.ident, name_snake).unwrap();
 			writeln!(w, "#[uniffi::export]").unwrap();
-			writeln!(w, "pub fn {}(ser: Vec<u8>) -> Result<crate::{}, crate::LdkError> {{", fn_name, native_path).unwrap();
+			writeln!(w, "pub fn {}(ser: Vec<u8>) -> Result<crate::{}, {}> {{", fn_name, native_path, decode_err.uniffi_ty()).unwrap();
 			writeln!(w, "\tmatch <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {{", native_path).unwrap();
 			writeln!(w, "\t\tOk(res) => Ok(crate::{}::from_native(&res)),", native_path).unwrap();
-			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(w, "\t\t{}", decode_err.arm()).unwrap();
 			writeln!(w, "\t}}").unwrap();
 			writeln!(w, "}}").unwrap();
 		}
@@ -5971,25 +6582,27 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			writeln!(w, "").unwrap();
 			writeln!(w, "/// Read a {} from a byte array, created by {}_write. Returns None if the bytes", e.ident, name_snake).unwrap();
 			writeln!(w, "/// decode to a value which this version does not understand (but may skip).").unwrap();
+			let decode_err = decode_err_ret(crate_types, uniffi);
 			writeln!(w, "#[uniffi::export]").unwrap();
-			writeln!(w, "pub fn {}(ser: Vec<u8>) -> Result<Option<crate::{}>, crate::LdkError> {{", fn_name, native_path).unwrap();
+			writeln!(w, "pub fn {}(ser: Vec<u8>) -> Result<Option<crate::{}>, {}> {{", fn_name, native_path, decode_err.uniffi_ty()).unwrap();
 			writeln!(w, "\tmatch <{} as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {{", native_path).unwrap();
 			writeln!(w, "\t\tOk(res) => Ok(res.map(|res| crate::{}::from_native(&res))),", native_path).unwrap();
-			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(w, "\t\t{}", decode_err.arm()).unwrap();
 			writeln!(w, "\t}}").unwrap();
 			writeln!(w, "}}").unwrap();
 		}
 	}
-	if uniffi.fromstr_impls.contains(native_path) {
+	if uniffi.fromstr_impls.contains_key(native_path) {
 		let fn_name = format!("{}_from_str", name_snake);
 		if claimed_fn_names.insert(fn_name.clone()) {
+			let parse_err = fromstr_err_ret(native_path, crate_types, uniffi);
 			writeln!(w, "").unwrap();
 			writeln!(w, "/// Parse a {} from its string representation", e.ident).unwrap();
 			writeln!(w, "#[uniffi::export]").unwrap();
-			writeln!(w, "pub fn {}(s: String) -> Result<crate::{}, crate::LdkError> {{", fn_name, native_path).unwrap();
+			writeln!(w, "pub fn {}(s: String) -> Result<crate::{}, {}> {{", fn_name, native_path, parse_err.uniffi_ty()).unwrap();
 			writeln!(w, "\tmatch <{} as core::str::FromStr>::from_str(&s) {{", native_path).unwrap();
 			writeln!(w, "\t\tOk(res) => Ok(crate::{}::from_native(&res)),", native_path).unwrap();
-			writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Decode {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
+			writeln!(w, "\t\t{}", parse_err.arm()).unwrap();
 			writeln!(w, "\t}}").unwrap();
 			writeln!(w, "}}").unwrap();
 		}
@@ -6021,7 +6634,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			writeln!(w, "}}").unwrap();
 		}
 	}
-	if uniffi.display_impls.contains(native_path) {
+	if uniffi.std_impls.get(native_path).map(|traits| traits.contains("Display")).unwrap_or(false) {
 		let fn_name = format!("{}_to_str", name_snake);
 		if claimed_fn_names.insert(fn_name.clone()) {
 			writeln!(w, "").unwrap();
@@ -6086,7 +6699,16 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			eprintln!("Skipping uniffi mapping of {}::{} as another function with the same name exists", native_path, m.sig.ident);
 			continue;
 		}
-		let method_fallible = (fallible && recv_ref.is_some()) || args.iter().any(|(_, conv)| conv.fallible()) || ret.is_result();
+		let args_fallible = (fallible && recv_ref.is_some()) || args.iter().any(|(_, conv)| conv.fallible());
+		let err_ty = match fn_err_ty(args_fallible, &ret) {
+			Ok(err_ty) => err_ty,
+			Err(()) => {
+				eprintln!("Skipping uniffi mapping of {}::{} as its typed error conflicts with fallible argument conversions", native_path, m.sig.ident);
+				claimed_fn_names.remove(&fn_name);
+				continue;
+			},
+		};
+		let method_fallible = err_ty.is_some();
 
 		writeln!(w, "").unwrap();
 		writeln_docs_capped(w, &m.attrs, "", 1500);
@@ -6104,8 +6726,8 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			write!(w, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 		}
 		write!(w, ")").unwrap();
-		if method_fallible {
-			write!(w, " -> Result<{}, crate::LdkError>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned())).unwrap();
+		if let Some(err_ty) = &err_ty {
+			write!(w, " -> Result<{}, {}>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
 		} else if let Some(ty) = ret.uniffi_ok_ty() {
 			write!(w, " -> {}", ty).unwrap();
 		}
@@ -6133,30 +6755,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			write!(w, "{}", conv.conv_expr(arg_name)).unwrap();
 		}
 		writeln!(w, ");").unwrap();
-		match &ret {
-			RetKind::ResultOk(inner) => {
-				writeln!(w, "\tmatch ret {{").unwrap();
-				let ok_expr = if let RetKind::Unit = &**inner { "()".to_owned() } else { inner.ok_conv_expr("res") };
-				writeln!(w, "\t\tOk(res) => Ok({}),", ok_expr).unwrap();
-				writeln!(w, "\t\tErr(e) => Err(crate::LdkError::Other {{ msg: format!(\"{{:?}}\", e) }}),").unwrap();
-				writeln!(w, "\t}}").unwrap();
-			},
-			RetKind::Unit => {
-				if method_fallible {
-					writeln!(w, "\tlet _ = ret;").unwrap();
-					writeln!(w, "\tOk(())").unwrap();
-				} else {
-					writeln!(w, "\tret").unwrap();
-				}
-			},
-			_ => {
-				if method_fallible {
-					writeln!(w, "\tOk({})", ret.ok_conv_expr("ret")).unwrap();
-				} else {
-					writeln!(w, "\t{}", ret.ok_conv_expr("ret")).unwrap();
-				}
-			},
-		}
+		ret.write_ret_conv(w, "\t", method_fallible, None);
 		writeln!(w, "}}").unwrap();
 	}
 }
@@ -6164,7 +6763,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 /// Writes out the (static) custom_types module, which registers uniffi "custom type" mappings
 /// for well-known types, passing each over the FFI as its canonical byte encoding (see
 /// well_known_custom_type for the mapping of source types to these).
-fn write_custom_types_mod(out_dir: &str) {
+fn write_custom_types_mod(uniffi: &UniffiTypes, out_dir: &str) {
 	let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
 		.open(format!("{}/custom_types.rs", out_dir)).expect("Unable to open new src file");
 	write!(out, r#"// This file is Copyright its original authors, visible in version control
@@ -6629,6 +7228,26 @@ uniffi::custom_type!(ClaimId, Vec<u8>, {{
 	}},
 }});
 "#).unwrap();
+	// Fixed-size byte arrays ([u8; N]) are passed as byte Vecs whose length is checked when
+	// lifted, so that wrong-length values fail at the FFI boundary (like any other custom
+	// type) rather than inside mapped code (see FieldConv::ByteArr)
+	for len in uniffi.byte_arrays.borrow().iter() {
+		writeln!(out, "").unwrap();
+		writeln!(out, "/// A fixed-length byte array of {} bytes, passed across the FFI as a byte array whose length", len).unwrap();
+		writeln!(out, "/// is checked (values of any other length are rejected at the FFI boundary).").unwrap();
+		writeln!(out, "#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]").unwrap();
+		writeln!(out, "pub struct Bytes{}(pub [u8; {}]);", len, len).unwrap();
+		writeln!(out, "uniffi::custom_type!(Bytes{}, Vec<u8>, {{", len).unwrap();
+		writeln!(out, "\tlower: |arr| arr.0.to_vec(),").unwrap();
+		writeln!(out, "\ttry_lift: |v| {{").unwrap();
+		writeln!(out, "\t\tif v.len() != {} {{", len).unwrap();
+		writeln!(out, "\t\t\treturn Err(uniffi::deps::anyhow::anyhow!(\"expected {} bytes, got {{}}\", v.len()));", len).unwrap();
+		writeln!(out, "\t\t}}").unwrap();
+		writeln!(out, "\t\tlet arr: [u8; {}] = v[..].try_into()?;", len).unwrap();
+		writeln!(out, "\t\tOk(Bytes{}(arr))", len).unwrap();
+		writeln!(out, "\t}},").unwrap();
+		writeln!(out, "}});").unwrap();
+	}
 	out.flush().unwrap();
 }
 
@@ -6694,37 +7313,10 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 			writeln!(out, "").unwrap();
 			writeln!(out, "uniffi::setup_scaffolding!(\"ldk\");").unwrap();
 			writeln!(out, "").unwrap();
-			writeln!(out, "/// A general error which occurred when interacting with the LDK API.").unwrap();
-			writeln!(out, "#[derive(Clone, Debug, uniffi::Error)]").unwrap();
-			writeln!(out, "pub enum LdkError {{").unwrap();
-			writeln!(out, "\t/// A failure to deserialize an object from its byte-encoded form.").unwrap();
-			writeln!(out, "\tDecode {{").unwrap();
-			writeln!(out, "\t\t/// A human-readable description of the error.").unwrap();
-			writeln!(out, "\t\tmsg: String,").unwrap();
-			writeln!(out, "\t}},").unwrap();
-			writeln!(out, "\t/// Some other error interacting with the LDK API. The Debug form of the underlying").unwrap();
-			writeln!(out, "\t/// error is provided for programmatic handling, though matching on it is not").unwrap();
-			writeln!(out, "\t/// generally recommended as its stability is not guaranteed.").unwrap();
-			writeln!(out, "\tOther {{").unwrap();
-			writeln!(out, "\t\t/// The Debug-formatted underlying error.").unwrap();
-			writeln!(out, "\t\tmsg: String,").unwrap();
-			writeln!(out, "\t}},").unwrap();
-			writeln!(out, "}}").unwrap();
-			writeln!(out, "impl core::fmt::Display for LdkError {{").unwrap();
-			writeln!(out, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
-			writeln!(out, "\t\tmatch self {{").unwrap();
-			writeln!(out, "\t\t\tLdkError::Decode {{ msg }} => write!(f, \"failed to decode object: {{}}\", msg),").unwrap();
-			writeln!(out, "\t\t\tLdkError::Other {{ msg }} => write!(f, \"{{}}\", msg),").unwrap();
-			writeln!(out, "\t\t}}").unwrap();
-			writeln!(out, "\t}}").unwrap();
-			writeln!(out, "}}").unwrap();
-			writeln!(out, "impl std::error::Error for LdkError {{}}").unwrap();
-			writeln!(out, "").unwrap();
+			write_lib_common(&mut out);
 			writeln!(out, "pub mod version;").unwrap();
 			writeln!(out, "pub mod custom_types;").unwrap();
 			writeln!(out, "pub mod tuples;").unwrap();
-
-			write_custom_types_mod(out_dir);
 		}
 
 		for m in submods {
@@ -6866,12 +7458,15 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 				match item {
 					syn::Item::Struct(s) => {
 						let path = format!("{}::{}", module, s.ident);
-						if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
+						if uniffi.mirror_structs.contains_key(&path) {
+							writeln_uniffi_mirror_struct(&mut out, &s, module, &resolver, crate_types, uniffi);
+						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							if uniffi.consumable.contains(&path) {
 								writeln_uniffi_consumable(&mut out, &s, shared_instantiation.as_deref().unwrap(), module, &resolver, crate_types, uniffi);
 							} else {
 								let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
-								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), uniffi.fromstr_impls.contains(&path), uniffi.display_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+								let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
+								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
 							}
 						}
 					},
@@ -6885,7 +7480,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							writeln_uniffi_mirror_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
-							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), uniffi.fromstr_impls.contains(&path), uniffi.display_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+							let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
+							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
 						}
 					},
 					syn::Item::Type(t) => {
@@ -6893,10 +7489,14 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							// The aliased generic struct's fields are exposed with the alias'
-							// arguments substituted for its parameters
+							// arguments substituted for its parameters (and its std impls apply)
 							let mut alias_fields = None;
+							let mut std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
 							if let syn::Type::Path(p) = &*t.ty {
 								if let Some(real) = resolver.maybe_resolve_path(&p.path, None) {
+									if let Some(real_impls) = uniffi.std_impls.get(&real) {
+										std_impls.extend(real_impls.iter().cloned());
+									}
 									let mut it = real.rsplitn(2, "::");
 									let real_ident = it.next().unwrap().to_owned();
 									let real_module = it.next().unwrap_or("");
@@ -6917,7 +7517,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 									}
 								}
 							}
-							writeln_uniffi_object(&mut out, &t.ident, &t.attrs, alias_fields, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), uniffi.fromstr_impls.contains(&path), uniffi.display_impls.contains(&path), shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
+							writeln_uniffi_object(&mut out, &t.ident, &t.attrs, alias_fields, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, &mut trait_use_imports, libast, &resolver, crate_types, uniffi);
 							uniffi.current_type_substs.borrow_mut().clear();
 						}
 					},
@@ -6941,7 +7541,173 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 		out.flush().unwrap();
 	}
 
+	// (The custom types and tuples modules are written last, as their registries fill lazily
+	// while the other modules are mapped)
+	write_custom_types_mod(uniffi, out_dir);
 	write_tuples_mod(uniffi, out_dir);
+}
+
+/// Writes the hand-specified items of the generated lib.rs: the bindings' own error type, the
+/// tabulated I/O error mirrors (see well_known_tabulated_enum), and the static-str interner.
+fn write_lib_common<W: Write>(out: &mut W) {
+	writeln!(out, "/// An error raised by the bindings themselves, or by native APIs whose error type carries").unwrap();
+	writeln!(out, "/// no mappable information. Native APIs whose error type is mapped (eg `APIError`,").unwrap();
+	writeln!(out, "/// `DecodeError`, `IoError`) raise that type instead.").unwrap();
+	writeln!(out, "#[derive(Clone, Debug, uniffi::Error)]").unwrap();
+	writeln!(out, "pub enum LdkError {{").unwrap();
+	writeln!(out, "\t/// The operation failed without further detail: the native API reports this failure").unwrap();
+	writeln!(out, "\t/// with the unit type as its error. Implementations of traits whose methods natively").unwrap();
+	writeln!(out, "\t/// fail this way raise this variant.").unwrap();
+	writeln!(out, "\tUnspecified,").unwrap();
+	writeln!(out, "\t/// An error of a native type which the bindings do not map (eg an external crate's").unwrap();
+	writeln!(out, "\t/// error type, or a String), carrying the Debug form (or the String) of the underlying").unwrap();
+	writeln!(out, "\t/// error - not intended for programmatic handling, as its stability is not guaranteed.").unwrap();
+	writeln!(out, "\t/// Also raised when an argument conversion fails (eg an array of the wrong length),").unwrap();
+	writeln!(out, "\t/// and for unexpected exceptions thrown by foreign trait implementations.").unwrap();
+	writeln!(out, "\tOther {{").unwrap();
+	writeln!(out, "\t\t/// The description of the underlying error.").unwrap();
+	writeln!(out, "\t\tmsg: String,").unwrap();
+	writeln!(out, "\t}},").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl core::fmt::Display for LdkError {{").unwrap();
+	writeln!(out, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
+	writeln!(out, "\t\tmatch self {{").unwrap();
+	writeln!(out, "\t\t\tLdkError::Unspecified => write!(f, \"the operation failed\"),").unwrap();
+	writeln!(out, "\t\t\tLdkError::Other {{ msg }} => write!(f, \"{{}}\", msg),").unwrap();
+	writeln!(out, "\t\t}}").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl std::error::Error for LdkError {{}}").unwrap();
+	writeln!(out, "// Unexpected exceptions thrown by foreign implementations of trait methods which raise").unwrap();
+	writeln!(out, "// LdkError are passed on as errors (rather than panicking inside the native code which").unwrap();
+	writeln!(out, "// called the implementation)").unwrap();
+	writeln!(out, "impl From<uniffi::UnexpectedUniFFICallbackError> for LdkError {{").unwrap();
+	writeln!(out, "\tfn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {{ LdkError::Other {{ msg: e.reason }} }}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "").unwrap();
+
+	writeln!(out, "/// The kind of an I/O error, mirroring `std::io::ErrorKind` (as re-exported by `lightning::io`)").unwrap();
+	writeln!(out, "#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]").unwrap();
+	writeln!(out, "pub enum IoErrorKind {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t{},", kind).unwrap();
+	}
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl IoErrorKind {{").unwrap();
+	writeln!(out, "\t#[allow(unused)]").unwrap();
+	writeln!(out, "\tpub(crate) fn from_native(native: &::lightning::io::ErrorKind) -> Self {{").unwrap();
+	writeln!(out, "\t\tmatch *native {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t\t\t::lightning::io::ErrorKind::{} => IoErrorKind::{},", kind, kind).unwrap();
+	}
+	writeln!(out, "\t\t\t#[allow(unreachable_patterns)]").unwrap();
+	writeln!(out, "\t\t\t_ => IoErrorKind::Other,").unwrap();
+	writeln!(out, "\t\t}}").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "\t#[allow(unused)]").unwrap();
+	writeln!(out, "\tpub(crate) fn from_std(native: std::io::ErrorKind) -> Self {{").unwrap();
+	writeln!(out, "\t\tmatch native {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t\t\tstd::io::ErrorKind::{} => IoErrorKind::{},", kind, kind).unwrap();
+	}
+	writeln!(out, "\t\t\t_ => IoErrorKind::Other,").unwrap();
+	writeln!(out, "\t\t}}").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "\t#[allow(unused)]").unwrap();
+	writeln!(out, "\tpub(crate) fn into_native(self) -> ::lightning::io::ErrorKind {{").unwrap();
+	writeln!(out, "\t\tmatch self {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t\t\tIoErrorKind::{} => ::lightning::io::ErrorKind::{},", kind, kind).unwrap();
+	}
+	writeln!(out, "\t\t}}").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "").unwrap();
+
+	writeln!(out, "/// An I/O error, as raised by (and expected from, eg in `KVStoreSync` implementations - which").unwrap();
+	writeln!(out, "/// must raise `NotFound` for missing keys) I/O-performing APIs. One variant per error kind").unwrap();
+	writeln!(out, "/// (see [`IoErrorKind`]), each carrying the error's message.").unwrap();
+	writeln!(out, "#[derive(Clone, Debug, uniffi::Error)]").unwrap();
+	writeln!(out, "pub enum IoError {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t/// An error of kind `{}`", kind).unwrap();
+		writeln!(out, "\t{} {{", kind).unwrap();
+		writeln!(out, "\t\t/// The error's message").unwrap();
+		writeln!(out, "\t\tmsg: String,").unwrap();
+		writeln!(out, "\t}},").unwrap();
+	}
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "/// The native I/O error types mirrored by [`IoError`]").unwrap();
+	writeln!(out, "pub(crate) trait IoErrorLike {{").unwrap();
+	writeln!(out, "\tfn io_kind(&self) -> IoErrorKind;").unwrap();
+	writeln!(out, "\tfn io_msg(&self) -> String;").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl IoErrorLike for ::lightning::io::Error {{").unwrap();
+	writeln!(out, "\tfn io_kind(&self) -> IoErrorKind {{ IoErrorKind::from_native(&self.kind()) }}").unwrap();
+	writeln!(out, "\tfn io_msg(&self) -> String {{ format!(\"{{}}\", self) }}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl IoErrorLike for std::io::Error {{").unwrap();
+	writeln!(out, "\tfn io_kind(&self) -> IoErrorKind {{ IoErrorKind::from_std(self.kind()) }}").unwrap();
+	writeln!(out, "\tfn io_msg(&self) -> String {{ format!(\"{{}}\", self) }}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl IoError {{").unwrap();
+	writeln!(out, "\t#[allow(unused)]").unwrap();
+	writeln!(out, "\tpub(crate) fn from_native<E: IoErrorLike>(native: &E) -> Self {{").unwrap();
+	writeln!(out, "\t\tlet msg = native.io_msg();").unwrap();
+	writeln!(out, "\t\tmatch native.io_kind() {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t\t\tIoErrorKind::{} => IoError::{} {{ msg }},", kind, kind).unwrap();
+	}
+	writeln!(out, "\t\t}}").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "\t/// The error's kind").unwrap();
+	writeln!(out, "\tpub fn kind(&self) -> IoErrorKind {{").unwrap();
+	writeln!(out, "\t\tmatch self {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t\t\tIoError::{} {{ .. }} => IoErrorKind::{},", kind, kind).unwrap();
+	}
+	writeln!(out, "\t\t}}").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "\t/// The error's message").unwrap();
+	writeln!(out, "\tpub fn msg(&self) -> &str {{").unwrap();
+	writeln!(out, "\t\tmatch self {{").unwrap();
+	for kind in IO_ERROR_KINDS.iter() {
+		writeln!(out, "\t\t\tIoError::{} {{ msg }} => msg,", kind).unwrap();
+	}
+	writeln!(out, "\t\t}}").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "\t#[allow(unused)]").unwrap();
+	writeln!(out, "\tpub(crate) fn into_native(self) -> ::lightning::io::Error {{").unwrap();
+	writeln!(out, "\t\t::lightning::io::Error::new(self.kind().into_native(), self.msg().to_owned())").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl core::fmt::Display for IoError {{").unwrap();
+	writeln!(out, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{").unwrap();
+	writeln!(out, "\t\twrite!(f, \"{{:?}}: {{}}\", self.kind(), self.msg())").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl std::error::Error for IoError {{}}").unwrap();
+	writeln!(out, "// (Unexpected exceptions thrown by foreign I/O implementations are passed on as errors)").unwrap();
+	writeln!(out, "impl From<uniffi::UnexpectedUniFFICallbackError> for IoError {{").unwrap();
+	writeln!(out, "\tfn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {{ IoError::Other {{ msg: e.reason }} }}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "").unwrap();
+
+	writeln!(out, "/// Interns the error messages returned by foreign implementations of trait methods whose").unwrap();
+	writeln!(out, "/// native signature returns a `&'static str` (Router::find_route), so that repeated errors").unwrap();
+	writeln!(out, "/// do not leak: each distinct message is leaked once, up to a cap after which a fixed").unwrap();
+	writeln!(out, "/// message is returned instead.").unwrap();
+	writeln!(out, "pub(crate) fn intern_static_str(msg: String) -> &'static str {{").unwrap();
+	writeln!(out, "\tstatic INTERNED: std::sync::Mutex<Option<std::collections::HashSet<&'static str>>> = std::sync::Mutex::new(None);").unwrap();
+	writeln!(out, "\tlet mut interned = INTERNED.lock().unwrap();").unwrap();
+	writeln!(out, "\tlet interned = interned.get_or_insert_with(std::collections::HashSet::new);").unwrap();
+	writeln!(out, "\tif let Some(existing) = interned.get(&msg[..]) {{ return existing; }}").unwrap();
+	writeln!(out, "\tif interned.len() >= 1024 {{ return \"error (too many distinct error messages to retain)\"; }}").unwrap();
+	writeln!(out, "\tlet leaked: &'static str = Box::leak(msg.into_boxed_str());").unwrap();
+	writeln!(out, "\tinterned.insert(leaked);").unwrap();
+	writeln!(out, "\tleaked").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "").unwrap();
 }
 
 /// Writes the generated tuples module, containing a uniffi Record for each native tuple type

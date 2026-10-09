@@ -31,10 +31,14 @@ iteratively. Currently mapped:
    the value holds a different variant. Note that **`Event` itself now fully mirrors** (its
    docstrings scaled down to fit uniffi's fixed-size metadata buffers), so event handling is
    plain pattern matching with direct field access.
- * Types with `FromStr`/`Display` implementations get `from_str` constructors and `to_str`
-   methods (eg `Offer.from_str(s)`/`offer.to_str()`, the bech32 `lno1...` encoding; not yet
-   for types whose impls live in private modules, eg `Bolt11Invoice`'s in
-   `lightning_invoice::de`). Methods returning `&str`, slices, and `Option`-al references are
+ * Types with `FromStr` implementations get `from_str` constructors (eg `Offer.from_str(s)`,
+   the bech32 `lno1...` encoding), raising the impl's `Err` type. Objects export their native
+   `Display`/`Debug`/`PartialEq`/`Hash` impls (derived or manual, where an impl's bounds are
+   satisfied by the substituted adapters) as uniffi's `Display`/`Debug`/`Eq`/`Hash` traits,
+   so `str(offer)` prints the encoding and `ChannelId`s, `NodeId`s, `OutPoint`s etc. compare
+   by value and work as dictionary keys in every language (mirrored enums get
+   `{enum}_to_str` free functions instead, as uniffi enums carry no methods). Methods returning
+   `&str`, slices, and `Option`-al references are
    mapped by cloning (eg `Bolt11Invoice::payee_pub_key`, `Offer::paths`), and methods returning
    `impl Iterator<Item = T>` are collected into `Vec<T>`s (eg
    `FundingContribution::reserved_inputs`).
@@ -197,12 +201,40 @@ optionally with the channel signers themselves implemented in the foreign langua
    implements the trait natively. Without this, a `ChannelManager` passed as an
    `OnionMessenger`'s offers handler would never send its BOLT12 messages.
 
- * Foreign trait methods returning `Result<_, LightningError>` build the native error from
-   the message (ignoring the offending peer), making the **message-handler traits**
-   (`BaseMessageHandler`, `ChannelMessageHandler`, `RoutingMessageHandler`,
-   `OnionMessageHandler`, `SendOnlyMessageHandler`) foreign-implementable - custom gossip
-   backends and message handling in any supported language. Note that the built-in stack
+ * **Typed errors**: `Result`-returning functions, methods and trait methods raise the native
+   error type (`APIError`, `DecodeError`, `RetryableSendFailure`, `Bolt12SemanticError`,
+   `LightningError`, ...) rather than a catch-all. Mapped enums used as errors are declared as
+   uniffi `Error`s (exception hierarchies in foreign languages, still usable as plain values),
+   objects used as errors are raised as such, and structs which foreign trait implementations
+   must raise (uniffi callback interfaces can only raise enums) are mirrored as single-variant
+   error enums named after the struct and its only variant (`LightningError.LightningError {
+   err, action }`, `ReplayEvent.ReplayEvent`). `io::Error` is mirrored by the tabulated
+   `IoError` error (one variant per `io::ErrorKind`, each with the message; `IoErrorKind`
+   mirrors the kind itself for `DecodeError::Io`), so foreign `KVStoreSync` implementations
+   raise `IoError.NotFound` for missing keys as the trait requires, and native I/O failures
+   (`FilesystemStore::read`, `BackgroundProcessor::join`) are catchable by kind. The
+   bindings' own `LdkError` remains only for native errors carrying no mappable
+   information: `Unspecified` for the unit `()` error type (which foreign implementations of
+   such trait methods raise) and `Other { msg }` for unmapped (external-crate or `String`)
+   error types, argument conversion failures, and unexpected exceptions thrown by foreign
+   trait implementations (which uniffi otherwise turns into panics). Foreign implementations
+   of the **message-handler traits** (`BaseMessageHandler`, `ChannelMessageHandler`,
+   `RoutingMessageHandler`, `OnionMessageHandler`, `SendOnlyMessageHandler`,
+   `CustomMessageHandler`) thus control the `ErrorAction` taken against a peer, and custom
+   message readers report the exact `DecodeError`. The `&'static str` errors of
+   `Router::find_route` (under `cfg=c_bindings`) are produced by interning the foreign
+   message (bounded to a fixed number of distinct messages). Note that the built-in stack
    (`PeerManager` et al) still instantiates the concrete native handlers.
+ * Fixed-size byte arrays (`[u8; 32]` seeds, preimages, `[u8; 20]` script hashes, ...) are
+   length-checked uniffi custom types (`Bytes32`, ...): wrong-length values are rejected at
+   the FFI boundary like any other custom type (a uniffi `InternalError`), never inside mapped
+   code, so no method takes a fallible-conversion argument.
+ * Consuming (`self`) methods on non-`Clone` value objects (`BackgroundProcessor::stop`/
+   `join`, the peer-storage `encrypt`/`decrypt`/`into_vec`) are mapped by holding the native
+   value in an `Option` which such methods take: like the C bindings' moved objects, any later
+   use of the wrapper panics (an `InternalError`). Dropping an un-stopped
+   `BackgroundProcessor` still stops and joins it, as natively. (Consuming methods on `Clone`
+   types consume a clone, leaving the wrapper usable.)
  * A `Psbt` custom type (BIP 174 binary encoding) maps `WalletSourceSync` and
    `CoinSelectionSourceSync`, and with them **`BumpTransactionEventHandlerSync`** - anchor
    channels' fee-bumping (`Event::BumpTransaction`) runs against a foreign wallet.
@@ -284,14 +316,13 @@ Not yet mapped (roughly in planned order):
  * `create_payment_onion` and `find_route` (the latter needs the custom scorer traits below).
  * Custom scorers (`ScoreLookUp`/`ScoreUpdate`/`Score`, whose `CandidateRouteHop` argument holds
    references into the graph) and `find_route`.
- * Consuming (`self`) methods on non-`Clone` types (`BackgroundProcessor::stop`/`join` - `Drop`
-   stops the processor - and the peer-storage encrypt/decrypt methods), methods taking a
-   `DirectedChannelTransactionParameters` (produced by two methods, so ambiguous as a guard
-   argument), traits taking references to non-`Clone` objects (`SignStaticInvoiceFn`,
-   `SignPayerProofFn`), `Result` fields whose error type is foreign
+ * Methods taking a `DirectedChannelTransactionParameters` (produced by two methods, so
+   ambiguous as a guard argument), traits taking references to non-`Clone` objects
+   (`SignStaticInvoiceFn`, `SignPayerProofFn`), `Result` fields whose error type is foreign
    (`OnionPacket::public_key`), in-out `&mut [u8]` arguments
-   (`ChannelManager::get_payment_preimage_decrypt_metadata`), and references to non-`Clone`
-   objects returned from accessors (`CombinedScorer::scorer`).
+   (`ChannelManager::get_payment_preimage_decrypt_metadata`), references to non-`Clone`
+   objects returned from accessors (`CombinedScorer::scorer`), and consuming methods generic
+   over a signing function (`UnsignedInvoiceRequest::sign` and friends).
  * `&mut self` methods on mirrored enums (the mirrored value is passed by value, so mutations
    would be discarded) and object-level exports of traits whose method names collide with an
    already-exported trait on the same object (eg `ChannelManager` as `ChannelMessageHandler`;
@@ -305,9 +336,10 @@ specific types is confined to one tabulated section at the top of `uniffi_gen.rs
 "custom type" table (the FFI encodings of well-known rust-bitcoin/secp256k1 types and the
 not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`str`/`String`,
 `Script`/`ScriptBuf`), the reader traits (`io::Read`) whose generic readers are drained into
-byte vectors, the native error types foreign trait implementations' failures convert into
-(`io::Error`, `LightningError`, `DecodeError`), the serialization trait paths, and the secp256k1
-context types (skipped entirely, as the C bindings do). The one remaining mapping *rule* tied
+byte vectors, the `io::Error`/`io::ErrorKind` mirrors (`IoError`/`IoErrorKind`, defined in
+the generated `lib.rs`), the serialization trait paths (and `DecodeError` as what
+deserialization fails with), and the secp256k1 context types (skipped entirely, as the C
+bindings do). The one remaining mapping *rule* tied
 to specific types is the scorer handling: `Score` implementors are held behind a
 `MultiThreadedLockableScore` and `LockableScore`-bound parameters substitute the
 `ProbabilisticScorer`, which will go away once the scoring traits themselves are mapped.
