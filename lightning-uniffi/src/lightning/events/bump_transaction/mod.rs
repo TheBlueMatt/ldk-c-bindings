@@ -13,9 +13,21 @@ pub mod sync;
 
 /// A descriptor used to sign for a commitment transaction's anchor output.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct AnchorDescriptor {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::events::bump_transaction::AnchorDescriptor>,
+}
+impl core::fmt::Debug for AnchorDescriptor {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for AnchorDescriptor {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl AnchorDescriptor {
@@ -31,7 +43,7 @@ impl AnchorDescriptor {
 	/// The parameters required to derive the signer for the anchor input.
 	pub fn get_channel_derivation_parameters(&self) -> std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_derivation_parameters;
+		let inner_val = &(&*inner_lock).channel_derivation_parameters;
 		std::sync::Arc::new(crate::lightning::sign::ChannelDerivationParameters { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The parameters required to derive the signer for the anchor input.
@@ -42,7 +54,7 @@ impl AnchorDescriptor {
 	/// output.
 	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outpoint;
+		let inner_val = &(&*inner_lock).outpoint;
 		Clone::clone(inner_val)
 	}
 	/// The transaction input's outpoint corresponding to the commitment transaction's anchor
@@ -53,7 +65,7 @@ impl AnchorDescriptor {
 	/// Zero-fee-commitment anchors have variable value, which is tracked here.
 	pub fn get_value(&self) -> crate::custom_types::SatAmount {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.value;
+		let inner_val = &(&*inner_lock).value;
 		Clone::clone(inner_val)
 	}
 	/// Zero-fee-commitment anchors have variable value, which is tracked here.

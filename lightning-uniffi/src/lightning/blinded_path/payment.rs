@@ -10,9 +10,26 @@
 
 /// Information needed to route a payment across a [`BlindedPaymentPath`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct BlindedPayInfo {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::BlindedPayInfo>,
+}
+impl core::fmt::Debug for BlindedPayInfo {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for BlindedPayInfo {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for BlindedPayInfo {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl BlindedPayInfo {
@@ -34,16 +51,16 @@ impl BlindedPayInfo {
 	}
 	/// Read a BlindedPayInfo from a byte array, created by BlindedPayInfo::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::payment::BlindedPayInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlindedPayInfo { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Base fee charged (in millisatoshi) for the entire blinded path.
 	pub fn get_fee_base_msat(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.fee_base_msat;
+		let inner_val = &(&*inner_lock).fee_base_msat;
 		*inner_val
 	}
 	/// Base fee charged (in millisatoshi) for the entire blinded path.
@@ -54,7 +71,7 @@ impl BlindedPayInfo {
 	/// (i.e., 10,000 is 1%).
 	pub fn get_fee_proportional_millionths(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.fee_proportional_millionths;
+		let inner_val = &(&*inner_lock).fee_proportional_millionths;
 		*inner_val
 	}
 	/// Liquidity fee charged (in millionths of the amount transferred) for the entire blinded path
@@ -66,7 +83,7 @@ impl BlindedPayInfo {
 	/// path.
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry_delta;
+		let inner_val = &(&*inner_lock).cltv_expiry_delta;
 		*inner_val
 	}
 	/// Number of blocks subtracted from an incoming HTLC's `cltv_expiry` for the entire blinded
@@ -79,7 +96,7 @@ impl BlindedPayInfo {
 	/// seen by the recipient.
 	pub fn get_htlc_minimum_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).htlc_minimum_msat;
 		*inner_val
 	}
 	/// The minimum HTLC value (in millisatoshi) that is acceptable to all channel peers on the
@@ -93,7 +110,7 @@ impl BlindedPayInfo {
 	/// seen by the recipient.
 	pub fn get_htlc_maximum_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_maximum_msat;
+		let inner_val = &(&*inner_lock).htlc_maximum_msat;
 		*inner_val
 	}
 	/// The maximum HTLC value (in millisatoshi) that is acceptable to all channel peers on the
@@ -106,7 +123,7 @@ impl BlindedPayInfo {
 	/// onion payload.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.features;
+		let inner_val = &(&*inner_lock).features;
 		std::sync::Arc::new(crate::lightning_types::features::BlindedHopFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Features set in `encrypted_data_tlv` for the `encrypted_recipient_data` TLV record in an
@@ -119,16 +136,33 @@ impl BlindedPayInfo {
 /// A blinded path to be used for sending or receiving a payment, hiding the identity of the
 /// recipient.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct BlindedPaymentPath {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::BlindedPaymentPath>,
+}
+impl core::fmt::Debug for BlindedPaymentPath {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for BlindedPaymentPath {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for BlindedPaymentPath {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl BlindedPaymentPath {
 	/// The [`BlindedPayInfo`] used to pay this blinded path.
 	pub fn get_payinfo(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPayInfo> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payinfo;
+		let inner_val = &(&*inner_lock).payinfo;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPayInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The [`BlindedPayInfo`] used to pay this blinded path.
@@ -141,7 +175,7 @@ impl BlindedPaymentPath {
 		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::one_hop(payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Create a blinded path for a payment, to be forwarded along `intermediate_nodes`.
@@ -154,7 +188,7 @@ impl BlindedPaymentPath {
 		let mut ret = <lightning::blinded_path::payment::BlindedPaymentPath>::new(&intermediate_nodes.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], payee_node_id, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = payee_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, htlc_maximum_msat, min_final_cltv_expiry_delta, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Returns the introduction [`NodeId`] of the blinded path, if it is publicly reachable (i.e.,
@@ -194,7 +228,7 @@ impl BlindedPaymentPath {
 		let mut ret = this_lock.advance_path_by_one(&(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), &(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Builds a new [`BlindedPaymentPath`] from its constituent parts.
@@ -234,7 +268,7 @@ impl PaymentForwardNode {
 	/// used for [`BlindedPayInfo`] construction.
 	pub fn get_tlvs(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::ForwardTlvs> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.tlvs;
+		let inner_val = &(&*inner_lock).tlvs;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::ForwardTlvs { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The TLVs for this node's [`BlindedHop`], where the fee parameters contained within are also
@@ -245,7 +279,7 @@ impl PaymentForwardNode {
 	/// This node's pubkey.
 	pub fn get_node_id(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.node_id;
+		let inner_val = &(&*inner_lock).node_id;
 		Clone::clone(inner_val)
 	}
 	/// This node's pubkey.
@@ -255,7 +289,7 @@ impl PaymentForwardNode {
 	/// The maximum value, in msat, that may be accepted by this node.
 	pub fn get_htlc_maximum_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_maximum_msat;
+		let inner_val = &(&*inner_lock).htlc_maximum_msat;
 		*inner_val
 	}
 	/// The maximum value, in msat, that may be accepted by this node.
@@ -266,9 +300,15 @@ impl PaymentForwardNode {
 
 /// Data to construct a [`BlindedHop`] for forwarding a payment.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ForwardTlvs {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::ForwardTlvs>,
+}
+impl core::fmt::Debug for ForwardTlvs {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ForwardTlvs {
@@ -290,7 +330,7 @@ impl ForwardTlvs {
 	/// The short channel id this payment should be forwarded out over.
 	pub fn get_short_channel_id(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.short_channel_id;
+		let inner_val = &(&*inner_lock).short_channel_id;
 		*inner_val
 	}
 	/// The short channel id this payment should be forwarded out over.
@@ -300,7 +340,7 @@ impl ForwardTlvs {
 	/// Payment parameters for relaying over [`Self::short_channel_id`].
 	pub fn get_payment_relay(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_relay;
+		let inner_val = &(&*inner_lock).payment_relay;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentRelay { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment parameters for relaying over [`Self::short_channel_id`].
@@ -310,7 +350,7 @@ impl ForwardTlvs {
 	/// Payment constraints for relaying over [`Self::short_channel_id`].
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_constraints;
+		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment constraints for relaying over [`Self::short_channel_id`].
@@ -323,7 +363,7 @@ impl ForwardTlvs {
 	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.features;
+		let inner_val = &(&*inner_lock).features;
 		std::sync::Arc::new(crate::lightning_types::features::BlindedHopFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Supported and required features when relaying a payment onion containing this object's
@@ -337,7 +377,7 @@ impl ForwardTlvs {
 	/// [`BlindedPaymentPath::blinding_point`] of the appended blinded path.
 	pub fn get_next_blinding_override(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.next_blinding_override;
+		let inner_val = &(&*inner_lock).next_blinding_override;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// Set if this [`BlindedPaymentPath`] is concatenated to another, to indicate the
@@ -349,9 +389,15 @@ impl ForwardTlvs {
 
 /// Data to construct a [`BlindedHop`] for forwarding a Trampoline payment.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct TrampolineForwardTlvs {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::TrampolineForwardTlvs>,
+}
+impl core::fmt::Debug for TrampolineForwardTlvs {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl TrampolineForwardTlvs {
@@ -373,7 +419,7 @@ impl TrampolineForwardTlvs {
 	/// The node id to which the trampoline node must find a route.
 	pub fn get_next_trampoline(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.next_trampoline;
+		let inner_val = &(&*inner_lock).next_trampoline;
 		Clone::clone(inner_val)
 	}
 	/// The node id to which the trampoline node must find a route.
@@ -383,7 +429,7 @@ impl TrampolineForwardTlvs {
 	/// Payment parameters for relaying over [`Self::next_trampoline`].
 	pub fn get_payment_relay(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_relay;
+		let inner_val = &(&*inner_lock).payment_relay;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentRelay { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment parameters for relaying over [`Self::next_trampoline`].
@@ -393,7 +439,7 @@ impl TrampolineForwardTlvs {
 	/// Payment constraints for relaying over [`Self::next_trampoline`].
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_constraints;
+		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment constraints for relaying over [`Self::next_trampoline`].
@@ -406,7 +452,7 @@ impl TrampolineForwardTlvs {
 	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.features;
+		let inner_val = &(&*inner_lock).features;
 		std::sync::Arc::new(crate::lightning_types::features::BlindedHopFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Supported and required features when relaying a payment onion containing this object's
@@ -420,7 +466,7 @@ impl TrampolineForwardTlvs {
 	/// [`BlindedPaymentPath::blinding_point`] of the appended blinded path.
 	pub fn get_next_blinding_override(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.next_blinding_override;
+		let inner_val = &(&*inner_lock).next_blinding_override;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// Set if this [`BlindedPaymentPath`] is concatenated to another, to indicate the
@@ -468,7 +514,7 @@ impl DummyTlvs {
 	/// processing this dummy hop.
 	pub fn get_payment_relay(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_relay;
+		let inner_val = &(&*inner_lock).payment_relay;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentRelay { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Relay requirements (fees and CLTV delta) that must be satisfied when
@@ -479,7 +525,7 @@ impl DummyTlvs {
 	/// Constraints that apply to the payment when relaying over this dummy hop.
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_constraints;
+		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Constraints that apply to the payment when relaying over this dummy hop.
@@ -491,9 +537,15 @@ impl DummyTlvs {
 /// Data to construct a [`BlindedHop`] for receiving a payment. This payload is custom to LDK and
 /// may not be valid if received by another lightning implementation.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ReceiveTlvs {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::ReceiveTlvs>,
+}
+impl core::fmt::Debug for ReceiveTlvs {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ReceiveTlvs {
@@ -513,7 +565,7 @@ impl ReceiveTlvs {
 	/// Used to authenticate the sender of a payment to the receiver and tie MPP HTLCs together.
 	pub fn get_payment_secret(&self) -> lightning_types::payment::PaymentSecret {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_secret;
+		let inner_val = &(&*inner_lock).payment_secret;
 		Clone::clone(inner_val)
 	}
 	/// Used to authenticate the sender of a payment to the receiver and tie MPP HTLCs together.
@@ -523,7 +575,7 @@ impl ReceiveTlvs {
 	/// Constraints for the receiver of this payment.
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_constraints;
+		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Constraints for the receiver of this payment.
@@ -533,7 +585,7 @@ impl ReceiveTlvs {
 	/// Context for the receiver of this payment.
 	pub fn get_payment_context(&self) -> crate::lightning::blinded_path::payment::PaymentContext {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_context;
+		let inner_val = &(&*inner_lock).payment_context;
 		crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)
 	}
 	/// Context for the receiver of this payment.
@@ -546,9 +598,21 @@ impl ReceiveTlvs {
 ///
 /// [`BlindedHop`]: crate::blinded_path::BlindedHop
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct PaymentRelay {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::PaymentRelay>,
+}
+impl core::fmt::Debug for PaymentRelay {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for PaymentRelay {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl PaymentRelay {
@@ -567,16 +631,16 @@ impl PaymentRelay {
 	}
 	/// Read a PaymentRelay from a byte array, created by PaymentRelay::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::payment::PaymentRelay as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(PaymentRelay { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Number of blocks subtracted from an incoming HTLC's `cltv_expiry` for this [`BlindedHop`].
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry_delta;
+		let inner_val = &(&*inner_lock).cltv_expiry_delta;
 		*inner_val
 	}
 	/// Number of blocks subtracted from an incoming HTLC's `cltv_expiry` for this [`BlindedHop`].
@@ -587,7 +651,7 @@ impl PaymentRelay {
 	/// this [`BlindedHop`], (i.e., 10,000 is 1%).
 	pub fn get_fee_proportional_millionths(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.fee_proportional_millionths;
+		let inner_val = &(&*inner_lock).fee_proportional_millionths;
 		*inner_val
 	}
 	/// Liquidity fee charged (in millionths of the amount transferred) for relaying a payment over
@@ -598,7 +662,7 @@ impl PaymentRelay {
 	/// Base fee charged (in millisatoshi) for relaying a payment over this [`BlindedHop`].
 	pub fn get_fee_base_msat(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.fee_base_msat;
+		let inner_val = &(&*inner_lock).fee_base_msat;
 		*inner_val
 	}
 	/// Base fee charged (in millisatoshi) for relaying a payment over this [`BlindedHop`].
@@ -611,9 +675,21 @@ impl PaymentRelay {
 ///
 /// [`BlindedHop`]: crate::blinded_path::BlindedHop
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct PaymentConstraints {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::PaymentConstraints>,
+}
+impl core::fmt::Debug for PaymentConstraints {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for PaymentConstraints {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl PaymentConstraints {
@@ -631,16 +707,16 @@ impl PaymentConstraints {
 	}
 	/// Read a PaymentConstraints from a byte array, created by PaymentConstraints::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::payment::PaymentConstraints as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(PaymentConstraints { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The maximum total CLTV that is acceptable when relaying a payment over this [`BlindedHop`].
 	pub fn get_max_cltv_expiry(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_cltv_expiry;
+		let inner_val = &(&*inner_lock).max_cltv_expiry;
 		*inner_val
 	}
 	/// The maximum total CLTV that is acceptable when relaying a payment over this [`BlindedHop`].
@@ -651,7 +727,7 @@ impl PaymentConstraints {
 	/// [`BlindedHop`].
 	pub fn get_htlc_minimum_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).htlc_minimum_msat;
 		*inner_val
 	}
 	/// The minimum value, in msat, that may be accepted by the node corresponding to this
@@ -709,10 +785,10 @@ pub fn payment_context_write(obj: crate::lightning::blinded_path::payment::Payme
 
 /// Read a PaymentContext from a byte array, created by payment_context_write
 #[uniffi::export]
-pub fn payment_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::payment::PaymentContext, crate::LdkError> {
+pub fn payment_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::payment::PaymentContext, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::blinded_path::payment::PaymentContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::blinded_path::payment::PaymentContext::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -732,9 +808,21 @@ pub fn payment_context_payment_metadata(this: crate::lightning::blinded_path::pa
 ///
 /// [`Offer`]: crate::offers::offer::Offer
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct Bolt12OfferContext {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::Bolt12OfferContext>,
+}
+impl core::fmt::Debug for Bolt12OfferContext {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt12OfferContext {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl Bolt12OfferContext {
@@ -753,10 +841,10 @@ impl Bolt12OfferContext {
 	}
 	/// Read a Bolt12OfferContext from a byte array, created by Bolt12OfferContext::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::payment::Bolt12OfferContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Bolt12OfferContext { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The identifier of the [`Offer`].
@@ -764,7 +852,7 @@ impl Bolt12OfferContext {
 	/// [`Offer`]: crate::offers::offer::Offer
 	pub fn get_offer_id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.offer_id;
+		let inner_val = &(&*inner_lock).offer_id;
 		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The identifier of the [`Offer`].
@@ -779,7 +867,7 @@ impl Bolt12OfferContext {
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	pub fn get_invoice_request(&self) -> std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.invoice_request;
+		let inner_val = &(&*inner_lock).invoice_request;
 		std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestFields { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Fields from an [`InvoiceRequest`] sent for a [`Bolt12Invoice`].
@@ -808,7 +896,7 @@ impl Bolt12OfferContext {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_payment_metadata(&self) -> Option<std::collections::HashMap<u64, Vec<u8>>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_metadata;
+		let inner_val = &(&*inner_lock).payment_metadata;
 		inner_val.as_ref().map(|inner_val| inner_val.iter().map(|(map_key, map_val)| (*map_key, map_val.clone())).collect())
 	}
 	/// Additional data about this payment which is not used in LDK and can be used for any
@@ -837,9 +925,21 @@ impl Bolt12OfferContext {
 ///
 /// [`Offer`]: crate::offers::offer::Offer
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct AsyncBolt12OfferContext {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::AsyncBolt12OfferContext>,
+}
+impl core::fmt::Debug for AsyncBolt12OfferContext {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for AsyncBolt12OfferContext {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl AsyncBolt12OfferContext {
@@ -857,10 +957,10 @@ impl AsyncBolt12OfferContext {
 	}
 	/// Read a AsyncBolt12OfferContext from a byte array, created by AsyncBolt12OfferContext::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::payment::AsyncBolt12OfferContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(AsyncBolt12OfferContext { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The [`Nonce`] used to verify that an inbound [`InvoiceRequest`] corresponds to this static
@@ -869,7 +969,7 @@ impl AsyncBolt12OfferContext {
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	pub fn get_offer_nonce(&self) -> std::sync::Arc<crate::lightning::offers::nonce::Nonce> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.offer_nonce;
+		let inner_val = &(&*inner_lock).offer_nonce;
 		std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The [`Nonce`] used to verify that an inbound [`InvoiceRequest`] corresponds to this static
@@ -898,7 +998,7 @@ impl AsyncBolt12OfferContext {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_payment_metadata(&self) -> Option<std::collections::HashMap<u64, Vec<u8>>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_metadata;
+		let inner_val = &(&*inner_lock).payment_metadata;
 		inner_val.as_ref().map(|inner_val| inner_val.iter().map(|(map_key, map_val)| (*map_key, map_val.clone())).collect())
 	}
 	/// Additional data about this payment which is not used in LDK and can be used for any
@@ -927,9 +1027,21 @@ impl AsyncBolt12OfferContext {
 ///
 /// [`Refund`]: crate::offers::refund::Refund
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct Bolt12RefundContext {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::payment::Bolt12RefundContext>,
+}
+impl core::fmt::Debug for Bolt12RefundContext {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt12RefundContext {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl Bolt12RefundContext {
@@ -946,10 +1058,10 @@ impl Bolt12RefundContext {
 	}
 	/// Read a Bolt12RefundContext from a byte array, created by Bolt12RefundContext::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::payment::Bolt12RefundContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Bolt12RefundContext { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Additional data about this payment which is not used in LDK and can be used for any
@@ -971,7 +1083,7 @@ impl Bolt12RefundContext {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_payment_metadata(&self) -> Option<std::collections::HashMap<u64, Vec<u8>>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_metadata;
+		let inner_val = &(&*inner_lock).payment_metadata;
 		inner_val.as_ref().map(|inner_val| inner_val.iter().map(|(map_key, map_val)| (*map_key, map_val.clone())).collect())
 	}
 	/// Additional data about this payment which is not used in LDK and can be used for any

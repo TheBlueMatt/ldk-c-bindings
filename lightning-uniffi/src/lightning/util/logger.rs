@@ -71,20 +71,27 @@ pub fn level_max() -> crate::lightning::util::logger::Level {
 /// A Record, unit of logging output with Metadata to enable filtering
 /// Module_path, file, line to inform on log's source
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display)]
 pub struct Record {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::logger::Record>,
 }
+impl core::fmt::Debug for Record {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for Record {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
 #[uniffi::export]
 impl Record {
-	/// Get the string representation of a Record
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
-	}
 	/// The verbosity level of the message.
 	pub fn get_level(&self) -> crate::lightning::util::logger::Level {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.level;
+		let inner_val = &(&*inner_lock).level;
 		crate::lightning::util::logger::Level::from_native(inner_val)
 	}
 	/// The verbosity level of the message.
@@ -99,7 +106,7 @@ impl Record {
 	/// generated.
 	pub fn get_peer_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.peer_id;
+		let inner_val = &(&*inner_lock).peer_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The node id of the peer pertaining to the logged record. Since peer_id is not repeated in the message body,
@@ -116,7 +123,7 @@ impl Record {
 	/// include it in the log output so entries remain clear.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
@@ -128,7 +135,7 @@ impl Record {
 	/// The message body.
 	pub fn get_args(&self) -> String {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.args;
+		let inner_val = &(&*inner_lock).args;
 		inner_val.clone()
 	}
 	/// The message body.
@@ -138,19 +145,19 @@ impl Record {
 	/// The module path of the message.
 	pub fn get_module_path(&self) -> String {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.module_path;
+		let inner_val = &(&*inner_lock).module_path;
 		(*inner_val).to_owned()
 	}
 	/// The source file containing the message.
 	pub fn get_file(&self) -> String {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.file;
+		let inner_val = &(&*inner_lock).file;
 		(*inner_val).to_owned()
 	}
 	/// The line containing the message.
 	pub fn get_line(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.line;
+		let inner_val = &(&*inner_lock).line;
 		*inner_val
 	}
 	/// The line containing the message.
@@ -168,7 +175,7 @@ impl Record {
 	/// [`Self::payment_id`].
 	pub fn get_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_hash;
+		let inner_val = &(&*inner_lock).payment_hash;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The payment hash.
@@ -186,7 +193,7 @@ impl Record {
 	/// The payment id if the log pertained to a payment with an ID.
 	pub fn get_payment_id(&self) -> Option<lightning::ln::channelmanager::PaymentId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_id;
+		let inner_val = &(&*inner_lock).payment_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The payment id if the log pertained to a payment with an ID.

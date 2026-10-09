@@ -333,7 +333,7 @@ pub struct TupleRawBolt11InvoiceBytesBolt11InvoiceSignature {
 	/// The tuple's first element
 	pub a: std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice>,
 	/// The tuple's second element
-	pub b: Vec<u8>,
+	pub b: crate::custom_types::Bytes32,
 	/// The tuple's third element
 	pub c: std::sync::Arc<crate::lightning_invoice::Bolt11InvoiceSignature>,
 }

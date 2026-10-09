@@ -19,7 +19,7 @@ pub trait CustomMessageReader: Send + Sync {
 	/// implementation and the message could be decoded, must return `Ok(Some(message))`. If the
 	/// message type is unknown to the implementation, must return `Ok(None)`. If a decoding error
 	/// occur, must return `Err(DecodeError::X)` where `X` details the encountered error.
-	fn read(&self, message_type: u16, buffer: Vec<u8>) -> Result<Option<std::sync::Arc<dyn crate::lightning::ln::wire::Type>>, crate::LdkError>;
+	fn read(&self, message_type: u16, buffer: Vec<u8>) -> Result<Option<std::sync::Arc<dyn crate::lightning::ln::wire::Type>>, crate::lightning::ln::msgs::DecodeError>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of CustomMessageReader,
@@ -49,7 +49,7 @@ impl lightning::ln::wire::CustomMessageReader for CustomMessageReaderAdapterRef 
 		let mut ret = self.0.inner.read(message_type, { let mut buf = Vec::new(); let _ = buffer.read_to_limit(&mut buf, u64::MAX); buf });
 		match ret {
 			Ok(res) => Ok(res.map(|inner_arg| crate::lightning::ln::wire::TypeAdapter { inner: inner_arg })),
-			Err(e) => Err({ let _ = e; lightning::ln::msgs::DecodeError::InvalidValue }),
+			Err(e) => Err(e.into_native()),
 		}
 	}
 }

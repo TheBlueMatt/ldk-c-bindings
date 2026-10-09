@@ -17,9 +17,26 @@
 /// [`Offer::issuer_signing_pubkey`]: crate::offers::offer::Offer::issuer_signing_pubkey
 /// [`ExpandedKey`]: crate::ln::inbound_payment::ExpandedKey
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct Nonce {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::nonce::Nonce>,
+}
+impl core::fmt::Debug for Nonce {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Nonce {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Nonce {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Nonce {
@@ -29,10 +46,10 @@ impl Nonce {
 	}
 	/// Read a Nonce from a byte array, created by Nonce::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::nonce::Nonce as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Nonce { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Creates a `Nonce` from the given [`EntropySource`].

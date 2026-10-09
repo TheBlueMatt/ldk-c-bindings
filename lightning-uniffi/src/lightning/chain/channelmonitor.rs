@@ -27,9 +27,21 @@
 /// updates (e.g. ones during which there are hundreds of HTLCs pending on the commitment
 /// transaction), a single update may reach upwards of 1 MiB in serialized size.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct ChannelMonitorUpdate {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::ChannelMonitorUpdate>,
+}
+impl core::fmt::Debug for ChannelMonitorUpdate {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelMonitorUpdate {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ChannelMonitorUpdate {
@@ -39,10 +51,10 @@ impl ChannelMonitorUpdate {
 	}
 	/// Read a ChannelMonitorUpdate from a byte array, created by ChannelMonitorUpdate::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::chain::channelmonitor::ChannelMonitorUpdate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelMonitorUpdate { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The sequence number of this update. Updates *must* be replayed in-order according to this
@@ -60,7 +72,7 @@ impl ChannelMonitorUpdate {
 	/// [`ChannelMonitorUpdateStatus::InProgress`]: super::ChannelMonitorUpdateStatus::InProgress
 	pub fn get_update_id(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.update_id;
+		let inner_val = &(&*inner_lock).update_id;
 		*inner_val
 	}
 	/// The sequence number of this update. Updates *must* be replayed in-order according to this
@@ -85,7 +97,7 @@ impl ChannelMonitorUpdate {
 	/// always `Some` otherwise.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The channel ID associated with these updates.
@@ -106,9 +118,16 @@ impl ChannelMonitorUpdate {
 
 /// An event to be processed by the ChannelManager.
 #[derive(uniffi::Object)]
+#[uniffi::export(Eq)]
 pub struct MonitorEvent {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::MonitorEvent>,
+}
+impl core::cmp::PartialEq for MonitorEvent {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl MonitorEvent {
@@ -214,9 +233,16 @@ impl MonitorEvent {
 /// chain. Used to update the corresponding HTLC in the backward channel. Failing to pass the
 /// preimage claim backward will lead to loss of funds.
 #[derive(uniffi::Object)]
+#[uniffi::export(Eq)]
 pub struct HTLCUpdate {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::HTLCUpdate>,
+}
+impl core::cmp::PartialEq for HTLCUpdate {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl HTLCUpdate {
@@ -226,10 +252,10 @@ impl HTLCUpdate {
 	}
 	/// Read a HTLCUpdate from a byte array, created by HTLCUpdate::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::chain::channelmonitor::HTLCUpdate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HTLCUpdate { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 }
@@ -272,9 +298,21 @@ impl BalanceSource {
 
 /// The claimable balance of a holder commitment transaction that has yet to be broadcast.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct HolderCommitmentTransactionBalance {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::channelmonitor::HolderCommitmentTransactionBalance>,
+}
+impl core::fmt::Debug for HolderCommitmentTransactionBalance {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for HolderCommitmentTransactionBalance {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl HolderCommitmentTransactionBalance {
@@ -290,7 +328,7 @@ impl HolderCommitmentTransactionBalance {
 	/// required to do so.
 	pub fn get_amount_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.amount_satoshis;
+		let inner_val = &(&*inner_lock).amount_satoshis;
 		*inner_val
 	}
 	/// The amount available to claim, in satoshis, excluding the on-chain fees which will be
@@ -308,7 +346,7 @@ impl HolderCommitmentTransactionBalance {
 	/// 0.0.124, the channel is always treated as outbound (and thus this value is never zero).
 	pub fn get_transaction_fee_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.transaction_fee_satoshis;
+		let inner_val = &(&*inner_lock).transaction_fee_satoshis;
 		*inner_val
 	}
 	/// The transaction fee we pay for the closing commitment transaction. This amount is not
@@ -592,7 +630,7 @@ impl ChannelMonitor {
 		let mut ret = self.inner.update_monitor(&*updates.inner.read().unwrap(), &(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), &(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Gets the update_id from the latest ChannelMonitorUpdate which was applied to this
@@ -657,11 +695,11 @@ impl ChannelMonitor {
 	///
 	/// [`SpendableOutputs`]: crate::events::Event::SpendableOutputs
 	/// [`BumpTransaction`]: crate::events::Event::BumpTransaction
-	pub fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::LdkError> {
+	pub fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::lightning::events::ReplayEvent> {
 		let mut ret = self.inner.process_pending_events(&(crate::lightning::events::EventHandlerAdapter { inner: handler }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::events::ReplayEvent::from_native(&e)),
 		}
 	}
 	/// Gets the counterparty's initial commitment transaction. The returned commitment
@@ -729,7 +767,7 @@ impl ChannelMonitor {
 		let mut ret = self.inner.sign_to_local_justice_tx(justice_tx, input_idx as usize, value, commitment_number);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Gets the `node_id` of the counterparty for this channel.
@@ -917,11 +955,11 @@ impl ChannelMonitor {
 /// Reads a ChannelMonitor (with the other element of the native tuple it is read with) from a byte array created
 /// by its `write` method, given the additional arguments its deserialization requires.
 #[uniffi::export]
-pub fn channel_monitor_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, arg_b: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>) -> Result<crate::tuples::TupleBlockLocatorChannelMonitor, crate::LdkError> {
+pub fn channel_monitor_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, arg_b: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>) -> Result<crate::tuples::TupleBlockLocatorChannelMonitor, crate::lightning::ln::msgs::DecodeError> {
 	let args = (&(crate::lightning::sign::EntropySourceAdapter { inner: arg_a }), &(crate::lightning::sign::SignerProviderAdapter { inner: arg_b }));
 	let res: Result<(lightning::chain::BlockLocator, lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
 	match res {
 		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBlockLocatorChannelMonitor { a: std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(orig_b) }), } }),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }

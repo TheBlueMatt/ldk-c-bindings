@@ -35,8 +35,9 @@
 /// ```
 #[derive(uniffi::Object)]
 pub struct DecryptedOurPeerStorage {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::ln::our_peer_storage::DecryptedOurPeerStorage>,
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::ln::our_peer_storage::DecryptedOurPeerStorage>>,
 }
 #[uniffi::export]
 impl DecryptedOurPeerStorage {
@@ -44,7 +45,20 @@ impl DecryptedOurPeerStorage {
 	#[uniffi::constructor]
 	pub fn new(data: Vec<u8>) -> Self {
 		let mut ret = <lightning::ln::our_peer_storage::DecryptedOurPeerStorage>::new(data);
-		Self { inner: std::sync::RwLock::new(ret) }
+		Self { inner: std::sync::RwLock::new(Some(ret)) }
+	}
+	/// Returns data stored in [`Vec<u8>`] format.
+	pub fn into_vec(&self) -> Vec<u8> {
+		let mut this = self.inner.write().unwrap().take().expect("DecryptedOurPeerStorage was consumed by an earlier call and can no longer be used");
+		let mut ret = this.into_vec();
+		ret
+	}
+	/// Encrypts the data inside [`DecryptedOurPeerStorage`] using [`PeerStorageKey`] and `random_bytes`
+	/// and returns [`EncryptedOurPeerStorage`].
+	pub fn encrypt(&self, key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>, random_bytes: crate::custom_types::Bytes32) -> std::sync::Arc<crate::lightning::ln::our_peer_storage::EncryptedOurPeerStorage> {
+		let mut this = self.inner.write().unwrap().take().expect("DecryptedOurPeerStorage was consumed by an earlier call and can no longer be used");
+		let mut ret = this.encrypt(&*key.inner.read().unwrap(), &(random_bytes.0));
+		std::sync::Arc::new(crate::lightning::ln::our_peer_storage::EncryptedOurPeerStorage { inner: std::sync::RwLock::new(Some(ret)) })
 	}
 }
 
@@ -56,8 +70,9 @@ impl DecryptedOurPeerStorage {
 /// - [`EncryptedOurPeerStorage::into_vec`]: Returns the cipher in [`Vec<u8>`] format.
 #[derive(uniffi::Object)]
 pub struct EncryptedOurPeerStorage {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::ln::our_peer_storage::EncryptedOurPeerStorage>,
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::ln::our_peer_storage::EncryptedOurPeerStorage>>,
 }
 #[uniffi::export]
 impl EncryptedOurPeerStorage {
@@ -66,8 +81,24 @@ impl EncryptedOurPeerStorage {
 	pub fn new(cipher: Vec<u8>) -> Result<Self, crate::LdkError> {
 		let mut ret = <lightning::ln::our_peer_storage::EncryptedOurPeerStorage>::new(cipher);
 		match ret {
-			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(Some(res)) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+		}
+	}
+	/// Returns cipher in the format [`Vec<u8>`].
+	pub fn into_vec(&self) -> Vec<u8> {
+		let mut this = self.inner.write().unwrap().take().expect("EncryptedOurPeerStorage was consumed by an earlier call and can no longer be used");
+		let mut ret = this.into_vec();
+		ret
+	}
+	/// Returns [`DecryptedOurPeerStorage`] if it successfully decrypts the ciphertext with the `key`,
+	/// else returns error.
+	pub fn decrypt(&self, key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>) -> Result<std::sync::Arc<crate::lightning::ln::our_peer_storage::DecryptedOurPeerStorage>, crate::LdkError> {
+		let mut this = self.inner.write().unwrap().take().expect("EncryptedOurPeerStorage was consumed by an earlier call and can no longer be used");
+		let mut ret = this.decrypt(&*key.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::our_peer_storage::DecryptedOurPeerStorage { inner: std::sync::RwLock::new(Some(res)) })),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 }

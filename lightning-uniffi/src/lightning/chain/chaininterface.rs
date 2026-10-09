@@ -186,9 +186,26 @@ impl TransactionType {
 /// single candidate funds more than one channel only when batching splices and/or V2 channel
 /// openings (not yet implemented).
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct FundingCandidate {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::chaininterface::FundingCandidate>,
+}
+impl core::fmt::Debug for FundingCandidate {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for FundingCandidate {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for FundingCandidate {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl FundingCandidate {
@@ -206,16 +223,16 @@ impl FundingCandidate {
 	}
 	/// Read a FundingCandidate from a byte array, created by FundingCandidate::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::chain::chaininterface::FundingCandidate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(FundingCandidate { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The txid of this candidate.
 	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.txid;
+		let inner_val = &(&*inner_lock).txid;
 		Clone::clone(inner_val)
 	}
 	/// The txid of this candidate.
@@ -225,7 +242,7 @@ impl FundingCandidate {
 	/// The channels participating in this candidate.
 	pub fn get_channels(&self) -> Vec<std::sync::Arc<crate::lightning::chain::chaininterface::ChannelFunding>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channels;
+		let inner_val = &(&*inner_lock).channels;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::chaininterface::ChannelFunding { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The channels participating in this candidate.
@@ -236,9 +253,26 @@ impl FundingCandidate {
 
 /// Information about a single channel's participation in a [`FundingCandidate`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct ChannelFunding {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::chaininterface::ChannelFunding>,
+}
+impl core::fmt::Debug for ChannelFunding {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelFunding {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for ChannelFunding {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl ChannelFunding {
@@ -258,16 +292,16 @@ impl ChannelFunding {
 	}
 	/// Read a ChannelFunding from a byte array, created by ChannelFunding::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::chain::chaininterface::ChannelFunding as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelFunding { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The `node_id` of the channel counterparty.
 	pub fn get_counterparty_node_id(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.counterparty_node_id;
+		let inner_val = &(&*inner_lock).counterparty_node_id;
 		Clone::clone(inner_val)
 	}
 	/// The `node_id` of the channel counterparty.
@@ -277,7 +311,7 @@ impl ChannelFunding {
 	/// The ID of the channel.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The ID of the channel.
@@ -287,7 +321,7 @@ impl ChannelFunding {
 	/// Whether this channel is being newly established or is an existing channel being spliced.
 	pub fn get_purpose(&self) -> crate::lightning::chain::chaininterface::FundingPurpose {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.purpose;
+		let inner_val = &(&*inner_lock).purpose;
 		crate::lightning::chain::chaininterface::FundingPurpose::from_native(inner_val)
 	}
 	/// Whether this channel is being newly established or is an existing channel being spliced.
@@ -299,7 +333,7 @@ impl ChannelFunding {
 	/// before we began contributing).
 	pub fn get_contribution(&self) -> Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.contribution;
+		let inner_val = &(&*inner_lock).contribution;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The local node's contribution to this channel in this candidate, or `None` if we did
@@ -345,10 +379,10 @@ pub fn funding_purpose_write(obj: crate::lightning::chain::chaininterface::Fundi
 
 /// Read a FundingPurpose from a byte array, created by funding_purpose_write
 #[uniffi::export]
-pub fn funding_purpose_read(ser: Vec<u8>) -> Result<crate::lightning::chain::chaininterface::FundingPurpose, crate::LdkError> {
+pub fn funding_purpose_read(ser: Vec<u8>) -> Result<crate::lightning::chain::chaininterface::FundingPurpose, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::chain::chaininterface::FundingPurpose as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::chain::chaininterface::FundingPurpose::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 

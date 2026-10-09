@@ -459,3 +459,93 @@ uniffi::custom_type!(ClaimId, Vec<u8>, {
 		Ok(lightning::chain::ClaimId(arr))
 	},
 });
+
+/// A fixed-length byte array of 12 bytes, passed across the FFI as a byte array whose length
+/// is checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Bytes12(pub [u8; 12]);
+uniffi::custom_type!(Bytes12, Vec<u8>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 12 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 12 bytes, got {}", v.len()));
+		}
+		let arr: [u8; 12] = v[..].try_into()?;
+		Ok(Bytes12(arr))
+	},
+});
+
+/// A fixed-length byte array of 16 bytes, passed across the FFI as a byte array whose length
+/// is checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Bytes16(pub [u8; 16]);
+uniffi::custom_type!(Bytes16, Vec<u8>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 16 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 16 bytes, got {}", v.len()));
+		}
+		let arr: [u8; 16] = v[..].try_into()?;
+		Ok(Bytes16(arr))
+	},
+});
+
+/// A fixed-length byte array of 3 bytes, passed across the FFI as a byte array whose length
+/// is checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Bytes3(pub [u8; 3]);
+uniffi::custom_type!(Bytes3, Vec<u8>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 3 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 3 bytes, got {}", v.len()));
+		}
+		let arr: [u8; 3] = v[..].try_into()?;
+		Ok(Bytes3(arr))
+	},
+});
+
+/// A fixed-length byte array of 32 bytes, passed across the FFI as a byte array whose length
+/// is checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Bytes32(pub [u8; 32]);
+uniffi::custom_type!(Bytes32, Vec<u8>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 32 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 32 bytes, got {}", v.len()));
+		}
+		let arr: [u8; 32] = v[..].try_into()?;
+		Ok(Bytes32(arr))
+	},
+});
+
+/// A fixed-length byte array of 33 bytes, passed across the FFI as a byte array whose length
+/// is checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Bytes33(pub [u8; 33]);
+uniffi::custom_type!(Bytes33, Vec<u8>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 33 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 33 bytes, got {}", v.len()));
+		}
+		let arr: [u8; 33] = v[..].try_into()?;
+		Ok(Bytes33(arr))
+	},
+});
+
+/// A fixed-length byte array of 4 bytes, passed across the FFI as a byte array whose length
+/// is checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Bytes4(pub [u8; 4]);
+uniffi::custom_type!(Bytes4, Vec<u8>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 4 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 4 bytes, got {}", v.len()));
+		}
+		let arr: [u8; 4] = v[..].try_into()?;
+		Ok(Bytes4(arr))
+	},
+});

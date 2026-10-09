@@ -78,18 +78,35 @@
 
 /// An identifier for an [`Offer`] built using [`DerivedMetadata`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq)]
 pub struct OfferId {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::OfferId>,
+}
+impl core::fmt::Debug for OfferId {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for OfferId {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for OfferId {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl OfferId {
 	/// Constructs a new OfferId given each field
 	#[uniffi::constructor]
-	pub fn new(a_arg: Vec<u8>) -> Result<Self, crate::LdkError> {
-		Ok(Self { inner: std::sync::RwLock::new(lightning::offers::offer::OfferId(
-			a_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
-		)) })
+	pub fn new(a_arg: crate::custom_types::Bytes32) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::offer::OfferId(
+			a_arg.0,
+		)) }
 	}
 	/// Serialize the OfferId object into a byte array which can be read by OfferId::read
 	pub fn write(&self) -> Vec<u8> {
@@ -97,24 +114,19 @@ impl OfferId {
 	}
 	/// Read a OfferId from a byte array, created by OfferId::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::offer::OfferId as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OfferId { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
-	/// Get the string representation of a OfferId
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
-	}
-	pub fn get_a(&self) -> Vec<u8> {
+	pub fn get_a(&self) -> crate::custom_types::Bytes32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
-		inner_val.to_vec()
+		let inner_val = &(&*inner_lock).0;
+		crate::custom_types::Bytes32(*inner_val)
 	}
-	pub fn set_a(&self, val: Vec<u8>) -> Result<(), crate::LdkError> {
-		self.inner.write().unwrap().0 = val.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?;
-		Ok(())
+	pub fn set_a(&self, val: crate::custom_types::Bytes32) {
+		self.inner.write().unwrap().0 = val.0;
 	}
 }
 
@@ -143,7 +155,7 @@ impl OfferFromHrn {
 	/// handled for you.
 	pub fn get_offer(&self) -> std::sync::Arc<crate::lightning::offers::offer::Offer> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.offer;
+		let inner_val = &(&*inner_lock).offer;
 		std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The offer itself.
@@ -159,7 +171,7 @@ impl OfferFromHrn {
 	/// The human readable name which was resolved to fetch the [`Self::offer`].
 	pub fn get_hrn(&self) -> std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.hrn;
+		let inner_val = &(&*inner_lock).hrn;
 		std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The human readable name which was resolved to fetch the [`Self::offer`].
@@ -185,19 +197,19 @@ impl OfferFromHrn {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId, payer_note: Option<String>, sourced_from_human_readable_name: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::LdkError> {
+	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId, payer_note: Option<String>, sourced_from_human_readable_name: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::offer::OfferFromHrn>::request_invoice(&*this_guard, &*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1, payment_id);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = payer_note { builder.payer_note(setter_val); }
 		if let Some(setter_val) = sourced_from_human_readable_name { builder.sourced_from_human_readable_name({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
 		let mut ret = builder.build_and_sign();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 }
@@ -216,9 +228,31 @@ impl OfferFromHrn {
 /// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 /// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct Offer {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::Offer>,
+}
+impl core::fmt::Debug for Offer {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for Offer {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Offer {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Offer {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Offer {
@@ -228,23 +262,19 @@ impl Offer {
 	}
 	/// Read a Offer from a byte array, created by Offer::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::offer::Offer as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Offer { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Parse a Offer from its string representation
 	#[uniffi::constructor]
-	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+	pub fn from_str(s: String) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
 		match <lightning::offers::offer::Offer as core::str::FromStr>::from_str(&s) {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
 		}
-	}
-	/// Get the string representation of a Offer
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
 	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
@@ -381,19 +411,19 @@ impl Offer {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId, payer_note: Option<String>, sourced_from_human_readable_name: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::LdkError> {
+	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId, payer_note: Option<String>, sourced_from_human_readable_name: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::offer::Offer>::request_invoice(&*this_guard, &*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1, payment_id);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = payer_note { builder.payer_note(setter_val); }
 		if let Some(setter_val) = sourced_from_human_readable_name { builder.sourced_from_human_readable_name({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
 		let mut ret = builder.build_and_sign();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 }
@@ -448,40 +478,58 @@ impl Amount {
 ///
 /// Currency codes must be exactly 3 ASCII uppercase letters.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct CurrencyCode {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::CurrencyCode>,
+}
+impl core::fmt::Debug for CurrencyCode {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for CurrencyCode {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for CurrencyCode {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for CurrencyCode {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl CurrencyCode {
 	/// Parse a CurrencyCode from its string representation
 	#[uniffi::constructor]
-	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+	pub fn from_str(s: String) -> Result<Self, std::sync::Arc<crate::lightning::offers::offer::CurrencyCodeError>> {
 		match <lightning::offers::offer::CurrencyCode as core::str::FromStr>::from_str(&s) {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::offer::CurrencyCodeError { inner: std::sync::RwLock::new(e) })),
 		}
-	}
-	/// Get the string representation of a CurrencyCode
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// Creates a new `CurrencyCode` from a 3-byte array.
 	///
 	/// Returns an error if the bytes are not valid UTF-8 or not all ASCII uppercase.
 	#[uniffi::constructor]
-	pub fn new(code: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning::offers::offer::CurrencyCode>::new(code.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+	pub fn new(code: crate::custom_types::Bytes3) -> Result<Self, std::sync::Arc<crate::lightning::offers::offer::CurrencyCodeError>> {
+		let mut ret = <lightning::offers::offer::CurrencyCode>::new(code.0);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::offer::CurrencyCodeError { inner: std::sync::RwLock::new(e) })),
 		}
 	}
 	/// Returns the currency code as a byte array.
-	pub fn as_bytes(&self) -> Vec<u8> {
+	pub fn as_bytes(&self) -> crate::custom_types::Bytes3 {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.as_bytes();
-		ret.to_vec()
+		crate::custom_types::Bytes3(*ret)
 	}
 	/// Returns the currency code as a string slice.
 	pub fn as_str(&self) -> String {
@@ -493,9 +541,21 @@ impl CurrencyCode {
 
 /// Quantity of items supported by an [`Offer`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct Quantity {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::Quantity>,
+}
+impl core::fmt::Debug for Quantity {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Quantity {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl Quantity {
@@ -527,14 +587,24 @@ impl Quantity {
 /// - Exactly 3 characters in length.
 /// - Consist only of uppercase ASCII letters (A–Z).
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq)]
 pub struct CurrencyCodeError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::CurrencyCodeError>,
 }
-#[uniffi::export]
-impl CurrencyCodeError {
-	/// Get the string representation of a CurrencyCodeError
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
+impl core::fmt::Debug for CurrencyCodeError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for CurrencyCodeError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for CurrencyCodeError {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
 	}
 }

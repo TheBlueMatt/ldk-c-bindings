@@ -248,7 +248,7 @@ impl ChainMonitor {
 		let mut ret = self.inner.get_monitor({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone((&*res))) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Lists the channel ID of each [`ChannelMonitor`] being monitored.
@@ -287,11 +287,11 @@ impl ChainMonitor {
 	///
 	/// Returns an [`APIError::APIMisuseError`] if `channel_id` does not match any currently
 	/// registered [`ChannelMonitor`]s.
-	pub fn channel_monitor_updated(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, completed_update_id: u64) -> Result<(), crate::LdkError> {
+	pub fn channel_monitor_updated(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, completed_update_id: u64) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.channel_monitor_updated({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, completed_update_id);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Gets a [`Future`] that completes when an event is available either via
@@ -358,7 +358,7 @@ impl ChainMonitor {
 		let mut ret = self.inner.load_existing_monitor({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
 		match ret {
 			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Returns the number of pending monitor operations queued for later execution.
@@ -410,7 +410,7 @@ impl SendOnlyMessageHandler for ChainMonitor {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(_) => Err(crate::LdkError::Unspecified),
 		}
 	}
 }
@@ -424,7 +424,7 @@ impl Watch for ChainMonitor {
 		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::watch_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
 		match ret {
 			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(_) => Err(crate::LdkError::Unspecified),
 		}
 	}
 	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {

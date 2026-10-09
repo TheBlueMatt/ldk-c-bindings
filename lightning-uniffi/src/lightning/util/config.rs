@@ -13,9 +13,15 @@
 ///
 /// `Default::default()` provides sane defaults.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ChannelHandshakeConfig {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::config::ChannelHandshakeConfig>,
+}
+impl core::fmt::Debug for ChannelHandshakeConfig {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ChannelHandshakeConfig {
@@ -62,7 +68,7 @@ impl ChannelHandshakeConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_minimum_depth(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.minimum_depth;
+		let inner_val = &(&*inner_lock).minimum_depth;
 		*inner_val
 	}
 	/// Confirmations we will wait for before considering the channel locked in.
@@ -103,7 +109,7 @@ impl ChannelHandshakeConfig {
 	/// can tweak config to ask for more security, not less.)
 	pub fn get_our_to_self_delay(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.our_to_self_delay;
+		let inner_val = &(&*inner_lock).our_to_self_delay;
 		*inner_val
 	}
 	/// Set to the number of blocks we require our counterparty to wait to claim their money (ie
@@ -133,7 +139,7 @@ impl ChannelHandshakeConfig {
 	/// required by the protocol.
 	pub fn get_our_htlc_minimum_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.our_htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).our_htlc_minimum_msat;
 		*inner_val
 	}
 	/// Set to the smallest value HTLC we will accept to process.
@@ -170,7 +176,7 @@ impl ChannelHandshakeConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_announced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> u8 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.announced_channel_max_inbound_htlc_value_in_flight_percentage;
+		let inner_val = &(&*inner_lock).announced_channel_max_inbound_htlc_value_in_flight_percentage;
 		*inner_val
 	}
 	/// Sets the maximum percentage of the total channel value that can be allocated to inbound
@@ -222,7 +228,7 @@ impl ChannelHandshakeConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> u8 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
+		let inner_val = &(&*inner_lock).unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
 		*inner_val
 	}
 	/// Sets the maximum percentage of the total channel value that can be allocated to inbound
@@ -271,7 +277,7 @@ impl ChannelHandshakeConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_scid_privacy(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.negotiate_scid_privacy;
+		let inner_val = &(&*inner_lock).negotiate_scid_privacy;
 		*inner_val
 	}
 	/// If set, we attempt to negotiate the `scid_privacy` (referred to as `scid_alias` in the
@@ -307,7 +313,7 @@ impl ChannelHandshakeConfig {
 	/// Default value: `false`
 	pub fn get_announce_for_forwarding(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.announce_for_forwarding;
+		let inner_val = &(&*inner_lock).announce_for_forwarding;
 		*inner_val
 	}
 	/// Set to announce the channel publicly and notify all nodes that they can route via this
@@ -337,7 +343,7 @@ impl ChannelHandshakeConfig {
 	/// [`SignerProvider::get_shutdown_scriptpubkey`]: crate::sign::SignerProvider::get_shutdown_scriptpubkey
 	pub fn get_commit_upfront_shutdown_pubkey(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.commit_upfront_shutdown_pubkey;
+		let inner_val = &(&*inner_lock).commit_upfront_shutdown_pubkey;
 		*inner_val
 	}
 	/// When set, we commit to an upfront shutdown_pubkey at channel open. If our counterparty
@@ -377,7 +383,7 @@ impl ChannelHandshakeConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_their_channel_reserve_proportional_millionths(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.their_channel_reserve_proportional_millionths;
+		let inner_val = &(&*inner_lock).their_channel_reserve_proportional_millionths;
 		*inner_val
 	}
 	/// The Proportion of the channel value to configure as counterparty's channel reserve,
@@ -421,7 +427,7 @@ impl ChannelHandshakeConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_anchors_zero_fee_htlc_tx(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.negotiate_anchors_zero_fee_htlc_tx;
+		let inner_val = &(&*inner_lock).negotiate_anchors_zero_fee_htlc_tx;
 		*inner_val
 	}
 	/// If set, we attempt to negotiate the `anchors_zero_fee_htlc_tx` option for all future
@@ -463,7 +469,7 @@ impl ChannelHandshakeConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_negotiate_anchor_zero_fee_commitments(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.negotiate_anchor_zero_fee_commitments;
+		let inner_val = &(&*inner_lock).negotiate_anchor_zero_fee_commitments;
 		*inner_val
 	}
 	/// If set, we attempt to negotiate the `zero_fee_commitments` option for all future channels.
@@ -502,7 +508,7 @@ impl ChannelHandshakeConfig {
 	/// [`max_htlcs`]: crate::ln::chan_utils::max_htlcs
 	pub fn get_our_max_accepted_htlcs(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.our_max_accepted_htlcs;
+		let inner_val = &(&*inner_lock).our_max_accepted_htlcs;
 		*inner_val
 	}
 	/// The maximum number of HTLCs in-flight from our counterparty towards us at the same time.
@@ -542,9 +548,15 @@ impl ChannelHandshakeConfig {
 /// field documentation. Note that this may result in barely-usable channels, but since they
 /// are applied mostly only to incoming channels that's not much of a problem.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ChannelHandshakeLimits {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::config::ChannelHandshakeLimits>,
+}
+impl core::fmt::Debug for ChannelHandshakeLimits {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ChannelHandshakeLimits {
@@ -577,7 +589,7 @@ impl ChannelHandshakeLimits {
 	/// Minimum value: `1000` (Any values less will be treated as `1000` instead.)
 	pub fn get_min_funding_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.min_funding_satoshis;
+		let inner_val = &(&*inner_lock).min_funding_satoshis;
 		*inner_val
 	}
 	/// Minimum allowed satoshis when a channel is funded. This is supplied by the sender and so
@@ -596,7 +608,7 @@ impl ChannelHandshakeLimits {
 	/// Default value: `u64::max_value`
 	pub fn get_max_htlc_minimum_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).max_htlc_minimum_msat;
 		*inner_val
 	}
 	/// The remote node sets a limit on the minimum size of HTLCs we can send to them. This allows
@@ -612,7 +624,7 @@ impl ChannelHandshakeLimits {
 	/// Default value: `0`
 	pub fn get_min_max_htlc_value_in_flight_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.min_max_htlc_value_in_flight_msat;
+		let inner_val = &(&*inner_lock).min_max_htlc_value_in_flight_msat;
 		*inner_val
 	}
 	/// The remote node sets a limit on the maximum value of pending HTLCs to them at any given
@@ -629,7 +641,7 @@ impl ChannelHandshakeLimits {
 	/// Default value: `u64::max_value`.
 	pub fn get_max_channel_reserve_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_channel_reserve_satoshis;
+		let inner_val = &(&*inner_lock).max_channel_reserve_satoshis;
 		*inner_val
 	}
 	/// The remote node will require we keep a certain amount in direct payment to ourselves at all
@@ -646,7 +658,7 @@ impl ChannelHandshakeLimits {
 	/// Default value: `0`
 	pub fn get_min_max_accepted_htlcs(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.min_max_accepted_htlcs;
+		let inner_val = &(&*inner_lock).min_max_accepted_htlcs;
 		*inner_val
 	}
 	/// The remote node sets a limit on the maximum number of pending HTLCs to them at any given
@@ -664,7 +676,7 @@ impl ChannelHandshakeLimits {
 	/// Default value: `144`, or roughly one day and only applies to outbound channels
 	pub fn get_max_minimum_depth(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_minimum_depth;
+		let inner_val = &(&*inner_lock).max_minimum_depth;
 		*inner_val
 	}
 	/// Before a channel is usable the funding transaction will need to be confirmed by at least a
@@ -695,7 +707,7 @@ impl ChannelHandshakeLimits {
 	/// Default value: `true`
 	pub fn get_trust_own_funding_0conf(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.trust_own_funding_0conf;
+		let inner_val = &(&*inner_lock).trust_own_funding_0conf;
 		*inner_val
 	}
 	/// Whether we implicitly trust funding transactions generated by us for our own outbound
@@ -728,7 +740,7 @@ impl ChannelHandshakeLimits {
 	/// Default value: `true`
 	pub fn get_force_announced_channel_preference(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.force_announced_channel_preference;
+		let inner_val = &(&*inner_lock).force_announced_channel_preference;
 		*inner_val
 	}
 	/// Set to force an incoming channel to match our announced channel preference in
@@ -751,7 +763,7 @@ impl ChannelHandshakeLimits {
 	/// reduce the loss of having useless locked funds (if your peer accepts)
 	pub fn get_their_to_self_delay(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.their_to_self_delay;
+		let inner_val = &(&*inner_lock).their_to_self_delay;
 		*inner_val
 	}
 	/// Set to the amount of time we're willing to wait to claim money back to us.
@@ -821,19 +833,31 @@ pub fn max_dust_htlc_exposure_write(obj: crate::lightning::util::config::MaxDust
 
 /// Read a MaxDustHTLCExposure from a byte array, created by max_dust_htlc_exposure_write
 #[uniffi::export]
-pub fn max_dust_htlc_exposure_read(ser: Vec<u8>) -> Result<crate::lightning::util::config::MaxDustHTLCExposure, crate::LdkError> {
+pub fn max_dust_htlc_exposure_read(ser: Vec<u8>) -> Result<crate::lightning::util::config::MaxDustHTLCExposure, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::util::config::MaxDustHTLCExposure as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::util::config::MaxDustHTLCExposure::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
 /// Options which apply on a per-channel basis and may change at runtime or based on negotiation
 /// with our counterparty.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct ChannelConfig {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::config::ChannelConfig>,
+}
+impl core::fmt::Debug for ChannelConfig {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelConfig {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ChannelConfig {
@@ -860,10 +884,10 @@ impl ChannelConfig {
 	}
 	/// Read a ChannelConfig from a byte array, created by ChannelConfig::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::util::config::ChannelConfig as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelConfig { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Amount (in millionths of a satoshi) charged per satoshi for payments forwarded outbound
@@ -874,7 +898,7 @@ impl ChannelConfig {
 	/// Default value: `0`
 	pub fn get_forwarding_fee_proportional_millionths(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.forwarding_fee_proportional_millionths;
+		let inner_val = &(&*inner_lock).forwarding_fee_proportional_millionths;
 		*inner_val
 	}
 	/// Amount (in millionths of a satoshi) charged per satoshi for payments forwarded outbound
@@ -900,7 +924,7 @@ impl ChannelConfig {
 	/// [`forwarding_fee_proportional_millionths`]: ChannelConfig::forwarding_fee_proportional_millionths
 	pub fn get_forwarding_fee_base_msat(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.forwarding_fee_base_msat;
+		let inner_val = &(&*inner_lock).forwarding_fee_base_msat;
 		*inner_val
 	}
 	/// Amount (in milli-satoshi) charged for payments forwarded outbound over the channel, in
@@ -939,7 +963,7 @@ impl ChannelConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry_delta;
+		let inner_val = &(&*inner_lock).cltv_expiry_delta;
 		*inner_val
 	}
 	/// The difference in the CLTV value between incoming HTLCs and an outbound HTLC forwarded over
@@ -982,7 +1006,7 @@ impl ChannelConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_max_dust_htlc_exposure(&self) -> crate::lightning::util::config::MaxDustHTLCExposure {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_dust_htlc_exposure;
+		let inner_val = &(&*inner_lock).max_dust_htlc_exposure;
 		crate::lightning::util::config::MaxDustHTLCExposure::from_native(inner_val)
 	}
 	/// Limit our total exposure to potential loss to on-chain fees on close, including in-flight
@@ -1023,7 +1047,7 @@ impl ChannelConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_force_close_avoidance_max_fee_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.force_close_avoidance_max_fee_satoshis;
+		let inner_val = &(&*inner_lock).force_close_avoidance_max_fee_satoshis;
 		*inner_val
 	}
 	/// The additional fee we're willing to pay to avoid waiting for the counterparty's
@@ -1065,7 +1089,7 @@ impl ChannelConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_accept_underpaying_htlcs(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.accept_underpaying_htlcs;
+		let inner_val = &(&*inner_lock).accept_underpaying_htlcs;
 		*inner_val
 	}
 	/// If set, allows this channel's counterparty to skim an additional fee off this node's inbound
@@ -1130,7 +1154,7 @@ impl ChannelConfigUpdate {
 	/// [`ChannelConfig::forwarding_fee_proportional_millionths`].
 	pub fn get_forwarding_fee_proportional_millionths(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.forwarding_fee_proportional_millionths;
+		let inner_val = &(&*inner_lock).forwarding_fee_proportional_millionths;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Amount (in millionths of a satoshi) charged per satoshi for payments forwarded outbound over the channel. See
@@ -1142,7 +1166,7 @@ impl ChannelConfigUpdate {
 	/// [`ChannelConfig::forwarding_fee_base_msat`].
 	pub fn get_forwarding_fee_base_msat(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.forwarding_fee_base_msat;
+		let inner_val = &(&*inner_lock).forwarding_fee_base_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Amount (in milli-satoshi) charged for payments forwarded outbound over the channel. See
@@ -1154,7 +1178,7 @@ impl ChannelConfigUpdate {
 	/// config applies to. See [`ChannelConfig::cltv_expiry_delta`].
 	pub fn get_cltv_expiry_delta(&self) -> Option<u16> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry_delta;
+		let inner_val = &(&*inner_lock).cltv_expiry_delta;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The difference in the CLTV value between incoming HTLCs and an outbound HTLC forwarded over the channel this
@@ -1165,7 +1189,7 @@ impl ChannelConfigUpdate {
 	/// The total exposure we are willing to allow to dust HTLCs. See [`ChannelConfig::max_dust_htlc_exposure`].
 	pub fn get_max_dust_htlc_exposure_msat(&self) -> Option<crate::lightning::util::config::MaxDustHTLCExposure> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_dust_htlc_exposure_msat;
+		let inner_val = &(&*inner_lock).max_dust_htlc_exposure_msat;
 		inner_val.as_ref().map(|inner_val| crate::lightning::util::config::MaxDustHTLCExposure::from_native(inner_val))
 	}
 	/// The total exposure we are willing to allow to dust HTLCs. See [`ChannelConfig::max_dust_htlc_exposure`].
@@ -1176,7 +1200,7 @@ impl ChannelConfigUpdate {
 	/// funds. See [`ChannelConfig::force_close_avoidance_max_fee_satoshis`].
 	pub fn get_force_close_avoidance_max_fee_satoshis(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.force_close_avoidance_max_fee_satoshis;
+		let inner_val = &(&*inner_lock).force_close_avoidance_max_fee_satoshis;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The additional fee we're willing to pay to avoid waiting for the counterparty's `to_self_delay` to reclaim
@@ -1188,7 +1212,7 @@ impl ChannelConfigUpdate {
 	/// [`ChannelConfig::accept_underpaying_htlcs`].
 	pub fn get_accept_underpaying_htlcs(&self) -> Option<bool> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.accept_underpaying_htlcs;
+		let inner_val = &(&*inner_lock).accept_underpaying_htlcs;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// If set, allows this channel's counterparty to skim an additional fee off this node's inbound HTLCs. See
@@ -1359,9 +1383,15 @@ impl HTLCInterceptionFlags {
 /// `Default::default()` provides sane defaults for most configurations
 /// (but currently with zero relay fees!)
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct UserConfig {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::config::UserConfig>,
+}
+impl core::fmt::Debug for UserConfig {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl UserConfig {
@@ -1390,7 +1420,7 @@ impl UserConfig {
 	/// Channel handshake config that we propose to our counterparty.
 	pub fn get_channel_handshake_config(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_handshake_config;
+		let inner_val = &(&*inner_lock).channel_handshake_config;
 		std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Channel handshake config that we propose to our counterparty.
@@ -1400,7 +1430,7 @@ impl UserConfig {
 	/// Limits applied to our counterparty's proposed channel handshake config settings.
 	pub fn get_channel_handshake_limits(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_handshake_limits;
+		let inner_val = &(&*inner_lock).channel_handshake_limits;
 		std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeLimits { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Limits applied to our counterparty's proposed channel handshake config settings.
@@ -1410,7 +1440,7 @@ impl UserConfig {
 	/// Channel config which affects behavior during channel lifetime.
 	pub fn get_channel_config(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelConfig> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_config;
+		let inner_val = &(&*inner_lock).channel_config;
 		std::sync::Arc::new(crate::lightning::util::config::ChannelConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Channel config which affects behavior during channel lifetime.
@@ -1434,7 +1464,7 @@ impl UserConfig {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_accept_forwards_to_priv_channels(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.accept_forwards_to_priv_channels;
+		let inner_val = &(&*inner_lock).accept_forwards_to_priv_channels;
 		*inner_val
 	}
 	/// If this is set to `false`, we will reject any HTLCs which were to be forwarded over private
@@ -1460,7 +1490,7 @@ impl UserConfig {
 	/// Default value: `true`
 	pub fn get_accept_inbound_channels(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.accept_inbound_channels;
+		let inner_val = &(&*inner_lock).accept_inbound_channels;
 		*inner_val
 	}
 	/// If this is set to `false`, we do not accept inbound requests to open a new channel.
@@ -1485,7 +1515,7 @@ impl UserConfig {
 	/// [`Event::HTLCIntercepted`]: crate::events::Event::HTLCIntercepted
 	pub fn get_htlc_interception_flags(&self) -> u8 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_interception_flags;
+		let inner_val = &(&*inner_lock).htlc_interception_flags;
 		*inner_val
 	}
 	/// Flags consisting of OR'd values from [`HTLCInterceptionFlags`] which describe HTLCs
@@ -1520,7 +1550,7 @@ impl UserConfig {
 	/// [`ChannelManager::abandon_payment`]: crate::ln::channelmanager::ChannelManager::abandon_payment
 	pub fn get_manually_handle_bolt12_invoices(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.manually_handle_bolt12_invoices;
+		let inner_val = &(&*inner_lock).manually_handle_bolt12_invoices;
 		*inner_val
 	}
 	/// If this is set to `true`, the user needs to manually pay [`Bolt12Invoice`]s when received.
@@ -1544,7 +1574,7 @@ impl UserConfig {
 	/// Default value: `false`
 	pub fn get_enable_dual_funded_channels(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.enable_dual_funded_channels;
+		let inner_val = &(&*inner_lock).enable_dual_funded_channels;
 		*inner_val
 	}
 	/// If this is set to `true`, dual-funded channels will be enabled.
@@ -1565,7 +1595,7 @@ impl UserConfig {
 	/// Default value: `false`
 	pub fn get_enable_htlc_hold(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.enable_htlc_hold;
+		let inner_val = &(&*inner_lock).enable_htlc_hold;
 		*inner_val
 	}
 	/// LDK supports a feature for always-online nodes such that these nodes can hold onto an HTLC
@@ -1596,7 +1626,7 @@ impl UserConfig {
 	/// [`StaticInvoice`]: crate::offers::static_invoice::StaticInvoice
 	pub fn get_hold_outbound_htlcs_at_next_hop(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.hold_outbound_htlcs_at_next_hop;
+		let inner_val = &(&*inner_lock).hold_outbound_htlcs_at_next_hop;
 		*inner_val
 	}
 	/// If this is set to true, then if we as an often-offline payer receive a [`StaticInvoice`] to
@@ -1628,7 +1658,7 @@ impl UserConfig {
 	/// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
 	pub fn get_reject_inbound_splices(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.reject_inbound_splices;
+		let inner_val = &(&*inner_lock).reject_inbound_splices;
 		*inner_val
 	}
 	/// If this is set to `true`, then inbound channel splice requests will be rejected. This
@@ -1677,7 +1707,7 @@ impl ChannelConfigOverrides {
 	/// Overrides for channel handshake parameters.
 	pub fn get_handshake_overrides(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfigUpdate>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.handshake_overrides;
+		let inner_val = &(&*inner_lock).handshake_overrides;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeConfigUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Overrides for channel handshake parameters.
@@ -1687,7 +1717,7 @@ impl ChannelConfigOverrides {
 	/// Overrides for channel update parameters.
 	pub fn get_update_overrides(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.update_overrides;
+		let inner_val = &(&*inner_lock).update_overrides;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::ChannelConfigUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Overrides for channel update parameters.
@@ -1732,7 +1762,7 @@ impl ChannelHandshakeConfigUpdate {
 	/// [`ChannelHandshakeConfig::announced_channel_max_inbound_htlc_value_in_flight_percentage`].
 	pub fn get_announced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> Option<u8> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.announced_channel_max_inbound_htlc_value_in_flight_percentage;
+		let inner_val = &(&*inner_lock).announced_channel_max_inbound_htlc_value_in_flight_percentage;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
@@ -1746,7 +1776,7 @@ impl ChannelHandshakeConfigUpdate {
 	/// [`ChannelHandshakeConfig::unannounced_channel_max_inbound_htlc_value_in_flight_percentage`].
 	pub fn get_unannounced_channel_max_inbound_htlc_value_in_flight_percentage(&self) -> Option<u8> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
+		let inner_val = &(&*inner_lock).unannounced_channel_max_inbound_htlc_value_in_flight_percentage;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Overrides the maximum percentage of the total channel value that can be allocated to inbound
@@ -1758,7 +1788,7 @@ impl ChannelHandshakeConfigUpdate {
 	/// Overrides the smallest value HTLC we will accept to process. See [`ChannelHandshakeConfig::our_htlc_minimum_msat`].
 	pub fn get_htlc_minimum_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).htlc_minimum_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Overrides the smallest value HTLC we will accept to process. See [`ChannelHandshakeConfig::our_htlc_minimum_msat`].
@@ -1769,7 +1799,7 @@ impl ChannelHandshakeConfigUpdate {
 	/// [`ChannelHandshakeConfig::minimum_depth`].
 	pub fn get_minimum_depth(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.minimum_depth;
+		let inner_val = &(&*inner_lock).minimum_depth;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Overrides confirmations we will wait for before considering the channel locked in. See
@@ -1781,7 +1811,7 @@ impl ChannelHandshakeConfigUpdate {
 	/// [`ChannelHandshakeConfig::our_to_self_delay`].
 	pub fn get_to_self_delay(&self) -> Option<u16> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.to_self_delay;
+		let inner_val = &(&*inner_lock).to_self_delay;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Overrides the number of blocks we require our counterparty to wait to claim their money. See
@@ -1793,7 +1823,7 @@ impl ChannelHandshakeConfigUpdate {
 	/// [`ChannelHandshakeConfig::our_max_accepted_htlcs`].
 	pub fn get_max_accepted_htlcs(&self) -> Option<u16> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.max_accepted_htlcs;
+		let inner_val = &(&*inner_lock).max_accepted_htlcs;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The maximum number of HTLCs in-flight from our counterparty towards us at the same time. See
@@ -1805,7 +1835,7 @@ impl ChannelHandshakeConfigUpdate {
 	/// [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`].
 	pub fn get_channel_reserve_proportional_millionths(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_reserve_proportional_millionths;
+		let inner_val = &(&*inner_lock).channel_reserve_proportional_millionths;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The Proportion of the channel value to configure as counterparty's channel reserve. See

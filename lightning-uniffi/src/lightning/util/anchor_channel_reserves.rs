@@ -30,9 +30,21 @@
 
 /// Parameters defining the context around the anchor channel reserve requirement calculation.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct AnchorChannelReserveContext {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::anchor_channel_reserves::AnchorChannelReserveContext>,
+}
+impl core::fmt::Debug for AnchorChannelReserveContext {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for AnchorChannelReserveContext {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl AnchorChannelReserveContext {
@@ -54,7 +66,7 @@ impl AnchorChannelReserveContext {
 	/// sufficient to provide fees for all required transactions.
 	pub fn get_upper_bound_fee_rate(&self) -> bitcoin::FeeRate {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.upper_bound_fee_rate;
+		let inner_val = &(&*inner_lock).upper_bound_fee_rate;
 		Clone::clone(inner_val)
 	}
 	/// An upper bound fee rate estimate used to calculate the anchor channel reserve that is
@@ -75,7 +87,7 @@ impl AnchorChannelReserveContext {
 	/// [ChannelHandshakeConfig::our_max_accepted_htlcs]: crate::util::config::ChannelHandshakeConfig::our_max_accepted_htlcs
 	pub fn get_expected_accepted_htlcs(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.expected_accepted_htlcs;
+		let inner_val = &(&*inner_lock).expected_accepted_htlcs;
 		*inner_val
 	}
 	/// The expected number of accepted in-flight HTLCs per channel.
@@ -96,7 +108,7 @@ impl AnchorChannelReserveContext {
 	/// outputs, or Segwit P2WPKH outputs otherwise.
 	pub fn get_taproot_wallet(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.taproot_wallet;
+		let inner_val = &(&*inner_lock).taproot_wallet;
 		*inner_val
 	}
 	/// Whether the wallet handling anchor channel reserves creates Taproot P2TR outputs for any new

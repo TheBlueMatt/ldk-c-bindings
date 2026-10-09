@@ -85,19 +85,31 @@ pub fn funding_info_write(obj: crate::lightning::events::FundingInfo) -> Vec<u8>
 
 /// Read a FundingInfo from a byte array, created by funding_info_write
 #[uniffi::export]
-pub fn funding_info_read(ser: Vec<u8>) -> Result<crate::lightning::events::FundingInfo, crate::LdkError> {
+pub fn funding_info_read(ser: Vec<u8>) -> Result<crate::lightning::events::FundingInfo, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::FundingInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::events::FundingInfo::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
 /// The funding contribution from a failed splice negotiation round, see
 /// [`Event::SpliceNegotiationFailed`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct FailedSpliceContribution {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::events::FailedSpliceContribution>,
+}
+impl core::fmt::Debug for FailedSpliceContribution {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for FailedSpliceContribution {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl FailedSpliceContribution {
@@ -250,10 +262,10 @@ pub fn negotiation_failure_reason_write(obj: crate::lightning::events::Negotiati
 /// Read a NegotiationFailureReason from a byte array, created by negotiation_failure_reason_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn negotiation_failure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::NegotiationFailureReason>, crate::LdkError> {
+pub fn negotiation_failure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::NegotiationFailureReason>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::NegotiationFailureReason as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::events::NegotiationFailureReason::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -402,10 +414,10 @@ pub fn payment_purpose_write(obj: crate::lightning::events::PaymentPurpose) -> V
 
 /// Read a PaymentPurpose from a byte array, created by payment_purpose_write
 #[uniffi::export]
-pub fn payment_purpose_read(ser: Vec<u8>) -> Result<crate::lightning::events::PaymentPurpose, crate::LdkError> {
+pub fn payment_purpose_read(ser: Vec<u8>) -> Result<crate::lightning::events::PaymentPurpose, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::PaymentPurpose as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::events::PaymentPurpose::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -419,9 +431,21 @@ pub fn payment_purpose_preimage(this: crate::lightning::events::PaymentPurpose) 
 
 /// Information about an HTLC that is part of a payment that can be claimed.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct ClaimedHTLC {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::events::ClaimedHTLC>,
+}
+impl core::fmt::Debug for ClaimedHTLC {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ClaimedHTLC {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ClaimedHTLC {
@@ -443,10 +467,10 @@ impl ClaimedHTLC {
 	}
 	/// Read a ClaimedHTLC from a byte array, created by ClaimedHTLC::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::events::ClaimedHTLC as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ClaimedHTLC { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The counterparty of the channel.
@@ -455,7 +479,7 @@ impl ClaimedHTLC {
 	/// `Some` otherwise.
 	pub fn get_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.counterparty_node_id;
+		let inner_val = &(&*inner_lock).counterparty_node_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The counterparty of the channel.
@@ -468,7 +492,7 @@ impl ClaimedHTLC {
 	/// The `channel_id` of the channel over which the HTLC was received.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The `channel_id` of the channel over which the HTLC was received.
@@ -487,7 +511,7 @@ impl ClaimedHTLC {
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
 	pub fn get_user_channel_id(&self) -> u128 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.user_channel_id;
+		let inner_val = &(&*inner_lock).user_channel_id;
 		*inner_val
 	}
 	/// The `user_channel_id` of the channel over which the HTLC was received. This is the value
@@ -506,7 +530,7 @@ impl ClaimedHTLC {
 	/// The block height at which this HTLC expires.
 	pub fn get_cltv_expiry(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry;
+		let inner_val = &(&*inner_lock).cltv_expiry;
 		*inner_val
 	}
 	/// The block height at which this HTLC expires.
@@ -516,7 +540,7 @@ impl ClaimedHTLC {
 	/// The amount (in msats) of this part of an MPP.
 	pub fn get_value_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.value_msat;
+		let inner_val = &(&*inner_lock).value_msat;
 		*inner_val
 	}
 	/// The amount (in msats) of this part of an MPP.
@@ -529,7 +553,7 @@ impl ClaimedHTLC {
 	/// 0.0.119.
 	pub fn get_counterparty_skimmed_fee_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.counterparty_skimmed_fee_msat;
+		let inner_val = &(&*inner_lock).counterparty_skimmed_fee_msat;
 		*inner_val
 	}
 	/// The extra fee our counterparty skimmed off the top of this HTLC, if any.
@@ -600,10 +624,10 @@ pub fn path_failure_write(obj: crate::lightning::events::PathFailure) -> Vec<u8>
 /// Read a PathFailure from a byte array, created by path_failure_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn path_failure_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::PathFailure>, crate::LdkError> {
+pub fn path_failure_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::PathFailure>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::PathFailure as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::events::PathFailure::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -807,10 +831,10 @@ pub fn closure_reason_write(obj: crate::lightning::events::ClosureReason) -> Vec
 /// Read a ClosureReason from a byte array, created by closure_reason_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn closure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::ClosureReason>, crate::LdkError> {
+pub fn closure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::ClosureReason>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::ClosureReason as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::events::ClosureReason::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -927,10 +951,10 @@ pub fn htlc_handling_failure_type_write(obj: crate::lightning::events::HTLCHandl
 /// Read a HTLCHandlingFailureType from a byte array, created by htlc_handling_failure_type_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn htlc_handling_failure_type_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::HTLCHandlingFailureType>, crate::LdkError> {
+pub fn htlc_handling_failure_type_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::HTLCHandlingFailureType>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::HTLCHandlingFailureType as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::events::HTLCHandlingFailureType::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -976,10 +1000,10 @@ pub fn htlc_handling_failure_reason_write(obj: crate::lightning::events::HTLCHan
 
 /// Read a HTLCHandlingFailureReason from a byte array, created by htlc_handling_failure_reason_write
 #[uniffi::export]
-pub fn htlc_handling_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::events::HTLCHandlingFailureReason, crate::LdkError> {
+pub fn htlc_handling_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::events::HTLCHandlingFailureReason, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::HTLCHandlingFailureReason as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::events::HTLCHandlingFailureReason::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -1091,10 +1115,10 @@ pub fn payment_failure_reason_write(obj: crate::lightning::events::PaymentFailur
 /// Read a PaymentFailureReason from a byte array, created by payment_failure_reason_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn payment_failure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::PaymentFailureReason>, crate::LdkError> {
+pub fn payment_failure_reason_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::PaymentFailureReason>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::PaymentFailureReason as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::events::PaymentFailureReason::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -1132,9 +1156,21 @@ impl InboundChannelFunds {
 
 /// Identifies the channel and specific HTLC for the inbound edge of a forwarded payment.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct InboundHTLCLocator {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::events::InboundHTLCLocator>,
+}
+impl core::fmt::Debug for InboundHTLCLocator {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for InboundHTLCLocator {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl InboundHTLCLocator {
@@ -1155,16 +1191,16 @@ impl InboundHTLCLocator {
 	}
 	/// Read a InboundHTLCLocator from a byte array, created by InboundHTLCLocator::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::events::InboundHTLCLocator as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(InboundHTLCLocator { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The channel that the HTLC was received on.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The channel that the HTLC was received on.
@@ -1176,7 +1212,7 @@ impl InboundHTLCLocator {
 	/// This is only `None` for events serialized by versions prior to 0.3.
 	pub fn get_htlc_id(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_id;
+		let inner_val = &(&*inner_lock).htlc_id;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The HTLC ID within the channel `channel_id`.
@@ -1188,7 +1224,7 @@ impl InboundHTLCLocator {
 	/// The amount, in milli-satoshis, of the HTLC that was received, if known.
 	pub fn get_amount_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.amount_msat;
+		let inner_val = &(&*inner_lock).amount_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The amount, in milli-satoshis, of the HTLC that was received, if known.
@@ -1201,7 +1237,7 @@ impl InboundHTLCLocator {
 	/// be `None` for events serialized by versions prior to 0.0.122.
 	pub fn get_user_channel_id(&self) -> Option<u128> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.user_channel_id;
+		let inner_val = &(&*inner_lock).user_channel_id;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The `user_channel_id` for `channel_id`.
@@ -1217,7 +1253,7 @@ impl InboundHTLCLocator {
 	/// prior to 0.1.
 	pub fn get_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.node_id;
+		let inner_val = &(&*inner_lock).node_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The public key identity of the node that the HTLC was received from.
@@ -1231,9 +1267,21 @@ impl InboundHTLCLocator {
 
 /// Identifies the channel and HTLC for the outbound edge of a forwarded payment.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct OutboundHTLCLocator {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::events::OutboundHTLCLocator>,
+}
+impl core::fmt::Debug for OutboundHTLCLocator {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for OutboundHTLCLocator {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl OutboundHTLCLocator {
@@ -1253,16 +1301,16 @@ impl OutboundHTLCLocator {
 	}
 	/// Read a OutboundHTLCLocator from a byte array, created by OutboundHTLCLocator::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::events::OutboundHTLCLocator as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OutboundHTLCLocator { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The channel that the HTLC was sent on.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The channel that the HTLC was sent on.
@@ -1272,7 +1320,7 @@ impl OutboundHTLCLocator {
 	/// The amount, in milli-satoshis, of the HTLC that was sent, if known.
 	pub fn get_amount_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.amount_msat;
+		let inner_val = &(&*inner_lock).amount_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The amount, in milli-satoshis, of the HTLC that was sent, if known.
@@ -1285,7 +1333,7 @@ impl OutboundHTLCLocator {
 	/// be `None` for events serialized by versions prior to 0.0.122.
 	pub fn get_user_channel_id(&self) -> Option<u128> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.user_channel_id;
+		let inner_val = &(&*inner_lock).user_channel_id;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The `user_channel_id` for `channel_id`.
@@ -1300,7 +1348,7 @@ impl OutboundHTLCLocator {
 	/// This is only `None` for events serialized by versions prior to 0.1.
 	pub fn get_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.node_id;
+		let inner_val = &(&*inner_lock).node_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The public key identity of the node that the HTLC was sent to.
@@ -1825,23 +1873,23 @@ impl Event {
 		}
 	}
 	#[allow(unused)]
-	pub(crate) fn into_native(self) -> Result<lightning::events::Event, crate::LdkError> {
+	pub(crate) fn into_native(self) -> lightning::events::Event {
 		match self {
-			Event::FundingGenerationReady { temporary_channel_id, counterparty_node_id, channel_value_satoshis, output_script, user_channel_id, } => Ok(lightning::events::Event::FundingGenerationReady {
+			Event::FundingGenerationReady { temporary_channel_id, counterparty_node_id, channel_value_satoshis, output_script, user_channel_id, } => lightning::events::Event::FundingGenerationReady {
 				temporary_channel_id: { let inner_lock = temporary_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				counterparty_node_id: counterparty_node_id,
 				channel_value_satoshis: channel_value_satoshis,
 				output_script: output_script,
 				user_channel_id: user_channel_id,
-			}),
-			Event::FundingTxBroadcastSafe { channel_id, user_channel_id, funding_txo, counterparty_node_id, former_temporary_channel_id, } => Ok(lightning::events::Event::FundingTxBroadcastSafe {
+			},
+			Event::FundingTxBroadcastSafe { channel_id, user_channel_id, funding_txo, counterparty_node_id, former_temporary_channel_id, } => lightning::events::Event::FundingTxBroadcastSafe {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				funding_txo: funding_txo,
 				counterparty_node_id: counterparty_node_id,
 				former_temporary_channel_id: { let inner_lock = former_temporary_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			}),
-			Event::PaymentClaimable { receiver_node_id, payment_hash, onion_fields, amount_msat, counterparty_skimmed_fee_msat, purpose, receiving_channel_ids, claim_deadline, payment_id, } => Ok(lightning::events::Event::PaymentClaimable {
+			},
+			Event::PaymentClaimable { receiver_node_id, payment_hash, onion_fields, amount_msat, counterparty_skimmed_fee_msat, purpose, receiving_channel_ids, claim_deadline, payment_id, } => lightning::events::Event::PaymentClaimable {
 				receiver_node_id: receiver_node_id.map(|inner_arg| inner_arg),
 				payment_hash: payment_hash,
 				onion_fields: onion_fields.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
@@ -1851,8 +1899,8 @@ impl Event {
 				receiving_channel_ids: receiving_channel_ids.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.b.map(|inner_arg| inner_arg)) }).collect(),
 				claim_deadline: claim_deadline.map(|inner_arg| inner_arg),
 				payment_id: payment_id.map(|inner_arg| inner_arg),
-			}),
-			Event::PaymentClaimed { receiver_node_id, payment_hash, amount_msat, purpose, htlcs, sender_intended_total_msat, onion_fields, payment_id, } => Ok(lightning::events::Event::PaymentClaimed {
+			},
+			Event::PaymentClaimed { receiver_node_id, payment_hash, amount_msat, purpose, htlcs, sender_intended_total_msat, onion_fields, payment_id, } => lightning::events::Event::PaymentClaimed {
 				receiver_node_id: receiver_node_id.map(|inner_arg| inner_arg),
 				payment_hash: payment_hash,
 				amount_msat: amount_msat,
@@ -1861,37 +1909,37 @@ impl Event {
 				sender_intended_total_msat: sender_intended_total_msat.map(|inner_arg| inner_arg),
 				onion_fields: onion_fields.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				payment_id: payment_id.map(|inner_arg| inner_arg),
-			}),
-			Event::ConnectionNeeded { node_id, addresses, } => Ok(lightning::events::Event::ConnectionNeeded {
+			},
+			Event::ConnectionNeeded { node_id, addresses, } => lightning::events::Event::ConnectionNeeded {
 				node_id: node_id,
-				addresses: addresses.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?,
-			}),
-			Event::InvoiceReceived { payment_id, invoice, context, responder, } => Ok(lightning::events::Event::InvoiceReceived {
+				addresses: addresses.into_iter().map(|inner_arg| inner_arg.into_native()).collect(),
+			},
+			Event::InvoiceReceived { payment_id, invoice, context, responder, } => lightning::events::Event::InvoiceReceived {
 				payment_id: payment_id,
 				invoice: { let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				context: context.map(|inner_arg| inner_arg.into_native()),
 				responder: responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			}),
-			Event::PaymentSent { payment_id, payment_preimage, payment_hash, amount_msat, fee_paid_msat, bolt12_invoice, } => Ok(lightning::events::Event::PaymentSent {
+			},
+			Event::PaymentSent { payment_id, payment_preimage, payment_hash, amount_msat, fee_paid_msat, bolt12_invoice, } => lightning::events::Event::PaymentSent {
 				payment_id: payment_id.map(|inner_arg| inner_arg),
 				payment_preimage: payment_preimage,
 				payment_hash: payment_hash,
 				amount_msat: amount_msat.map(|inner_arg| inner_arg),
 				fee_paid_msat: fee_paid_msat.map(|inner_arg| inner_arg),
 				bolt12_invoice: bolt12_invoice.map(|inner_arg| inner_arg.into_native()),
-			}),
-			Event::PaymentFailed { payment_id, payment_hash, reason, } => Ok(lightning::events::Event::PaymentFailed {
+			},
+			Event::PaymentFailed { payment_id, payment_hash, reason, } => lightning::events::Event::PaymentFailed {
 				payment_id: payment_id,
 				payment_hash: payment_hash.map(|inner_arg| inner_arg),
 				reason: reason.map(|inner_arg| inner_arg.into_native()),
-			}),
-			Event::PaymentPathSuccessful { payment_id, payment_hash, path, hold_times, } => Ok(lightning::events::Event::PaymentPathSuccessful {
+			},
+			Event::PaymentPathSuccessful { payment_id, payment_hash, path, hold_times, } => lightning::events::Event::PaymentPathSuccessful {
 				payment_id: payment_id,
 				payment_hash: payment_hash.map(|inner_arg| inner_arg),
 				path: { let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				hold_times: hold_times.into_iter().map(|inner_arg| inner_arg).collect(),
-			}),
-			Event::PaymentPathFailed { payment_id, payment_hash, payment_failed_permanently, failure, path, short_channel_id, hold_times, } => Ok(lightning::events::Event::PaymentPathFailed {
+			},
+			Event::PaymentPathFailed { payment_id, payment_hash, payment_failed_permanently, failure, path, short_channel_id, hold_times, } => lightning::events::Event::PaymentPathFailed {
 				payment_id: payment_id.map(|inner_arg| inner_arg),
 				payment_hash: payment_hash,
 				payment_failed_permanently: payment_failed_permanently,
@@ -1899,40 +1947,40 @@ impl Event {
 				path: { let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				short_channel_id: short_channel_id.map(|inner_arg| inner_arg),
 				hold_times: hold_times.into_iter().map(|inner_arg| inner_arg).collect(),
-			}),
-			Event::ProbeSuccessful { payment_id, payment_hash, path, } => Ok(lightning::events::Event::ProbeSuccessful {
+			},
+			Event::ProbeSuccessful { payment_id, payment_hash, path, } => lightning::events::Event::ProbeSuccessful {
 				payment_id: payment_id,
 				payment_hash: payment_hash,
 				path: { let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			}),
-			Event::ProbeFailed { payment_id, payment_hash, path, short_channel_id, } => Ok(lightning::events::Event::ProbeFailed {
+			},
+			Event::ProbeFailed { payment_id, payment_hash, path, short_channel_id, } => lightning::events::Event::ProbeFailed {
 				payment_id: payment_id,
 				payment_hash: payment_hash,
 				path: { let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				short_channel_id: short_channel_id.map(|inner_arg| inner_arg),
-			}),
-			Event::HTLCIntercepted { intercept_id, requested_next_hop_scid, payment_hash, inbound_amount_msat, expected_outbound_amount_msat, outgoing_htlc_expiry_block_height, } => Ok(lightning::events::Event::HTLCIntercepted {
+			},
+			Event::HTLCIntercepted { intercept_id, requested_next_hop_scid, payment_hash, inbound_amount_msat, expected_outbound_amount_msat, outgoing_htlc_expiry_block_height, } => lightning::events::Event::HTLCIntercepted {
 				intercept_id: intercept_id,
 				requested_next_hop_scid: requested_next_hop_scid,
 				payment_hash: payment_hash,
 				inbound_amount_msat: inbound_amount_msat,
 				expected_outbound_amount_msat: expected_outbound_amount_msat,
 				outgoing_htlc_expiry_block_height: outgoing_htlc_expiry_block_height.map(|inner_arg| inner_arg),
-			}),
-			Event::SpendableOutputs { outputs, channel_id, counterparty_node_id, } => Ok(lightning::events::Event::SpendableOutputs {
-				outputs: outputs.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?,
+			},
+			Event::SpendableOutputs { outputs, channel_id, counterparty_node_id, } => lightning::events::Event::SpendableOutputs {
+				outputs: outputs.into_iter().map(|inner_arg| inner_arg.into_native()).collect(),
 				channel_id: channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				counterparty_node_id: counterparty_node_id.map(|inner_arg| inner_arg),
-			}),
-			Event::PaymentForwarded { prev_htlcs, next_htlcs, total_fee_earned_msat, skimmed_fee_msat, claim_from_onchain_tx, outbound_amount_forwarded_msat, } => Ok(lightning::events::Event::PaymentForwarded {
+			},
+			Event::PaymentForwarded { prev_htlcs, next_htlcs, total_fee_earned_msat, skimmed_fee_msat, claim_from_onchain_tx, outbound_amount_forwarded_msat, } => lightning::events::Event::PaymentForwarded {
 				prev_htlcs: prev_htlcs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				next_htlcs: next_htlcs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				total_fee_earned_msat: total_fee_earned_msat.map(|inner_arg| inner_arg),
 				skimmed_fee_msat: skimmed_fee_msat.map(|inner_arg| inner_arg),
 				claim_from_onchain_tx: claim_from_onchain_tx,
 				outbound_amount_forwarded_msat: outbound_amount_forwarded_msat,
-			}),
-			Event::ChannelPending { channel_id, user_channel_id, former_temporary_channel_id, counterparty_node_id, funding_txo, channel_type, funding_redeem_script, } => Ok(lightning::events::Event::ChannelPending {
+			},
+			Event::ChannelPending { channel_id, user_channel_id, former_temporary_channel_id, counterparty_node_id, funding_txo, channel_type, funding_redeem_script, } => lightning::events::Event::ChannelPending {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				former_temporary_channel_id: former_temporary_channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
@@ -1940,15 +1988,15 @@ impl Event {
 				funding_txo: funding_txo,
 				channel_type: channel_type.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				funding_redeem_script: funding_redeem_script.map(|inner_arg| inner_arg),
-			}),
-			Event::ChannelReady { channel_id, user_channel_id, counterparty_node_id, funding_txo, channel_type, } => Ok(lightning::events::Event::ChannelReady {
+			},
+			Event::ChannelReady { channel_id, user_channel_id, counterparty_node_id, funding_txo, channel_type, } => lightning::events::Event::ChannelReady {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				counterparty_node_id: counterparty_node_id,
 				funding_txo: funding_txo.map(|inner_arg| inner_arg),
 				channel_type: { let inner_lock = channel_type.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			}),
-			Event::ChannelClosed { channel_id, user_channel_id, reason, counterparty_node_id, channel_capacity_sats, channel_funding_txo, last_local_balance_msat, } => Ok(lightning::events::Event::ChannelClosed {
+			},
+			Event::ChannelClosed { channel_id, user_channel_id, reason, counterparty_node_id, channel_capacity_sats, channel_funding_txo, last_local_balance_msat, } => lightning::events::Event::ChannelClosed {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				reason: reason.into_native(),
@@ -1956,27 +2004,27 @@ impl Event {
 				channel_capacity_sats: channel_capacity_sats.map(|inner_arg| inner_arg),
 				channel_funding_txo: channel_funding_txo.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				last_local_balance_msat: last_local_balance_msat.map(|inner_arg| inner_arg),
-			}),
-			Event::SpliceNegotiated { channel_id, user_channel_id, counterparty_node_id, new_funding_txo, channel_type, new_funding_redeem_script, } => Ok(lightning::events::Event::SpliceNegotiated {
+			},
+			Event::SpliceNegotiated { channel_id, user_channel_id, counterparty_node_id, new_funding_txo, channel_type, new_funding_redeem_script, } => lightning::events::Event::SpliceNegotiated {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				counterparty_node_id: counterparty_node_id,
 				new_funding_txo: new_funding_txo,
 				channel_type: { let inner_lock = channel_type.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				new_funding_redeem_script: new_funding_redeem_script,
-			}),
-			Event::SpliceNegotiationFailed { channel_id, user_channel_id, counterparty_node_id, reason, contribution, } => Ok(lightning::events::Event::SpliceNegotiationFailed {
+			},
+			Event::SpliceNegotiationFailed { channel_id, user_channel_id, counterparty_node_id, reason, contribution, } => lightning::events::Event::SpliceNegotiationFailed {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				user_channel_id: user_channel_id,
 				counterparty_node_id: counterparty_node_id,
 				reason: reason.into_native(),
 				contribution: contribution.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			}),
-			Event::DiscardFunding { channel_id, funding_info, } => Ok(lightning::events::Event::DiscardFunding {
+			},
+			Event::DiscardFunding { channel_id, funding_info, } => lightning::events::Event::DiscardFunding {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				funding_info: funding_info.into_native(),
-			}),
-			Event::OpenChannelRequest { temporary_channel_id, counterparty_node_id, funding_satoshis, channel_negotiation_type, channel_type, is_announced, params, } => Ok(lightning::events::Event::OpenChannelRequest {
+			},
+			Event::OpenChannelRequest { temporary_channel_id, counterparty_node_id, funding_satoshis, channel_negotiation_type, channel_type, is_announced, params, } => lightning::events::Event::OpenChannelRequest {
 				temporary_channel_id: { let inner_lock = temporary_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				counterparty_node_id: counterparty_node_id,
 				funding_satoshis: funding_satoshis,
@@ -1984,57 +2032,57 @@ impl Event {
 				channel_type: { let inner_lock = channel_type.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				is_announced: is_announced,
 				params: { let inner_lock = params.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			}),
-			Event::HTLCHandlingFailed { prev_channel_ids, failure_type, failure_reason, } => Ok(lightning::events::Event::HTLCHandlingFailed {
+			},
+			Event::HTLCHandlingFailed { prev_channel_ids, failure_type, failure_reason, } => lightning::events::Event::HTLCHandlingFailed {
 				prev_channel_ids: prev_channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 				failure_type: failure_type.into_native(),
 				failure_reason: failure_reason.map(|inner_arg| inner_arg.into_native()),
-			}),
-			Event::BumpTransaction(orig_a) => Ok(lightning::events::Event::BumpTransaction(orig_a.into_native())),
-			Event::OnionMessageIntercepted { prev_hop, next_hop, message, } => Ok(lightning::events::Event::OnionMessageIntercepted {
+			},
+			Event::BumpTransaction(orig_a) => lightning::events::Event::BumpTransaction(orig_a.into_native()),
+			Event::OnionMessageIntercepted { prev_hop, next_hop, message, } => lightning::events::Event::OnionMessageIntercepted {
 				prev_hop: prev_hop.map(|inner_arg| inner_arg),
 				next_hop: next_hop.into_native(),
 				message: { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			}),
-			Event::OnionMessagePeerConnected { peer_node_id, } => Ok(lightning::events::Event::OnionMessagePeerConnected {
+			},
+			Event::OnionMessagePeerConnected { peer_node_id, } => lightning::events::Event::OnionMessagePeerConnected {
 				peer_node_id: peer_node_id,
-			}),
-			Event::PersistStaticInvoice { invoice, invoice_request_path, invoice_slot, recipient_id, invoice_persisted_path, } => Ok(lightning::events::Event::PersistStaticInvoice {
+			},
+			Event::PersistStaticInvoice { invoice, invoice_request_path, invoice_slot, recipient_id, invoice_persisted_path, } => lightning::events::Event::PersistStaticInvoice {
 				invoice: { let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				invoice_request_path: { let inner_lock = invoice_request_path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				invoice_slot: invoice_slot,
 				recipient_id: recipient_id,
 				invoice_persisted_path: { let inner_lock = invoice_persisted_path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			}),
-			Event::StaticInvoiceRequested { recipient_id, invoice_slot, reply_path, invoice_request, } => Ok(lightning::events::Event::StaticInvoiceRequested {
+			},
+			Event::StaticInvoiceRequested { recipient_id, invoice_slot, reply_path, invoice_request, } => lightning::events::Event::StaticInvoiceRequested {
 				recipient_id: recipient_id,
 				invoice_slot: invoice_slot,
 				reply_path: { let inner_lock = reply_path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				invoice_request: { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-			}),
-			Event::FundingTransactionReadyForSigning { channel_id, counterparty_node_id, user_channel_id, unsigned_transaction, } => Ok(lightning::events::Event::FundingTransactionReadyForSigning {
+			},
+			Event::FundingTransactionReadyForSigning { channel_id, counterparty_node_id, user_channel_id, unsigned_transaction, } => lightning::events::Event::FundingTransactionReadyForSigning {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				counterparty_node_id: counterparty_node_id,
 				user_channel_id: user_channel_id,
 				unsigned_transaction: unsigned_transaction,
-			}),
+			},
 		}
 	}
 }
 
 /// Serialize the Event into a byte array which can be read by event_read
 #[uniffi::export]
-pub fn event_write(obj: crate::lightning::events::Event) -> Result<Vec<u8>, crate::LdkError> {
-	Ok(lightning::util::ser::Writeable::encode(&obj.into_native()?))
+pub fn event_write(obj: crate::lightning::events::Event) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
 /// Read a Event from a byte array, created by event_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn event_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::Event>, crate::LdkError> {
+pub fn event_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::Event>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::events::Event as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::events::Event::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -2091,20 +2139,36 @@ pub trait EventsProvider: Send + Sync {
 ///
 /// Depending on the type, LDK may ensure the event is persisted and will eventually be replayed.
 /// Please refer to the documentation of each [`Event`] variant for more details.
-#[derive(uniffi::Object)]
-pub struct ReplayEvent {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::events::ReplayEvent>,
+///
+/// (Natively a struct, mapped as a single-variant error enum - named after the struct, as is
+/// its variant - so that trait implementations can raise it.)
+#[derive(Clone, uniffi::Error)]
+pub enum ReplayEvent {
+	/// The ReplayEvent
+	ReplayEvent,
 }
-#[uniffi::export]
 impl ReplayEvent {
-	/// Constructs a new ReplayEvent given each field
-	#[uniffi::constructor]
-	pub fn new() -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::events::ReplayEvent(
-		)) }
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::events::ReplayEvent) -> Self {
+		let _ = native;
+		ReplayEvent::ReplayEvent
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::events::ReplayEvent {
+		lightning::events::ReplayEvent()
 	}
 }
+impl core::fmt::Display for ReplayEvent {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str("ReplayEvent")
+	}
+}
+impl core::fmt::Debug for ReplayEvent {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for ReplayEvent {}
 
 /// A trait implemented for objects handling events from [`EventsProvider`].
 ///
@@ -2116,7 +2180,7 @@ pub trait EventHandler: Send + Sync {
 	/// Handles the given [`Event`].
 	///
 	/// See [`EventsProvider`] for details that must be considered when implementing this method.
-	fn handle_event(&self, event: crate::lightning::events::Event) -> Result<(), crate::LdkError>;
+	fn handle_event(&self, event: crate::lightning::events::Event) -> Result<(), crate::lightning::events::ReplayEvent>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of EventHandler,
@@ -2145,7 +2209,7 @@ impl lightning::events::EventHandler for EventHandlerAdapterRef {
 		let mut ret = self.0.inner.handle_event(crate::lightning::events::Event::from_native(&event));
 		match ret {
 			Ok(res) => Ok(res),
-			Err(_) => Err(lightning::events::ReplayEvent()),
+			Err(e) => Err(e.into_native()),
 		}
 	}
 }
@@ -2154,7 +2218,7 @@ impl lightning::events::EventHandler for EventHandlerAdapter {
 		let mut ret = self.inner.handle_event(crate::lightning::events::Event::from_native(&event));
 		match ret {
 			Ok(res) => Ok(res),
-			Err(_) => Err(lightning::events::ReplayEvent()),
+			Err(e) => Err(e.into_native()),
 		}
 	}
 }

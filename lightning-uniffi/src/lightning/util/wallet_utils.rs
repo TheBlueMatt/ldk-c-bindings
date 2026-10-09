@@ -14,9 +14,26 @@
 ///
 /// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct Input {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::Input>,
+}
+impl core::fmt::Debug for Input {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Input {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Input {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Input {
@@ -32,7 +49,7 @@ impl Input {
 	/// The unique identifier of the input.
 	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outpoint;
+		let inner_val = &(&*inner_lock).outpoint;
 		Clone::clone(inner_val)
 	}
 	/// The unique identifier of the input.
@@ -42,7 +59,7 @@ impl Input {
 	/// The UTXO being spent by the input.
 	pub fn get_previous_utxo(&self) -> bitcoin::transaction::TxOut {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.previous_utxo;
+		let inner_val = &(&*inner_lock).previous_utxo;
 		Clone::clone(inner_val)
 	}
 	/// The UTXO being spent by the input.
@@ -57,7 +74,7 @@ impl Input {
 	/// [`TxIn::witness`]: bitcoin::TxIn::witness
 	pub fn get_satisfaction_weight(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.satisfaction_weight;
+		let inner_val = &(&*inner_lock).satisfaction_weight;
 		*inner_val
 	}
 	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and
@@ -74,9 +91,26 @@ impl Input {
 /// An unspent transaction output that is available to spend resulting from a successful
 /// [`CoinSelection`] attempt.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct Utxo {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::Utxo>,
+}
+impl core::fmt::Debug for Utxo {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Utxo {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Utxo {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Utxo {
@@ -96,16 +130,16 @@ impl Utxo {
 	}
 	/// Read a Utxo from a byte array, created by Utxo::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::util::wallet_utils::Utxo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Utxo { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The unique identifier of the output.
 	pub fn get_outpoint(&self) -> bitcoin::transaction::OutPoint {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outpoint;
+		let inner_val = &(&*inner_lock).outpoint;
 		Clone::clone(inner_val)
 	}
 	/// The unique identifier of the output.
@@ -115,7 +149,7 @@ impl Utxo {
 	/// The output to spend.
 	pub fn get_output(&self) -> bitcoin::transaction::TxOut {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.output;
+		let inner_val = &(&*inner_lock).output;
 		Clone::clone(inner_val)
 	}
 	/// The output to spend.
@@ -130,7 +164,7 @@ impl Utxo {
 	/// [`TxIn::witness`]: bitcoin::TxIn::witness
 	pub fn get_satisfaction_weight(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.satisfaction_weight;
+		let inner_val = &(&*inner_lock).satisfaction_weight;
 		*inner_val
 	}
 	/// The upper-bound weight consumed by the input's full [`TxIn::script_sig`] and [`TxIn::witness`], each
@@ -147,7 +181,7 @@ impl Utxo {
 	/// [`TxIn`]: bitcoin::TxIn
 	pub fn get_sequence(&self) -> bitcoin::Sequence {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.sequence;
+		let inner_val = &(&*inner_lock).sequence;
 		Clone::clone(inner_val)
 	}
 	/// The sequence number to use in the [`TxIn`] when spending the UTXO.
@@ -187,9 +221,26 @@ impl Utxo {
 /// Can be used as an input to contribute to a channel's funding transaction either when using the
 /// v2 channel establishment protocol or when splicing.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct ConfirmedUtxo {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::ConfirmedUtxo>,
+}
+impl core::fmt::Debug for ConfirmedUtxo {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ConfirmedUtxo {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for ConfirmedUtxo {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl ConfirmedUtxo {
@@ -199,10 +250,10 @@ impl ConfirmedUtxo {
 	}
 	/// Read a ConfirmedUtxo from a byte array, created by ConfirmedUtxo::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::util::wallet_utils::ConfirmedUtxo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ConfirmedUtxo { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Creates an input spending a P2WPKH output from the given `prevtx` at index `vout`.
@@ -219,7 +270,7 @@ impl ConfirmedUtxo {
 		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wpkh(prevtx, vout);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Creates an input spending a P2WSH output from the given `prevtx` at index `vout`.
@@ -238,7 +289,7 @@ impl ConfirmedUtxo {
 		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2wsh(prevtx, vout, witness_weight);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
@@ -260,7 +311,7 @@ impl ConfirmedUtxo {
 		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_key_spend(prevtx, vout);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Creates an input spending a P2TR output from the given `prevtx` at index `vout`.
@@ -282,7 +333,7 @@ impl ConfirmedUtxo {
 		let mut ret = <lightning::util::wallet_utils::ConfirmedUtxo>::new_p2tr_script_spend(prevtx, vout, witness_weight);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// The outpoint of the UTXO being spent.
@@ -330,9 +381,15 @@ impl ConfirmedUtxo {
 /// The result of a successful coin selection attempt for a transaction requiring additional UTXOs
 /// to cover its fees.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct CoinSelection {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::wallet_utils::CoinSelection>,
+}
+impl core::fmt::Debug for CoinSelection {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl CoinSelection {
@@ -348,7 +405,7 @@ impl CoinSelection {
 	/// requiring additional fees.
 	pub fn get_confirmed_utxos(&self) -> Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.confirmed_utxos;
+		let inner_val = &(&*inner_lock).confirmed_utxos;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::util::wallet_utils::ConfirmedUtxo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The set of UTXOs (with at least 1 confirmation) to spend and use within a transaction
@@ -362,7 +419,7 @@ impl CoinSelection {
 	/// not met. This implies no other party should be able to spend it except us.
 	pub fn get_change_output(&self) -> Option<bitcoin::transaction::TxOut> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.change_output;
+		let inner_val = &(&*inner_lock).change_output;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// An additional output tracking whether any change remained after coin selection. This output
@@ -509,14 +566,14 @@ impl CoinSelectionSourceSync for WalletSync {
 		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::select_confirmed_utxos(&*self.inner, claim_id.map(|inner_arg| inner_arg), must_spend.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &must_pay_to.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..], target_feerate_sat_per_1000_weight, max_tx_weight);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::util::wallet_utils::CoinSelection { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(_) => Err(crate::LdkError::Unspecified),
 		}
 	}
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::LdkError> {
 		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::sign_psbt(&*self.inner, psbt);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(_) => Err(crate::LdkError::Unspecified),
 		}
 	}
 }

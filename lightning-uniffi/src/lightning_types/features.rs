@@ -96,9 +96,31 @@
 
 /// Features used within an `init` message.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct InitFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::InitFeatures>,
+}
+impl core::fmt::Debug for InitFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for InitFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for InitFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for InitFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl InitFeatures {
@@ -108,10 +130,10 @@ impl InitFeatures {
 	}
 	/// Read a InitFeatures from a byte array, created by InitFeatures::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::features::InitFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(InitFeatures { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Create a blank Features with no features set
@@ -170,7 +192,7 @@ impl InitFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -185,7 +207,7 @@ impl InitFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -200,7 +222,7 @@ impl InitFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -215,7 +237,7 @@ impl InitFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Set this feature as optional.
@@ -996,9 +1018,31 @@ impl InitFeatures {
 
 /// Features used within a `node_announcement` message.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct NodeFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::NodeFeatures>,
+}
+impl core::fmt::Debug for NodeFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for NodeFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for NodeFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for NodeFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl NodeFeatures {
@@ -1008,10 +1052,10 @@ impl NodeFeatures {
 	}
 	/// Read a NodeFeatures from a byte array, created by NodeFeatures::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::features::NodeFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(NodeFeatures { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Create a blank Features with no features set
@@ -1070,7 +1114,7 @@ impl NodeFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -1085,7 +1129,7 @@ impl NodeFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -1100,7 +1144,7 @@ impl NodeFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -1115,7 +1159,7 @@ impl NodeFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Set this feature as optional.
@@ -1932,9 +1976,31 @@ impl NodeFeatures {
 
 /// Features used within a `channel_announcement` message.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct ChannelFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::ChannelFeatures>,
+}
+impl core::fmt::Debug for ChannelFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for ChannelFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for ChannelFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl ChannelFeatures {
@@ -1944,10 +2010,10 @@ impl ChannelFeatures {
 	}
 	/// Read a ChannelFeatures from a byte array, created by ChannelFeatures::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::features::ChannelFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelFeatures { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Create a blank Features with no features set
@@ -2006,7 +2072,7 @@ impl ChannelFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -2021,7 +2087,7 @@ impl ChannelFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2036,7 +2102,7 @@ impl ChannelFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2051,16 +2117,38 @@ impl ChannelFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 }
 
 /// Features used within an invoice.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct Bolt11InvoiceFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::Bolt11InvoiceFeatures>,
+}
+impl core::fmt::Debug for Bolt11InvoiceFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for Bolt11InvoiceFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt11InvoiceFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Bolt11InvoiceFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Bolt11InvoiceFeatures {
@@ -2070,10 +2158,10 @@ impl Bolt11InvoiceFeatures {
 	}
 	/// Read a Bolt11InvoiceFeatures from a byte array, created by Bolt11InvoiceFeatures::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::features::Bolt11InvoiceFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Getting a route for a keysend payment to a private node requires providing the payee's
@@ -2144,7 +2232,7 @@ impl Bolt11InvoiceFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -2159,7 +2247,7 @@ impl Bolt11InvoiceFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2174,7 +2262,7 @@ impl Bolt11InvoiceFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2189,7 +2277,7 @@ impl Bolt11InvoiceFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Set this feature as optional.
@@ -2346,9 +2434,31 @@ impl Bolt11InvoiceFeatures {
 
 /// Features used within an `offer`.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct OfferFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::OfferFeatures>,
+}
+impl core::fmt::Debug for OfferFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for OfferFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for OfferFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for OfferFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl OfferFeatures {
@@ -2408,7 +2518,7 @@ impl OfferFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -2423,7 +2533,7 @@ impl OfferFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2438,7 +2548,7 @@ impl OfferFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2453,16 +2563,38 @@ impl OfferFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 }
 
 /// Features used within an `invoice_request`.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct InvoiceRequestFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::InvoiceRequestFeatures>,
+}
+impl core::fmt::Debug for InvoiceRequestFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for InvoiceRequestFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for InvoiceRequestFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for InvoiceRequestFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl InvoiceRequestFeatures {
@@ -2522,7 +2654,7 @@ impl InvoiceRequestFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -2537,7 +2669,7 @@ impl InvoiceRequestFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2552,7 +2684,7 @@ impl InvoiceRequestFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2567,16 +2699,38 @@ impl InvoiceRequestFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 }
 
 /// Features used within an `invoice`.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct Bolt12InvoiceFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::Bolt12InvoiceFeatures>,
+}
+impl core::fmt::Debug for Bolt12InvoiceFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for Bolt12InvoiceFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt12InvoiceFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Bolt12InvoiceFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Bolt12InvoiceFeatures {
@@ -2586,10 +2740,10 @@ impl Bolt12InvoiceFeatures {
 	}
 	/// Read a Bolt12InvoiceFeatures from a byte array, created by Bolt12InvoiceFeatures::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::features::Bolt12InvoiceFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Bolt12InvoiceFeatures { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Create a blank Features with no features set
@@ -2648,7 +2802,7 @@ impl Bolt12InvoiceFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -2663,7 +2817,7 @@ impl Bolt12InvoiceFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2678,7 +2832,7 @@ impl Bolt12InvoiceFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2693,7 +2847,7 @@ impl Bolt12InvoiceFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Set this feature as optional.
@@ -2760,9 +2914,31 @@ impl Bolt12InvoiceFeatures {
 
 /// Features used within BOLT 4 encrypted_data_tlv and BOLT 12 blinded_payinfo
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct BlindedHopFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::BlindedHopFeatures>,
+}
+impl core::fmt::Debug for BlindedHopFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for BlindedHopFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for BlindedHopFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for BlindedHopFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl BlindedHopFeatures {
@@ -2772,10 +2948,10 @@ impl BlindedHopFeatures {
 	}
 	/// Read a BlindedHopFeatures from a byte array, created by BlindedHopFeatures::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::features::BlindedHopFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlindedHopFeatures { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Create a blank Features with no features set
@@ -2834,7 +3010,7 @@ impl BlindedHopFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -2849,7 +3025,7 @@ impl BlindedHopFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2864,7 +3040,7 @@ impl BlindedHopFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -2879,7 +3055,7 @@ impl BlindedHopFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 }
@@ -2895,9 +3071,31 @@ impl BlindedHopFeatures {
 /// This is serialized differently from other feature types - it is not prefixed by a length, and
 /// thus must only appear inside a TLV where its length is known in advance.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct ChannelTypeFeatures {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::features::ChannelTypeFeatures>,
+}
+impl core::fmt::Debug for ChannelTypeFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for ChannelTypeFeatures {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelTypeFeatures {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for ChannelTypeFeatures {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl ChannelTypeFeatures {
@@ -2907,10 +3105,10 @@ impl ChannelTypeFeatures {
 	}
 	/// Read a ChannelTypeFeatures from a byte array, created by ChannelTypeFeatures::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::features::ChannelTypeFeatures as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelTypeFeatures { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Constructs a ChannelTypeFeatures with only static_remotekey set
@@ -2987,7 +3185,7 @@ impl ChannelTypeFeatures {
 		let mut ret = this_lock.set_required_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional feature bit. Errors if `bit` is outside the feature range as defined
@@ -3002,7 +3200,7 @@ impl ChannelTypeFeatures {
 		let mut ret = this_lock.set_optional_feature_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets a required custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -3017,7 +3215,7 @@ impl ChannelTypeFeatures {
 		let mut ret = this_lock.set_required_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets an optional custom feature bit. Errors if `bit` is outside the custom range as defined
@@ -3032,7 +3230,7 @@ impl ChannelTypeFeatures {
 		let mut ret = this_lock.set_optional_custom_bit(bit as usize);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Set this feature as optional.

@@ -432,9 +432,26 @@ impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdap
 /// [`Refund`]: crate::offers::refund::Refund
 /// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct Bolt12Invoice {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice::Bolt12Invoice>,
+}
+impl core::fmt::Debug for Bolt12Invoice {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt12Invoice {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Bolt12Invoice {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Bolt12Invoice {
@@ -444,10 +461,10 @@ impl Bolt12Invoice {
 	}
 	/// Read a Bolt12Invoice from a byte array, created by Bolt12Invoice::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::invoice::Bolt12Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Bolt12Invoice { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Paths to the recipient originating from publicly reachable nodes, including information
@@ -713,10 +730,10 @@ impl Bolt12Invoice {
 		ret
 	}
 	/// Hash that was used for signing the invoice.
-	pub fn signable_hash(&self) -> Vec<u8> {
+	pub fn signable_hash(&self) -> crate::custom_types::Bytes32 {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.signable_hash();
-		ret.to_vec()
+		crate::custom_types::Bytes32(ret)
 	}
 	/// Returns the [`OfferId`] if this invoice corresponds to an [`Offer`].
 	///
@@ -735,7 +752,7 @@ impl Bolt12Invoice {
 		let mut ret = this_lock.verify_using_metadata(&*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Re-derives the payer's signing keypair for payer proof creation.
@@ -760,7 +777,7 @@ impl Bolt12Invoice {
 		let mut ret = this_lock.derive_payer_signing_keys(&*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Returns the [`TaggedHash`] of the invoice that was signed.

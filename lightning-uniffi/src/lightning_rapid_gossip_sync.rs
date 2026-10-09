@@ -58,21 +58,21 @@
 //! ```
 
 /// All-encompassing standard error type that processing can return
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum GraphSyncError {
 	/// Error trying to read the update data, typically due to an erroneous data length indication
 	/// that is greater than the actual amount of data provided
-	DecodeError(std::sync::Arc<crate::lightning::ln::msgs::DecodeError>),
+	DecodeError(crate::lightning::ln::msgs::DecodeError),
 	/// Error applying the patch to the network graph, usually the result of updates that are too
 	/// old or missing prerequisite data to the application of updates out of order
-	LightningError(std::sync::Arc<crate::lightning::ln::msgs::LightningError>),
+	LightningError(crate::lightning::ln::msgs::LightningError),
 }
 impl GraphSyncError {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning_rapid_gossip_sync::GraphSyncError) -> Self {
 		match native {
-			lightning_rapid_gossip_sync::GraphSyncError::DecodeError(orig_a, ..) => GraphSyncError::DecodeError(std::sync::Arc::new(crate::lightning::ln::msgs::DecodeError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning_rapid_gossip_sync::GraphSyncError::LightningError(orig_a, ..) => GraphSyncError::LightningError(std::sync::Arc::new(crate::lightning::ln::msgs::LightningError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_rapid_gossip_sync::GraphSyncError::DecodeError(orig_a, ..) => GraphSyncError::DecodeError(crate::lightning::ln::msgs::DecodeError::from_native(orig_a)),
+			lightning_rapid_gossip_sync::GraphSyncError::LightningError(orig_a, ..) => GraphSyncError::LightningError(crate::lightning::ln::msgs::LightningError::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of GraphSyncError are mapped"),
 		}
@@ -80,22 +80,42 @@ impl GraphSyncError {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning_rapid_gossip_sync::GraphSyncError {
 		match self {
-			GraphSyncError::DecodeError(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::DecodeError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			GraphSyncError::LightningError(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::LightningError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			GraphSyncError::DecodeError(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::DecodeError(orig_a.into_native()),
+			GraphSyncError::LightningError(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::LightningError(orig_a.into_native()),
 		}
 	}
+}
+impl core::fmt::Display for GraphSyncError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			GraphSyncError::DecodeError(..) => "DecodeError",
+			GraphSyncError::LightningError(..) => "LightningError",
+		})
+	}
+}
+impl core::fmt::Debug for GraphSyncError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for GraphSyncError {}
+
+/// Constructs a GraphSyncError from a IoError
+#[uniffi::export]
+pub fn graph_sync_error_from_io_error(value: crate::IoError) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
+	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from(<lightning::io::Error>::from(value.into_native())))
 }
 
 /// Constructs a GraphSyncError from a DecodeError
 #[uniffi::export]
-pub fn graph_sync_error_from_decode_error(value: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
-	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }))
+pub fn graph_sync_error_from_decode_error(value: crate::lightning::ln::msgs::DecodeError) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
+	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from(value.into_native()))
 }
 
 /// Constructs a GraphSyncError from a LightningError
 #[uniffi::export]
-pub fn graph_sync_error_from_lightning_error(value: std::sync::Arc<crate::lightning::ln::msgs::LightningError>) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
-	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }))
+pub fn graph_sync_error_from_lightning_error(value: crate::lightning::ln::msgs::LightningError) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
+	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from(value.into_native()))
 }
 
 /// The main Rapid Gossip Sync object.
@@ -127,11 +147,11 @@ impl RapidGossipSync {
 	///
 	/// `sync_path`: Path to the file where the gossip update data is located
 	///
-	pub fn sync_network_graph_with_file_path(&self, sync_path: String) -> Result<u32, crate::LdkError> {
+	pub fn sync_network_graph_with_file_path(&self, sync_path: String) -> Result<u32, crate::lightning_rapid_gossip_sync::GraphSyncError> {
 		let mut ret = self.inner.sync_network_graph_with_file_path(&sync_path);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&e)),
 		}
 	}
 	/// Update network graph from binary data.
@@ -142,11 +162,11 @@ impl RapidGossipSync {
 	/// the graph such that it leads to eventual OOM on the client.
 	///
 	/// `update_data`: `&[u8]` binary stream that comprises the update data
-	pub fn update_network_graph(&self, update_data: Vec<u8>) -> Result<u32, crate::LdkError> {
+	pub fn update_network_graph(&self, update_data: Vec<u8>) -> Result<u32, crate::lightning_rapid_gossip_sync::GraphSyncError> {
 		let mut ret = self.inner.update_network_graph(&update_data);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&e)),
 		}
 	}
 	/// Update network graph from binary data.
@@ -158,11 +178,11 @@ impl RapidGossipSync {
 	///
 	/// `update_data`: `&[u8]` binary stream that comprises the update data
 	/// `current_time_unix`: `Option<u64>` optional current timestamp to verify data age
-	pub fn update_network_graph_no_std(&self, update_data: Vec<u8>, current_time_unix: Option<u64>) -> Result<u32, crate::LdkError> {
+	pub fn update_network_graph_no_std(&self, update_data: Vec<u8>, current_time_unix: Option<u64>) -> Result<u32, crate::lightning_rapid_gossip_sync::GraphSyncError> {
 		let mut ret = self.inner.update_network_graph_no_std(&update_data, current_time_unix.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&e)),
 		}
 	}
 	/// Returns whether a rapid gossip sync has completed at least once.

@@ -115,16 +115,50 @@ pub fn dns_resolver_message_is_known_type(tlv_type: u64) -> bool {
 
 /// A message which is sent to a DNSSEC prover requesting a DNSSEC proof for the given name.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct DNSSECQuery {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::dns_resolution::DNSSECQuery>,
 }
+impl core::fmt::Debug for DNSSECQuery {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for DNSSECQuery {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for DNSSECQuery {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
+}
 
 /// A message which is sent in response to [`DNSSECQuery`] containing a DNSSEC proof.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct DNSSECProof {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::dns_resolution::DNSSECProof>,
+}
+impl core::fmt::Debug for DNSSECProof {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for DNSSECProof {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for DNSSECProof {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl DNSSECProof {
@@ -133,7 +167,7 @@ impl DNSSECProof {
 	/// [RFC 9102 DNSSEC AuthenticationChain]: https://www.rfc-editor.org/rfc/rfc9102.html#name-dnssec-authentication-chain
 	pub fn get_proof(&self) -> Vec<u8> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.proof;
+		let inner_val = &(&*inner_lock).proof;
 		inner_val.clone()
 	}
 	/// An [RFC 9102 DNSSEC AuthenticationChain] providing a DNSSEC proof.
@@ -157,9 +191,31 @@ impl DNSSECProof {
 ///
 /// [Homograph Attacks]: https://en.wikipedia.org/wiki/IDN_homograph_attack
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct HumanReadableName {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::dns_resolution::HumanReadableName>,
+}
+impl core::fmt::Debug for HumanReadableName {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for HumanReadableName {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for HumanReadableName {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for HumanReadableName {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl HumanReadableName {
@@ -169,15 +225,11 @@ impl HumanReadableName {
 	}
 	/// Read a HumanReadableName from a byte array, created by HumanReadableName::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::onion_message::dns_resolution::HumanReadableName as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HumanReadableName { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
-	}
-	/// Get the string representation of a HumanReadableName
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// Constructs a new [`HumanReadableName`] from the `user` and `domain` parts. See the
 	/// struct-level documentation for more on the requirements on each.
@@ -186,7 +238,7 @@ impl HumanReadableName {
 		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::new(&user, &domain);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Constructs a new [`HumanReadableName`] from the standard encoding - `user`@`domain`.
@@ -198,7 +250,7 @@ impl HumanReadableName {
 		let mut ret = <lightning::onion_message::dns_resolution::HumanReadableName>::from_encoded(&encoded);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Gets the `user` part of this Human Readable Name
@@ -280,7 +332,7 @@ impl OMNameResolver {
 		let mut ret = this_lock.resolve_name(payment_id, { let inner_lock = name.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }));
 		match ret {
 			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleDNSSECQueryDNSResolverContext { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(orig_b) }), } }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Handles a [`DNSSECProof`] message, attempting to verify it and match it against a pending

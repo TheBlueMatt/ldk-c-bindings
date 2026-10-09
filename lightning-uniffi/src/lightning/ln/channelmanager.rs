@@ -42,7 +42,7 @@ pub enum PendingHTLCRouting {
 		/// The onion shared secret we build with the node that forwarded us this trampoline
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
-		trampoline_shared_secret: Vec<u8>,
+		trampoline_shared_secret: crate::custom_types::Bytes32,
 		/// The onion which should be included in the forwarded HTLC, telling the next hop what to
 		/// do with the HTLC.
 		onion_packet: std::sync::Arc<crate::lightning::ln::msgs::TrampolineOnionPacket>,
@@ -80,11 +80,11 @@ pub enum PendingHTLCRouting {
 		/// If the onion had forwarding instructions to one of our phantom node SCIDs, this will
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
-		phantom_shared_secret: Option<Vec<u8>>,
+		phantom_shared_secret: Option<crate::custom_types::Bytes32>,
 		/// If the onion had trampoline forwarding instruction to our node.
 		///
 		/// (documentation truncated - see the rust-lightning documentation)
-		trampoline_shared_secret: Option<Vec<u8>>,
+		trampoline_shared_secret: Option<crate::custom_types::Bytes32>,
 		/// Custom TLVs which were set by the sender.
 		///
 		/// For HTLCs received by LDK, this will ultimately be exposed in
@@ -151,7 +151,7 @@ impl PendingHTLCRouting {
 				hold_htlc: hold_htlc.is_some(),
 			},
 			lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward { trampoline_shared_secret, onion_packet, node_id, blinded, incoming_cltv_expiry, .. } => PendingHTLCRouting::TrampolineForward {
-				trampoline_shared_secret: trampoline_shared_secret.to_vec(),
+				trampoline_shared_secret: crate::custom_types::Bytes32(*trampoline_shared_secret),
 				onion_packet: std::sync::Arc::new(crate::lightning::ln::msgs::TrampolineOnionPacket { inner: std::sync::RwLock::new(Clone::clone(onion_packet)) }),
 				node_id: Clone::clone(node_id),
 				blinded: blinded.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channelmanager::BlindedForward { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
@@ -162,8 +162,8 @@ impl PendingHTLCRouting {
 				payment_metadata: payment_metadata.as_ref().map(|inner_val| inner_val.clone()),
 				payment_context: payment_context.as_ref().map(|inner_val| crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)),
 				incoming_cltv_expiry: *incoming_cltv_expiry,
-				phantom_shared_secret: phantom_shared_secret.as_ref().map(|inner_val| inner_val.to_vec()),
-				trampoline_shared_secret: trampoline_shared_secret.as_ref().map(|inner_val| inner_val.to_vec()),
+				phantom_shared_secret: phantom_shared_secret.as_ref().map(|inner_val| crate::custom_types::Bytes32(*inner_val)),
+				trampoline_shared_secret: trampoline_shared_secret.as_ref().map(|inner_val| crate::custom_types::Bytes32(*inner_val)),
 				custom_tlvs: custom_tlvs.iter().map(|inner_val| crate::tuples::TupleU64Bytes { a: *(&(inner_val).0), b: (&(inner_val).1).clone(), }).collect(),
 				requires_blinded_error: *requires_blinded_error,
 			},
@@ -183,33 +183,33 @@ impl PendingHTLCRouting {
 		}
 	}
 	#[allow(unused)]
-	pub(crate) fn into_native(self) -> Result<lightning::ln::channelmanager::PendingHTLCRouting, crate::LdkError> {
+	pub(crate) fn into_native(self) -> lightning::ln::channelmanager::PendingHTLCRouting {
 		match self {
-			PendingHTLCRouting::Forward { onion_packet, short_channel_id, blinded, incoming_cltv_expiry, hold_htlc, } => Ok(lightning::ln::channelmanager::PendingHTLCRouting::Forward {
+			PendingHTLCRouting::Forward { onion_packet, short_channel_id, blinded, incoming_cltv_expiry, hold_htlc, } => lightning::ln::channelmanager::PendingHTLCRouting::Forward {
 				onion_packet: { let inner_lock = onion_packet.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				short_channel_id: short_channel_id,
 				blinded: blinded.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				incoming_cltv_expiry: incoming_cltv_expiry.map(|inner_arg| inner_arg),
 				hold_htlc: if hold_htlc { Some(()) } else { None },
-			}),
-			PendingHTLCRouting::TrampolineForward { trampoline_shared_secret, onion_packet, node_id, blinded, incoming_cltv_expiry, } => Ok(lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward {
-				trampoline_shared_secret: trampoline_shared_secret.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+			},
+			PendingHTLCRouting::TrampolineForward { trampoline_shared_secret, onion_packet, node_id, blinded, incoming_cltv_expiry, } => lightning::ln::channelmanager::PendingHTLCRouting::TrampolineForward {
+				trampoline_shared_secret: trampoline_shared_secret.0,
 				onion_packet: { let inner_lock = onion_packet.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				node_id: node_id,
 				blinded: blinded.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				incoming_cltv_expiry: incoming_cltv_expiry,
-			}),
-			PendingHTLCRouting::Receive { payment_data, payment_metadata, payment_context, incoming_cltv_expiry, phantom_shared_secret, trampoline_shared_secret, custom_tlvs, requires_blinded_error, } => Ok(lightning::ln::channelmanager::PendingHTLCRouting::Receive {
+			},
+			PendingHTLCRouting::Receive { payment_data, payment_metadata, payment_context, incoming_cltv_expiry, phantom_shared_secret, trampoline_shared_secret, custom_tlvs, requires_blinded_error, } => lightning::ln::channelmanager::PendingHTLCRouting::Receive {
 				payment_data: { let inner_lock = payment_data.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				payment_metadata: payment_metadata.map(|inner_arg| inner_arg),
 				payment_context: payment_context.map(|inner_arg| inner_arg.into_native()),
 				incoming_cltv_expiry: incoming_cltv_expiry,
-				phantom_shared_secret: phantom_shared_secret.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?) }).transpose()?,
-				trampoline_shared_secret: trampoline_shared_secret.map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?) }).transpose()?,
+				phantom_shared_secret: phantom_shared_secret.map(|inner_arg| inner_arg.0),
+				trampoline_shared_secret: trampoline_shared_secret.map(|inner_arg| inner_arg.0),
 				custom_tlvs: custom_tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect(),
 				requires_blinded_error: requires_blinded_error,
-			}),
-			PendingHTLCRouting::ReceiveKeysend { payment_data, payment_preimage, payment_metadata, incoming_cltv_expiry, custom_tlvs, requires_blinded_error, has_recipient_created_payment_secret, invoice_request, payment_context, } => Ok(lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend {
+			},
+			PendingHTLCRouting::ReceiveKeysend { payment_data, payment_preimage, payment_metadata, incoming_cltv_expiry, custom_tlvs, requires_blinded_error, has_recipient_created_payment_secret, invoice_request, payment_context, } => lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend {
 				payment_data: payment_data.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				payment_preimage: payment_preimage,
 				payment_metadata: payment_metadata.map(|inner_arg| inner_arg),
@@ -219,31 +219,48 @@ impl PendingHTLCRouting {
 				has_recipient_created_payment_secret: has_recipient_created_payment_secret,
 				invoice_request: invoice_request.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				payment_context: payment_context.map(|inner_arg| inner_arg.into_native()),
-			}),
+			},
 		}
 	}
 }
 
 /// Serialize the PendingHTLCRouting into a byte array which can be read by pending_htlc_routing_read
 #[uniffi::export]
-pub fn pending_htlc_routing_write(obj: crate::lightning::ln::channelmanager::PendingHTLCRouting) -> Result<Vec<u8>, crate::LdkError> {
-	Ok(lightning::util::ser::Writeable::encode(&obj.into_native()?))
+pub fn pending_htlc_routing_write(obj: crate::lightning::ln::channelmanager::PendingHTLCRouting) -> Vec<u8> {
+	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
 /// Read a PendingHTLCRouting from a byte array, created by pending_htlc_routing_write
 #[uniffi::export]
-pub fn pending_htlc_routing_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channelmanager::PendingHTLCRouting, crate::LdkError> {
+pub fn pending_htlc_routing_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channelmanager::PendingHTLCRouting, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::channelmanager::PendingHTLCRouting as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::ln::channelmanager::PendingHTLCRouting::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
 /// Information used to forward or fail this HTLC that is being forwarded within a blinded path.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct BlindedForward {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channelmanager::BlindedForward>,
+}
+impl core::fmt::Debug for BlindedForward {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for BlindedForward {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for BlindedForward {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl BlindedForward {
@@ -262,10 +279,10 @@ impl BlindedForward {
 	}
 	/// Read a BlindedForward from a byte array, created by BlindedForward::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channelmanager::BlindedForward as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlindedForward { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The `blinding_point` that was set in the inbound [`msgs::UpdateAddHTLC`], or in the inbound
@@ -273,7 +290,7 @@ impl BlindedForward {
 	/// [`msgs::UpdateAddHTLC::blinding_point`].
 	pub fn get_inbound_blinding_point(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.inbound_blinding_point;
+		let inner_val = &(&*inner_lock).inbound_blinding_point;
 		Clone::clone(inner_val)
 	}
 	/// The `blinding_point` that was set in the inbound [`msgs::UpdateAddHTLC`], or in the inbound
@@ -286,7 +303,7 @@ impl BlindedForward {
 	/// the introduction node.
 	pub fn get_failure(&self) -> crate::lightning::ln::channelmanager::BlindedFailure {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.failure;
+		let inner_val = &(&*inner_lock).failure;
 		crate::lightning::ln::channelmanager::BlindedFailure::from_native(inner_val)
 	}
 	/// If needed, this determines how this HTLC should be failed backwards, based on whether we are
@@ -301,7 +318,7 @@ impl BlindedForward {
 	/// [`BlindedPaymentPath`]: crate::blinded_path::payment::BlindedPaymentPath
 	pub fn get_next_blinding_override(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.next_blinding_override;
+		let inner_val = &(&*inner_lock).next_blinding_override;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// Overrides the next hop's [`msgs::UpdateAddHTLC::blinding_point`]. Set if this HTLC is being
@@ -325,17 +342,17 @@ pub struct PendingHTLCInfo {
 impl PendingHTLCInfo {
 	/// Constructs a new PendingHTLCInfo given each field
 	#[uniffi::constructor]
-	pub fn new(routing_arg: crate::lightning::ln::channelmanager::PendingHTLCRouting, incoming_shared_secret_arg: Vec<u8>, payment_hash_arg: lightning_types::payment::PaymentHash, incoming_amt_msat_arg: Option<u64>, outgoing_amt_msat_arg: u64, outgoing_cltv_value_arg: u32, skimmed_fee_msat_arg: Option<u64>, incoming_accountable_arg: bool) -> Result<Self, crate::LdkError> {
-		Ok(Self { inner: std::sync::RwLock::new(lightning::ln::channelmanager::PendingHTLCInfo {
-			routing: routing_arg.into_native()?,
-			incoming_shared_secret: incoming_shared_secret_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
+	pub fn new(routing_arg: crate::lightning::ln::channelmanager::PendingHTLCRouting, incoming_shared_secret_arg: crate::custom_types::Bytes32, payment_hash_arg: lightning_types::payment::PaymentHash, incoming_amt_msat_arg: Option<u64>, outgoing_amt_msat_arg: u64, outgoing_cltv_value_arg: u32, skimmed_fee_msat_arg: Option<u64>, incoming_accountable_arg: bool) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channelmanager::PendingHTLCInfo {
+			routing: routing_arg.into_native(),
+			incoming_shared_secret: incoming_shared_secret_arg.0,
 			payment_hash: payment_hash_arg,
 			incoming_amt_msat: incoming_amt_msat_arg.map(|inner_arg| inner_arg),
 			outgoing_amt_msat: outgoing_amt_msat_arg,
 			outgoing_cltv_value: outgoing_cltv_value_arg,
 			skimmed_fee_msat: skimmed_fee_msat_arg.map(|inner_arg| inner_arg),
 			incoming_accountable: incoming_accountable_arg,
-		}) })
+		}) }
 	}
 	/// Serialize the PendingHTLCInfo object into a byte array which can be read by PendingHTLCInfo::read
 	pub fn write(&self) -> Vec<u8> {
@@ -343,42 +360,40 @@ impl PendingHTLCInfo {
 	}
 	/// Read a PendingHTLCInfo from a byte array, created by PendingHTLCInfo::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channelmanager::PendingHTLCInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(PendingHTLCInfo { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Further routing details based on whether the HTLC is being forwarded or received.
 	pub fn get_routing(&self) -> crate::lightning::ln::channelmanager::PendingHTLCRouting {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.routing;
+		let inner_val = &(&*inner_lock).routing;
 		crate::lightning::ln::channelmanager::PendingHTLCRouting::from_native(inner_val)
 	}
 	/// Further routing details based on whether the HTLC is being forwarded or received.
-	pub fn set_routing(&self, val: crate::lightning::ln::channelmanager::PendingHTLCRouting) -> Result<(), crate::LdkError> {
-		self.inner.write().unwrap().routing = val.into_native()?;
-		Ok(())
+	pub fn set_routing(&self, val: crate::lightning::ln::channelmanager::PendingHTLCRouting) {
+		self.inner.write().unwrap().routing = val.into_native();
 	}
 	/// The onion shared secret we build with the sender used to decrypt the onion.
 	///
 	/// This is later used to encrypt failure packets in the event that the HTLC is failed.
-	pub fn get_incoming_shared_secret(&self) -> Vec<u8> {
+	pub fn get_incoming_shared_secret(&self) -> crate::custom_types::Bytes32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.incoming_shared_secret;
-		inner_val.to_vec()
+		let inner_val = &(&*inner_lock).incoming_shared_secret;
+		crate::custom_types::Bytes32(*inner_val)
 	}
 	/// The onion shared secret we build with the sender used to decrypt the onion.
 	///
 	/// This is later used to encrypt failure packets in the event that the HTLC is failed.
-	pub fn set_incoming_shared_secret(&self, val: Vec<u8>) -> Result<(), crate::LdkError> {
-		self.inner.write().unwrap().incoming_shared_secret = val.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?;
-		Ok(())
+	pub fn set_incoming_shared_secret(&self, val: crate::custom_types::Bytes32) {
+		self.inner.write().unwrap().incoming_shared_secret = val.0;
 	}
 	/// Hash of the payment preimage, to lock the payment until the receiver releases the preimage.
 	pub fn get_payment_hash(&self) -> lightning_types::payment::PaymentHash {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_hash;
+		let inner_val = &(&*inner_lock).payment_hash;
 		Clone::clone(inner_val)
 	}
 	/// Hash of the payment preimage, to lock the payment until the receiver releases the preimage.
@@ -391,7 +406,7 @@ impl PendingHTLCInfo {
 	/// versions.
 	pub fn get_incoming_amt_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.incoming_amt_msat;
+		let inner_val = &(&*inner_lock).incoming_amt_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// Amount received in the incoming HTLC.
@@ -414,7 +429,7 @@ impl PendingHTLCInfo {
 	/// [`Self::outgoing_amt_msat`].
 	pub fn get_outgoing_amt_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outgoing_amt_msat;
+		let inner_val = &(&*inner_lock).outgoing_amt_msat;
 		*inner_val
 	}
 	/// The amount the sender indicated should be forwarded on to the next hop or amount the sender
@@ -435,7 +450,7 @@ impl PendingHTLCInfo {
 	/// should have been set on the received HTLC for received payments).
 	pub fn get_outgoing_cltv_value(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outgoing_cltv_value;
+		let inner_val = &(&*inner_lock).outgoing_cltv_value;
 		*inner_val
 	}
 	/// The CLTV the sender has indicated we should set on the forwarded HTLC (or has indicated
@@ -454,7 +469,7 @@ impl PendingHTLCInfo {
 	/// shoulder them.
 	pub fn get_skimmed_fee_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.skimmed_fee_msat;
+		let inner_val = &(&*inner_lock).skimmed_fee_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The fee taken for this HTLC in addition to the standard protocol HTLC fees.
@@ -473,7 +488,7 @@ impl PendingHTLCInfo {
 	/// for the timely resolution of the received HTLC.
 	pub fn get_incoming_accountable(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.incoming_accountable;
+		let inner_val = &(&*inner_lock).incoming_accountable;
 		*inner_val
 	}
 	/// An experimental field indicating whether our node's reputation would be held accountable
@@ -522,10 +537,10 @@ pub fn blinded_failure_write(obj: crate::lightning::ln::channelmanager::BlindedF
 
 /// Read a BlindedFailure from a byte array, created by blinded_failure_write
 #[uniffi::export]
-pub fn blinded_failure_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channelmanager::BlindedFailure, crate::LdkError> {
+pub fn blinded_failure_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channelmanager::BlindedFailure, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::channelmanager::BlindedFailure as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::ln::channelmanager::BlindedFailure::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -557,7 +572,7 @@ impl OptionalBolt11PaymentParams {
 	/// A set of custom tlvs, user can send along the payment.
 	pub fn get_custom_tlvs(&self) -> std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.custom_tlvs;
+		let inner_val = &(&*inner_lock).custom_tlvs;
 		std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientCustomTlvs { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// A set of custom tlvs, user can send along the payment.
@@ -567,7 +582,7 @@ impl OptionalBolt11PaymentParams {
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
 	pub fn get_route_params_config(&self) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.route_params_config;
+		let inner_val = &(&*inner_lock).route_params_config;
 		std::sync::Arc::new(crate::lightning::routing::router::RouteParametersConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
@@ -582,7 +597,7 @@ impl OptionalBolt11PaymentParams {
 	/// [`Event::PaymentFailed`]).
 	pub fn get_retry_strategy(&self) -> crate::lightning::ln::outbound_payment::Retry {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.retry_strategy;
+		let inner_val = &(&*inner_lock).retry_strategy;
 		crate::lightning::ln::outbound_payment::Retry::from_native(inner_val)
 	}
 	/// The number of tries or time during which we'll retry this payment if some paths to the
@@ -609,7 +624,7 @@ impl OptionalBolt11PaymentParams {
 	/// [`Bolt11PaymentError::InvalidAmount`].
 	pub fn get_declared_total_mpp_value_msat_override(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.declared_total_mpp_value_msat_override;
+		let inner_val = &(&*inner_lock).declared_total_mpp_value_msat_override;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// If the payment being made from this node is part of a larger MPP payment from multiple
@@ -658,7 +673,7 @@ impl OptionalOfferPaymentParams {
 	/// [`InvoiceRequest::payer_note`].
 	pub fn get_payer_note(&self) -> Option<String> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payer_note;
+		let inner_val = &(&*inner_lock).payer_note;
 		inner_val.as_ref().map(|inner_val| inner_val.clone())
 	}
 	/// A note that is communicated to the recipient about this payment via
@@ -669,7 +684,7 @@ impl OptionalOfferPaymentParams {
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
 	pub fn get_route_params_config(&self) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.route_params_config;
+		let inner_val = &(&*inner_lock).route_params_config;
 		std::sync::Arc::new(crate::lightning::routing::router::RouteParametersConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
@@ -684,7 +699,7 @@ impl OptionalOfferPaymentParams {
 	/// [`Event::PaymentFailed`]).
 	pub fn get_retry_strategy(&self) -> crate::lightning::ln::outbound_payment::Retry {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.retry_strategy;
+		let inner_val = &(&*inner_lock).retry_strategy;
 		crate::lightning::ln::outbound_payment::Retry::from_native(inner_val)
 	}
 	/// The number of tries or time during which we'll retry this payment if some paths to the
@@ -883,11 +898,11 @@ impl ChannelManager {
 	/// Returns the new Channel's temporary `channel_id`. This ID will appear as
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn create_channel(&self, their_network_key: bitcoin::secp256k1::PublicKey, channel_value_satoshis: u64, push_msat: u64, user_channel_id: u128, temporary_channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, override_config: Option<std::sync::Arc<crate::lightning::util::config::UserConfig>>) -> Result<std::sync::Arc<crate::lightning::ln::types::ChannelId>, crate::LdkError> {
+	pub fn create_channel(&self, their_network_key: bitcoin::secp256k1::PublicKey, channel_value_satoshis: u64, push_msat: u64, user_channel_id: u128, temporary_channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, override_config: Option<std::sync::Arc<crate::lightning::util::config::UserConfig>>) -> Result<std::sync::Arc<crate::lightning::ln::types::ChannelId>, crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.create_channel(their_network_key, channel_value_satoshis, push_msat, user_channel_id, temporary_channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), override_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Creates a new outbound channel to the given remote node and with the given value.
@@ -900,11 +915,11 @@ impl ChannelManager {
 	/// Note that there is no guarantee that the counterparty accepts such a channel.
 	///
 	/// The zero-reserve feature is not allowed on legacy / anchorless channels.
-	pub fn create_channel_to_trusted_peer_0reserve(&self, their_network_key: bitcoin::secp256k1::PublicKey, channel_value_satoshis: u64, push_msat: u64, user_channel_id: u128, temporary_channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, override_config: Option<std::sync::Arc<crate::lightning::util::config::UserConfig>>) -> Result<std::sync::Arc<crate::lightning::ln::types::ChannelId>, crate::LdkError> {
+	pub fn create_channel_to_trusted_peer_0reserve(&self, their_network_key: bitcoin::secp256k1::PublicKey, channel_value_satoshis: u64, push_msat: u64, user_channel_id: u128, temporary_channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, override_config: Option<std::sync::Arc<crate::lightning::util::config::UserConfig>>) -> Result<std::sync::Arc<crate::lightning::ln::types::ChannelId>, crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.create_channel_to_trusted_peer_0reserve(their_network_key, channel_value_satoshis, push_msat, user_channel_id, temporary_channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), override_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Gets the list of open channels, in random order. See [`ChannelDetails`] field documentation for
@@ -963,11 +978,11 @@ impl ChannelManager {
 	/// [`ChannelCloseMinimum`]: crate::chain::chaininterface::ConfirmationTarget::ChannelCloseMinimum
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn close_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), crate::LdkError> {
+	pub fn close_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.close_channel(&*channel_id.inner.read().unwrap(), &counterparty_node_id);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Begins the process of closing a channel. After this call (plus some timeout), no new HTLCs
@@ -993,11 +1008,11 @@ impl ChannelManager {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn close_channel_with_feerate_and_script(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, target_feerate_sats_per_1000_weight: Option<u32>, shutdown_script: Option<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>>) -> Result<(), crate::LdkError> {
+	pub fn close_channel_with_feerate_and_script(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, target_feerate_sats_per_1000_weight: Option<u32>, shutdown_script: Option<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>>) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.close_channel_with_feerate_and_script(&*channel_id.inner.read().unwrap(), &counterparty_node_id, target_feerate_sats_per_1000_weight.map(|inner_arg| inner_arg), shutdown_script.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Force closes a channel, immediately broadcasting the latest local transaction(s),
@@ -1008,11 +1023,11 @@ impl ChannelManager {
 	///
 	/// Fails if `channel_id` is unknown to the manager, or if the `counterparty_node_id`
 	/// isn't the counterparty of the corresponding channel.
-	pub fn force_close_broadcasting_latest_txn(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, error_message: String) -> Result<(), crate::LdkError> {
+	pub fn force_close_broadcasting_latest_txn(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, error_message: String) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.force_close_broadcasting_latest_txn(&*channel_id.inner.read().unwrap(), &counterparty_node_id, error_message);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Force close all channels, immediately broadcasting the latest local commitment transaction
@@ -1047,11 +1062,11 @@ impl ChannelManager {
 	/// contribution and is tied to it: once the attempt is no longer pending, a contribution built
 	/// from the template is rejected by [`ChannelManager::funding_contributed`] as stale, even if
 	/// it kept none of the attempt's inputs and outputs, and a fresh template must be obtained.
-	pub fn splice_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingTemplate>, crate::LdkError> {
+	pub fn splice_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingTemplate>, crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.splice_channel(&*channel_id.inner.read().unwrap(), &counterparty_node_id);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingTemplate { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Cancels an in-flight [`FundingContribution`].
@@ -1071,22 +1086,22 @@ impl ChannelManager {
 	/// [`Event::FundingTransactionReadyForSigning`]: events::Event::FundingTransactionReadyForSigning
 	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
 	/// [`APIMisuseError`]: APIError::APIMisuseError
-	pub fn cancel_funding_contributed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), crate::LdkError> {
+	pub fn cancel_funding_contributed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.cancel_funding_contributed(&*channel_id.inner.read().unwrap(), &counterparty_node_id);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Sends a payment along a given route. See [`Self::send_payment`] for more info.
 	///
 	/// LDK will not automatically retry this payment, though it may be manually re-sent after an
 	/// [`Event::PaymentFailed`] is generated.
-	pub fn send_payment_with_route(&self, route: std::sync::Arc<crate::lightning::routing::router::Route>, payment_hash: lightning_types::payment::PaymentHash, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<(), crate::LdkError> {
+	pub fn send_payment_with_route(&self, route: std::sync::Arc<crate::lightning::routing::router::Route>, payment_hash: lightning_types::payment::PaymentHash, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<(), crate::lightning::ln::outbound_payment::RetryableSendFailure> {
 		let mut ret = self.inner.send_payment_with_route({ let inner_lock = route.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_hash, { let inner_lock = recipient_onion.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_id);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::RetryableSendFailure::from_native(&e)),
 		}
 	}
 	/// Sends a payment to the route found using the provided [`RouteParameters`], retrying failed
@@ -1115,11 +1130,11 @@ impl ChannelManager {
 	/// Additionally, in the scenario where we begin the process of sending a payment, but crash
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn send_payment(&self, payment_hash: lightning_types::payment::PaymentHash, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<(), crate::LdkError> {
+	pub fn send_payment(&self, payment_hash: lightning_types::payment::PaymentHash, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<(), crate::lightning::ln::outbound_payment::RetryableSendFailure> {
 		let mut ret = self.inner.send_payment(payment_hash, { let inner_lock = recipient_onion.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_id, { let inner_lock = route_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, retry_strategy.into_native());
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::RetryableSendFailure::from_native(&e)),
 		}
 	}
 	/// Pays a [`Bolt11Invoice`] associated with the `payment_id`. See [`Self::send_payment`] for more info.
@@ -1151,11 +1166,11 @@ impl ChannelManager {
 	/// In general, you should use the
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn pay_for_bolt11_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::Bolt11Invoice>, payment_id: lightning::ln::channelmanager::PaymentId, amount_msats: Option<u64>, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalBolt11PaymentParams>) -> Result<(), crate::LdkError> {
+	pub fn pay_for_bolt11_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::Bolt11Invoice>, payment_id: lightning::ln::channelmanager::PaymentId, amount_msats: Option<u64>, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalBolt11PaymentParams>) -> Result<(), crate::lightning::ln::outbound_payment::Bolt11PaymentError> {
 		let mut ret = self.inner.pay_for_bolt11_invoice(&*invoice.inner.read().unwrap(), payment_id, amount_msats.map(|inner_arg| inner_arg), { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalBolt11PaymentParams { custom_tlvs: Clone::clone(&obj_lock.custom_tlvs), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), declared_total_mpp_value_msat_override: Clone::clone(&obj_lock.declared_total_mpp_value_msat_override), } });
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::Bolt11PaymentError::from_native(&e)),
 		}
 	}
 	/// Pays the [`Bolt12Invoice`] associated with the `payment_id` encoded in its `payer_metadata`.
@@ -1178,11 +1193,11 @@ impl ChannelManager {
 	/// whether or not the payment was successful.
 	///
 	/// [timer tick]: Self::timer_tick_occurred
-	pub fn send_payment_for_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<(), crate::LdkError> {
+	pub fn send_payment_for_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<(), crate::lightning::ln::outbound_payment::Bolt12PaymentError> {
 		let mut ret = self.inner.send_payment_for_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::Bolt12PaymentError::from_native(&e)),
 		}
 	}
 	/// Should be called after handling an [`Event::PersistStaticInvoice`], where the `Responder`
@@ -1195,11 +1210,11 @@ impl ChannelManager {
 	/// [`Event::StaticInvoiceRequested`]. Also forwards the payer's [`InvoiceRequest`] to the
 	/// async recipient, in case the recipient is online to provide the payer with a fresh
 	/// [`Bolt12Invoice`].
-	pub fn respond_to_static_invoice_request(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, invoice_request_path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) -> Result<(), crate::LdkError> {
+	pub fn respond_to_static_invoice_request(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, invoice_request_path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut ret = self.inner.respond_to_static_invoice_request({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = invoice_request_path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Signals that no further attempts for the given payment should occur. Useful if you have a
@@ -1248,32 +1263,32 @@ impl ChannelManager {
 	///
 	/// [`send_payment`]: Self::send_payment
 	/// [`PaymentParameters::for_keysend`]: crate::routing::router::PaymentParameters::for_keysend
-	pub fn send_spontaneous_payment(&self, payment_preimage: Option<lightning_types::payment::PaymentPreimage>, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<lightning_types::payment::PaymentHash, crate::LdkError> {
+	pub fn send_spontaneous_payment(&self, payment_preimage: Option<lightning_types::payment::PaymentPreimage>, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<lightning_types::payment::PaymentHash, crate::lightning::ln::outbound_payment::RetryableSendFailure> {
 		let mut ret = self.inner.send_spontaneous_payment(payment_preimage.map(|inner_arg| inner_arg), { let inner_lock = recipient_onion.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_id, { let inner_lock = route_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, retry_strategy.into_native());
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::RetryableSendFailure::from_native(&e)),
 		}
 	}
 	/// Send a payment that is probing the given route for liquidity. We calculate the
 	/// [`PaymentHash`] of probes based on a static secret and a random [`PaymentId`], which allows
 	/// us to easily discern them from real payments.
-	pub fn send_probe(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>) -> Result<crate::tuples::TuplePaymentHashPaymentId, crate::LdkError> {
+	pub fn send_probe(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>) -> Result<crate::tuples::TuplePaymentHashPaymentId, crate::lightning::ln::outbound_payment::ProbeSendFailure> {
 		let mut ret = self.inner.send_probe({ let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TuplePaymentHashPaymentId { a: orig_a, b: orig_b, } }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::ProbeSendFailure::from_native(&e)),
 		}
 	}
 	/// Sends payment probes over all paths of a route that would be used to pay the given
 	/// amount to the given `node_id`.
 	///
 	/// See [`ChannelManager::send_preflight_probes`] for more information.
-	pub fn send_spontaneous_preflight_probes(&self, node_id: bitcoin::secp256k1::PublicKey, amount_msat: u64, final_cltv_expiry_delta: u32, liquidity_limit_multiplier: Option<u64>) -> Result<Vec<crate::tuples::TuplePaymentHashPaymentId>, crate::LdkError> {
+	pub fn send_spontaneous_preflight_probes(&self, node_id: bitcoin::secp256k1::PublicKey, amount_msat: u64, final_cltv_expiry_delta: u32, liquidity_limit_multiplier: Option<u64>) -> Result<Vec<crate::tuples::TuplePaymentHashPaymentId>, crate::lightning::ln::outbound_payment::ProbeSendFailure> {
 		let mut ret = self.inner.send_spontaneous_preflight_probes(node_id, amount_msat, final_cltv_expiry_delta, liquidity_limit_multiplier.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TuplePaymentHashPaymentId { a: orig_a, b: orig_b, } }).collect()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::ProbeSendFailure::from_native(&e)),
 		}
 	}
 	/// Sends payment probes over all paths of a route that would be used to pay a route found
@@ -1290,11 +1305,11 @@ impl ChannelManager {
 	/// payment. To mitigate this issue, channels with available liquidity less than the required
 	/// amount times the given `liquidity_limit_multiplier` won't be used to send pre-flight
 	/// probes. If `None` is given as `liquidity_limit_multiplier`, it defaults to `3`.
-	pub fn send_preflight_probes(&self, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, liquidity_limit_multiplier: Option<u64>) -> Result<Vec<crate::tuples::TuplePaymentHashPaymentId>, crate::LdkError> {
+	pub fn send_preflight_probes(&self, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, liquidity_limit_multiplier: Option<u64>) -> Result<Vec<crate::tuples::TuplePaymentHashPaymentId>, crate::lightning::ln::outbound_payment::ProbeSendFailure> {
 		let mut ret = self.inner.send_preflight_probes({ let inner_lock = route_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, liquidity_limit_multiplier.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TuplePaymentHashPaymentId { a: orig_a, b: orig_b, } }).collect()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::ProbeSendFailure::from_native(&e)),
 		}
 	}
 	/// Call this upon creation of a funding transaction for the given channel.
@@ -1323,11 +1338,11 @@ impl ChannelManager {
 	/// Note to keep the miner incentives aligned in moving the blockchain forward, we recommend
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn funding_transaction_generated(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::LdkError> {
+	pub fn funding_transaction_generated(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.funding_transaction_generated({ let inner_lock = temporary_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, counterparty_node_id, funding_transaction);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// **Unsafe**: This method does not validate the spent output. It is the caller's
@@ -1356,11 +1371,11 @@ impl ChannelManager {
 	/// [`Event::FundingGenerationReady`]: crate::events::Event::FundingGenerationReady
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn unsafe_manual_funding_transaction_generated(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>) -> Result<(), crate::LdkError> {
+	pub fn unsafe_manual_funding_transaction_generated(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.unsafe_manual_funding_transaction_generated({ let inner_lock = temporary_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, counterparty_node_id, { let inner_lock = funding.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Call this upon creation of a funding transaction for the given channel.
@@ -1389,11 +1404,11 @@ impl ChannelManager {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn funding_transaction_generated_manual_broadcast(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::LdkError> {
+	pub fn funding_transaction_generated_manual_broadcast(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.funding_transaction_generated_manual_broadcast({ let inner_lock = temporary_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, counterparty_node_id, funding_transaction);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Call this upon creation of a batch funding transaction for the given channels.
@@ -1406,11 +1421,11 @@ impl ChannelManager {
 	/// signature for each channel.
 	///
 	/// If there is an error, all channels in the batch are to be considered closed.
-	pub fn batch_funding_transaction_generated(&self, temporary_channels: Vec<crate::tuples::TupleChannelIdPublicKey>, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::LdkError> {
+	pub fn batch_funding_transaction_generated(&self, temporary_channels: Vec<crate::tuples::TupleChannelIdPublicKey>, funding_transaction: bitcoin::transaction::Transaction) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.batch_funding_transaction_generated(&temporary_channels.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (&inner_tuple.0, &inner_tuple.1)).collect::<Vec<_>>()[..], funding_transaction);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Adds or removes funds from the given channel as specified by a [`FundingContribution`].
@@ -1441,11 +1456,11 @@ impl ChannelManager {
 	/// Removing an inherited input or output does not release it: the attempt it was inherited
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn funding_contributed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, contribution: std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, locktime: Option<u32>) -> Result<(), crate::LdkError> {
+	pub fn funding_contributed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, contribution: std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, locktime: Option<u32>) -> Result<(), crate::lightning::ln::channelmanager::SpliceContributionError> {
 		let mut ret = self.inner.funding_contributed(&*channel_id.inner.read().unwrap(), &counterparty_node_id, { let inner_lock = contribution.inner.read().unwrap(); Clone::clone(&*inner_lock) }, locktime.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::channelmanager::SpliceContributionError::from_native(&e)),
 		}
 	}
 	/// Handles a signed funding transaction generated by interactive transaction construction and
@@ -1473,11 +1488,11 @@ impl ChannelManager {
 	///  * When checking P2TR script-path spends, LDK assumes all elements of exactly 65 bytes
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn funding_transaction_signed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, transaction: bitcoin::transaction::Transaction) -> Result<(), crate::LdkError> {
+	pub fn funding_transaction_signed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, transaction: bitcoin::transaction::Transaction) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.funding_transaction_signed(&*channel_id.inner.read().unwrap(), &counterparty_node_id, transaction);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Atomically applies partial updates to the [`ChannelConfig`] of the given channels.
@@ -1502,11 +1517,11 @@ impl ChannelManager {
 	/// [`ChannelUpdate`]: msgs::ChannelUpdate
 	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
 	/// [`APIMisuseError`]: APIError::APIMisuseError
-	pub fn update_partial_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config_update: std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>) -> Result<(), crate::LdkError> {
+	pub fn update_partial_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config_update: std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.update_partial_channel_config(&counterparty_node_id, &channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], &*config_update.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Atomically updates the [`ChannelConfig`] for the given channels.
@@ -1531,11 +1546,11 @@ impl ChannelManager {
 	/// [`ChannelUpdate`]: msgs::ChannelUpdate
 	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
 	/// [`APIMisuseError`]: APIError::APIMisuseError
-	pub fn update_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config: std::sync::Arc<crate::lightning::util::config::ChannelConfig>) -> Result<(), crate::LdkError> {
+	pub fn update_channel_config(&self, counterparty_node_id: bitcoin::secp256k1::PublicKey, channel_ids: Vec<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, config: std::sync::Arc<crate::lightning::util::config::ChannelConfig>) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.update_channel_config(&counterparty_node_id, &channel_ids.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()[..], &*config.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Attempts to forward an intercepted HTLC over the provided channel id and with the provided
@@ -1558,11 +1573,11 @@ impl ChannelManager {
 	/// [`UserConfig::htlc_interception_flags`]: crate::util::config::UserConfig::htlc_interception_flags
 	/// [`HTLCIntercepted`]: events::Event::HTLCIntercepted
 	/// [`HTLCIntercepted::expected_outbound_amount_msat`]: events::Event::HTLCIntercepted::expected_outbound_amount_msat
-	pub fn forward_intercepted_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId, next_hop_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, next_node_id: bitcoin::secp256k1::PublicKey, amt_to_forward_msat: u64) -> Result<(), crate::LdkError> {
+	pub fn forward_intercepted_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId, next_hop_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, next_node_id: bitcoin::secp256k1::PublicKey, amt_to_forward_msat: u64) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.forward_intercepted_htlc(intercept_id, &*next_hop_channel_id.inner.read().unwrap(), next_node_id, amt_to_forward_msat);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Fails the intercepted HTLC indicated by intercept_id. Should only be called in response to
@@ -1572,11 +1587,11 @@ impl ChannelManager {
 	/// backwards.
 	///
 	/// [`HTLCIntercepted`]: events::Event::HTLCIntercepted
-	pub fn fail_intercepted_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId) -> Result<(), crate::LdkError> {
+	pub fn fail_intercepted_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.fail_intercepted_htlc(intercept_id);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Returns whether we have pending HTLC forwards that need to be processed via
@@ -1711,11 +1726,11 @@ impl ChannelManager {
 	///
 	/// [`Event::OpenChannelRequest`]: events::Event::OpenChannelRequest
 	/// [`Event::ChannelClosed::user_channel_id`]: events::Event::ChannelClosed::user_channel_id
-	pub fn accept_inbound_channel(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::LdkError> {
+	pub fn accept_inbound_channel(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.accept_inbound_channel(&*temporary_channel_id.inner.read().unwrap(), &counterparty_node_id, user_channel_id, config_overrides.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// Accepts a request to open a channel after a [`Event::OpenChannelRequest`]. Unlike
@@ -1729,11 +1744,11 @@ impl ChannelManager {
 	///
 	/// [`Event::OpenChannelRequest`]: events::Event::OpenChannelRequest
 	/// [`Event::ChannelClosed::user_channel_id`]: events::Event::ChannelClosed::user_channel_id
-	pub fn accept_inbound_channel_from_trusted_peer(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, trusted_channel_features: crate::lightning::ln::channelmanager::TrustedChannelFeatures, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::LdkError> {
+	pub fn accept_inbound_channel_from_trusted_peer(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, trusted_channel_features: crate::lightning::ln::channelmanager::TrustedChannelFeatures, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.accept_inbound_channel_from_trusted_peer(&*temporary_channel_id.inner.read().unwrap(), &counterparty_node_id, user_channel_id, trusted_channel_features.into_native(), config_overrides.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
 	/// When a call to a [`ChannelSigner`] method returns an error, this indicates that the signer
@@ -1767,7 +1782,7 @@ impl ChannelManager {
 		let mut ret = self.inner.get_async_receive_offer();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build
@@ -1780,7 +1795,7 @@ impl ChannelManager {
 		let mut ret = self.inner.set_paths_to_static_invoice_server(paths_to_static_invoice_server.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Pays for an [`Offer`] using the given parameters by creating an [`InvoiceRequest`] and
@@ -1816,20 +1831,20 @@ impl ChannelManager {
 	/// Errors if:
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn pay_for_offer(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, amount_msats: Option<u64>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>) -> Result<(), crate::LdkError> {
+	pub fn pay_for_offer(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, amount_msats: Option<u64>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut ret = self.inner.pay_for_offer(&*offer.inner.read().unwrap(), amount_msats.map(|inner_arg| inner_arg), payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } });
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Pays for an [`Offer`] which was built by resolving a human readable name. It is otherwise
 	/// identical to [`Self::pay_for_offer`].
-	pub fn pay_for_offer_from_hrn(&self, offer: std::sync::Arc<crate::lightning::offers::offer::OfferFromHrn>, amount_msats: u64, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>) -> Result<(), crate::LdkError> {
+	pub fn pay_for_offer_from_hrn(&self, offer: std::sync::Arc<crate::lightning::offers::offer::OfferFromHrn>, amount_msats: u64, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut ret = self.inner.pay_for_offer_from_hrn(&*offer.inner.read().unwrap(), amount_msats, payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } });
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Pays for an [`Offer`] using the given parameters, including a `quantity`, by creating an
@@ -1847,11 +1862,11 @@ impl ChannelManager {
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	/// [`InvoiceRequest::quantity`]: crate::offers::invoice_request::InvoiceRequest::quantity
-	pub fn pay_for_offer_with_quantity(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, amount_msats: Option<u64>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>, quantity: u64) -> Result<(), crate::LdkError> {
+	pub fn pay_for_offer_with_quantity(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, amount_msats: Option<u64>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>, quantity: u64) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut ret = self.inner.pay_for_offer_with_quantity(&*offer.inner.read().unwrap(), amount_msats.map(|inner_arg| inner_arg), payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } }, quantity);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Creates a [`Bolt12Invoice`] for a [`Refund`] and enqueues it to be sent via an onion
@@ -1877,11 +1892,11 @@ impl ChannelManager {
 	///
 	/// [`BlindedPaymentPath`]: crate::blinded_path::payment::BlindedPaymentPath
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
-	pub fn request_refund_payment(&self, refund: std::sync::Arc<crate::lightning::offers::refund::Refund>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::LdkError> {
+	pub fn request_refund_payment(&self, refund: std::sync::Arc<crate::lightning::offers::refund::Refund>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut ret = self.inner.request_refund_payment(&*refund.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Gets a payment secret, payment hash, and encrypts the `payment_metadata` for use in an
@@ -1918,7 +1933,7 @@ impl ChannelManager {
 		let mut ret = self.inner.create_inbound_payment(min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TuplePaymentHashPaymentSecretOptionBytes { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Gets a [`PaymentSecret`] for a given [`PaymentHash`] (for which the payment preimage is
@@ -1949,7 +1964,7 @@ impl ChannelManager {
 		let mut ret = self.inner.create_inbound_payment_for_hash(payment_hash, min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, min_final_cltv_expiry.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TuplePaymentSecretOptionBytes { a: orig_a, b: orig_b.map(|inner_ret| inner_ret), } }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// [`BlindedMessagePath`]s for an async recipient to communicate with this node and interactively
@@ -1976,7 +1991,7 @@ impl ChannelManager {
 		let mut ret = self.inner.blinded_paths_for_async_recipient(recipient_id, relative_expiry.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Gets a fake short channel id for use in receiving [phantom node payments]. These fake scids
@@ -2086,11 +2101,11 @@ impl ChannelManager {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_offer(&self, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::LdkError> {
+	pub fn create_offer(&self, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_offer_builder(&*self.inner);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = chain { builder.chain(setter_val); }
 		if let Some(setter_val) = amount_msats { builder.amount_msats(setter_val); }
@@ -2102,7 +2117,7 @@ impl ChannelManager {
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Creates an [`OfferBuilder`] such that the [`Offer`] it builds is recognized by any
@@ -2126,11 +2141,11 @@ impl ChannelManager {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_phantom_offer(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::LdkError> {
+	pub fn create_phantom_offer(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_phantom_offer_builder(&*self.inner, other_nodes_channels.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()) }).collect(), path_count_limit as usize);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = chain { builder.chain(setter_val); }
 		if let Some(setter_val) = amount_msats { builder.amount_msats(setter_val); }
@@ -2142,7 +2157,7 @@ impl ChannelManager {
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Creates a [`RefundBuilder`] such that the [`Refund`] it builds is recognized by the
@@ -2173,11 +2188,11 @@ impl ChannelManager {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_refund(&self, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, chain: Option<bitcoin::network::Network>, quantity: Option<u64>, payer_note: Option<String>) -> Result<std::sync::Arc<crate::lightning::offers::refund::Refund>, crate::LdkError> {
+	pub fn create_refund(&self, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, chain: Option<bitcoin::network::Network>, quantity: Option<u64>, payer_note: Option<String>) -> Result<std::sync::Arc<crate::lightning::offers::refund::Refund>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_refund_builder(&*self.inner, amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = description { builder.description(setter_val); }
 		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
@@ -2188,7 +2203,7 @@ impl ChannelManager {
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::refund::Refund { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 }
@@ -2218,7 +2233,7 @@ impl ChannelMessageHandler for ChannelManager {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(_) => Err(crate::LdkError::Unspecified),
 		}
 	}
 	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>) {
@@ -2491,9 +2506,16 @@ impl Confirm for ChannelManager {
 /// as a newly constructed `ChannelManager` will not have created any channels yet. These parameters
 /// are not needed when deserializing a previously constructed `ChannelManager`.
 #[derive(uniffi::Object)]
+#[uniffi::export(Eq)]
 pub struct ChainParameters {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channelmanager::ChainParameters>,
+}
+impl core::cmp::PartialEq for ChainParameters {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ChainParameters {
@@ -2508,7 +2530,7 @@ impl ChainParameters {
 	/// The network for determining the `chain_hash` in Lightning messages.
 	pub fn get_network(&self) -> bitcoin::network::Network {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.network;
+		let inner_val = &(&*inner_lock).network;
 		Clone::clone(inner_val)
 	}
 	/// The network for determining the `chain_hash` in Lightning messages.
@@ -2520,7 +2542,7 @@ impl ChainParameters {
 	/// Used to track on-chain channel funding outputs and send payments with reliable timelocks.
 	pub fn get_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BlockLocator> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.best_block;
+		let inner_val = &(&*inner_lock).best_block;
 		std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The hash and height of the latest block successfully connected.
@@ -2679,16 +2701,16 @@ impl PhantomRouteHints {
 	}
 	/// Read a PhantomRouteHints from a byte array, created by PhantomRouteHints::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channelmanager::PhantomRouteHints as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(PhantomRouteHints { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The list of channels to be included in the invoice route hints.
 	pub fn get_channels(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channels;
+		let inner_val = &(&*inner_lock).channels;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The list of channels to be included in the invoice route hints.
@@ -2699,7 +2721,7 @@ impl PhantomRouteHints {
 	/// route hints.
 	pub fn get_phantom_scid(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.phantom_scid;
+		let inner_val = &(&*inner_lock).phantom_scid;
 		*inner_val
 	}
 	/// A fake scid used for representing the phantom node's fake channel in generating the invoice
@@ -2710,7 +2732,7 @@ impl PhantomRouteHints {
 	/// The pubkey of the real backing node that would ultimately receive the payment.
 	pub fn get_real_node_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.real_node_pubkey;
+		let inner_val = &(&*inner_lock).real_node_pubkey;
 		Clone::clone(inner_val)
 	}
 	/// The pubkey of the real backing node that would ultimately receive the payment.
@@ -2727,7 +2749,7 @@ impl PhantomRouteHints {
 /// released through an [`Event::DiscardFunding`]: everything it holds other than what it inherited
 /// from a splice attempt that remains pending, which stays reserved by that attempt. No
 /// [`Event::SpliceNegotiationFailed`] is emitted.
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum SpliceContributionError {
 	/// No funded channel with the given `channel_id` exists with the given `counterparty_node_id`:
 	/// the channel was closed or never funded, or the ids are wrong. Nothing remains to splice.
@@ -2771,6 +2793,17 @@ impl SpliceContributionError {
 		}
 	}
 }
+impl core::fmt::Display for SpliceContributionError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl core::fmt::Debug for SpliceContributionError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for SpliceContributionError {}
 
 /// Get the string representation of a SpliceContributionError
 #[uniffi::export]
@@ -2869,7 +2902,7 @@ impl Bolt11InvoiceParameters {
 	/// The amount for the invoice, if any.
 	pub fn get_amount_msats(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.amount_msats;
+		let inner_val = &(&*inner_lock).amount_msats;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The amount for the invoice, if any.
@@ -2879,7 +2912,7 @@ impl Bolt11InvoiceParameters {
 	/// The description for what the invoice is for, or hash of such description.
 	pub fn get_description(&self) -> crate::lightning_invoice::Bolt11InvoiceDescription {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.description;
+		let inner_val = &(&*inner_lock).description;
 		crate::lightning_invoice::Bolt11InvoiceDescription::from_native(inner_val)
 	}
 	/// The description for what the invoice is for, or hash of such description.
@@ -2894,7 +2927,7 @@ impl Bolt11InvoiceParameters {
 	/// enough expiry to account for the average block time.
 	pub fn get_invoice_expiry_delta_secs(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.invoice_expiry_delta_secs;
+		let inner_val = &(&*inner_lock).invoice_expiry_delta_secs;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The invoice expiration relative to its creation time. If not set, the invoice will expire in
@@ -2913,7 +2946,7 @@ impl Bolt11InvoiceParameters {
 	/// added as well to allow for up to a few new block confirmations during routing.
 	pub fn get_min_final_cltv_expiry_delta(&self) -> Option<u16> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.min_final_cltv_expiry_delta;
+		let inner_val = &(&*inner_lock).min_final_cltv_expiry_delta;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The minimum `cltv_expiry` for the last HTLC in the route. If not set, will use
@@ -2932,7 +2965,7 @@ impl Bolt11InvoiceParameters {
 	/// lightning.
 	pub fn get_payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_hash;
+		let inner_val = &(&*inner_lock).payment_hash;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The payment hash used in the invoice. If not set, a payment hash will be generated using a
@@ -2951,7 +2984,7 @@ impl Bolt11InvoiceParameters {
 	/// The metadata itself is encrypted and HMAC'd before being stored in the BOLT 11 invoice.
 	pub fn get_payment_metadata(&self) -> Option<Vec<u8>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_metadata;
+		let inner_val = &(&*inner_lock).payment_metadata;
 		inner_val.as_ref().map(|inner_val| inner_val.clone())
 	}
 	/// The `payment_metadata` to include in the invoice. This is provided back to us in the payment
@@ -2975,11 +3008,11 @@ pub fn provided_init_features(config: std::sync::Arc<crate::lightning::util::con
 /// Reads a ChannelManager (with the other element of the native tuple it is read with) from a byte array created
 /// by its `write` method, given the additional arguments its deserialization requires.
 #[uniffi::export]
-pub fn channel_manager_read(ser: Vec<u8>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, signer_provider: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, chain_monitor: std::sync::Arc<dyn crate::lightning::chain::Watch>, tx_broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, config: std::sync::Arc<crate::lightning::util::config::UserConfig>, channel_monitors: Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>>) -> Result<crate::tuples::TupleBlockLocatorChannelManager, crate::LdkError> {
+pub fn channel_manager_read(ser: Vec<u8>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, signer_provider: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, chain_monitor: std::sync::Arc<dyn crate::lightning::chain::Watch>, tx_broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, config: std::sync::Arc<crate::lightning::util::config::UserConfig>, channel_monitors: Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>>) -> Result<crate::tuples::TupleBlockLocatorChannelManager, crate::lightning::ln::msgs::DecodeError> {
 	let args = lightning::ln::channelmanager::ChannelManagerReadArgs::new(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, crate::lightning::sign::NodeSignerAdapter { inner: node_signer }, crate::lightning::sign::SignerProviderAdapter { inner: signer_provider }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, crate::lightning::chain::WatchAdapter { inner: chain_monitor }, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: tx_broadcaster }, crate::lightning::routing::router::RouterAdapter { inner: router }, crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, { let inner_lock = config.inner.read().unwrap(); Clone::clone(&*inner_lock) }, channel_monitors.iter().map(|inner_arg| &*inner_arg.inner).collect::<Vec<_>>());
 	let res: Result<(lightning::chain::BlockLocator, lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
 	match res {
 		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBlockLocatorChannelManager { a: std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::ln::channelmanager::ChannelManager { inner: std::sync::Arc::new(orig_b) }), } }),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }

@@ -21,16 +21,29 @@ pub mod constants;
 /// Errors that indicate what is wrong with the invoice. They have some granularity for debug
 /// reasons, but should generally result in an \"invalid BOLT11 invoice\" message for the user.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq)]
 pub struct Bolt11ParseError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::Bolt11ParseError>,
 }
+impl core::fmt::Debug for Bolt11ParseError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for Bolt11ParseError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt11ParseError {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
 #[uniffi::export]
 impl Bolt11ParseError {
-	/// Get the string representation of a Bolt11ParseError
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
-	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -138,7 +151,7 @@ impl Bolt11ParseError {
 /// Indicates that something went wrong while parsing or validating the invoice. Parsing errors
 /// should be mostly seen as opaque and are only there for debugging reasons. Semantic errors
 /// like wrong signatures, missing fields etc. could mean that someone tampered with the invoice.
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum ParseOrSemanticError {
 	/// The invoice couldn't be decoded
 	ParseError(std::sync::Arc<crate::lightning_invoice::Bolt11ParseError>),
@@ -163,6 +176,17 @@ impl ParseOrSemanticError {
 		}
 	}
 }
+impl core::fmt::Display for ParseOrSemanticError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl core::fmt::Debug for ParseOrSemanticError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for ParseOrSemanticError {}
 
 /// Get the string representation of a ParseOrSemanticError
 #[uniffi::export]
@@ -179,9 +203,31 @@ pub fn parse_or_semantic_error_to_str(obj: crate::lightning_invoice::ParseOrSema
 ///
 /// [`Bolt11Invoice::from_str`]: crate::Bolt11Invoice#impl-FromStr
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct Bolt11Invoice {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::Bolt11Invoice>,
+}
+impl core::fmt::Debug for Bolt11Invoice {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for Bolt11Invoice {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt11Invoice {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Bolt11Invoice {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Bolt11Invoice {
@@ -191,29 +237,25 @@ impl Bolt11Invoice {
 	}
 	/// Read a Bolt11Invoice from a byte array, created by Bolt11Invoice::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_invoice::Bolt11Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Bolt11Invoice { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Parse a Bolt11Invoice from its string representation
 	#[uniffi::constructor]
-	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+	pub fn from_str(s: String) -> Result<Self, crate::lightning_invoice::ParseOrSemanticError> {
 		match <lightning_invoice::Bolt11Invoice as core::str::FromStr>::from_str(&s) {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::ParseOrSemanticError::from_native(&e)),
 		}
 	}
-	/// Get the string representation of a Bolt11Invoice
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
-	}
 	/// The hash of the [`RawBolt11Invoice`] that was signed.
-	pub fn signable_hash(&self) -> Vec<u8> {
+	pub fn signable_hash(&self) -> crate::custom_types::Bytes32 {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.signable_hash();
-		ret.to_vec()
+		crate::custom_types::Bytes32(ret)
 	}
 	/// Transform the `Bolt11Invoice` into its unchecked version.
 	pub fn into_signed_raw(&self) -> std::sync::Arc<crate::lightning_invoice::SignedRawBolt11Invoice> {
@@ -222,12 +264,12 @@ impl Bolt11Invoice {
 		std::sync::Arc::new(crate::lightning_invoice::SignedRawBolt11Invoice { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Check that the invoice is signed correctly
-	pub fn check_signature(&self) -> Result<(), crate::LdkError> {
+	pub fn check_signature(&self) -> Result<(), crate::lightning_invoice::Bolt11SemanticError> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.check_signature();
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::Bolt11SemanticError::from_native(&e)),
 		}
 	}
 	/// Constructs a `Bolt11Invoice` from a [`SignedRawBolt11Invoice`] by checking all its invariants.
@@ -251,11 +293,11 @@ impl Bolt11Invoice {
 	/// assert!(Bolt11Invoice::from_signed(signed).is_ok());
 	/// ```
 	#[uniffi::constructor]
-	pub fn from_signed(signed_invoice: std::sync::Arc<crate::lightning_invoice::SignedRawBolt11Invoice>) -> Result<Self, crate::LdkError> {
+	pub fn from_signed(signed_invoice: std::sync::Arc<crate::lightning_invoice::SignedRawBolt11Invoice>) -> Result<Self, crate::lightning_invoice::Bolt11SemanticError> {
 		let mut ret = <lightning_invoice::Bolt11Invoice>::from_signed({ let inner_lock = signed_invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::Bolt11SemanticError::from_native(&e)),
 		}
 	}
 	/// Returns the `Bolt11Invoice`'s timestamp (should equal its creation time)
@@ -434,23 +476,41 @@ pub fn bolt11_invoice_description_to_str(obj: crate::lightning_invoice::Bolt11In
 /// # Invariants
 /// The hash has to be either from the deserialized invoice or from the serialized [`RawBolt11Invoice`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct SignedRawBolt11Invoice {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::SignedRawBolt11Invoice>,
+}
+impl core::fmt::Debug for SignedRawBolt11Invoice {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for SignedRawBolt11Invoice {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for SignedRawBolt11Invoice {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for SignedRawBolt11Invoice {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl SignedRawBolt11Invoice {
 	/// Parse a SignedRawBolt11Invoice from its string representation
 	#[uniffi::constructor]
-	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+	pub fn from_str(s: String) -> Result<Self, std::sync::Arc<crate::lightning_invoice::Bolt11ParseError>> {
 		match <lightning_invoice::SignedRawBolt11Invoice as core::str::FromStr>::from_str(&s) {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning_invoice::Bolt11ParseError { inner: std::sync::RwLock::new(e) })),
 		}
-	}
-	/// Get the string representation of a SignedRawBolt11Invoice
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// Disassembles the `SignedRawBolt11Invoice` into its three parts:
 	///  1. raw invoice
@@ -459,7 +519,7 @@ impl SignedRawBolt11Invoice {
 	pub fn into_parts(&self) -> crate::tuples::TupleRawBolt11InvoiceBytesBolt11InvoiceSignature {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.into_parts();
-		{ let (orig_a, orig_b, orig_c) = ret; crate::tuples::TupleRawBolt11InvoiceBytesBolt11InvoiceSignature { a: std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(orig_a) }), b: orig_b.to_vec(), c: std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceSignature { inner: std::sync::RwLock::new(orig_c) }), } }
+		{ let (orig_a, orig_b, orig_c) = ret; crate::tuples::TupleRawBolt11InvoiceBytesBolt11InvoiceSignature { a: std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(orig_a) }), b: crate::custom_types::Bytes32(orig_b), c: std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceSignature { inner: std::sync::RwLock::new(orig_c) }), } }
 	}
 	/// The [`RawBolt11Invoice`] which was signed.
 	pub fn raw_invoice(&self) -> std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice> {
@@ -468,10 +528,10 @@ impl SignedRawBolt11Invoice {
 		std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// The hash of the [`RawBolt11Invoice`] that was signed.
-	pub fn signable_hash(&self) -> Vec<u8> {
+	pub fn signable_hash(&self) -> crate::custom_types::Bytes32 {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.signable_hash();
-		ret.to_vec()
+		crate::custom_types::Bytes32(*ret)
 	}
 	/// Signature for the invoice.
 	pub fn signature(&self) -> std::sync::Arc<crate::lightning_invoice::Bolt11InvoiceSignature> {
@@ -503,16 +563,33 @@ impl SignedRawBolt11Invoice {
 ///
 /// For methods without docs see the corresponding methods in [`Bolt11Invoice`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct RawBolt11Invoice {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::RawBolt11Invoice>,
+}
+impl core::fmt::Debug for RawBolt11Invoice {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RawBolt11Invoice {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RawBolt11Invoice {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl RawBolt11Invoice {
 	/// data part
 	pub fn get_data(&self) -> std::sync::Arc<crate::lightning_invoice::RawDataPart> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.data;
+		let inner_val = &(&*inner_lock).data;
 		std::sync::Arc::new(crate::lightning_invoice::RawDataPart { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// data part
@@ -520,10 +597,10 @@ impl RawBolt11Invoice {
 		self.inner.write().unwrap().data = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Calculate the hash of the encoded `RawBolt11Invoice` which should be signed.
-	pub fn signable_hash(&self) -> Vec<u8> {
+	pub fn signable_hash(&self) -> crate::custom_types::Bytes32 {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.signable_hash();
-		ret.to_vec()
+		crate::custom_types::Bytes32(ret)
 	}
 	pub fn payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -590,16 +667,33 @@ impl RawBolt11Invoice {
 
 /// Data of the [`RawBolt11Invoice`] that is encoded in the data part
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct RawDataPart {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::RawDataPart>,
+}
+impl core::fmt::Debug for RawDataPart {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RawDataPart {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RawDataPart {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl RawDataPart {
 	/// generation time of the invoice
 	pub fn get_timestamp(&self) -> std::sync::Arc<crate::lightning_invoice::PositiveTimestamp> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.timestamp;
+		let inner_val = &(&*inner_lock).timestamp;
 		std::sync::Arc::new(crate::lightning_invoice::PositiveTimestamp { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// generation time of the invoice
@@ -615,9 +709,26 @@ impl RawDataPart {
 /// The Unix timestamp representing the stored time has to be positive and no greater than
 /// [`MAX_TIMESTAMP`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct PositiveTimestamp {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::PositiveTimestamp>,
+}
+impl core::fmt::Debug for PositiveTimestamp {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for PositiveTimestamp {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for PositiveTimestamp {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl PositiveTimestamp {
@@ -625,11 +736,11 @@ impl PositiveTimestamp {
 	///
 	/// Otherwise, returns a [`CreationError::TimestampOutOfBounds`].
 	#[uniffi::constructor]
-	pub fn from_unix_timestamp(unix_seconds: u64) -> Result<Self, crate::LdkError> {
+	pub fn from_unix_timestamp(unix_seconds: u64) -> Result<Self, crate::lightning_invoice::CreationError> {
 		let mut ret = <lightning_invoice::PositiveTimestamp>::from_unix_timestamp(unix_seconds);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::CreationError::from_native(&e)),
 		}
 	}
 	/// Creates a `PositiveTimestamp` from a [`SystemTime`] with a corresponding Unix timestamp in
@@ -639,11 +750,11 @@ impl PositiveTimestamp {
 	///
 	/// Otherwise, returns a [`CreationError::TimestampOutOfBounds`].
 	#[uniffi::constructor]
-	pub fn from_system_time(time: std::time::SystemTime) -> Result<Self, crate::LdkError> {
+	pub fn from_system_time(time: std::time::SystemTime) -> Result<Self, crate::lightning_invoice::CreationError> {
 		let mut ret = <lightning_invoice::PositiveTimestamp>::from_system_time(time);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::CreationError::from_native(&e)),
 		}
 	}
 	/// Creates a `PositiveTimestamp` from a [`Duration`] since the Unix epoch in the range
@@ -653,11 +764,11 @@ impl PositiveTimestamp {
 	///
 	/// Otherwise, returns a [`CreationError::TimestampOutOfBounds`].
 	#[uniffi::constructor]
-	pub fn from_duration_since_epoch(duration: std::time::Duration) -> Result<Self, crate::LdkError> {
+	pub fn from_duration_since_epoch(duration: std::time::Duration) -> Result<Self, crate::lightning_invoice::CreationError> {
 		let mut ret = <lightning_invoice::PositiveTimestamp>::from_duration_since_epoch(duration);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::CreationError::from_native(&e)),
 		}
 	}
 	/// Returns the Unix timestamp representing the stored time
@@ -717,10 +828,10 @@ impl SiPrefix {
 
 /// Parse a SiPrefix from its string representation
 #[uniffi::export]
-pub fn si_prefix_from_str(s: String) -> Result<crate::lightning_invoice::SiPrefix, crate::LdkError> {
+pub fn si_prefix_from_str(s: String) -> Result<crate::lightning_invoice::SiPrefix, std::sync::Arc<crate::lightning_invoice::Bolt11ParseError>> {
 	match <lightning_invoice::SiPrefix as core::str::FromStr>::from_str(&s) {
 		Ok(res) => Ok(crate::lightning_invoice::SiPrefix::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(std::sync::Arc::new(crate::lightning_invoice::Bolt11ParseError { inner: std::sync::RwLock::new(e) })),
 	}
 }
 
@@ -794,18 +905,35 @@ pub fn currency_to_str(obj: crate::lightning_invoice::Currency) -> String {
 
 /// SHA-256 hash
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct Sha256 {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::Sha256>,
+}
+impl core::fmt::Debug for Sha256 {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Sha256 {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Sha256 {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Sha256 {
 	/// Constructs a new [`Sha256`] from the given bytes, which are assumed to be the output of a
 	/// single sha256 hash.
 	#[uniffi::constructor]
-	pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning_invoice::Sha256>::from_bytes(&(bytes.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?));
-		Ok(Self { inner: std::sync::RwLock::new(ret) })
+	pub fn from_bytes(bytes: crate::custom_types::Bytes32) -> Self {
+		let mut ret = <lightning_invoice::Sha256>::from_bytes(&(bytes.0));
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }
 
@@ -814,9 +942,31 @@ impl Sha256 {
 /// # Invariants
 /// The description can be at most 639 __bytes__ long
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct Description {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::Description>,
+}
+impl core::fmt::Debug for Description {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for Description {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Description {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Description {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Description {
@@ -825,20 +975,16 @@ impl Description {
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
-	/// Get the string representation of a Description
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
-	}
 	/// Creates a new `Description` if `description` is at most 1023 * 5 bits (i.e., 639 bytes)
 	/// long, and returns [`CreationError::DescriptionTooLong`] otherwise.
 	///
 	/// Please note that single characters may use more than one byte due to UTF8 encoding.
 	#[uniffi::constructor]
-	pub fn new(description: String) -> Result<Self, crate::LdkError> {
+	pub fn new(description: String) -> Result<Self, crate::lightning_invoice::CreationError> {
 		let mut ret = <lightning_invoice::Description>::new(description);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::CreationError::from_native(&e)),
 		}
 	}
 	/// Creates an empty `Description`.
@@ -863,9 +1009,26 @@ impl Description {
 
 /// Payee public key
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct PayeePubKey {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::PayeePubKey>,
+}
+impl core::fmt::Debug for PayeePubKey {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for PayeePubKey {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for PayeePubKey {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl PayeePubKey {
@@ -883,7 +1046,7 @@ impl PayeePubKey {
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
@@ -894,9 +1057,26 @@ impl PayeePubKey {
 /// Positive duration that defines when (relatively to the timestamp) in the future the invoice
 /// expires
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct ExpiryTime {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::ExpiryTime>,
+}
+impl core::fmt::Debug for ExpiryTime {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ExpiryTime {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for ExpiryTime {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl ExpiryTime {
@@ -928,9 +1108,26 @@ impl ExpiryTime {
 
 /// `min_final_cltv_expiry_delta` to use for the last HTLC in the route
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct MinFinalCltvExpiryDelta {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::MinFinalCltvExpiryDelta>,
+}
+impl core::fmt::Debug for MinFinalCltvExpiryDelta {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for MinFinalCltvExpiryDelta {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for MinFinalCltvExpiryDelta {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl MinFinalCltvExpiryDelta {
@@ -943,7 +1140,7 @@ impl MinFinalCltvExpiryDelta {
 	}
 	pub fn get_a(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		*inner_val
 	}
 	pub fn set_a(&self, val: u64) {
@@ -990,9 +1187,26 @@ impl Fallback {
 
 /// Recoverable signature
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct Bolt11InvoiceSignature {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::Bolt11InvoiceSignature>,
+}
+impl core::fmt::Debug for Bolt11InvoiceSignature {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt11InvoiceSignature {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for Bolt11InvoiceSignature {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl Bolt11InvoiceSignature {
@@ -1005,7 +1219,7 @@ impl Bolt11InvoiceSignature {
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::ecdsa::RecoverableSignature {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::ecdsa::RecoverableSignature) {
@@ -1019,19 +1233,36 @@ impl Bolt11InvoiceSignature {
 /// The encoded route has to be <1024 5bit characters long (<=639 bytes or <=12 hops)
 ///
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct PrivateRoute {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_invoice::PrivateRoute>,
+}
+impl core::fmt::Debug for PrivateRoute {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for PrivateRoute {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for PrivateRoute {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl PrivateRoute {
 	/// Creates a new (partial) route from a list of hops
 	#[uniffi::constructor]
-	pub fn new(hops: std::sync::Arc<crate::lightning_types::routing::RouteHint>) -> Result<Self, crate::LdkError> {
+	pub fn new(hops: std::sync::Arc<crate::lightning_types::routing::RouteHint>) -> Result<Self, crate::lightning_invoice::CreationError> {
 		let mut ret = <lightning_invoice::PrivateRoute>::new({ let inner_lock = hops.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_invoice::CreationError::from_native(&e)),
 		}
 	}
 	/// Returns the underlying list of hops
@@ -1043,7 +1274,7 @@ impl PrivateRoute {
 }
 
 /// Errors that may occur when constructing a new [`RawBolt11Invoice`] or [`Bolt11Invoice`]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
 pub enum CreationError {
 	/// The supplied description string was longer than 639 __bytes__ (see [`Description::new`])
 	DescriptionTooLong,
@@ -1084,6 +1315,12 @@ impl CreationError {
 		}
 	}
 }
+impl core::fmt::Display for CreationError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for CreationError {}
 
 /// Get the string representation of a CreationError
 #[uniffi::export]
@@ -1093,7 +1330,7 @@ pub fn creation_error_to_str(obj: crate::lightning_invoice::CreationError) -> St
 
 /// Errors that may occur when converting a [`RawBolt11Invoice`] to a [`Bolt11Invoice`]. They relate to
 /// the requirements sections in BOLT #11
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
 pub enum Bolt11SemanticError {
 	/// The invoice is missing the mandatory payment hash
 	NoPaymentHash,
@@ -1147,6 +1384,12 @@ impl Bolt11SemanticError {
 		}
 	}
 }
+impl core::fmt::Display for Bolt11SemanticError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for Bolt11SemanticError {}
 
 /// Get the string representation of a Bolt11SemanticError
 #[uniffi::export]

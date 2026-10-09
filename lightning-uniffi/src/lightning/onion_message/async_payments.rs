@@ -179,9 +179,15 @@ pub fn async_payments_message_is_known_type(tlv_type: u64) -> bool {
 ///
 /// [`Offer::paths`]: crate::offers::offer::Offer::paths
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct OfferPathsRequest {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::OfferPathsRequest>,
+}
+impl core::fmt::Debug for OfferPathsRequest {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl OfferPathsRequest {
@@ -198,10 +204,10 @@ impl OfferPathsRequest {
 	}
 	/// Read a OfferPathsRequest from a byte array, created by OfferPathsRequest::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::onion_message::async_payments::OfferPathsRequest as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OfferPathsRequest { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The \"slot\" in the static invoice server's database that this invoice should go into. This
@@ -210,7 +216,7 @@ impl OfferPathsRequest {
 	/// invoices persisted with the server fresh.
 	pub fn get_invoice_slot(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.invoice_slot;
+		let inner_val = &(&*inner_lock).invoice_slot;
 		*inner_val
 	}
 	/// The \"slot\" in the static invoice server's database that this invoice should go into. This
@@ -227,9 +233,15 @@ impl OfferPathsRequest {
 ///
 /// [`Offer::paths`]: crate::offers::offer::Offer::paths
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct OfferPaths {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::OfferPaths>,
+}
+impl core::fmt::Debug for OfferPaths {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl OfferPaths {
@@ -247,10 +259,10 @@ impl OfferPaths {
 	}
 	/// Read a OfferPaths from a byte array, created by OfferPaths::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::onion_message::async_payments::OfferPaths as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OfferPaths { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The paths that should be included in the async recipient's [`Offer::paths`].
@@ -258,7 +270,7 @@ impl OfferPaths {
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
 	pub fn get_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.paths;
+		let inner_val = &(&*inner_lock).paths;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The paths that should be included in the async recipient's [`Offer::paths`].
@@ -270,7 +282,7 @@ impl OfferPaths {
 	/// The time as seconds since the Unix epoch at which the [`Self::paths`] expire.
 	pub fn get_paths_absolute_expiry(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.paths_absolute_expiry;
+		let inner_val = &(&*inner_lock).paths_absolute_expiry;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The time as seconds since the Unix epoch at which the [`Self::paths`] expire.
@@ -284,9 +296,15 @@ impl OfferPaths {
 ///
 /// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ServeStaticInvoice {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::ServeStaticInvoice>,
+}
+impl core::fmt::Debug for ServeStaticInvoice {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ServeStaticInvoice {
@@ -304,10 +322,10 @@ impl ServeStaticInvoice {
 	}
 	/// Read a ServeStaticInvoice from a byte array, created by ServeStaticInvoice::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::onion_message::async_payments::ServeStaticInvoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ServeStaticInvoice { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The invoice that should be served by the static invoice server. Once this invoice has been
@@ -316,7 +334,7 @@ impl ServeStaticInvoice {
 	/// invoice is ready to receive async payments.
 	pub fn get_invoice(&self) -> std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.invoice;
+		let inner_val = &(&*inner_lock).invoice;
 		std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The invoice that should be served by the static invoice server. Once this invoice has been
@@ -340,7 +358,7 @@ impl ServeStaticInvoice {
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	pub fn get_forward_invoice_request_path(&self) -> std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.forward_invoice_request_path;
+		let inner_val = &(&*inner_lock).forward_invoice_request_path;
 		std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// If a static invoice server receives an [`InvoiceRequest`] for a [`StaticInvoice`], they should
@@ -366,9 +384,15 @@ impl ServeStaticInvoice {
 ///
 /// [`Offer`]: crate::offers::offer::Offer
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct StaticInvoicePersisted {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::StaticInvoicePersisted>,
+}
+impl core::fmt::Debug for StaticInvoicePersisted {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl StaticInvoicePersisted {
@@ -384,10 +408,10 @@ impl StaticInvoicePersisted {
 	}
 	/// Read a StaticInvoicePersisted from a byte array, created by StaticInvoicePersisted::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::onion_message::async_payments::StaticInvoicePersisted as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(StaticInvoicePersisted { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 }
@@ -396,9 +420,15 @@ impl StaticInvoicePersisted {
 /// accompanying this onion message should be used to send a [`ReleaseHeldHtlc`] response, which
 /// will cause the upstream HTLC to be released.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct HeldHtlcAvailable {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::HeldHtlcAvailable>,
+}
+impl core::fmt::Debug for HeldHtlcAvailable {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl HeldHtlcAvailable {
@@ -414,19 +444,25 @@ impl HeldHtlcAvailable {
 	}
 	/// Read a HeldHtlcAvailable from a byte array, created by HeldHtlcAvailable::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::onion_message::async_payments::HeldHtlcAvailable as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HeldHtlcAvailable { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 }
 
 /// Releases the HTLC corresponding to an inbound [`HeldHtlcAvailable`] message.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ReleaseHeldHtlc {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::ReleaseHeldHtlc>,
+}
+impl core::fmt::Debug for ReleaseHeldHtlc {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ReleaseHeldHtlc {
@@ -442,10 +478,10 @@ impl ReleaseHeldHtlc {
 	}
 	/// Read a ReleaseHeldHtlc from a byte array, created by ReleaseHeldHtlc::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::onion_message::async_payments::ReleaseHeldHtlc as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ReleaseHeldHtlc { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 }

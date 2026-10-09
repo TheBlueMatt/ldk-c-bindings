@@ -9,7 +9,7 @@
 //! Selective disclosure support for BOLT 12 payer proofs.
 
 /// Error during selective disclosure operations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
 pub enum SelectiveDisclosureError {
 	/// The omitted markers are not in strict ascending order.
 	InvalidOmittedMarkersOrder,
@@ -42,3 +42,14 @@ impl SelectiveDisclosureError {
 		}
 	}
 }
+impl core::fmt::Display for SelectiveDisclosureError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			SelectiveDisclosureError::InvalidOmittedMarkersOrder => "InvalidOmittedMarkersOrder",
+			SelectiveDisclosureError::InvalidOmittedMarker => "InvalidOmittedMarker",
+			SelectiveDisclosureError::LeafHashCountMismatch => "LeafHashCountMismatch",
+			SelectiveDisclosureError::InsufficientMissingHashes => "InsufficientMissingHashes",
+		})
+	}
+}
+impl std::error::Error for SelectiveDisclosureError {}

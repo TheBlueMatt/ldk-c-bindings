@@ -56,10 +56,10 @@ pub fn paid_bolt12_invoice_write(obj: crate::lightning::offers::payer_proof::Pai
 
 /// Read a PaidBolt12Invoice from a byte array, created by paid_bolt12_invoice_write
 #[uniffi::export]
-pub fn paid_bolt12_invoice_read(ser: Vec<u8>) -> Result<crate::lightning::offers::payer_proof::PaidBolt12Invoice, crate::LdkError> {
+pub fn paid_bolt12_invoice_read(ser: Vec<u8>) -> Result<crate::lightning::offers::payer_proof::PaidBolt12Invoice, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::offers::payer_proof::PaidBolt12Invoice as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::offers::payer_proof::PaidBolt12Invoice::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -80,7 +80,7 @@ pub fn paid_bolt12_invoice_static_invoice(this: crate::lightning::offers::payer_
 }
 
 /// Error when building or verifying a payer proof.
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum PayerProofError {
 	/// The invoice is not a [`Bolt12Invoice`] (e.g., it is a [`StaticInvoice`]).
 	///
@@ -99,7 +99,7 @@ pub enum PayerProofError {
 	/// or TLVs in `PAYER_PROOF_DATA_TYPES`.
 	DisallowedTlvType(u64),
 	/// Error decoding the payer proof.
-	DecodeError(std::sync::Arc<crate::lightning::ln::msgs::DecodeError>),
+	DecodeError(crate::lightning::ln::msgs::DecodeError),
 }
 impl PayerProofError {
 	#[allow(unused)]
@@ -111,7 +111,7 @@ impl PayerProofError {
 			lightning::offers::payer_proof::PayerProofError::InvalidInvoiceSignature => PayerProofError::InvalidInvoiceSignature,
 			lightning::offers::payer_proof::PayerProofError::KeyDerivationFailed => PayerProofError::KeyDerivationFailed,
 			lightning::offers::payer_proof::PayerProofError::DisallowedTlvType(orig_a, ..) => PayerProofError::DisallowedTlvType(*orig_a),
-			lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a, ..) => PayerProofError::DecodeError(std::sync::Arc::new(crate::lightning::ln::msgs::DecodeError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a, ..) => PayerProofError::DecodeError(crate::lightning::ln::msgs::DecodeError::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of PayerProofError are mapped"),
 		}
@@ -125,10 +125,29 @@ impl PayerProofError {
 			PayerProofError::InvalidInvoiceSignature => lightning::offers::payer_proof::PayerProofError::InvalidInvoiceSignature,
 			PayerProofError::KeyDerivationFailed => lightning::offers::payer_proof::PayerProofError::KeyDerivationFailed,
 			PayerProofError::DisallowedTlvType(orig_a) => lightning::offers::payer_proof::PayerProofError::DisallowedTlvType(orig_a),
-			PayerProofError::DecodeError(orig_a) => lightning::offers::payer_proof::PayerProofError::DecodeError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			PayerProofError::DecodeError(orig_a) => lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a.into_native()),
 		}
 	}
 }
+impl core::fmt::Display for PayerProofError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			PayerProofError::IncompatibleInvoice => "IncompatibleInvoice",
+			PayerProofError::PreimageMismatch => "PreimageMismatch",
+			PayerProofError::MerkleError(..) => "MerkleError",
+			PayerProofError::InvalidInvoiceSignature => "InvalidInvoiceSignature",
+			PayerProofError::KeyDerivationFailed => "KeyDerivationFailed",
+			PayerProofError::DisallowedTlvType(..) => "DisallowedTlvType",
+			PayerProofError::DecodeError(..) => "DecodeError",
+		})
+	}
+}
+impl core::fmt::Debug for PayerProofError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for PayerProofError {}
 
 /// Constructs a PayerProofError from a SelectiveDisclosureError
 #[uniffi::export]
@@ -138,8 +157,8 @@ pub fn payer_proof_error_from_selective_disclosure_error(value: crate::lightning
 
 /// Constructs a PayerProofError from a DecodeError
 #[uniffi::export]
-pub fn payer_proof_error_from_decode_error(value: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> crate::lightning::offers::payer_proof::PayerProofError {
-	crate::lightning::offers::payer_proof::PayerProofError::from_native(&lightning::offers::payer_proof::PayerProofError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }))
+pub fn payer_proof_error_from_decode_error(value: crate::lightning::ln::msgs::DecodeError) -> crate::lightning::offers::payer_proof::PayerProofError {
+	crate::lightning::offers::payer_proof::PayerProofError::from_native(&lightning::offers::payer_proof::PayerProofError::from(value.into_native()))
 }
 
 /// A cryptographic proof that a BOLT 12 invoice was paid.
@@ -147,9 +166,20 @@ pub fn payer_proof_error_from_decode_error(value: std::sync::Arc<crate::lightnin
 /// Contains the payment preimage, selective disclosure of invoice fields,
 /// the invoice signature, and a payer signature proving who paid.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display)]
 pub struct PayerProof {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::payer_proof::PayerProof>,
+}
+impl core::fmt::Debug for PayerProof {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for PayerProof {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl PayerProof {
@@ -159,15 +189,11 @@ impl PayerProof {
 	}
 	/// Parse a PayerProof from its string representation
 	#[uniffi::constructor]
-	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
+	pub fn from_str(s: String) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
 		match <lightning::offers::payer_proof::PayerProof as core::str::FromStr>::from_str(&s) {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
 		}
-	}
-	/// Get the string representation of a PayerProof
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// The payment preimage proving the invoice was paid.
 	pub fn payment_preimage(&self) -> lightning_types::payment::PaymentPreimage {
@@ -265,6 +291,7 @@ impl PayerProof {
 /// [`TaggedHash`] is computed up front over the same concatenated stream.
 #[derive(uniffi::Object)]
 pub struct UnsignedPayerProof {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::offers::payer_proof::UnsignedPayerProof>,
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::offers::payer_proof::UnsignedPayerProof>>,
 }

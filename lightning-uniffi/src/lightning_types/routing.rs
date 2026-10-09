@@ -11,9 +11,26 @@
 
 /// Fees for routing via a given channel or a node
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct RoutingFees {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::routing::RoutingFees>,
+}
+impl core::fmt::Debug for RoutingFees {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RoutingFees {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RoutingFees {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl RoutingFees {
@@ -31,16 +48,16 @@ impl RoutingFees {
 	}
 	/// Read a RoutingFees from a byte array, created by RoutingFees::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::routing::RoutingFees as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RoutingFees { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Flat routing fee in millisatoshis.
 	pub fn get_base_msat(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.base_msat;
+		let inner_val = &(&*inner_lock).base_msat;
 		*inner_val
 	}
 	/// Flat routing fee in millisatoshis.
@@ -51,7 +68,7 @@ impl RoutingFees {
 	/// In other words, 10000 is 1%.
 	pub fn get_proportional_millionths(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.proportional_millionths;
+		let inner_val = &(&*inner_lock).proportional_millionths;
 		*inner_val
 	}
 	/// Liquidity-based routing fee in millionths of a routed amount.
@@ -63,9 +80,26 @@ impl RoutingFees {
 
 /// A list of hops along a payment path terminating with a channel to the recipient.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct RouteHint {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::routing::RouteHint>,
+}
+impl core::fmt::Debug for RouteHint {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RouteHint {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RouteHint {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl RouteHint {
@@ -82,15 +116,15 @@ impl RouteHint {
 	}
 	/// Read a RouteHint from a byte array, created by RouteHint::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::routing::RouteHint as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RouteHint { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	pub fn get_a(&self) -> Vec<std::sync::Arc<crate::lightning_types::routing::RouteHintHop>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_types::routing::RouteHintHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	pub fn set_a(&self, val: Vec<std::sync::Arc<crate::lightning_types::routing::RouteHintHop>>) {
@@ -104,9 +138,26 @@ impl RouteHint {
 /// available in BOLT 11. Thus, encoding and decoding this via `lightning-invoice` is lossy, as
 /// fields not supported in BOLT 11 will be stripped.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct RouteHintHop {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning_types::routing::RouteHintHop>,
+}
+impl core::fmt::Debug for RouteHintHop {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RouteHintHop {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RouteHintHop {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl RouteHintHop {
@@ -128,16 +179,16 @@ impl RouteHintHop {
 	}
 	/// Read a RouteHintHop from a byte array, created by RouteHintHop::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning_types::routing::RouteHintHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RouteHintHop { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The node_id of the non-target end of the route
 	pub fn get_src_node_id(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.src_node_id;
+		let inner_val = &(&*inner_lock).src_node_id;
 		Clone::clone(inner_val)
 	}
 	/// The node_id of the non-target end of the route
@@ -147,7 +198,7 @@ impl RouteHintHop {
 	/// The short_channel_id of this channel
 	pub fn get_short_channel_id(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.short_channel_id;
+		let inner_val = &(&*inner_lock).short_channel_id;
 		*inner_val
 	}
 	/// The short_channel_id of this channel
@@ -157,7 +208,7 @@ impl RouteHintHop {
 	/// The fees which must be paid to use this channel
 	pub fn get_fees(&self) -> std::sync::Arc<crate::lightning_types::routing::RoutingFees> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.fees;
+		let inner_val = &(&*inner_lock).fees;
 		std::sync::Arc::new(crate::lightning_types::routing::RoutingFees { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The fees which must be paid to use this channel
@@ -167,7 +218,7 @@ impl RouteHintHop {
 	/// The difference in CLTV values between this node and the next node.
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry_delta;
+		let inner_val = &(&*inner_lock).cltv_expiry_delta;
 		*inner_val
 	}
 	/// The difference in CLTV values between this node and the next node.
@@ -177,7 +228,7 @@ impl RouteHintHop {
 	/// The minimum value, in msat, which must be relayed to the next hop.
 	pub fn get_htlc_minimum_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).htlc_minimum_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The minimum value, in msat, which must be relayed to the next hop.
@@ -187,7 +238,7 @@ impl RouteHintHop {
 	/// The maximum value in msat available for routing with a single HTLC.
 	pub fn get_htlc_maximum_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_maximum_msat;
+		let inner_val = &(&*inner_lock).htlc_maximum_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The maximum value in msat available for routing with a single HTLC.

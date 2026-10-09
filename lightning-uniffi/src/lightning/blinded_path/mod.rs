@@ -168,9 +168,26 @@ impl NodeIdLookUp for EmptyNodeIdLookUpAsNodeIdLookUp {
 /// be encoded in the sender's onion packet. These hops cannot be identified by outside observers
 /// and thus can be used to hide the identity of the recipient.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct BlindedHop {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::BlindedHop>,
+}
+impl core::fmt::Debug for BlindedHop {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for BlindedHop {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for BlindedHop {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl BlindedHop {
@@ -188,16 +205,16 @@ impl BlindedHop {
 	}
 	/// Read a BlindedHop from a byte array, created by BlindedHop::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::BlindedHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlindedHop { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The blinded node id of this hop in a blinded path.
 	pub fn get_blinded_node_id(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.blinded_node_id;
+		let inner_val = &(&*inner_lock).blinded_node_id;
 		Clone::clone(inner_val)
 	}
 	/// The blinded node id of this hop in a blinded path.
@@ -207,7 +224,7 @@ impl BlindedHop {
 	/// The encrypted payload intended for this hop in a blinded path.
 	pub fn get_encrypted_payload(&self) -> Vec<u8> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.encrypted_payload;
+		let inner_val = &(&*inner_lock).encrypted_payload;
 		inner_val.clone()
 	}
 	/// The encrypted payload intended for this hop in a blinded path.

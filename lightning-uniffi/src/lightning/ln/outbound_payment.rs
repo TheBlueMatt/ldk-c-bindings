@@ -50,10 +50,10 @@ pub fn retry_write(obj: crate::lightning::ln::outbound_payment::Retry) -> Vec<u8
 
 /// Read a Retry from a byte array, created by retry_write
 #[uniffi::export]
-pub fn retry_read(ser: Vec<u8>) -> Result<crate::lightning::ln::outbound_payment::Retry, crate::LdkError> {
+pub fn retry_read(ser: Vec<u8>) -> Result<crate::lightning::ln::outbound_payment::Retry, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::outbound_payment::Retry as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::ln::outbound_payment::Retry::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -63,7 +63,7 @@ pub fn retry_read(ser: Vec<u8>) -> Result<crate::lightning::ln::outbound_payment
 /// [`ChannelManager::send_payment`]: crate::ln::channelmanager::ChannelManager::send_payment
 /// [`Event::PaymentPathFailed`]: crate::events::Event::PaymentPathFailed
 /// [`Event::PaymentFailed`]: crate::events::Event::PaymentFailed
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
 pub enum RetryableSendFailure {
 	/// The provided [`PaymentParameters::expiry_time`] indicated that the payment has expired or
 	/// the BOLT 12 invoice paid to via [`ChannelManager::send_payment_for_bolt12_invoice`] was
@@ -112,11 +112,22 @@ impl RetryableSendFailure {
 		}
 	}
 }
+impl core::fmt::Display for RetryableSendFailure {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			RetryableSendFailure::PaymentExpired => "PaymentExpired",
+			RetryableSendFailure::RouteNotFound => "RouteNotFound",
+			RetryableSendFailure::DuplicatePayment => "DuplicatePayment",
+			RetryableSendFailure::OnionPacketSizeExceeded => "OnionPacketSizeExceeded",
+		})
+	}
+}
+impl std::error::Error for RetryableSendFailure {}
 
 /// An error when attempting to pay a [`Bolt11Invoice`].
 ///
 /// [`Bolt11Invoice`]: lightning_invoice::Bolt11Invoice
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum Bolt11PaymentError {
 	/// Incorrect amount was provided to [`ChannelManager::pay_for_bolt11_invoice`].
 	///
@@ -151,9 +162,23 @@ impl Bolt11PaymentError {
 		}
 	}
 }
+impl core::fmt::Display for Bolt11PaymentError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			Bolt11PaymentError::InvalidAmount => "InvalidAmount",
+			Bolt11PaymentError::SendingFailed(..) => "SendingFailed",
+		})
+	}
+}
+impl core::fmt::Debug for Bolt11PaymentError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for Bolt11PaymentError {}
 
 /// An error when attempting to pay a [`Bolt12Invoice`].
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum Bolt12PaymentError {
 	/// The invoice was not requested.
 	UnexpectedInvoice,
@@ -196,12 +221,29 @@ impl Bolt12PaymentError {
 		}
 	}
 }
+impl core::fmt::Display for Bolt12PaymentError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			Bolt12PaymentError::UnexpectedInvoice => "UnexpectedInvoice",
+			Bolt12PaymentError::DuplicateInvoice => "DuplicateInvoice",
+			Bolt12PaymentError::UnknownRequiredFeatures => "UnknownRequiredFeatures",
+			Bolt12PaymentError::SendingFailed(..) => "SendingFailed",
+			Bolt12PaymentError::BlindedPathCreationFailed => "BlindedPathCreationFailed",
+		})
+	}
+}
+impl core::fmt::Debug for Bolt12PaymentError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for Bolt12PaymentError {}
 
 /// Indicates that we failed to send a payment probe. Further errors may be surfaced later via
 /// [`Event::ProbeFailed`].
 ///
 /// [`Event::ProbeFailed`]: crate::events::Event::ProbeFailed
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum ProbeSendFailure {
 	/// We were unable to find a route to the destination.
 	RouteNotFound,
@@ -244,6 +286,21 @@ impl ProbeSendFailure {
 		}
 	}
 }
+impl core::fmt::Display for ProbeSendFailure {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			ProbeSendFailure::RouteNotFound => "RouteNotFound",
+			ProbeSendFailure::ParameterError(..) => "ParameterError",
+			ProbeSendFailure::DuplicateProbe => "DuplicateProbe",
+		})
+	}
+}
+impl core::fmt::Debug for ProbeSendFailure {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for ProbeSendFailure {}
 
 /// A validated, sorted set of custom TLVs for payment recipient onion fields.
 #[derive(uniffi::Object)]
@@ -267,7 +324,7 @@ impl RecipientCustomTlvs {
 		let mut ret = <lightning::ln::outbound_payment::RecipientCustomTlvs>::new(tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Borrow the inner TLV list.
@@ -283,9 +340,21 @@ impl RecipientCustomTlvs {
 /// This should generally be constructed with data communicated to us from the recipient (via a
 /// BOLT11 or BOLT12 invoice).
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct RecipientOnionFields {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::outbound_payment::RecipientOnionFields>,
+}
+impl core::fmt::Debug for RecipientOnionFields {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RecipientOnionFields {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl RecipientOnionFields {
@@ -296,11 +365,11 @@ impl RecipientOnionFields {
 	/// Read a RecipientOnionFields from a byte array, created by RecipientOnionFields::write, given the
 	/// additional arguments its deserialization requires.
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>, arg_a: u64) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>, arg_a: u64) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		let args = arg_a;
 		match <lightning::ln::outbound_payment::RecipientOnionFields as lightning::util::ser::ReadableArgs<u64>>::read(&mut &ser[..], args) {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The [`PaymentSecret`] is an arbitrary 32 bytes provided by the recipient for us to repeat
@@ -316,7 +385,7 @@ impl RecipientOnionFields {
 	/// recipient will not reject it.
 	pub fn get_payment_secret(&self) -> Option<lightning_types::payment::PaymentSecret> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_secret;
+		let inner_val = &(&*inner_lock).payment_secret;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The [`PaymentSecret`] is an arbitrary 32 bytes provided by the recipient for us to repeat
@@ -347,7 +416,7 @@ impl RecipientOnionFields {
 	/// may not be supported as universally.
 	pub fn get_payment_metadata(&self) -> Option<Vec<u8>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_metadata;
+		let inner_val = &(&*inner_lock).payment_metadata;
 		inner_val.as_ref().map(|inner_val| inner_val.clone())
 	}
 	/// The payment metadata serves a similar purpose as [`Self::payment_secret`] but is of
@@ -374,7 +443,7 @@ impl RecipientOnionFields {
 	/// blinded paths or a [`Self::payment_secret`] must be set.
 	pub fn get_total_mpp_amount_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.total_mpp_amount_msat;
+		let inner_val = &(&*inner_lock).total_mpp_amount_msat;
 		*inner_val
 	}
 	/// The total payment amount which is being sent.

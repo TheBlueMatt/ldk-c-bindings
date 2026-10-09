@@ -14,9 +14,21 @@
 /// [BIP 340]: https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki
 /// [BOLT 12]: https://github.com/rustyrussell/lightning-rfc/blob/guilt/offers/12-offer-encoding.md#signature-calculation
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct TaggedHash {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::merkle::TaggedHash>,
+}
+impl core::fmt::Debug for TaggedHash {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for TaggedHash {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl TaggedHash {
@@ -42,9 +54,27 @@ impl TaggedHash {
 
 /// Error when signing messages.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct SignError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::merkle::SignError>,
+}
+// (Raised types must implement Display, which the native type does not)
+impl core::fmt::Display for SignError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Debug for SignError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for SignError {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl SignError {

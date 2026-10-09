@@ -9,7 +9,7 @@
 //! Types pertaining to funding channels.
 
 /// Error returned when building a [`FundingContribution`] from a [`FundingTemplate`].
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum FundingContributionError {
 	/// The feerate exceeds the maximum allowed feerate.
 	FeeRateExceedsMaximum {
@@ -96,6 +96,17 @@ impl FundingContributionError {
 		}
 	}
 }
+impl core::fmt::Display for FundingContributionError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl core::fmt::Debug for FundingContributionError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for FundingContributionError {}
 
 /// Get the string representation of a FundingContributionError
 #[uniffi::export]
@@ -141,9 +152,21 @@ pub fn funding_contribution_error_to_str(obj: crate::lightning::ln::funding::Fun
 /// [`ChannelManager::splice_channel`]: crate::ln::channelmanager::ChannelManager::splice_channel
 /// [`ChannelManager::funding_contributed`]: crate::ln::channelmanager::ChannelManager::funding_contributed
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct FundingTemplate {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::funding::FundingTemplate>,
+}
+impl core::fmt::Debug for FundingTemplate {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for FundingTemplate {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl FundingTemplate {
@@ -206,12 +229,12 @@ impl FundingTemplate {
 	/// This is the synchronous variant of [`FundingTemplate::splice_in`]; `value_added`,
 	/// `min_feerate`, `max_feerate`, and `wallet` have the same meaning, including the restriction
 	/// on prior contributions with manually selected inputs.
-	pub fn splice_in_sync(&self, value_added: crate::custom_types::SatAmount, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::LdkError> {
+	pub fn splice_in_sync(&self, value_added: crate::custom_types::SatAmount, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.splice_in_sync(value_added, min_feerate, max_feerate, crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter { inner: wallet });
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Creates a [`FundingContribution`] for adding funds to a channel using manually selected
@@ -231,12 +254,12 @@ impl FundingTemplate {
 	/// feerate used for fee estimation and must be at least [`FundingTemplate::min_rbf_feerate`]
 	/// when that is set. `max_feerate` is the highest feerate we are willing to tolerate if we end
 	/// up as the acceptor, and must be at least `min_feerate`.
-	pub fn splice_in_inputs(&self, inputs: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::LdkError> {
+	pub fn splice_in_inputs(&self, inputs: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.splice_in_inputs(inputs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), min_feerate, max_feerate);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Creates a [`FundingContribution`] for removing funds from a channel.
@@ -258,33 +281,50 @@ impl FundingTemplate {
 	/// example, when the prior contribution was input-backed and its existing change output cannot
 	/// absorb the additional withdrawal outputs or the higher fee implied by `min_feerate`. In
 	/// that case, use the builder APIs with a coin selection source instead.
-	pub fn splice_out(&self, outputs: Vec<bitcoin::transaction::TxOut>, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::LdkError> {
+	pub fn splice_out(&self, outputs: Vec<bitcoin::transaction::TxOut>, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.splice_out(outputs.into_iter().map(|inner_arg| inner_arg).collect(), min_feerate, max_feerate);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Creates a [`FundingContribution`] for an RBF (Replace-By-Fee) attempt on a pending splice.
 	///
 	/// This is the synchronous variant of [`FundingTemplate::rbf_prior_contribution`]; `feerate`,
 	/// `max_feerate`, and `wallet` have the same meaning.
-	pub fn rbf_prior_contribution_sync(&self, feerate: Option<bitcoin::FeeRate>, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::LdkError> {
+	pub fn rbf_prior_contribution_sync(&self, feerate: Option<bitcoin::FeeRate>, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.rbf_prior_contribution_sync(feerate.map(|inner_arg| inner_arg), max_feerate, crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter { inner: wallet });
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 }
 
 /// The components of a funding transaction contributed by one party.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct FundingContribution {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::funding::FundingContribution>,
+}
+impl core::fmt::Debug for FundingContribution {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for FundingContribution {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for FundingContribution {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl FundingContribution {
@@ -294,10 +334,10 @@ impl FundingContribution {
 	}
 	/// Read a FundingContribution from a byte array, created by FundingContribution::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::funding::FundingContribution as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(FundingContribution { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The positive value added to the channel after explicit outputs and fees.
@@ -393,9 +433,21 @@ impl FundingContribution {
 /// [`FundingBuilder::with_coin_selection_source_sync`] when the request may need new wallet
 /// inputs. Manually selected inputs are not supplemented with coin selection.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct FundingBuilder {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::funding::FundingBuilder>,
+}
+impl core::fmt::Debug for FundingBuilder {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for FundingBuilder {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl FundingBuilder {
@@ -423,12 +475,12 @@ impl FundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 	/// coin-selected value request.
-	pub fn add_input(&self, input: std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::LdkError> {
+	pub fn add_input(&self, input: std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.add_input({ let inner_lock = input.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Adds manually selected inputs to the request.
@@ -445,24 +497,24 @@ impl FundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 	/// coin-selected value request.
-	pub fn add_inputs(&self, inputs: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::LdkError> {
+	pub fn add_inputs(&self, inputs: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.add_inputs(inputs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Removes all manually selected inputs whose outpoint matches `outpoint`.
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 	/// coin-selected value request.
-	pub fn remove_input(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::LdkError> {
+	pub fn remove_input(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.remove_input(&outpoint);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Adds a withdrawal output to the request.
@@ -503,12 +555,12 @@ impl FundingBuilder {
 	/// Returns [`FundingContributionError::MissingCoinSelectionSource`] if additional wallet
 	/// inputs are needed, or [`FundingContributionError::ManuallySelectedInputsInsufficient`] if
 	/// the manually selected inputs cannot satisfy the request.
-	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::LdkError> {
+	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 }
@@ -563,12 +615,12 @@ impl SyncFundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
 	/// selected inputs.
-	pub fn add_value(&self, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::LdkError> {
+	pub fn add_value(&self, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner);
 		let mut ret = this.add_value(value);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Decreases the requested amount to add to the channel.
@@ -581,12 +633,12 @@ impl SyncFundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
 	/// selected inputs.
-	pub fn remove_value(&self, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::LdkError> {
+	pub fn remove_value(&self, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner);
 		let mut ret = this.remove_value(value);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 	/// Builds a [`FundingContribution`], using the attached synchronous wallet only when needed.
@@ -594,12 +646,12 @@ impl SyncFundingBuilder {
 	/// If the request can be satisfied by reusing or amending a prior contribution, or by building
 	/// a pure splice-out directly, or by using only manually selected inputs, the attached wallet is
 	/// ignored.
-	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::LdkError> {
+	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner);
 		let mut ret = this.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
 		}
 	}
 }

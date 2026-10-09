@@ -136,9 +136,21 @@ impl lightning::routing::scoring::ScoreUpdate for ScoreUpdateAdapter {
 
 /// Proposed use of a channel passed as a parameter to [`ScoreLookUp::channel_penalty_msat`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct ChannelUsage {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::routing::scoring::ChannelUsage>,
+}
+impl core::fmt::Debug for ChannelUsage {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelUsage {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ChannelUsage {
@@ -154,7 +166,7 @@ impl ChannelUsage {
 	/// The amount to send through the channel, denominated in millisatoshis.
 	pub fn get_amount_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.amount_msat;
+		let inner_val = &(&*inner_lock).amount_msat;
 		*inner_val
 	}
 	/// The amount to send through the channel, denominated in millisatoshis.
@@ -165,7 +177,7 @@ impl ChannelUsage {
 	/// as part of a multi-path payment.
 	pub fn get_inflight_htlc_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.inflight_htlc_msat;
+		let inner_val = &(&*inner_lock).inflight_htlc_msat;
 		*inner_val
 	}
 	/// Total amount, denominated in millisatoshis, already allocated to send through the channel
@@ -176,7 +188,7 @@ impl ChannelUsage {
 	/// The effective capacity of the channel.
 	pub fn get_effective_capacity(&self) -> crate::lightning::routing::gossip::EffectiveCapacity {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.effective_capacity;
+		let inner_val = &(&*inner_lock).effective_capacity;
 		crate::lightning::routing::gossip::EffectiveCapacity::from_native(inner_val)
 	}
 	/// The effective capacity of the channel.
@@ -200,11 +212,11 @@ impl FixedPenaltyScorer {
 	/// Read a FixedPenaltyScorer from a byte array, created by FixedPenaltyScorer::write, given the
 	/// additional arguments its deserialization requires.
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>, arg_a: u64) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>, arg_a: u64) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		let args = arg_a;
 		match <lightning::routing::scoring::FixedPenaltyScorer as lightning::util::ser::ReadableArgs<u64>>::read(&mut &ser[..], args) {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Creates a new scorer using `penalty_msat`.
@@ -286,11 +298,11 @@ impl ProbabilisticScorer {
 	/// Read a ProbabilisticScorer from a byte array, created by ProbabilisticScorer::write, given the
 	/// additional arguments its deserialization requires.
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, arg_b: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, arg_c: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, arg_b: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, arg_c: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		let args = ({ let inner_lock = arg_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&arg_b.inner), crate::lightning::util::logger::LoggerAdapter { inner: arg_c });
 		match <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> as lightning::util::ser::ReadableArgs<(lightning::routing::scoring::ProbabilisticScoringDecayParameters, std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter)>>::read(&mut &ser[..], args) {
 			Ok(res) => Ok(Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(res)) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Creates a new scorer using the given scoring parameters for sending payments from a node
@@ -432,10 +444,10 @@ impl ChannelLiquidities {
 	}
 	/// Read a ChannelLiquidities from a byte array, created by ChannelLiquidities::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::routing::scoring::ChannelLiquidities as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelLiquidities { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 }
@@ -448,9 +460,15 @@ impl ChannelLiquidities {
 /// The penalty applied to any channel by the [`ProbabilisticScorer`] is the sum of each of the
 /// parameters here.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ProbabilisticScoringFeeParameters {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::routing::scoring::ProbabilisticScoringFeeParameters>,
+}
+impl core::fmt::Debug for ProbabilisticScoringFeeParameters {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ProbabilisticScoringFeeParameters {
@@ -470,7 +488,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// [`historical_liquidity_penalty_multiplier_msat`]: Self::historical_liquidity_penalty_multiplier_msat
 	pub fn get_base_penalty_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.base_penalty_msat;
+		let inner_val = &(&*inner_lock).base_penalty_msat;
 		*inner_val
 	}
 	/// A fixed penalty in msats to apply to each channel.
@@ -507,7 +525,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_base_penalty_amount_multiplier_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.base_penalty_amount_multiplier_msat;
+		let inner_val = &(&*inner_lock).base_penalty_amount_multiplier_msat;
 		*inner_val
 	}
 	/// A multiplier used with the payment amount to calculate a fixed penalty applied to each
@@ -551,7 +569,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_liquidity_penalty_multiplier_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.liquidity_penalty_multiplier_msat;
+		let inner_val = &(&*inner_lock).liquidity_penalty_multiplier_msat;
 		*inner_val
 	}
 	/// A multiplier used in conjunction with the negative `log10` of the channel's success
@@ -591,7 +609,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_liquidity_penalty_amount_multiplier_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.liquidity_penalty_amount_multiplier_msat;
+		let inner_val = &(&*inner_lock).liquidity_penalty_amount_multiplier_msat;
 		*inner_val
 	}
 	/// A multiplier used in conjunction with the payment amount and the negative `log10` of the
@@ -631,7 +649,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_historical_liquidity_penalty_multiplier_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.historical_liquidity_penalty_multiplier_msat;
+		let inner_val = &(&*inner_lock).historical_liquidity_penalty_multiplier_msat;
 		*inner_val
 	}
 	/// A multiplier used in conjunction with the negative `log10` of the channel's success
@@ -670,7 +688,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_historical_liquidity_penalty_amount_multiplier_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.historical_liquidity_penalty_amount_multiplier_msat;
+		let inner_val = &(&*inner_lock).historical_liquidity_penalty_amount_multiplier_msat;
 		*inner_val
 	}
 	/// A multiplier used in conjunction with the payment amount and the negative `log10` of the
@@ -700,7 +718,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// Default value: 1,250 msat
 	pub fn get_anti_probing_penalty_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.anti_probing_penalty_msat;
+		let inner_val = &(&*inner_lock).anti_probing_penalty_msat;
 		*inner_val
 	}
 	/// This penalty is applied when `htlc_maximum_msat` is equal to or larger than half of the
@@ -733,7 +751,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_considered_impossible_penalty_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.considered_impossible_penalty_msat;
+		let inner_val = &(&*inner_lock).considered_impossible_penalty_msat;
 		*inner_val
 	}
 	/// This penalty is applied when the total amount flowing over a channel exceeds our current
@@ -776,7 +794,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_linear_success_probability(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.linear_success_probability;
+		let inner_val = &(&*inner_lock).linear_success_probability;
 		*inner_val
 	}
 	/// In order to calculate most of the scores above, we must first convert a lower and upper
@@ -819,7 +837,7 @@ impl ProbabilisticScoringFeeParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_probing_diversity_penalty_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.probing_diversity_penalty_msat;
+		let inner_val = &(&*inner_lock).probing_diversity_penalty_msat;
 		*inner_val
 	}
 	/// In order to ensure we have knowledge for as many paths as possible, when probing it makes
@@ -889,9 +907,15 @@ impl ProbabilisticScoringFeeParameters {
 /// these decay parameters affect the score of the channel penalty and are not changed on a
 /// per-route penalty cost call.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ProbabilisticScoringDecayParameters {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::routing::scoring::ProbabilisticScoringDecayParameters>,
+}
+impl core::fmt::Debug for ProbabilisticScoringDecayParameters {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ProbabilisticScoringDecayParameters {
@@ -921,7 +945,7 @@ impl ProbabilisticScoringDecayParameters {
 	/// [`historical_estimated_channel_liquidity_probabilities`]: ProbabilisticScorer::historical_estimated_channel_liquidity_probabilities
 	pub fn get_historical_no_updates_half_life(&self) -> std::time::Duration {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.historical_no_updates_half_life;
+		let inner_val = &(&*inner_lock).historical_no_updates_half_life;
 		*inner_val
 	}
 	/// If we aren't learning any new datapoints for a channel, the historical liquidity bounds
@@ -959,7 +983,7 @@ impl ProbabilisticScoringDecayParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_liquidity_offset_half_life(&self) -> std::time::Duration {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.liquidity_offset_half_life;
+		let inner_val = &(&*inner_lock).liquidity_offset_half_life;
 		*inner_val
 	}
 	/// Whenever this amount of time elapses since the last update to a channel's liquidity bounds,

@@ -11,9 +11,26 @@
 /// A blinded path to be used for sending or receiving a message, hiding the identity of the
 /// recipient.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct BlindedMessagePath {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::message::BlindedMessagePath>,
+}
+impl core::fmt::Debug for BlindedMessagePath {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for BlindedMessagePath {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for BlindedMessagePath {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl BlindedMessagePath {
@@ -23,10 +40,10 @@ impl BlindedMessagePath {
 	}
 	/// Read a BlindedMessagePath from a byte array, created by BlindedMessagePath::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::message::BlindedMessagePath as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlindedMessagePath { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Create a one-hop blinded path for a message.
@@ -110,7 +127,7 @@ impl BlindedMessagePath {
 		let mut ret = this_lock.advance_path_by_one(&(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), &(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Creates a new [`BlindedMessagePath`] from its constituent parts.
@@ -165,10 +182,10 @@ pub fn next_message_hop_write(obj: crate::lightning::blinded_path::message::Next
 
 /// Read a NextMessageHop from a byte array, created by next_message_hop_write
 #[uniffi::export]
-pub fn next_message_hop_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::NextMessageHop, crate::LdkError> {
+pub fn next_message_hop_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::NextMessageHop, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::blinded_path::message::NextMessageHop as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::blinded_path::message::NextMessageHop::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -180,9 +197,26 @@ pub fn next_message_hop_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_p
 ///
 /// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct MessageForwardNode {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::message::MessageForwardNode>,
+}
+impl core::fmt::Debug for MessageForwardNode {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for MessageForwardNode {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for MessageForwardNode {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl MessageForwardNode {
@@ -197,7 +231,7 @@ impl MessageForwardNode {
 	/// This node's pubkey.
 	pub fn get_node_id(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.node_id;
+		let inner_val = &(&*inner_lock).node_id;
 		Clone::clone(inner_val)
 	}
 	/// This node's pubkey.
@@ -209,7 +243,7 @@ impl MessageForwardNode {
 	/// more compact representation.
 	pub fn get_short_channel_id(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.short_channel_id;
+		let inner_val = &(&*inner_lock).short_channel_id;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The channel between `node_id` and the next hop. If set, the constructed [`BlindedHop`]'s
@@ -276,10 +310,10 @@ pub fn message_context_write(obj: crate::lightning::blinded_path::message::Messa
 
 /// Read a MessageContext from a byte array, created by message_context_write
 #[uniffi::export]
-pub fn message_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::MessageContext, crate::LdkError> {
+pub fn message_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::MessageContext, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::blinded_path::message::MessageContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::blinded_path::message::MessageContext::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -447,10 +481,10 @@ pub fn offers_context_write(obj: crate::lightning::blinded_path::message::Offers
 
 /// Read a OffersContext from a byte array, created by offers_context_write
 #[uniffi::export]
-pub fn offers_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::OffersContext, crate::LdkError> {
+pub fn offers_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::OffersContext, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::blinded_path::message::OffersContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::blinded_path::message::OffersContext::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -678,10 +712,10 @@ pub fn async_payments_context_write(obj: crate::lightning::blinded_path::message
 
 /// Read a AsyncPaymentsContext from a byte array, created by async_payments_context_write
 #[uniffi::export]
-pub fn async_payments_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::AsyncPaymentsContext, crate::LdkError> {
+pub fn async_payments_context_read(ser: Vec<u8>) -> Result<crate::lightning::blinded_path::message::AsyncPaymentsContext, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::blinded_path::message::AsyncPaymentsContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -691,18 +725,35 @@ pub fn async_payments_context_read(ser: Vec<u8>) -> Result<crate::lightning::bli
 ///
 /// [`DNSSECProof`]: crate::onion_message::dns_resolution::DNSSECProof
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct DNSResolverContext {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::message::DNSResolverContext>,
+}
+impl core::fmt::Debug for DNSResolverContext {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for DNSResolverContext {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for DNSResolverContext {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl DNSResolverContext {
 	/// Constructs a new DNSResolverContext given each field
 	#[uniffi::constructor]
-	pub fn new(nonce_arg: Vec<u8>) -> Result<Self, crate::LdkError> {
-		Ok(Self { inner: std::sync::RwLock::new(lightning::blinded_path::message::DNSResolverContext {
-			nonce: nonce_arg.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?,
-		}) })
+	pub fn new(nonce_arg: crate::custom_types::Bytes16) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::blinded_path::message::DNSResolverContext {
+			nonce: nonce_arg.0,
+		}) }
 	}
 	/// Serialize the DNSResolverContext object into a byte array which can be read by DNSResolverContext::read
 	pub fn write(&self) -> Vec<u8> {
@@ -710,23 +761,22 @@ impl DNSResolverContext {
 	}
 	/// Read a DNSResolverContext from a byte array, created by DNSResolverContext::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::blinded_path::message::DNSResolverContext as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(DNSResolverContext { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// A nonce which uniquely describes a DNS resolution, useful for looking up metadata about the
 	/// request.
-	pub fn get_nonce(&self) -> Vec<u8> {
+	pub fn get_nonce(&self) -> crate::custom_types::Bytes16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.nonce;
-		inner_val.to_vec()
+		let inner_val = &(&*inner_lock).nonce;
+		crate::custom_types::Bytes16(*inner_val)
 	}
 	/// A nonce which uniquely describes a DNS resolution, useful for looking up metadata about the
 	/// request.
-	pub fn set_nonce(&self, val: Vec<u8>) -> Result<(), crate::LdkError> {
-		self.inner.write().unwrap().nonce = val.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?;
-		Ok(())
+	pub fn set_nonce(&self, val: crate::custom_types::Bytes16) {
+		self.inner.write().unwrap().nonce = val.0;
 	}
 }

@@ -288,9 +288,21 @@ impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceReq
 /// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 /// [`Offer`]: crate::offers::offer::Offer
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct InvoiceRequest {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice_request::InvoiceRequest>,
+}
+impl core::fmt::Debug for InvoiceRequest {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for InvoiceRequest {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl InvoiceRequest {
@@ -300,10 +312,10 @@ impl InvoiceRequest {
 	}
 	/// Read a InvoiceRequest from a byte array, created by InvoiceRequest::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::invoice_request::InvoiceRequest as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(InvoiceRequest { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
@@ -468,12 +480,12 @@ impl InvoiceRequest {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::LdkError> {
+	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::invoice_request::InvoiceRequest>::respond_with(&*this_guard, payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = relative_expiry { builder.relative_expiry(setter_val); }
 		if let Some(setter_val) = fallback_v0_p2wsh { builder.fallback_v0_p2wsh(&setter_val); }
@@ -482,7 +494,7 @@ impl InvoiceRequest {
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Creates an [`InvoiceBuilder`] for the request with the given required fields.
@@ -513,12 +525,12 @@ impl InvoiceRequest {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::LdkError> {
+	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::invoice_request::InvoiceRequest>::respond_with_no_std(&*this_guard, payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash, created_at);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = relative_expiry { builder.relative_expiry(setter_val); }
 		if let Some(setter_val) = fallback_v0_p2wsh { builder.fallback_v0_p2wsh(&setter_val); }
@@ -527,7 +539,7 @@ impl InvoiceRequest {
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 }
@@ -536,16 +548,22 @@ impl InvoiceRequest {
 /// [`InvoiceRequest::verify_using_recipient_data`] and exposes different ways to respond depending
 /// on whether the signing keys were derived.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct VerifiedInvoiceRequest {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice_request::VerifiedInvoiceRequest>,
+}
+impl core::fmt::Debug for VerifiedInvoiceRequest {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl VerifiedInvoiceRequest {
 	/// The identifier of the [`Offer`] for which the [`InvoiceRequest`] was made.
 	pub fn get_offer_id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.offer_id;
+		let inner_val = &(&*inner_lock).offer_id;
 		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The identifier of the [`Offer`] for which the [`InvoiceRequest`] was made.
@@ -562,7 +580,7 @@ impl VerifiedInvoiceRequest {
 	/// [`respond_with`]: Self::respond_with
 	pub fn get_keys(&self) -> Option<bitcoin::secp256k1::Keypair> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.keys;
+		let inner_val = &(&*inner_lock).keys;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// Keys used for signing a [`Bolt12Invoice`] if they can be derived.
@@ -742,12 +760,12 @@ impl VerifiedInvoiceRequest {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::LdkError> {
+	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::invoice_request::VerifiedInvoiceRequest>::respond_with(&*this_guard, payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = relative_expiry { builder.relative_expiry(setter_val); }
 		if let Some(setter_val) = fallback_v0_p2wsh { builder.fallback_v0_p2wsh(&setter_val); }
@@ -756,7 +774,7 @@ impl VerifiedInvoiceRequest {
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Creates an [`InvoiceBuilder`] for the request with the given required fields.
@@ -787,12 +805,12 @@ impl VerifiedInvoiceRequest {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::LdkError> {
+	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::invoice_request::VerifiedInvoiceRequest>::respond_with_no_std(&*this_guard, payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash, created_at);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = relative_expiry { builder.relative_expiry(setter_val); }
 		if let Some(setter_val) = fallback_v0_p2wsh { builder.fallback_v0_p2wsh(&setter_val); }
@@ -801,7 +819,7 @@ impl VerifiedInvoiceRequest {
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Creates an [`InvoiceBuilder`] for the request using the given required fields and that uses
@@ -814,12 +832,12 @@ impl VerifiedInvoiceRequest {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn respond_using_derived_keys(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::LdkError> {
+	pub fn respond_using_derived_keys(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::invoice_request::VerifiedInvoiceRequest>::respond_using_derived_keys(&*this_guard, payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = relative_expiry { builder.relative_expiry(setter_val); }
 		if let Some(setter_val) = fallback_v0_p2wsh { builder.fallback_v0_p2wsh(&setter_val); }
@@ -828,7 +846,7 @@ impl VerifiedInvoiceRequest {
 		let mut ret = builder.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 	/// Creates an [`InvoiceBuilder`] for the request using the given required fields and that uses
@@ -841,12 +859,12 @@ impl VerifiedInvoiceRequest {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn respond_using_derived_keys_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::LdkError> {
+	pub fn respond_using_derived_keys_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration, relative_expiry: Option<u32>, fallback_v0_p2wsh: Option<bitcoin::WScriptHash>, fallback_v0_p2wpkh: Option<bitcoin::WPubkeyHash>, fallback_v1_p2tr_tweaked: Option<bitcoin::key::TweakedPublicKey>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard = self.inner.read().unwrap();
 		let mut builder = <lightning::offers::invoice_request::VerifiedInvoiceRequest>::respond_using_derived_keys_no_std(&*this_guard, payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash, created_at);
 		let mut builder = match builder {
 			Ok(builder) => builder,
-			Err(e) => return Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		};
 		if let Some(setter_val) = relative_expiry { builder.relative_expiry(setter_val); }
 		if let Some(setter_val) = fallback_v0_p2wsh { builder.fallback_v0_p2wsh(&setter_val); }
@@ -855,7 +873,7 @@ impl VerifiedInvoiceRequest {
 		let mut ret = builder.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
 }
@@ -1109,9 +1127,21 @@ pub fn invoice_request_verified_from_offer_fields(this: crate::lightning::offers
 ///
 /// [`PaymentContext::Bolt12Offer`]: crate::blinded_path::payment::PaymentContext::Bolt12Offer
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct InvoiceRequestFields {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice_request::InvoiceRequestFields>,
+}
+impl core::fmt::Debug for InvoiceRequestFields {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for InvoiceRequestFields {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl InvoiceRequestFields {
@@ -1131,16 +1161,16 @@ impl InvoiceRequestFields {
 	}
 	/// Read a InvoiceRequestFields from a byte array, created by InvoiceRequestFields::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::invoice_request::InvoiceRequestFields as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(InvoiceRequestFields { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// A possibly transient pubkey used to sign the invoice request.
 	pub fn get_payer_signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payer_signing_pubkey;
+		let inner_val = &(&*inner_lock).payer_signing_pubkey;
 		Clone::clone(inner_val)
 	}
 	/// A possibly transient pubkey used to sign the invoice request.
@@ -1150,7 +1180,7 @@ impl InvoiceRequestFields {
 	/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
 	pub fn get_quantity(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.quantity;
+		let inner_val = &(&*inner_lock).quantity;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The quantity of the offer's item conforming to [`Offer::is_valid_quantity`].
@@ -1161,7 +1191,7 @@ impl InvoiceRequestFields {
 	/// response. Truncated to [`PAYER_NOTE_LIMIT`] characters.
 	pub fn get_payer_note_truncated(&self) -> Option<std::sync::Arc<crate::lightning_types::string::UntrustedString>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payer_note_truncated;
+		let inner_val = &(&*inner_lock).payer_note_truncated;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// A payer-provided note which will be seen by the recipient and reflected back in the invoice
@@ -1172,7 +1202,7 @@ impl InvoiceRequestFields {
 	/// The Human Readable Name which the sender indicated they were paying to.
 	pub fn get_human_readable_name(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.human_readable_name;
+		let inner_val = &(&*inner_lock).human_readable_name;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The Human Readable Name which the sender indicated they were paying to.

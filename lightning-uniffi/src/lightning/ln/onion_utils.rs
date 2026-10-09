@@ -16,7 +16,7 @@
 /// [`Self::FeeInsufficient`] is a direct representation of its underlying BOLT04 error code.
 /// [`Self::PrivateChannelForward`] provides additional information that is not provided by its
 ///  BOLT04 error code.
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum LocalHTLCFailureReason {
 	/// There has been a temporary processing failure on the node which may resolve on retry.
 	TemporaryNodeFailure,
@@ -283,6 +283,64 @@ impl LocalHTLCFailureReason {
 		}
 	}
 }
+impl core::fmt::Display for LocalHTLCFailureReason {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			LocalHTLCFailureReason::TemporaryNodeFailure => "TemporaryNodeFailure",
+			LocalHTLCFailureReason::PermanentNodeFailure => "PermanentNodeFailure",
+			LocalHTLCFailureReason::RequiredNodeFeature => "RequiredNodeFeature",
+			LocalHTLCFailureReason::InvalidOnionVersion => "InvalidOnionVersion",
+			LocalHTLCFailureReason::InvalidOnionHMAC => "InvalidOnionHMAC",
+			LocalHTLCFailureReason::InvalidOnionKey => "InvalidOnionKey",
+			LocalHTLCFailureReason::TemporaryChannelFailure => "TemporaryChannelFailure",
+			LocalHTLCFailureReason::PermanentChannelFailure => "PermanentChannelFailure",
+			LocalHTLCFailureReason::RequiredChannelFeature => "RequiredChannelFeature",
+			LocalHTLCFailureReason::UnknownNextPeer => "UnknownNextPeer",
+			LocalHTLCFailureReason::AmountBelowMinimum => "AmountBelowMinimum",
+			LocalHTLCFailureReason::FeeInsufficient => "FeeInsufficient",
+			LocalHTLCFailureReason::IncorrectCLTVExpiry => "IncorrectCLTVExpiry",
+			LocalHTLCFailureReason::CLTVExpiryTooSoon => "CLTVExpiryTooSoon",
+			LocalHTLCFailureReason::IncorrectPaymentDetails => "IncorrectPaymentDetails",
+			LocalHTLCFailureReason::FinalIncorrectCLTVExpiry => "FinalIncorrectCLTVExpiry",
+			LocalHTLCFailureReason::FinalIncorrectHTLCAmount => "FinalIncorrectHTLCAmount",
+			LocalHTLCFailureReason::ChannelDisabled => "ChannelDisabled",
+			LocalHTLCFailureReason::CLTVExpiryTooFar => "CLTVExpiryTooFar",
+			LocalHTLCFailureReason::InvalidOnionPayload => "InvalidOnionPayload",
+			LocalHTLCFailureReason::MPPTimeout => "MPPTimeout",
+			LocalHTLCFailureReason::InvalidOnionBlinding => "InvalidOnionBlinding",
+			LocalHTLCFailureReason::UnknownFailureCode { .. } => "UnknownFailureCode",
+			LocalHTLCFailureReason::ForwardExpiryBuffer => "ForwardExpiryBuffer",
+			LocalHTLCFailureReason::InvalidTrampolineForward => "InvalidTrampolineForward",
+			LocalHTLCFailureReason::PaymentClaimBuffer => "PaymentClaimBuffer",
+			LocalHTLCFailureReason::DustLimitHolder => "DustLimitHolder",
+			LocalHTLCFailureReason::DustLimitCounterparty => "DustLimitCounterparty",
+			LocalHTLCFailureReason::FeeSpikeBuffer => "FeeSpikeBuffer",
+			LocalHTLCFailureReason::PrivateChannelForward => "PrivateChannelForward",
+			LocalHTLCFailureReason::RealSCIDForward => "RealSCIDForward",
+			LocalHTLCFailureReason::ChannelNotReady => "ChannelNotReady",
+			LocalHTLCFailureReason::InvalidKeysendPreimage => "InvalidKeysendPreimage",
+			LocalHTLCFailureReason::InvalidTrampolinePayload => "InvalidTrampolinePayload",
+			LocalHTLCFailureReason::PaymentSecretRequired => "PaymentSecretRequired",
+			LocalHTLCFailureReason::OutgoingCLTVTooSoon => "OutgoingCLTVTooSoon",
+			LocalHTLCFailureReason::ChannelClosed => "ChannelClosed",
+			LocalHTLCFailureReason::OnChainTimeout => "OnChainTimeout",
+			LocalHTLCFailureReason::ZeroAmount => "ZeroAmount",
+			LocalHTLCFailureReason::HTLCMinimum => "HTLCMinimum",
+			LocalHTLCFailureReason::HTLCMaximum => "HTLCMaximum",
+			LocalHTLCFailureReason::PeerOffline => "PeerOffline",
+			LocalHTLCFailureReason::ChannelBalanceOverdrawn => "ChannelBalanceOverdrawn",
+			LocalHTLCFailureReason::TemporaryTrampolineFailure => "TemporaryTrampolineFailure",
+			LocalHTLCFailureReason::TrampolineFeeOrExpiryInsufficient => "TrampolineFeeOrExpiryInsufficient",
+			LocalHTLCFailureReason::UnknownNextTrampoline => "UnknownNextTrampoline",
+		})
+	}
+}
+impl core::fmt::Debug for LocalHTLCFailureReason {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for LocalHTLCFailureReason {}
 
 /// Serialize the LocalHTLCFailureReason into a byte array which can be read by local_htlc_failure_reason_read
 #[uniffi::export]
@@ -292,10 +350,10 @@ pub fn local_htlc_failure_reason_write(obj: crate::lightning::ln::onion_utils::L
 
 /// Read a LocalHTLCFailureReason from a byte array, created by local_htlc_failure_reason_write
 #[uniffi::export]
-pub fn local_htlc_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::ln::onion_utils::LocalHTLCFailureReason, crate::LdkError> {
+pub fn local_htlc_failure_reason_read(ser: Vec<u8>) -> Result<crate::lightning::ln::onion_utils::LocalHTLCFailureReason, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::onion_utils::LocalHTLCFailureReason as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -309,11 +367,11 @@ pub fn local_htlc_failure_reason_from_u16(value: u16) -> crate::lightning::ln::o
 ///
 /// `cur_block_height` should be set to the best known block height + 1.
 #[uniffi::export]
-pub fn create_payment_onion(path: std::sync::Arc<crate::lightning::routing::router::Path>, session_priv: bitcoin::secp256k1::SecretKey, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, cur_block_height: u32, payment_hash: lightning_types::payment::PaymentHash, keysend_preimage: Option<lightning_types::payment::PaymentPreimage>, invoice_request: Option<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>>, prng_seed: Vec<u8>) -> Result<crate::tuples::TupleOnionPacketU64U32, crate::LdkError> {
-	let mut ret = lightning::ln::onion_utils::create_payment_onion(&bitcoin::secp256k1::global::SECP256K1, &*path.inner.read().unwrap(), &session_priv, &*recipient_onion.inner.read().unwrap(), cur_block_height, &payment_hash, &(keysend_preimage.map(|inner_arg| inner_arg)), invoice_request.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).as_ref(), prng_seed.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
+pub fn create_payment_onion(path: std::sync::Arc<crate::lightning::routing::router::Path>, session_priv: bitcoin::secp256k1::SecretKey, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, cur_block_height: u32, payment_hash: lightning_types::payment::PaymentHash, keysend_preimage: Option<lightning_types::payment::PaymentPreimage>, invoice_request: Option<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>>, prng_seed: crate::custom_types::Bytes32) -> Result<crate::tuples::TupleOnionPacketU64U32, crate::lightning::util::errors::APIError> {
+	let mut ret = lightning::ln::onion_utils::create_payment_onion(&bitcoin::secp256k1::global::SECP256K1, &*path.inner.read().unwrap(), &session_priv, &*recipient_onion.inner.read().unwrap(), cur_block_height, &payment_hash, &(keysend_preimage.map(|inner_arg| inner_arg)), invoice_request.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).as_ref(), prng_seed.0);
 	match ret {
 		Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TupleOnionPacketU64U32 { a: std::sync::Arc::new(crate::lightning::ln::msgs::OnionPacket { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, c: orig_c, } }),
-		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 	}
 }
 
@@ -324,9 +382,26 @@ pub fn create_payment_onion(path: std::sync::Arc<crate::lightning::routing::rout
 /// Additionally, it allows a sender to identify how long each hop along a path held an HTLC, with
 /// 100ms granularity.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct AttributionData {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::onion_utils::AttributionData>,
+}
+impl core::fmt::Debug for AttributionData {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for AttributionData {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for AttributionData {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl AttributionData {
@@ -336,10 +411,10 @@ impl AttributionData {
 	}
 	/// Read a AttributionData from a byte array, created by AttributionData::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::onion_utils::AttributionData as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(AttributionData { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 }

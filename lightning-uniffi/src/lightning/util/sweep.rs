@@ -12,21 +12,33 @@
 
 /// The state of a spendable output currently tracked by an [`OutputSweeper`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct TrackedSpendableOutput {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::util::sweep::TrackedSpendableOutput>,
+}
+impl core::fmt::Debug for TrackedSpendableOutput {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for TrackedSpendableOutput {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl TrackedSpendableOutput {
 	/// Constructs a new TrackedSpendableOutput given each field
 	#[uniffi::constructor]
-	pub fn new(descriptor_arg: crate::lightning::sign::SpendableOutputDescriptor, channel_id_arg: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, counterparty_node_id_arg: Option<bitcoin::secp256k1::PublicKey>, status_arg: crate::lightning::util::sweep::OutputSpendStatus) -> Result<Self, crate::LdkError> {
-		Ok(Self { inner: std::sync::RwLock::new(lightning::util::sweep::TrackedSpendableOutput {
-			descriptor: descriptor_arg.into_native()?,
+	pub fn new(descriptor_arg: crate::lightning::sign::SpendableOutputDescriptor, channel_id_arg: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, counterparty_node_id_arg: Option<bitcoin::secp256k1::PublicKey>, status_arg: crate::lightning::util::sweep::OutputSpendStatus) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::sweep::TrackedSpendableOutput {
+			descriptor: descriptor_arg.into_native(),
 			channel_id: channel_id_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			counterparty_node_id: counterparty_node_id_arg.map(|inner_arg| inner_arg),
 			status: status_arg.into_native(),
-		}) })
+		}) }
 	}
 	/// Serialize the TrackedSpendableOutput object into a byte array which can be read by TrackedSpendableOutput::read
 	pub fn write(&self) -> Vec<u8> {
@@ -34,29 +46,28 @@ impl TrackedSpendableOutput {
 	}
 	/// Read a TrackedSpendableOutput from a byte array, created by TrackedSpendableOutput::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::util::sweep::TrackedSpendableOutput as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(TrackedSpendableOutput { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The tracked output descriptor.
 	pub fn get_descriptor(&self) -> crate::lightning::sign::SpendableOutputDescriptor {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.descriptor;
+		let inner_val = &(&*inner_lock).descriptor;
 		crate::lightning::sign::SpendableOutputDescriptor::from_native(inner_val)
 	}
 	/// The tracked output descriptor.
-	pub fn set_descriptor(&self, val: crate::lightning::sign::SpendableOutputDescriptor) -> Result<(), crate::LdkError> {
-		self.inner.write().unwrap().descriptor = val.into_native()?;
-		Ok(())
+	pub fn set_descriptor(&self, val: crate::lightning::sign::SpendableOutputDescriptor) {
+		self.inner.write().unwrap().descriptor = val.into_native();
 	}
 	/// The channel this output belongs to.
 	///
 	/// Will be `None` if no `channel_id` was given to [`OutputSweeper::track_spendable_outputs`]
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The channel this output belongs to.
@@ -73,7 +84,7 @@ impl TrackedSpendableOutput {
 	/// This will be `None` for outputs tracked with LDK 0.2 and prior.
 	pub fn get_counterparty_node_id(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.counterparty_node_id;
+		let inner_val = &(&*inner_lock).counterparty_node_id;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The `node_id` of the channel counterparty.
@@ -88,7 +99,7 @@ impl TrackedSpendableOutput {
 	/// The current status of the output spend.
 	pub fn get_status(&self) -> crate::lightning::util::sweep::OutputSpendStatus {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.status;
+		let inner_val = &(&*inner_lock).status;
 		crate::lightning::util::sweep::OutputSpendStatus::from_native(inner_val)
 	}
 	/// The current status of the output spend.
@@ -193,10 +204,10 @@ pub fn output_spend_status_write(obj: crate::lightning::util::sweep::OutputSpend
 
 /// Read a OutputSpendStatus from a byte array, created by output_spend_status_write
 #[uniffi::export]
-pub fn output_spend_status_read(ser: Vec<u8>) -> Result<crate::lightning::util::sweep::OutputSpendStatus, crate::LdkError> {
+pub fn output_spend_status_read(ser: Vec<u8>) -> Result<crate::lightning::util::sweep::OutputSpendStatus, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::util::sweep::OutputSpendStatus as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::util::sweep::OutputSpendStatus::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -292,10 +303,10 @@ impl OutputSweeperSync {
 	///
 	/// [`Event::SpendableOutputs`]: crate::events::Event::SpendableOutputs
 	pub fn track_spendable_outputs(&self, output_descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, counterparty_node_id: Option<bitcoin::secp256k1::PublicKey>, exclude_static_outputs: bool, delay_until_height: Option<u32>) -> Result<(), crate::LdkError> {
-		let mut ret = self.inner.track_spendable_outputs(output_descriptors.into_iter().map(|inner_arg| -> Result<_, crate::LdkError> { Ok(inner_arg.into_native()?) }).collect::<Result<Vec<_>, crate::LdkError>>()?, channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), counterparty_node_id.map(|inner_arg| inner_arg), exclude_static_outputs, delay_until_height.map(|inner_arg| inner_arg));
+		let mut ret = self.inner.track_spendable_outputs(output_descriptors.into_iter().map(|inner_arg| inner_arg.into_native()).collect(), channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), counterparty_node_id.map(|inner_arg| inner_arg), exclude_static_outputs, delay_until_height.map(|inner_arg| inner_arg));
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 	/// Returns a list of the currently tracked spendable outputs.
@@ -319,7 +330,7 @@ impl OutputSweeperSync {
 		let mut ret = self.inner.regenerate_and_broadcast_spend_if_necessary();
 		match ret {
 			Ok(res) => Ok(()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 		}
 	}
 }
@@ -365,11 +376,11 @@ impl Confirm for OutputSweeperSync {
 /// Reads a OutputSweeperSync (with the other element of the native tuple it is read with) from a byte array created
 /// by its `write` method, given the additional arguments its deserialization requires.
 #[uniffi::export]
-pub fn output_sweeper_sync_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, arg_b: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, arg_c: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, arg_d: std::sync::Arc<dyn crate::lightning::sign::OutputSpender>, arg_e: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>, arg_f: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, arg_g: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<crate::tuples::TupleBlockLocatorOutputSweeperSync, crate::LdkError> {
+pub fn output_sweeper_sync_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, arg_b: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, arg_c: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, arg_d: std::sync::Arc<dyn crate::lightning::sign::OutputSpender>, arg_e: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>, arg_f: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, arg_g: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<crate::tuples::TupleBlockLocatorOutputSweeperSync, crate::lightning::ln::msgs::DecodeError> {
 	let args = (crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: arg_a }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: arg_b }, arg_c.map(|inner_arg| crate::lightning::chain::FilterAdapter { inner: inner_arg }), crate::lightning::sign::OutputSpenderAdapter { inner: arg_d }, crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: arg_e }, crate::lightning::util::persist::KVStoreSyncAdapter { inner: arg_f }, crate::lightning::util::logger::LoggerAdapter { inner: arg_g });
 	let res: Result<(lightning::chain::BlockLocator, lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::ChangeDestinationSourceSyncAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::OutputSpenderAdapter>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
 	match res {
 		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBlockLocatorOutputSweeperSync { a: std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::util::sweep::OutputSweeperSync { inner: std::sync::Arc::new(orig_b) }), } }),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }

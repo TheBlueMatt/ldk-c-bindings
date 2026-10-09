@@ -13,9 +13,31 @@
 /// Differs from bitcoin::transaction::OutPoint as the index is a u16 instead of u32
 /// due to LN's restrictions on index values. Should reduce (possibly) unsafe conversions this way.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
 pub struct OutPoint {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::transaction::OutPoint>,
+}
+impl core::fmt::Debug for OutPoint {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for OutPoint {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for OutPoint {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for OutPoint {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl OutPoint {
@@ -33,20 +55,16 @@ impl OutPoint {
 	}
 	/// Read a OutPoint from a byte array, created by OutPoint::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::chain::transaction::OutPoint as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OutPoint { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
-	}
-	/// Get the string representation of a OutPoint
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// The referenced transaction's txid.
 	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.txid;
+		let inner_val = &(&*inner_lock).txid;
 		Clone::clone(inner_val)
 	}
 	/// The referenced transaction's txid.
@@ -56,7 +74,7 @@ impl OutPoint {
 	/// The index of the referenced output in its transaction's vout.
 	pub fn get_index(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.index;
+		let inner_val = &(&*inner_lock).index;
 		*inner_val
 	}
 	/// The index of the referenced output in its transaction's vout.

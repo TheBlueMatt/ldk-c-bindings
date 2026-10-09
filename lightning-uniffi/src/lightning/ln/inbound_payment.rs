@@ -12,9 +12,26 @@
 ///
 /// [`NodeSigner::get_expanded_key`]: crate::sign::NodeSigner::get_expanded_key
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct ExpandedKey {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::inbound_payment::ExpandedKey>,
+}
+impl core::fmt::Debug for ExpandedKey {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ExpandedKey {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for ExpandedKey {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl ExpandedKey {
@@ -22,9 +39,9 @@ impl ExpandedKey {
 	///
 	/// It is recommended to cache this value and not regenerate it for each new inbound payment.
 	#[uniffi::constructor]
-	pub fn new(key_material: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning::ln::inbound_payment::ExpandedKey>::new(key_material.try_into().map_err(|_| crate::LdkError::Decode { msg: "byte array of invalid length".to_owned() })?);
-		Ok(Self { inner: std::sync::RwLock::new(ret) })
+	pub fn new(key_material: crate::custom_types::Bytes32) -> Self {
+		let mut ret = <lightning::ln::inbound_payment::ExpandedKey>::new(key_material.0);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 }
 
@@ -50,7 +67,7 @@ pub fn create(keys: std::sync::Arc<crate::lightning::ln::inbound_payment::Expand
 	let mut ret = lightning::ln::inbound_payment::create(&*keys.inner.read().unwrap(), min_value_msat.map(|inner_arg| inner_arg), invoice_expiry_delta_secs, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 	match ret {
 		Ok(res) => Ok({ let (orig_a, orig_b, orig_c) = res; crate::tuples::TuplePaymentHashPaymentSecretOptionBytes { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }),
-		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 	}
 }
 
@@ -72,6 +89,6 @@ pub fn create_from_hash(keys: std::sync::Arc<crate::lightning::ln::inbound_payme
 	let mut ret = lightning::ln::inbound_payment::create_from_hash(&*keys.inner.read().unwrap(), min_value_msat.map(|inner_arg| inner_arg), payment_hash, invoice_expiry_delta_secs, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), current_time, min_final_cltv_expiry_delta.map(|inner_arg| inner_arg), payment_metadata.map(|inner_arg| inner_arg));
 	match ret {
 		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TuplePaymentSecretOptionBytes { a: orig_a, b: orig_b.map(|inner_ret| inner_ret), } }),
-		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
 	}
 }

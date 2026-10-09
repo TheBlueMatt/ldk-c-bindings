@@ -9,39 +9,56 @@
 //! Objects related to [`FilesystemStoreV2`] live here.
 
 /// An error returned when constructing a [`FilesystemStoreV2`].
-#[derive(uniffi::Object)]
-pub struct FilesystemStoreV2Error {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning_persister::fs_store::v2::FilesystemStoreV2Error>,
+#[derive(Clone, uniffi::Error)]
+pub enum FilesystemStoreV2Error {
+	/// The data directory contains a file where v2 expects a namespace directory, indicating it
+	/// was previously used by [`FilesystemStore`] (v1). Contains the path of the offending file.
+	///
+	/// [`FilesystemStore`]: crate::fs_store::v1::FilesystemStore
+	V1DataDetected(std::path::PathBuf),
+	/// An I/O error occurred while inspecting the data directory.
+	Io(crate::IoError),
 }
-#[uniffi::export]
 impl FilesystemStoreV2Error {
-	/// Get the string representation of a FilesystemStoreV2Error
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
-	}
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning_persister::fs_store::v2::FilesystemStoreV2Error::V1DataDetected(..) => "V1DataDetected".to_owned(),
-			lightning_persister::fs_store::v2::FilesystemStoreV2Error::Io(..) => "Io".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_persister::fs_store::v2::FilesystemStoreV2Error) -> Self {
+		match native {
+			lightning_persister::fs_store::v2::FilesystemStoreV2Error::V1DataDetected(orig_a, ..) => FilesystemStoreV2Error::V1DataDetected(Clone::clone(orig_a)),
+			lightning_persister::fs_store::v2::FilesystemStoreV2Error::Io(orig_a, ..) => FilesystemStoreV2Error::Io(crate::IoError::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of FilesystemStoreV2Error are mapped"),
 		}
 	}
-	/// Returns the a of a V1DataDetected, or None for other variants
-	pub fn v1_data_detected_a(&self) -> Option<std::path::PathBuf> {
-		if let lightning_persister::fs_store::v2::FilesystemStoreV2Error::V1DataDetected(a, ..) = &*self.inner.read().unwrap() {
-			Some(Clone::clone(a))
-		} else { None }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning_persister::fs_store::v2::FilesystemStoreV2Error {
+		match self {
+			FilesystemStoreV2Error::V1DataDetected(orig_a) => lightning_persister::fs_store::v2::FilesystemStoreV2Error::V1DataDetected(orig_a),
+			FilesystemStoreV2Error::Io(orig_a) => lightning_persister::fs_store::v2::FilesystemStoreV2Error::Io(<std::io::Error>::from(orig_a.into_native())),
+		}
 	}
-	/// Constructs a new V1DataDetected-variant FilesystemStoreV2Error
-	#[uniffi::constructor]
-	pub fn v1_data_detected(a_arg: std::path::PathBuf) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning_persister::fs_store::v2::FilesystemStoreV2Error::V1DataDetected(
-			a_arg,
-		)) }
+}
+impl core::fmt::Display for FilesystemStoreV2Error {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&Clone::clone(self).into_native(), f)
 	}
+}
+impl core::fmt::Debug for FilesystemStoreV2Error {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for FilesystemStoreV2Error {}
+
+/// Constructs a FilesystemStoreV2Error from a IoError
+#[uniffi::export]
+pub fn filesystem_store_v2_error_from_io_error(value: crate::IoError) -> crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error {
+	crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error::from_native(&lightning_persister::fs_store::v2::FilesystemStoreV2Error::from(<std::io::Error>::from(value.into_native())))
+}
+
+/// Get the string representation of a FilesystemStoreV2Error
+#[uniffi::export]
+pub fn filesystem_store_v2_error_to_str(obj: crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error) -> String {
+	format!("{}", obj.into_native())
 }
 
 /// A [`KVStore`] and [`KVStoreSync`] implementation that writes to and reads from the file system.
@@ -89,11 +106,11 @@ impl FilesystemStoreV2 {
 	///
 	/// [`FilesystemStore`]: crate::fs_store::v1::FilesystemStore
 	#[uniffi::constructor]
-	pub fn new(data_dir: std::path::PathBuf) -> Result<Self, crate::LdkError> {
+	pub fn new(data_dir: std::path::PathBuf) -> Result<Self, crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error> {
 		let mut ret = <lightning_persister::fs_store::v2::FilesystemStoreV2>::new(data_dir);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::lightning_persister::fs_store::v2::FilesystemStoreV2Error::from_native(&e)),
 		}
 	}
 	/// Returns the data directory.
@@ -109,32 +126,32 @@ use crate::lightning::util::persist::KVStoreSync;
 /// using its native implementation of the trait.
 #[uniffi::export]
 impl KVStoreSync for FilesystemStoreV2 {
-	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::LdkError> {
+	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::IoError> {
 		let mut ret = lightning::util::persist::KVStoreSync::read(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::IoError::from_native(&e)),
 		}
 	}
-	fn write(&self, primary_namespace: String, secondary_namespace: String, key: String, buf: Vec<u8>) -> Result<(), crate::LdkError> {
+	fn write(&self, primary_namespace: String, secondary_namespace: String, key: String, buf: Vec<u8>) -> Result<(), crate::IoError> {
 		let mut ret = lightning::util::persist::KVStoreSync::write(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, buf);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::IoError::from_native(&e)),
 		}
 	}
-	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::LdkError> {
+	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::IoError> {
 		let mut ret = lightning::util::persist::KVStoreSync::remove(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, lazy);
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::IoError::from_native(&e)),
 		}
 	}
-	fn list(&self, primary_namespace: String, secondary_namespace: String) -> Result<Vec<String>, crate::LdkError> {
+	fn list(&self, primary_namespace: String, secondary_namespace: String) -> Result<Vec<String>, crate::IoError> {
 		let mut ret = lightning::util::persist::KVStoreSync::list(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace);
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| inner_ret).collect()),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::IoError::from_native(&e)),
 		}
 	}
 }

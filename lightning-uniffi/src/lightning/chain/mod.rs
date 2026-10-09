@@ -15,9 +15,26 @@ pub mod transaction;
 /// Identifies a position in the chain by its block hash and height, along with recent ancestor
 /// hashes used to locate the fork point of a reorg.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct BlockLocator {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::BlockLocator>,
+}
+impl core::fmt::Debug for BlockLocator {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for BlockLocator {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for BlockLocator {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl BlockLocator {
@@ -27,16 +44,16 @@ impl BlockLocator {
 	}
 	/// Read a BlockLocator from a byte array, created by BlockLocator::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::chain::BlockLocator as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(BlockLocator { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The block's hash.
 	pub fn get_block_hash(&self) -> bitcoin::hash_types::BlockHash {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.block_hash;
+		let inner_val = &(&*inner_lock).block_hash;
 		Clone::clone(inner_val)
 	}
 	/// The block's hash.
@@ -46,7 +63,7 @@ impl BlockLocator {
 	/// The block's height.
 	pub fn get_height(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.height;
+		let inner_val = &(&*inner_lock).height;
 		*inner_val
 	}
 	/// The block's height.
@@ -588,9 +605,21 @@ impl lightning::chain::Filter for FilterAdapterRef {
 /// [`ChannelMonitor`]: channelmonitor::ChannelMonitor
 /// [`ChannelMonitor::block_connected`]: channelmonitor::ChannelMonitor::block_connected
 #[derive(uniffi::Object)]
+#[uniffi::export(Eq, Hash)]
 pub struct WatchedOutput {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::chain::WatchedOutput>,
+}
+impl core::cmp::PartialEq for WatchedOutput {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for WatchedOutput {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl WatchedOutput {
@@ -606,7 +635,7 @@ impl WatchedOutput {
 	/// First block where the transaction output may have been spent.
 	pub fn get_block_hash(&self) -> Option<bitcoin::hash_types::BlockHash> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.block_hash;
+		let inner_val = &(&*inner_lock).block_hash;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// First block where the transaction output may have been spent.
@@ -616,7 +645,7 @@ impl WatchedOutput {
 	/// Outpoint identifying the transaction output.
 	pub fn get_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outpoint;
+		let inner_val = &(&*inner_lock).outpoint;
 		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Outpoint identifying the transaction output.
@@ -626,7 +655,7 @@ impl WatchedOutput {
 	/// Spending condition of the transaction output.
 	pub fn get_script_pubkey(&self) -> bitcoin::script::ScriptBuf {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.script_pubkey;
+		let inner_val = &(&*inner_lock).script_pubkey;
 		Clone::clone(inner_val)
 	}
 	/// Spending condition of the transaction output.

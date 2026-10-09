@@ -13,9 +13,20 @@
 /// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 /// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display)]
 pub struct InvoiceError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice_error::InvoiceError>,
+}
+impl core::fmt::Debug for InvoiceError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for InvoiceError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl InvoiceError {
@@ -38,15 +49,11 @@ impl InvoiceError {
 	}
 	/// Read a InvoiceError from a byte array, created by InvoiceError::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::invoice_error::InvoiceError as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(InvoiceError { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
-	}
-	/// Get the string representation of a InvoiceError
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// The field in the [`InvoiceRequest`] or the [`Bolt12Invoice`] that contained an error.
 	///
@@ -54,7 +61,7 @@ impl InvoiceError {
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	pub fn get_erroneous_field(&self) -> Option<std::sync::Arc<crate::lightning::offers::invoice_error::ErroneousField>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.erroneous_field;
+		let inner_val = &(&*inner_lock).erroneous_field;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::offers::invoice_error::ErroneousField { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The field in the [`InvoiceRequest`] or the [`Bolt12Invoice`] that contained an error.
@@ -67,7 +74,7 @@ impl InvoiceError {
 	/// An explanation of the error.
 	pub fn get_message(&self) -> std::sync::Arc<crate::lightning_types::string::UntrustedString> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.message;
+		let inner_val = &(&*inner_lock).message;
 		std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// An explanation of the error.
@@ -87,9 +94,15 @@ impl InvoiceError {
 /// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 /// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct ErroneousField {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::invoice_error::ErroneousField>,
+}
+impl core::fmt::Debug for ErroneousField {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl ErroneousField {
@@ -104,7 +117,7 @@ impl ErroneousField {
 	/// The type number of the TLV field containing the error.
 	pub fn get_tlv_fieldnum(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.tlv_fieldnum;
+		let inner_val = &(&*inner_lock).tlv_fieldnum;
 		*inner_val
 	}
 	/// The type number of the TLV field containing the error.
@@ -114,7 +127,7 @@ impl ErroneousField {
 	/// A value to use for the TLV field to avoid the error.
 	pub fn get_suggested_value(&self) -> Option<Vec<u8>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.suggested_value;
+		let inner_val = &(&*inner_lock).suggested_value;
 		inner_val.as_ref().map(|inner_val| inner_val.clone())
 	}
 	/// A value to use for the TLV field to avoid the error.

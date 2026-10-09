@@ -12,9 +12,21 @@
 ///
 /// [BOLT #2]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md
 #[derive(uniffi::Object)]
+#[uniffi::export(Display, Eq)]
 pub struct ShutdownScript {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::script::ShutdownScript>,
+}
+impl core::fmt::Display for ShutdownScript {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ShutdownScript {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ShutdownScript {
@@ -24,15 +36,11 @@ impl ShutdownScript {
 	}
 	/// Read a ShutdownScript from a byte array, created by ShutdownScript::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::script::ShutdownScript as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ShutdownScript { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
-	}
-	/// Get the string representation of a ShutdownScript
-	pub fn to_str(&self) -> String {
-		format!("{}", &*self.inner.read().unwrap())
 	}
 	/// Generates a P2WPKH script pubkey from the given [`WPubkeyHash`].
 	#[uniffi::constructor]
@@ -55,11 +63,11 @@ impl ShutdownScript {
 	///
 	/// This function may return an error if `program` is invalid for the segwit `version`.
 	#[uniffi::constructor]
-	pub fn new_witness_program(witness_program: bitcoin::WitnessProgram) -> Result<Self, crate::LdkError> {
+	pub fn new_witness_program(witness_program: bitcoin::WitnessProgram) -> Result<Self, std::sync::Arc<crate::lightning::ln::script::InvalidShutdownScript>> {
 		let mut ret = <lightning::ln::script::ShutdownScript>::new_witness_program(&witness_program);
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::ln::script::InvalidShutdownScript { inner: std::sync::RwLock::new(e) })),
 		}
 	}
 	/// Converts the shutdown script into the underlying [`ScriptBuf`].
@@ -87,9 +95,21 @@ impl ShutdownScript {
 
 /// An error occurring when converting from [`ScriptBuf`] to [`ShutdownScript`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug)]
 pub struct InvalidShutdownScript {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::script::InvalidShutdownScript>,
+}
+// (Raised types must implement Display, which the native type does not)
+impl core::fmt::Display for InvalidShutdownScript {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Debug for InvalidShutdownScript {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
 }
 #[uniffi::export]
 impl InvalidShutdownScript {
@@ -105,7 +125,7 @@ impl InvalidShutdownScript {
 	/// [BOLT #2]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md
 	pub fn get_script(&self) -> bitcoin::script::ScriptBuf {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.script;
+		let inner_val = &(&*inner_lock).script;
 		Clone::clone(inner_val)
 	}
 	/// The script that did not meet the requirements from [BOLT #2].

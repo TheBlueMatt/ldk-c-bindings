@@ -10,16 +10,34 @@
 
 /// Error when parsing a bech32 encoded message using [`str::parse`].
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct Bolt12ParseError {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::offers::parse::Bolt12ParseError>,
+}
+// (Raised types must implement Display, which the native type does not)
+impl core::fmt::Display for Bolt12ParseError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Debug for Bolt12ParseError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for Bolt12ParseError {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl Bolt12ParseError {
 	/// Constructs a Bolt12ParseError from a DecodeError
 	#[uniffi::constructor]
-	pub fn from_decode_error(value: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) })) }
+	pub fn from_decode_error(value: crate::lightning::ln::msgs::DecodeError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(value.into_native())) }
 	}
 	/// Constructs a Bolt12ParseError from a Bolt12SemanticError
 	#[uniffi::constructor]
@@ -42,9 +60,9 @@ impl Bolt12ParseError {
 		}
 	}
 	/// Returns the a of a Decode, or None for other variants
-	pub fn decode_a(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::DecodeError>> {
+	pub fn decode_a(&self) -> Option<crate::lightning::ln::msgs::DecodeError> {
 		if let lightning::offers::parse::Bolt12ParseError::Decode(a, ..) = &*self.inner.read().unwrap() {
-			Some(std::sync::Arc::new(crate::lightning::ln::msgs::DecodeError { inner: std::sync::RwLock::new(Clone::clone(a)) }))
+			Some(crate::lightning::ln::msgs::DecodeError::from_native(a))
 		} else { None }
 	}
 	/// Returns the a of a InvalidSemantics, or None for other variants
@@ -70,9 +88,9 @@ impl Bolt12ParseError {
 	}
 	/// Constructs a new Decode-variant Bolt12ParseError
 	#[uniffi::constructor]
-	pub fn decode(a_arg: std::sync::Arc<crate::lightning::ln::msgs::DecodeError>) -> Self {
+	pub fn decode(a_arg: crate::lightning::ln::msgs::DecodeError) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::Decode(
-			{ let inner_lock = a_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			a_arg.into_native(),
 		)) }
 	}
 	/// Constructs a new InvalidSemantics-variant Bolt12ParseError
@@ -85,7 +103,7 @@ impl Bolt12ParseError {
 }
 
 /// Error when interpreting a TLV stream as a specific type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
 pub enum Bolt12SemanticError {
 	/// The current system time is past the offer or invoice's expiration.
 	AlreadyExpired,
@@ -233,3 +251,42 @@ impl Bolt12SemanticError {
 		}
 	}
 }
+impl core::fmt::Display for Bolt12SemanticError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			Bolt12SemanticError::AlreadyExpired => "AlreadyExpired",
+			Bolt12SemanticError::UnsupportedChain => "UnsupportedChain",
+			Bolt12SemanticError::UnexpectedChain => "UnexpectedChain",
+			Bolt12SemanticError::MissingAmount => "MissingAmount",
+			Bolt12SemanticError::InvalidAmount => "InvalidAmount",
+			Bolt12SemanticError::InvalidCurrencyCode => "InvalidCurrencyCode",
+			Bolt12SemanticError::InsufficientAmount => "InsufficientAmount",
+			Bolt12SemanticError::UnexpectedAmount => "UnexpectedAmount",
+			Bolt12SemanticError::UnsupportedCurrency => "UnsupportedCurrency",
+			Bolt12SemanticError::UnknownRequiredFeatures => "UnknownRequiredFeatures",
+			Bolt12SemanticError::UnexpectedFeatures => "UnexpectedFeatures",
+			Bolt12SemanticError::MissingDescription => "MissingDescription",
+			Bolt12SemanticError::MissingIssuerSigningPubkey => "MissingIssuerSigningPubkey",
+			Bolt12SemanticError::UnexpectedIssuerSigningPubkey => "UnexpectedIssuerSigningPubkey",
+			Bolt12SemanticError::MissingQuantity => "MissingQuantity",
+			Bolt12SemanticError::InvalidQuantity => "InvalidQuantity",
+			Bolt12SemanticError::UnexpectedQuantity => "UnexpectedQuantity",
+			Bolt12SemanticError::InvalidMetadata => "InvalidMetadata",
+			Bolt12SemanticError::UnexpectedMetadata => "UnexpectedMetadata",
+			Bolt12SemanticError::MissingPayerMetadata => "MissingPayerMetadata",
+			Bolt12SemanticError::MissingPayerSigningPubkey => "MissingPayerSigningPubkey",
+			Bolt12SemanticError::DuplicatePaymentId => "DuplicatePaymentId",
+			Bolt12SemanticError::MissingPaths => "MissingPaths",
+			Bolt12SemanticError::UnexpectedPaths => "UnexpectedPaths",
+			Bolt12SemanticError::InvalidPayInfo => "InvalidPayInfo",
+			Bolt12SemanticError::MissingCreationTime => "MissingCreationTime",
+			Bolt12SemanticError::MissingPaymentHash => "MissingPaymentHash",
+			Bolt12SemanticError::UnexpectedPaymentHash => "UnexpectedPaymentHash",
+			Bolt12SemanticError::MissingSigningPubkey => "MissingSigningPubkey",
+			Bolt12SemanticError::InvalidSigningPubkey => "InvalidSigningPubkey",
+			Bolt12SemanticError::MissingSignature => "MissingSignature",
+			Bolt12SemanticError::UnexpectedHumanReadableName => "UnexpectedHumanReadableName",
+		})
+	}
+}
+impl std::error::Error for Bolt12SemanticError {}

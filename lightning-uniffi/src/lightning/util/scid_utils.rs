@@ -9,7 +9,7 @@
 //! Utilities for creating and parsing short channel ids.
 
 /// A `short_channel_id` construction error
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
 pub enum ShortChannelIdError {
 	/// Block height too high
 	BlockOverflow,
@@ -38,6 +38,16 @@ impl ShortChannelIdError {
 		}
 	}
 }
+impl core::fmt::Display for ShortChannelIdError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			ShortChannelIdError::BlockOverflow => "BlockOverflow",
+			ShortChannelIdError::TxIndexOverflow => "TxIndexOverflow",
+			ShortChannelIdError::VoutIndexOverflow => "VoutIndexOverflow",
+		})
+	}
+}
+impl std::error::Error for ShortChannelIdError {}
 
 /// Extracts the block height (most significant 3-bytes) from the `short_channel_id`
 #[uniffi::export]
@@ -63,10 +73,10 @@ pub fn vout_from_scid(short_channel_id: u64) -> u16 {
 /// Constructs a `short_channel_id` using the components pieces. Results in an error
 /// if the block height, tx index, or vout index overflow the maximum sizes.
 #[uniffi::export]
-pub fn scid_from_parts(block: u64, tx_index: u64, vout_index: u64) -> Result<u64, crate::LdkError> {
+pub fn scid_from_parts(block: u64, tx_index: u64, vout_index: u64) -> Result<u64, crate::lightning::util::scid_utils::ShortChannelIdError> {
 	let mut ret = lightning::util::scid_utils::scid_from_parts(block, tx_index, vout_index);
 	match ret {
 		Ok(res) => Ok(res),
-		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::util::scid_utils::ShortChannelIdError::from_native(&e)),
 	}
 }

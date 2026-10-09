@@ -13,16 +13,39 @@
 
 /// Invalid inbound onion payment.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct InboundHTLCErr {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::onion_payment::InboundHTLCErr>,
+}
+// (Raised types must implement Display, which the native type does not)
+impl core::fmt::Display for InboundHTLCErr {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Debug for InboundHTLCErr {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for InboundHTLCErr {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for InboundHTLCErr {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl InboundHTLCErr {
 	/// BOLT 4 error code.
 	pub fn get_reason(&self) -> crate::lightning::ln::onion_utils::LocalHTLCFailureReason {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.reason;
+		let inner_val = &(&*inner_lock).reason;
 		crate::lightning::ln::onion_utils::LocalHTLCFailureReason::from_native(inner_val)
 	}
 	/// BOLT 4 error code.
@@ -32,7 +55,7 @@ impl InboundHTLCErr {
 	/// Data attached to this error.
 	pub fn get_err_data(&self) -> Vec<u8> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.err_data;
+		let inner_val = &(&*inner_lock).err_data;
 		inner_val.clone()
 	}
 	/// Data attached to this error.
@@ -42,7 +65,7 @@ impl InboundHTLCErr {
 	/// Error message text.
 	pub fn get_msg(&self) -> String {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.msg;
+		let inner_val = &(&*inner_lock).msg;
 		(*inner_val).to_owned()
 	}
 }
@@ -57,10 +80,10 @@ impl InboundHTLCErr {
 ///
 /// [`Event::PaymentClaimable`]: crate::events::Event::PaymentClaimable
 #[uniffi::export]
-pub fn peel_payment_onion(msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, cur_height: u32, allow_skimmed_fees: bool) -> Result<std::sync::Arc<crate::lightning::ln::channelmanager::PendingHTLCInfo>, crate::LdkError> {
+pub fn peel_payment_onion(msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, cur_height: u32, allow_skimmed_fees: bool) -> Result<std::sync::Arc<crate::lightning::ln::channelmanager::PendingHTLCInfo>, std::sync::Arc<crate::lightning::ln::onion_payment::InboundHTLCErr>> {
 	let mut ret = lightning::ln::onion_payment::peel_payment_onion(&*msg.inner.read().unwrap(), crate::lightning::sign::NodeSignerAdapter { inner: node_signer }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, &bitcoin::secp256k1::global::SECP256K1, cur_height, allow_skimmed_fees);
 	match ret {
 		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::channelmanager::PendingHTLCInfo { inner: std::sync::RwLock::new(res) })),
-		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		Err(e) => Err(std::sync::Arc::new(crate::lightning::ln::onion_payment::InboundHTLCErr { inner: std::sync::RwLock::new(e) })),
 	}
 }

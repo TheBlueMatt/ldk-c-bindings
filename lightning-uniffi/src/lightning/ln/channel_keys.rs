@@ -15,9 +15,26 @@
 /// non-HTLC-encumbered funds after a delay to give their counterparty a chance to punish if the
 /// state broadcasted was previously revoked.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct DelayedPaymentBasepoint {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_keys::DelayedPaymentBasepoint>,
+}
+impl core::fmt::Debug for DelayedPaymentBasepoint {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for DelayedPaymentBasepoint {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for DelayedPaymentBasepoint {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl DelayedPaymentBasepoint {
@@ -39,15 +56,15 @@ impl DelayedPaymentBasepoint {
 	}
 	/// Read a DelayedPaymentBasepoint from a byte array, created by DelayedPaymentBasepoint::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_keys::DelayedPaymentBasepoint as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(DelayedPaymentBasepoint { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
@@ -77,9 +94,21 @@ impl DelayedPaymentBasepoint {
 /// <https://github.com/lightning/bolts/blob/master/03-transactions.md#localpubkey-local_htlcpubkey-remote_htlcpubkey-local_delayedpubkey-and-remote_delayedpubkey-derivation>
 /// for more information on key derivation details.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct DelayedPaymentKey {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_keys::DelayedPaymentKey>,
+}
+impl core::fmt::Debug for DelayedPaymentKey {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for DelayedPaymentKey {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl DelayedPaymentKey {
@@ -96,15 +125,15 @@ impl DelayedPaymentKey {
 	}
 	/// Read a DelayedPaymentKey from a byte array, created by DelayedPaymentKey::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_keys::DelayedPaymentKey as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(DelayedPaymentKey { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
@@ -136,9 +165,26 @@ impl DelayedPaymentKey {
 /// preimage and that only the sender of an HTLC can claim it on-chain after it has timed out.
 /// Thus, both channel counterparties' HTLC keys will appears in each HTLC output's script.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct HtlcBasepoint {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_keys::HtlcBasepoint>,
+}
+impl core::fmt::Debug for HtlcBasepoint {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for HtlcBasepoint {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for HtlcBasepoint {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl HtlcBasepoint {
@@ -160,15 +206,15 @@ impl HtlcBasepoint {
 	}
 	/// Read a HtlcBasepoint from a byte array, created by HtlcBasepoint::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_keys::HtlcBasepoint as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HtlcBasepoint { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
@@ -198,9 +244,21 @@ impl HtlcBasepoint {
 /// <https://github.com/lightning/bolts/blob/master/03-transactions.md#localpubkey-local_htlcpubkey-remote_htlcpubkey-local_delayedpubkey-and-remote_delayedpubkey-derivation>
 /// for more information on key derivation details.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct HtlcKey {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_keys::HtlcKey>,
+}
+impl core::fmt::Debug for HtlcKey {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for HtlcKey {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl HtlcKey {
@@ -217,15 +275,15 @@ impl HtlcKey {
 	}
 	/// Read a HtlcKey from a byte array, created by HtlcKey::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_keys::HtlcKey as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(HtlcKey { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
@@ -263,9 +321,26 @@ pub fn add_public_key_tweak(base_point: bitcoin::secp256k1::PublicKey, tweak: bi
 /// Master key used in conjunction with per_commitment_point to generate [htlcpubkey](https://github.com/lightning/bolts/blob/master/03-transactions.md#key-derivation) for the latest state of a channel.
 /// A watcher can be given a [RevocationBasepoint] to generate per commitment [RevocationKey] to create justice transactions.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct RevocationBasepoint {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_keys::RevocationBasepoint>,
+}
+impl core::fmt::Debug for RevocationBasepoint {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RevocationBasepoint {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RevocationBasepoint {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl RevocationBasepoint {
@@ -287,15 +362,15 @@ impl RevocationBasepoint {
 	}
 	/// Read a RevocationBasepoint from a byte array, created by RevocationBasepoint::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_keys::RevocationBasepoint as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RevocationBasepoint { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
@@ -318,9 +393,26 @@ impl RevocationBasepoint {
 /// See [the BOLT spec for derivation details]
 /// <https://github.com/lightning/bolts/blob/master/03-transactions.md#revocationpubkey-derivation>
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
 pub struct RevocationKey {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_keys::RevocationKey>,
+}
+impl core::fmt::Debug for RevocationKey {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RevocationKey {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RevocationKey {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
 }
 #[uniffi::export]
 impl RevocationKey {
@@ -337,15 +429,15 @@ impl RevocationKey {
 	}
 	/// Read a RevocationKey from a byte array, created by RevocationKey::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_keys::RevocationKey as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(RevocationKey { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	pub fn get_a(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.0;
+		let inner_val = &(&*inner_lock).0;
 		Clone::clone(inner_val)
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {

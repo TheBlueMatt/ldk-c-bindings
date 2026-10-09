@@ -78,18 +78,30 @@ pub fn inbound_htlc_state_details_write(obj: crate::lightning::ln::channel_state
 /// Read a InboundHTLCStateDetails from a byte array, created by inbound_htlc_state_details_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn inbound_htlc_state_details_read(ser: Vec<u8>) -> Result<Option<crate::lightning::ln::channel_state::InboundHTLCStateDetails>, crate::LdkError> {
+pub fn inbound_htlc_state_details_read(ser: Vec<u8>) -> Result<Option<crate::lightning::ln::channel_state::InboundHTLCStateDetails>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::channel_state::InboundHTLCStateDetails as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::ln::channel_state::InboundHTLCStateDetails::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
 /// Exposes details around pending inbound HTLCs.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct InboundHTLCDetails {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::InboundHTLCDetails>,
+}
+impl core::fmt::Debug for InboundHTLCDetails {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for InboundHTLCDetails {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl InboundHTLCDetails {
@@ -111,10 +123,10 @@ impl InboundHTLCDetails {
 	}
 	/// Read a InboundHTLCDetails from a byte array, created by InboundHTLCDetails::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::InboundHTLCDetails as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(InboundHTLCDetails { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The HTLC ID.
@@ -123,7 +135,7 @@ impl InboundHTLCDetails {
 	/// and not part of any commitment transaction.
 	pub fn get_htlc_id(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_id;
+		let inner_val = &(&*inner_lock).htlc_id;
 		*inner_val
 	}
 	/// The HTLC ID.
@@ -136,7 +148,7 @@ impl InboundHTLCDetails {
 	/// The amount in msat.
 	pub fn get_amount_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.amount_msat;
+		let inner_val = &(&*inner_lock).amount_msat;
 		*inner_val
 	}
 	/// The amount in msat.
@@ -146,7 +158,7 @@ impl InboundHTLCDetails {
 	/// The block height at which this HTLC expires.
 	pub fn get_cltv_expiry(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry;
+		let inner_val = &(&*inner_lock).cltv_expiry;
 		*inner_val
 	}
 	/// The block height at which this HTLC expires.
@@ -156,7 +168,7 @@ impl InboundHTLCDetails {
 	/// The payment hash.
 	pub fn get_payment_hash(&self) -> lightning_types::payment::PaymentHash {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_hash;
+		let inner_val = &(&*inner_lock).payment_hash;
 		Clone::clone(inner_val)
 	}
 	/// The payment hash.
@@ -174,7 +186,7 @@ impl InboundHTLCDetails {
 	/// states may result in `None` here.
 	pub fn get_state(&self) -> Option<crate::lightning::ln::channel_state::InboundHTLCStateDetails> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.state;
+		let inner_val = &(&*inner_lock).state;
 		inner_val.as_ref().map(|inner_val| crate::lightning::ln::channel_state::InboundHTLCStateDetails::from_native(inner_val))
 	}
 	/// The state of the HTLC in the state machine.
@@ -202,7 +214,7 @@ impl InboundHTLCDetails {
 	/// commitment transaction but not for the counterparty's commitment transaction and vice versa.
 	pub fn get_is_dust(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.is_dust;
+		let inner_val = &(&*inner_lock).is_dust;
 		*inner_val
 	}
 	/// Whether the HTLC has an output below the local dust limit. If so, the output will be trimmed
@@ -288,18 +300,30 @@ pub fn outbound_htlc_state_details_write(obj: crate::lightning::ln::channel_stat
 /// Read a OutboundHTLCStateDetails from a byte array, created by outbound_htlc_state_details_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn outbound_htlc_state_details_read(ser: Vec<u8>) -> Result<Option<crate::lightning::ln::channel_state::OutboundHTLCStateDetails>, crate::LdkError> {
+pub fn outbound_htlc_state_details_read(ser: Vec<u8>) -> Result<Option<crate::lightning::ln::channel_state::OutboundHTLCStateDetails>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::channel_state::OutboundHTLCStateDetails as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::ln::channel_state::OutboundHTLCStateDetails::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
 /// Exposes details around pending outbound HTLCs.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct OutboundHTLCDetails {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::OutboundHTLCDetails>,
+}
+impl core::fmt::Debug for OutboundHTLCDetails {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for OutboundHTLCDetails {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl OutboundHTLCDetails {
@@ -322,10 +346,10 @@ impl OutboundHTLCDetails {
 	}
 	/// Read a OutboundHTLCDetails from a byte array, created by OutboundHTLCDetails::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::OutboundHTLCDetails as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(OutboundHTLCDetails { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The HTLC ID.
@@ -336,7 +360,7 @@ impl OutboundHTLCDetails {
 	/// Not present when we are awaiting a remote revocation and the HTLC is not added yet.
 	pub fn get_htlc_id(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.htlc_id;
+		let inner_val = &(&*inner_lock).htlc_id;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The HTLC ID.
@@ -351,7 +375,7 @@ impl OutboundHTLCDetails {
 	/// The amount in msat.
 	pub fn get_amount_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.amount_msat;
+		let inner_val = &(&*inner_lock).amount_msat;
 		*inner_val
 	}
 	/// The amount in msat.
@@ -361,7 +385,7 @@ impl OutboundHTLCDetails {
 	/// The block height at which this HTLC expires.
 	pub fn get_cltv_expiry(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry;
+		let inner_val = &(&*inner_lock).cltv_expiry;
 		*inner_val
 	}
 	/// The block height at which this HTLC expires.
@@ -371,7 +395,7 @@ impl OutboundHTLCDetails {
 	/// The payment hash.
 	pub fn get_payment_hash(&self) -> lightning_types::payment::PaymentHash {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.payment_hash;
+		let inner_val = &(&*inner_lock).payment_hash;
 		Clone::clone(inner_val)
 	}
 	/// The payment hash.
@@ -389,7 +413,7 @@ impl OutboundHTLCDetails {
 	/// states may result in `None` here.
 	pub fn get_state(&self) -> Option<crate::lightning::ln::channel_state::OutboundHTLCStateDetails> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.state;
+		let inner_val = &(&*inner_lock).state;
 		inner_val.as_ref().map(|inner_val| crate::lightning::ln::channel_state::OutboundHTLCStateDetails::from_native(inner_val))
 	}
 	/// The state of the HTLC in the state machine.
@@ -407,7 +431,7 @@ impl OutboundHTLCDetails {
 	/// The extra fee being skimmed off the top of this HTLC.
 	pub fn get_skimmed_fee_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.skimmed_fee_msat;
+		let inner_val = &(&*inner_lock).skimmed_fee_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The extra fee being skimmed off the top of this HTLC.
@@ -427,7 +451,7 @@ impl OutboundHTLCDetails {
 	/// commitment transaction but not for the counterparty's commitment transaction and vice versa.
 	pub fn get_is_dust(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.is_dust;
+		let inner_val = &(&*inner_lock).is_dust;
 		*inner_val
 	}
 	/// Whether the HTLC has an output below the local dust limit. If so, the output will be trimmed
@@ -448,9 +472,21 @@ impl OutboundHTLCDetails {
 
 /// Information needed for constructing an invoice route hint for this channel.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct CounterpartyForwardingInfo {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::CounterpartyForwardingInfo>,
+}
+impl core::fmt::Debug for CounterpartyForwardingInfo {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for CounterpartyForwardingInfo {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl CounterpartyForwardingInfo {
@@ -469,16 +505,16 @@ impl CounterpartyForwardingInfo {
 	}
 	/// Read a CounterpartyForwardingInfo from a byte array, created by CounterpartyForwardingInfo::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::CounterpartyForwardingInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(CounterpartyForwardingInfo { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Base routing fee in millisatoshis.
 	pub fn get_fee_base_msat(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.fee_base_msat;
+		let inner_val = &(&*inner_lock).fee_base_msat;
 		*inner_val
 	}
 	/// Base routing fee in millisatoshis.
@@ -488,7 +524,7 @@ impl CounterpartyForwardingInfo {
 	/// Amount in millionths of a satoshi the channel will charge per transferred satoshi.
 	pub fn get_fee_proportional_millionths(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.fee_proportional_millionths;
+		let inner_val = &(&*inner_lock).fee_proportional_millionths;
 		*inner_val
 	}
 	/// Amount in millionths of a satoshi the channel will charge per transferred satoshi.
@@ -500,7 +536,7 @@ impl CounterpartyForwardingInfo {
 	/// `cltv_expiry_delta` for more details.
 	pub fn get_cltv_expiry_delta(&self) -> u16 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.cltv_expiry_delta;
+		let inner_val = &(&*inner_lock).cltv_expiry_delta;
 		*inner_val
 	}
 	/// The minimum difference in cltv_expiry between an ingoing HTLC and its outgoing counterpart,
@@ -514,9 +550,21 @@ impl CounterpartyForwardingInfo {
 /// Channel parameters which apply to our counterparty. These are split out from [`ChannelDetails`]
 /// to better separate parameters.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct ChannelCounterparty {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::ChannelCounterparty>,
+}
+impl core::fmt::Debug for ChannelCounterparty {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelCounterparty {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ChannelCounterparty {
@@ -538,16 +586,16 @@ impl ChannelCounterparty {
 	}
 	/// Read a ChannelCounterparty from a byte array, created by ChannelCounterparty::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::ChannelCounterparty as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelCounterparty { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The node_id of our counterparty
 	pub fn get_node_id(&self) -> bitcoin::secp256k1::PublicKey {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.node_id;
+		let inner_val = &(&*inner_lock).node_id;
 		Clone::clone(inner_val)
 	}
 	/// The node_id of our counterparty
@@ -559,7 +607,7 @@ impl ChannelCounterparty {
 	/// many routing-relevant features are present in the init context.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.features;
+		let inner_val = &(&*inner_lock).features;
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The Features the channel counterparty provided upon last connection.
@@ -577,7 +625,7 @@ impl ChannelCounterparty {
 	/// [`inbound_capacity_msat`]: ChannelDetails::inbound_capacity_msat
 	pub fn get_unspendable_punishment_reserve(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.unspendable_punishment_reserve;
+		let inner_val = &(&*inner_lock).unspendable_punishment_reserve;
 		*inner_val
 	}
 	/// The value, in satoshis, that must always be held in the channel for our counterparty. This
@@ -594,7 +642,7 @@ impl ChannelCounterparty {
 	/// payments to us through this channel.
 	pub fn get_forwarding_info(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::CounterpartyForwardingInfo>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.forwarding_info;
+		let inner_val = &(&*inner_lock).forwarding_info;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::CounterpartyForwardingInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Information on the fees and requirements that the counterparty requires when forwarding
@@ -607,7 +655,7 @@ impl ChannelCounterparty {
 	/// from the remote peer, or for `ChannelCounterparty` objects serialized prior to LDK 0.0.107.
 	pub fn get_outbound_htlc_minimum_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outbound_htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).outbound_htlc_minimum_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The smallest value HTLC (in msat) the remote peer will accept, for this channel. This field
@@ -619,7 +667,7 @@ impl ChannelCounterparty {
 	/// The largest value HTLC (in msat) the remote peer currently will accept, for this channel.
 	pub fn get_outbound_htlc_maximum_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outbound_htlc_maximum_msat;
+		let inner_val = &(&*inner_lock).outbound_htlc_maximum_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The largest value HTLC (in msat) the remote peer currently will accept, for this channel.
@@ -644,9 +692,21 @@ impl ChannelCounterparty {
 /// [`ChainMonitor::get_claimable_balances`]: crate::chain::chainmonitor::ChainMonitor::get_claimable_balances
 /// [`ChannelMonitor::get_claimable_balances`]: crate::chain::channelmonitor::ChannelMonitor::get_claimable_balances
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct ChannelDetails {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::ChannelDetails>,
+}
+impl core::fmt::Debug for ChannelDetails {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ChannelDetails {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ChannelDetails {
@@ -694,10 +754,10 @@ impl ChannelDetails {
 	}
 	/// Read a ChannelDetails from a byte array, created by ChannelDetails::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::ChannelDetails as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ChannelDetails { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The channel's ID (prior to initial channel setup this is a random 32 bytes, thereafter it is
@@ -707,7 +767,7 @@ impl ChannelDetails {
 	/// lifetime of the channel.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_id;
+		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The channel's ID (prior to initial channel setup this is a random 32 bytes, thereafter it is
@@ -721,7 +781,7 @@ impl ChannelDetails {
 	/// Parameters which apply to our counterparty. See individual fields for more information.
 	pub fn get_counterparty(&self) -> std::sync::Arc<crate::lightning::ln::channel_state::ChannelCounterparty> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.counterparty;
+		let inner_val = &(&*inner_lock).counterparty;
 		std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelCounterparty { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Parameters which apply to our counterparty. See individual fields for more information.
@@ -736,7 +796,7 @@ impl ChannelDetails {
 	/// exchange `splice_locked` messages with our peer).
 	pub fn get_funding_txo(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.funding_txo;
+		let inner_val = &(&*inner_lock).funding_txo;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The Channel's funding transaction output, if we've negotiated the funding transaction with
@@ -757,7 +817,7 @@ impl ChannelDetails {
 	/// exchange `splice_locked` messages with our peer).
 	pub fn get_channel_type(&self) -> Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_type;
+		let inner_val = &(&*inner_lock).channel_type;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The features which this channel operates with. See individual features for more info.
@@ -791,7 +851,7 @@ impl ChannelDetails {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn get_short_channel_id(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.short_channel_id;
+		let inner_val = &(&*inner_lock).short_channel_id;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The position of the funding transaction in the chain. None if the funding transaction has
@@ -831,7 +891,7 @@ impl ChannelDetails {
 	/// [`confirmations_required`]: Self::confirmations_required
 	pub fn get_outbound_scid_alias(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outbound_scid_alias;
+		let inner_val = &(&*inner_lock).outbound_scid_alias;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// An optional [`short_channel_id`] alias for this channel, randomly generated by us and
@@ -861,7 +921,7 @@ impl ChannelDetails {
 	/// [`short_channel_id`]: Self::short_channel_id
 	pub fn get_inbound_scid_alias(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.inbound_scid_alias;
+		let inner_val = &(&*inner_lock).inbound_scid_alias;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// An optional [`short_channel_id`] alias for this channel, randomly generated by our
@@ -883,7 +943,7 @@ impl ChannelDetails {
 	/// exchange `splice_locked` messages with our peer).
 	pub fn get_channel_value_satoshis(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_value_satoshis;
+		let inner_val = &(&*inner_lock).channel_value_satoshis;
 		*inner_val
 	}
 	/// The value, in satoshis, of this channel as appears in the funding output
@@ -905,7 +965,7 @@ impl ChannelDetails {
 	/// [`outbound_capacity_msat`]: ChannelDetails::outbound_capacity_msat
 	pub fn get_unspendable_punishment_reserve(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.unspendable_punishment_reserve;
+		let inner_val = &(&*inner_lock).unspendable_punishment_reserve;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The value, in satoshis, that must always be held in the channel for us. This value ensures
@@ -928,7 +988,7 @@ impl ChannelDetails {
 	/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
 	pub fn get_user_channel_id(&self) -> u128 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.user_channel_id;
+		let inner_val = &(&*inner_lock).user_channel_id;
 		*inner_val
 	}
 	/// The `user_channel_id` value passed in to [`ChannelManager::create_channel`] for outbound
@@ -946,7 +1006,7 @@ impl ChannelDetails {
 	/// This value will be `None` for objects serialized with LDK versions prior to 0.0.115.
 	pub fn get_feerate_sat_per_1000_weight(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.feerate_sat_per_1000_weight;
+		let inner_val = &(&*inner_lock).feerate_sat_per_1000_weight;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The currently negotiated fee rate denominated in satoshi per 1000 weight units,
@@ -966,7 +1026,7 @@ impl ChannelDetails {
 	/// should be able to spend nearly this amount.
 	pub fn get_outbound_capacity_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.outbound_capacity_msat;
+		let inner_val = &(&*inner_lock).outbound_capacity_msat;
 		*inner_val
 	}
 	/// The available outbound capacity for sending HTLCs to the remote peer. This does not include
@@ -989,7 +1049,7 @@ impl ChannelDetails {
 	/// [`ChannelDetails::outbound_capacity_msat`].
 	pub fn get_next_outbound_htlc_limit_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.next_outbound_htlc_limit_msat;
+		let inner_val = &(&*inner_lock).next_outbound_htlc_limit_msat;
 		*inner_val
 	}
 	/// The available outbound capacity for sending a single HTLC to the remote peer. This is
@@ -1008,7 +1068,7 @@ impl ChannelDetails {
 	/// route which is valid.
 	pub fn get_next_outbound_htlc_minimum_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.next_outbound_htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).next_outbound_htlc_minimum_msat;
 		*inner_val
 	}
 	/// The minimum value for sending a single HTLC to the remote peer. This is the equivalent of
@@ -1021,7 +1081,7 @@ impl ChannelDetails {
 	/// The maximum value of the next splice out from our channel balance.
 	pub fn get_next_splice_out_maximum_sat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.next_splice_out_maximum_sat;
+		let inner_val = &(&*inner_lock).next_splice_out_maximum_sat;
 		*inner_val
 	}
 	/// The maximum value of the next splice out from our channel balance.
@@ -1039,7 +1099,7 @@ impl ChannelDetails {
 	/// However, our counterparty should be able to spend nearly this amount.
 	pub fn get_inbound_capacity_msat(&self) -> u64 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.inbound_capacity_msat;
+		let inner_val = &(&*inner_lock).inbound_capacity_msat;
 		*inner_val
 	}
 	/// The available inbound capacity for the remote peer to send HTLCs to us. This does not
@@ -1067,7 +1127,7 @@ impl ChannelDetails {
 	/// [`ChannelHandshakeLimits::max_minimum_depth`]: crate::util::config::ChannelHandshakeLimits::max_minimum_depth
 	pub fn get_confirmations_required(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.confirmations_required;
+		let inner_val = &(&*inner_lock).confirmations_required;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The number of required confirmations on the funding transaction before the funding will be
@@ -1089,7 +1149,7 @@ impl ChannelDetails {
 	/// This value will be `None` for objects serialized with LDK versions prior to 0.0.113.
 	pub fn get_confirmations(&self) -> Option<u32> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.confirmations;
+		let inner_val = &(&*inner_lock).confirmations;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The current number of confirmations on the funding transaction.
@@ -1107,7 +1167,7 @@ impl ChannelDetails {
 	/// This value will be `None` for outbound channels until the counterparty accepts the channel.
 	pub fn get_force_close_spend_delay(&self) -> Option<u16> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.force_close_spend_delay;
+		let inner_val = &(&*inner_lock).force_close_spend_delay;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The number of blocks (after our commitment transaction confirms) that we will need to wait
@@ -1123,7 +1183,7 @@ impl ChannelDetails {
 	/// True if the channel was initiated (and thus funded) by us.
 	pub fn get_is_outbound(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.is_outbound;
+		let inner_val = &(&*inner_lock).is_outbound;
 		*inner_val
 	}
 	/// True if the channel was initiated (and thus funded) by us.
@@ -1139,7 +1199,7 @@ impl ChannelDetails {
 	/// [`confirmations_required`]: ChannelDetails::confirmations_required
 	pub fn get_is_channel_ready(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.is_channel_ready;
+		let inner_val = &(&*inner_lock).is_channel_ready;
 		*inner_val
 	}
 	/// True if the channel is confirmed, channel_ready messages have been exchanged, and the
@@ -1156,7 +1216,7 @@ impl ChannelDetails {
 	/// `None` for `ChannelDetails` serialized on LDK versions prior to 0.0.116.
 	pub fn get_channel_shutdown_state(&self) -> Option<crate::lightning::ln::channel_state::ChannelShutdownState> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.channel_shutdown_state;
+		let inner_val = &(&*inner_lock).channel_shutdown_state;
 		inner_val.as_ref().map(|inner_val| crate::lightning::ln::channel_state::ChannelShutdownState::from_native(inner_val))
 	}
 	/// The stage of the channel's shutdown.
@@ -1170,7 +1230,7 @@ impl ChannelDetails {
 	/// This is a strict superset of `is_channel_ready`.
 	pub fn get_is_usable(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.is_usable;
+		let inner_val = &(&*inner_lock).is_usable;
 		*inner_val
 	}
 	/// True if the channel is (a) confirmed and channel_ready messages have been exchanged, (b)
@@ -1183,7 +1243,7 @@ impl ChannelDetails {
 	/// True if this channel is (or will be) publicly-announced.
 	pub fn get_is_announced(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.is_announced;
+		let inner_val = &(&*inner_lock).is_announced;
 		*inner_val
 	}
 	/// True if this channel is (or will be) publicly-announced.
@@ -1194,7 +1254,7 @@ impl ChannelDetails {
 	/// is only `None` for `ChannelDetails` objects serialized prior to LDK 0.0.107
 	pub fn get_inbound_htlc_minimum_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.inbound_htlc_minimum_msat;
+		let inner_val = &(&*inner_lock).inbound_htlc_minimum_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The smallest value HTLC (in msat) we will accept, for this channel. This field
@@ -1205,7 +1265,7 @@ impl ChannelDetails {
 	/// The largest value HTLC (in msat) we currently will accept, for this channel.
 	pub fn get_inbound_htlc_maximum_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.inbound_htlc_maximum_msat;
+		let inner_val = &(&*inner_lock).inbound_htlc_maximum_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The largest value HTLC (in msat) we currently will accept, for this channel.
@@ -1217,7 +1277,7 @@ impl ChannelDetails {
 	/// This field is only `None` for `ChannelDetails` objects serialized prior to LDK 0.0.109.
 	pub fn get_config(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelConfig>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.config;
+		let inner_val = &(&*inner_lock).config;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::ChannelConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Set of configurable parameters that affect channel operation.
@@ -1231,7 +1291,7 @@ impl ChannelDetails {
 	/// This field is empty for objects serialized with LDK versions prior to 0.0.122.
 	pub fn get_pending_inbound_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::InboundHTLCDetails>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.pending_inbound_htlcs;
+		let inner_val = &(&*inner_lock).pending_inbound_htlcs;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::InboundHTLCDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Pending inbound HTLCs.
@@ -1245,7 +1305,7 @@ impl ChannelDetails {
 	/// This field is empty for objects serialized with LDK versions prior to 0.0.122.
 	pub fn get_pending_outbound_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::OutboundHTLCDetails>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.pending_outbound_htlcs;
+		let inner_val = &(&*inner_lock).pending_outbound_htlcs;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::OutboundHTLCDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Pending outbound HTLCs.
@@ -1264,7 +1324,7 @@ impl ChannelDetails {
 	/// This field will be `None` for objects serialized with LDK versions prior to 0.2.0.
 	pub fn get_funding_redeem_script(&self) -> Option<bitcoin::script::ScriptBuf> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.funding_redeem_script;
+		let inner_val = &(&*inner_lock).funding_redeem_script;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The witness script that is used to lock the channel's funding output to commitment
@@ -1294,7 +1354,7 @@ impl ChannelDetails {
 	/// [`ChannelConfig::max_dust_htlc_exposure`]: crate::util::config::ChannelConfig::max_dust_htlc_exposure
 	pub fn get_current_dust_exposure_msat(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.current_dust_exposure_msat;
+		let inner_val = &(&*inner_lock).current_dust_exposure_msat;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The current total dust exposure on this channel, in millisatoshis.
@@ -1320,7 +1380,7 @@ impl ChannelDetails {
 	/// LDK versions prior to 0.3.
 	pub fn get_splice_details(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::SpliceDetails>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.splice_details;
+		let inner_val = &(&*inner_lock).splice_details;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::SpliceDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Details of any pending splice attempts on this channel, or `None` if no splice is pending.
@@ -1398,9 +1458,21 @@ impl ChannelDetails {
 /// [`candidates`]: Self::candidates
 /// [`contribution`]: SpliceCandidateDetails::contribution
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct SpliceDetails {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::SpliceDetails>,
+}
+impl core::fmt::Debug for SpliceDetails {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for SpliceDetails {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl SpliceDetails {
@@ -1419,10 +1491,10 @@ impl SpliceDetails {
 	}
 	/// Read a SpliceDetails from a byte array, created by SpliceDetails::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::SpliceDetails as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(SpliceDetails { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The splice and RBF rounds on this channel that have not yet locked, in order: any negotiated
@@ -1437,7 +1509,7 @@ impl SpliceDetails {
 	/// restart, as they reflect in-memory negotiation state.
 	pub fn get_candidates(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::SpliceCandidateDetails>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.candidates;
+		let inner_val = &(&*inner_lock).candidates;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::SpliceCandidateDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The splice and RBF rounds on this channel that have not yet locked, in order: any negotiated
@@ -1460,7 +1532,7 @@ impl SpliceDetails {
 	/// this identifies the single confirming candidate rather than tracking confirmations on each.
 	pub fn get_confirmed_candidate(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.confirmed_candidate;
+		let inner_val = &(&*inner_lock).confirmed_candidate;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ConfirmedSpliceCandidate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The negotiated candidate that has confirmed on-chain (or, on a zero-conf channel, that we
@@ -1481,7 +1553,7 @@ impl SpliceDetails {
 	/// [`confirmed_candidate`]: Self::confirmed_candidate
 	pub fn get_received_splice_locked_txid(&self) -> Option<bitcoin::hash_types::Txid> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.received_splice_locked_txid;
+		let inner_val = &(&*inner_lock).received_splice_locked_txid;
 		inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))
 	}
 	/// The txid announced in the `splice_locked` received from the counterparty, i.e., the
@@ -1505,9 +1577,21 @@ impl SpliceDetails {
 ///
 /// [`status`]: Self::status
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct SpliceCandidateDetails {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::SpliceCandidateDetails>,
+}
+impl core::fmt::Debug for SpliceCandidateDetails {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for SpliceCandidateDetails {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl SpliceCandidateDetails {
@@ -1525,10 +1609,10 @@ impl SpliceCandidateDetails {
 	}
 	/// Read a SpliceCandidateDetails from a byte array, created by SpliceCandidateDetails::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::SpliceCandidateDetails as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(SpliceCandidateDetails { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Our contribution to this round, or `None` if we did not contribute (a counterparty-only
@@ -1543,7 +1627,7 @@ impl SpliceCandidateDetails {
 	/// transaction.
 	pub fn get_contribution(&self) -> Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.contribution;
+		let inner_val = &(&*inner_lock).contribution;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Our contribution to this round, or `None` if we did not contribute (a counterparty-only
@@ -1562,7 +1646,7 @@ impl SpliceCandidateDetails {
 	/// The stage this round has reached.
 	pub fn get_status(&self) -> crate::lightning::ln::channel_state::SpliceCandidateStatus {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.status;
+		let inner_val = &(&*inner_lock).status;
 		crate::lightning::ln::channel_state::SpliceCandidateStatus::from_native(inner_val)
 	}
 	/// The stage this round has reached.
@@ -1707,10 +1791,10 @@ pub fn splice_candidate_status_write(obj: crate::lightning::ln::channel_state::S
 
 /// Read a SpliceCandidateStatus from a byte array, created by splice_candidate_status_write
 #[uniffi::export]
-pub fn splice_candidate_status_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channel_state::SpliceCandidateStatus, crate::LdkError> {
+pub fn splice_candidate_status_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channel_state::SpliceCandidateStatus, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::channel_state::SpliceCandidateStatus as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::ln::channel_state::SpliceCandidateStatus::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
 
@@ -1720,9 +1804,21 @@ pub fn splice_candidate_status_read(ser: Vec<u8>) -> Result<crate::lightning::ln
 /// At most one candidate can confirm, as the candidates all double-spend the same input, so this
 /// identifies the single confirming candidate by its txid.
 #[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq)]
 pub struct ConfirmedSpliceCandidate {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::RwLock<lightning::ln::channel_state::ConfirmedSpliceCandidate>,
+}
+impl core::fmt::Debug for ConfirmedSpliceCandidate {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for ConfirmedSpliceCandidate {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
 }
 #[uniffi::export]
 impl ConfirmedSpliceCandidate {
@@ -1742,17 +1838,17 @@ impl ConfirmedSpliceCandidate {
 	}
 	/// Read a ConfirmedSpliceCandidate from a byte array, created by ConfirmedSpliceCandidate::write
 	#[uniffi::constructor]
-	pub fn read(ser: Vec<u8>) -> Result<Self, crate::LdkError> {
+	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::ln::channel_state::ConfirmedSpliceCandidate as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(ConfirmedSpliceCandidate { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// The txid of the candidate that has confirmed on-chain. This matches the txid of the
 	/// [`SpliceCandidateStatus::Negotiated`] entry in [`SpliceDetails::candidates`] that confirmed.
 	pub fn get_txid(&self) -> bitcoin::hash_types::Txid {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.txid;
+		let inner_val = &(&*inner_lock).txid;
 		Clone::clone(inner_val)
 	}
 	/// The txid of the candidate that has confirmed on-chain. This matches the txid of the
@@ -1763,7 +1859,7 @@ impl ConfirmedSpliceCandidate {
 	/// The current number of confirmations of the candidate's transaction.
 	pub fn get_confirmations(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.confirmations;
+		let inner_val = &(&*inner_lock).confirmations;
 		*inner_val
 	}
 	/// The current number of confirmations of the candidate's transaction.
@@ -1773,7 +1869,7 @@ impl ConfirmedSpliceCandidate {
 	/// The number of confirmations required before `splice_locked` can be sent for the candidate.
 	pub fn get_confirmations_required(&self) -> u32 {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.confirmations_required;
+		let inner_val = &(&*inner_lock).confirmations_required;
 		*inner_val
 	}
 	/// The number of confirmations required before `splice_locked` can be sent for the candidate.
@@ -1785,7 +1881,7 @@ impl ConfirmedSpliceCandidate {
 	/// candidate, so it is tracked here rather than as a separate txid.
 	pub fn get_splice_locked_sent(&self) -> bool {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &inner_lock.splice_locked_sent;
+		let inner_val = &(&*inner_lock).splice_locked_sent;
 		*inner_val
 	}
 	/// Whether we have sent `splice_locked` for this candidate, i.e., we consider it to have
@@ -1850,9 +1946,9 @@ pub fn channel_shutdown_state_write(obj: crate::lightning::ln::channel_state::Ch
 
 /// Read a ChannelShutdownState from a byte array, created by channel_shutdown_state_write
 #[uniffi::export]
-pub fn channel_shutdown_state_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channel_state::ChannelShutdownState, crate::LdkError> {
+pub fn channel_shutdown_state_read(ser: Vec<u8>) -> Result<crate::lightning::ln::channel_state::ChannelShutdownState, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::ln::channel_state::ChannelShutdownState as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
 		Ok(res) => Ok(crate::lightning::ln::channel_state::ChannelShutdownState::from_native(&res)),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }

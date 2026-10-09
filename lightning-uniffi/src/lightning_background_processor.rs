@@ -42,8 +42,9 @@
 ///BackgroundProcessor will immediately stop on drop. It should be stored until shutdown.
 #[derive(uniffi::Object)]
 pub struct BackgroundProcessor {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning_background_processor::BackgroundProcessor>,
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning_background_processor::BackgroundProcessor>>,
 }
 #[uniffi::export]
 impl BackgroundProcessor {
@@ -79,7 +80,41 @@ impl BackgroundProcessor {
 	#[uniffi::constructor]
 	pub fn start(kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, event_handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, onion_messenger: Option<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>>, gossip_sync: crate::lightning_background_processor::GossipSync, peer_manager: std::sync::Arc<crate::lightning::ln::peer_handler::PeerManager>, sweeper: Option<std::sync::Arc<crate::lightning::util::sweep::OutputSweeperSync>>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, scorer: Option<std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScorer>>) -> Self {
 		let mut ret = <lightning_background_processor::BackgroundProcessor>::start(crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }, crate::lightning::events::EventHandlerAdapter { inner: event_handler }, std::sync::Arc::clone(&chain_monitor.inner), std::sync::Arc::clone(&channel_manager.inner), onion_messenger.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), gossip_sync.into_native(), std::sync::Arc::clone(&peer_manager.inner), sweeper.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), crate::lightning::util::logger::LoggerAdapter { inner: logger }, scorer.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)));
-		Self { inner: std::sync::RwLock::new(ret) }
+		Self { inner: std::sync::RwLock::new(Some(ret)) }
+	}
+	/// Join `BackgroundProcessor`'s thread, returning any error that occurred while persisting
+	/// [`ChannelManager`].
+	///
+	/// # Panics
+	///
+	/// This function panics if the background thread has panicked such as while persisting or
+	/// handling events.
+	///
+	/// [`ChannelManager`]: lightning::ln::channelmanager::ChannelManager
+	pub fn join(&self) -> Result<(), crate::IoError> {
+		let mut this = self.inner.write().unwrap().take().expect("BackgroundProcessor was consumed by an earlier call and can no longer be used");
+		let mut ret = this.join();
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	/// Stop `BackgroundProcessor`'s thread, returning any error that occurred while persisting
+	/// [`ChannelManager`].
+	///
+	/// # Panics
+	///
+	/// This function panics if the background thread has panicked such as while persisting or
+	/// handling events.
+	///
+	/// [`ChannelManager`]: lightning::ln::channelmanager::ChannelManager
+	pub fn stop(&self) -> Result<(), crate::IoError> {
+		let mut this = self.inner.write().unwrap().take().expect("BackgroundProcessor was consumed by an earlier call and can no longer be used");
+		let mut ret = this.stop();
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
 	}
 }
 

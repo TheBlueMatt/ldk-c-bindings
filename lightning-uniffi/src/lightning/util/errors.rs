@@ -10,7 +10,7 @@
 
 /// Indicates an error on the client's part (usually some variant of attempting to use too-low or
 /// too-high values)
-#[derive(Clone, uniffi::Enum)]
+#[derive(Clone, uniffi::Error)]
 pub enum APIError {
 	/// Indicates the API was wholly misused (see err for more). Cases where these can be returned
 	/// are documented, but generally indicates some precondition of a function was violated.
@@ -110,6 +110,24 @@ impl APIError {
 		}
 	}
 }
+impl core::fmt::Display for APIError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			APIError::APIMisuseError { .. } => "APIMisuseError",
+			APIError::FeeRateTooHigh { .. } => "FeeRateTooHigh",
+			APIError::InvalidRoute { .. } => "InvalidRoute",
+			APIError::ChannelUnavailable { .. } => "ChannelUnavailable",
+			APIError::MonitorUpdateInProgress => "MonitorUpdateInProgress",
+			APIError::IncompatibleShutdownScript { .. } => "IncompatibleShutdownScript",
+		})
+	}
+}
+impl core::fmt::Debug for APIError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl std::error::Error for APIError {}
 
 /// Serialize the APIError into a byte array which can be read by api_error_read
 #[uniffi::export]
@@ -120,9 +138,9 @@ pub fn api_error_write(obj: crate::lightning::util::errors::APIError) -> Vec<u8>
 /// Read a APIError from a byte array, created by api_error_write. Returns None if the bytes
 /// decode to a value which this version does not understand (but may skip).
 #[uniffi::export]
-pub fn api_error_read(ser: Vec<u8>) -> Result<Option<crate::lightning::util::errors::APIError>, crate::LdkError> {
+pub fn api_error_read(ser: Vec<u8>) -> Result<Option<crate::lightning::util::errors::APIError>, crate::lightning::ln::msgs::DecodeError> {
 	match <lightning::util::errors::APIError as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
 		Ok(res) => Ok(res.map(|res| crate::lightning::util::errors::APIError::from_native(&res))),
-		Err(e) => Err(crate::LdkError::Decode { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }

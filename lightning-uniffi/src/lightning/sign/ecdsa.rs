@@ -51,7 +51,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// previously returning an `Err`, [`ChannelManager::signer_unblocked`] must be called.
 	///
 	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
-	fn release_commitment_secret(&self, idx: u64) -> Result<Vec<u8>, crate::LdkError>;
+	fn release_commitment_secret(&self, idx: u64) -> Result<crate::custom_types::Bytes32, crate::LdkError>;
 	/// Validate the counterparty's signatures on the holder commitment transaction and HTLCs.
 	///
 	/// This is required in order for the signer to make sure that releasing a commitment
@@ -101,7 +101,7 @@ pub trait EcdsaChannelSigner: Send + Sync {
 	/// [`EcdsaChannelSigner`] object uniquely and lookup or re-derive its keys.
 	///
 	/// This method is *not* asynchronous. Instead, the value must be cached locally.
-	fn channel_keys_id(&self) -> Vec<u8>;
+	fn channel_keys_id(&self) -> crate::custom_types::Bytes32;
 	/// Create a signature for a counterparty's commitment transaction and associated HTLC transactions.
 	///
 	/// Policy checks should be implemented in this function, including checking the amount
@@ -302,7 +302,7 @@ impl lightning::sign::ChannelSigner for EcdsaChannelSignerAdapterRef {
 	fn release_commitment_secret(&self, idx: u64) -> Result<[u8; 32], ()> {
 		let mut ret = self.0.inner.release_commitment_secret(idx);
 		match ret {
-			Ok(res) => Ok(TryInto::<[u8; 32]>::try_into(res).expect("trait implementations must return the correct number of bytes")),
+			Ok(res) => Ok(res.0),
 			Err(_) => Err(()),
 		}
 	}
@@ -330,7 +330,7 @@ impl lightning::sign::ChannelSigner for EcdsaChannelSignerAdapterRef {
 	}
 	fn channel_keys_id(&self) -> [u8; 32] {
 		let mut ret = self.0.inner.channel_keys_id();
-		TryInto::<[u8; 32]>::try_into(ret).expect("trait implementations must return the correct number of bytes")
+		ret.0
 	}
 }
 impl lightning::sign::ecdsa::EcdsaChannelSigner for EcdsaChannelSignerAdapterRef {
@@ -416,7 +416,7 @@ impl lightning::sign::ChannelSigner for EcdsaChannelSignerAdapter {
 	fn release_commitment_secret(&self, idx: u64) -> Result<[u8; 32], ()> {
 		let mut ret = self.inner.release_commitment_secret(idx);
 		match ret {
-			Ok(res) => Ok(TryInto::<[u8; 32]>::try_into(res).expect("trait implementations must return the correct number of bytes")),
+			Ok(res) => Ok(res.0),
 			Err(_) => Err(()),
 		}
 	}
@@ -444,7 +444,7 @@ impl lightning::sign::ChannelSigner for EcdsaChannelSignerAdapter {
 	}
 	fn channel_keys_id(&self) -> [u8; 32] {
 		let mut ret = self.inner.channel_keys_id();
-		TryInto::<[u8; 32]>::try_into(ret).expect("trait implementations must return the correct number of bytes")
+		ret.0
 	}
 }
 impl lightning::sign::ecdsa::EcdsaChannelSigner for EcdsaChannelSignerAdapter {
