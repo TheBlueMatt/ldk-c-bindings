@@ -7496,6 +7496,12 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 /// errors (which have no native type to mirror), the tabulated external error mirrors (see
 /// well_known_tabulated_enum), and the static-str interner.
 fn write_lib_common<W: Write>(out: &mut W) {
+	writeln!(out, "// None of the error types foreign trait implementations raise converts uniffi's").unwrap();
+	writeln!(out, "// UnexpectedUniFFICallbackError: an unexpected exception thrown by a foreign implementation").unwrap();
+	writeln!(out, "// (anything but the method's declared error type, including a return value of the wrong type)").unwrap();
+	writeln!(out, "// is a bug in that implementation, which uniffi turns into a panic inside the native call").unwrap();
+	writeln!(out, "// rather than being passed off as some error the native code would then handle.").unwrap();
+	writeln!(out, "").unwrap();
 	writeln!(out, "/// The error of native APIs which fail with the unit type `()`, carrying no information beyond").unwrap();
 	writeln!(out, "/// the failure itself (eg `Features::set_required_feature_bit`, or `NodeSigner::sign_invoice` when").unwrap();
 	writeln!(out, "/// a signer is unavailable). It is raised, rather than the result being made Option-al, so that").unwrap();
@@ -7510,11 +7516,6 @@ fn write_lib_common<W: Write>(out: &mut W) {
 	writeln!(out, "\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{ f.write_str(\"()\") }}").unwrap();
 	writeln!(out, "}}").unwrap();
 	writeln!(out, "impl std::error::Error for UnitError {{}}").unwrap();
-	writeln!(out, "// (Unexpected exceptions thrown by foreign implementations of methods which raise UnitError").unwrap();
-	writeln!(out, "// are failures like any other - the unit error cannot carry their message)").unwrap();
-	writeln!(out, "impl From<uniffi::UnexpectedUniFFICallbackError> for UnitError {{").unwrap();
-	writeln!(out, "\tfn from(_: uniffi::UnexpectedUniFFICallbackError) -> Self {{ UnitError::Unit }}").unwrap();
-	writeln!(out, "}}").unwrap();
 	writeln!(out, "").unwrap();
 
 	writeln!(out, "/// The error of native APIs which fail with a bare message (a `&'static str` or `String`)").unwrap();
@@ -7535,11 +7536,6 @@ fn write_lib_common<W: Write>(out: &mut W) {
 	writeln!(out, "\t}}").unwrap();
 	writeln!(out, "}}").unwrap();
 	writeln!(out, "impl std::error::Error for StrError {{}}").unwrap();
-	writeln!(out, "// (Unexpected exceptions thrown by foreign implementations of methods which raise StrError").unwrap();
-	writeln!(out, "// become its message, like any other string error)").unwrap();
-	writeln!(out, "impl From<uniffi::UnexpectedUniFFICallbackError> for StrError {{").unwrap();
-	writeln!(out, "\tfn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {{ StrError::Str {{ msg: e.reason }} }}").unwrap();
-	writeln!(out, "}}").unwrap();
 	writeln!(out, "").unwrap();
 
 	writeln!(out, "/// A secp256k1 error, mirroring `bitcoin::secp256k1::Error` (as raised by eg `NodeId::as_pubkey`").unwrap();
@@ -7679,10 +7675,6 @@ fn write_lib_common<W: Write>(out: &mut W) {
 	writeln!(out, "\t}}").unwrap();
 	writeln!(out, "}}").unwrap();
 	writeln!(out, "impl std::error::Error for IoError {{}}").unwrap();
-	writeln!(out, "// (Unexpected exceptions thrown by foreign I/O implementations are passed on as errors)").unwrap();
-	writeln!(out, "impl From<uniffi::UnexpectedUniFFICallbackError> for IoError {{").unwrap();
-	writeln!(out, "\tfn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {{ IoError::Other {{ msg: e.reason }} }}").unwrap();
-	writeln!(out, "}}").unwrap();
 	writeln!(out, "").unwrap();
 
 	writeln!(out, "/// Interns the error messages returned by foreign implementations of trait methods whose").unwrap();

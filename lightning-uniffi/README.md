@@ -245,11 +245,11 @@ optionally with the channel signers themselves implemented in the foreign langua
    - Functions whose error type is none of the above are not exposed rather than raising
      something vaguer (currently only `NodeId::from_str`, whose error is hex-conservative's).
    An unexpected exception thrown by a foreign trait implementation (anything but the
-   method's declared error type) is a bug in that implementation: uniffi turns it into a
-   panic inside the native call, which surfaces as an `InternalError` to the caller (and may
-   poison locks), except for methods raising `IoError`, `StrError` or `UnitError`, which
-   absorb it (as `IoError.Other` or `StrError.Str` carrying the exception's text, or as the
-   bare `UnitError.Unit`).
+   method's declared error type, including returning a value of the wrong type) is a bug in
+   that implementation, never an error the native code gets to handle: uniffi turns it into
+   a panic inside the native call, which surfaces as an `InternalError` to the caller and
+   poisons any wrapper write lock held across the call (later use of that object panics
+   too). Downstream code is expected to be type-checked against the generated signatures.
  * Fixed-size byte arrays (`[u8; 32]` seeds, preimages, `[u8; 20]` script hashes, ...) are
    length-checked uniffi custom types (`Bytes32`, ...): wrong-length values are rejected at
    the FFI boundary like any other custom type (a uniffi `InternalError`), never inside mapped
