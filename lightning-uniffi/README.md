@@ -65,9 +65,8 @@ iteratively. Currently mapped:
    (the `SyncFundingBuilder` builder methods).
  * `new` constructors taking each field, for structs where every field is public and mappable.
  * Inherent `&self` methods and free-standing functions whose argument and return types are all
-   mappable (including `&T` arguments, `&[T]` slices, and `Result`s - errors are currently
-   flattened to a Debug-formatted `LdkError::Other`). Associated functions returning `Self` are
-   exported as named constructors. Where a native method's name conflicts with a synthesized
+   mappable (including `&T` arguments, `&[T]` slices, and `Result`s - see the typed errors
+   below). Associated functions returning `Self` are exported as named constructors. Where a native method's name conflicts with a synthesized
    method, the native method wins.
  * Traits whose methods are all mappable (and whose supertraits are limited to
    Send/Sync/Clone/Debug) as uniffi callback interfaces, implementable in foreign languages
@@ -82,12 +81,23 @@ iteratively. Currently mapped:
    traits upstream blanket-implements for any `Deref` to an implementor the adapter's own
    impl comes from that blanket impl rather than conflicting with it.
    Trait methods returning fixed-size byte arrays panic if the implementation returns the wrong
-   number of bytes, and methods returning `Result`s are mapped when the native error type can
-   be built from an error message (io), out of thin air (empty structs like `ReplayEvent`), or
-   is the unit type.
- * Where a mapped object's native type implements a mapped trait, the object exports that trait
-   implementation and can be used directly anywhere an implementation of the trait is expected -
-   eg a `FilesystemStore` is a `KVStoreSync` and a `KeysManager` is an `EntropySource`.
+   number of bytes, and methods returning `Result`s are mapped when the native error type is a
+   mapped enum, a string, or the unit type (see the typed errors below).
+ * Where a mapped object's native type implements a mapped trait, the object gets an
+   `as_{trait}` **view** method returning it as that trait's object, usable wherever one is
+   expected and carrying exactly the trait's methods - `keys_manager.as_entropy_source()`,
+   `filesystem_store.as_kv_store_sync()`, `channel_manager.as_channel_message_handler()`,
+   `chain_monitor.as_listen().block_connected(...)`, like the C bindings' `as_Trait`
+   accessors. uniffi cannot attach methods to an object through an interface alone (an
+   exported trait impl always adds the methods to the object itself, flat), so the views are
+   what keep an object's own namespace free of its trait methods, and what lets objects
+   implementing several traits with overlapping method names (`ChannelManager`'s
+   `ChannelMessageHandler` and `BaseMessageHandler`, `InMemorySigner`'s `ChannelSigner` and
+   `EcdsaChannelSigner`, `IgnoringMessageHandler`'s eleven handler traits) expose every one
+   of them. Slots typed by a *concrete* mapped object (eg `BackgroundProcessor.start`'s
+   `ChainMonitor`) still take the object itself. Note that uniffi's Python lowering of trait
+   arguments does not type-check: passing the object where its view is expected makes a
+   broken foreign implementation of it (an `InternalError` naming the missing method).
  * Generic types whose type parameters are all `Deref`s to either mapped traits (substituted
    with the trait's adapter) or to other mapped generic types (substituted with the shared
    native object). Such objects hold their native type via an `Arc` so they can be shared
@@ -111,11 +121,9 @@ iteratively. Currently mapped:
    sit directly in the signing path** of `ChannelMonitor`, `ChainMonitor`, and
    `ChannelManager`. Note that LDK clones signers internally and the adapter's clone shares
    the foreign instance (unlike the C bindings' `cloned` callback, which lets foreign code
-   deep-copy), so signer implementations must tolerate concurrent shared use. Since uniffi
-   exports an object's methods in a single flat namespace, an object implementing several
-   chain members exports only one impl: traits whose adapters fill substitution slots win (eg
-   `InMemorySigner` exports the flattened `EcdsaChannelSigner`, usable anywhere a signer is
-   expected), and other conflicting traits are skipped.
+   deep-copy), so signer implementations must tolerate concurrent shared use. (An object
+   implementing several chain members has a view for each: `in_memory_signer
+   .as_ecdsa_channel_signer()` and `.as_channel_signer()`.)
    Trait methods with default implementations are generally not exposed to foreign
    implementations - the native default is used (but see the stateless-default exception
    below).
@@ -133,16 +141,16 @@ iteratively. Currently mapped:
    `EventHandler` in `EventsProvider::process_pending_events`) substitute the parameter like a
    generic type's. Such traits (and traits marked `(C-not implementable)`, like
    `EventsProvider`) are exported without `with_foreign` - foreign code can hold and call
-   native implementations (eg `channel_manager.process_pending_events(handler)`, the event
-   loop) but cannot provide its own.
+   native implementations (eg `channel_manager.as_events_provider()
+   .process_pending_events(handler)`, the event loop) but cannot provide its own.
  * Secp256k1 context arguments are skipped entirely (mirroring the C bindings): they never
    appear in foreign-facing signatures, and the global context is passed when calling native
-   functions. Methods generic only over context types are thus mappable, and trait methods
-   returning `Result<_, &'static str>` (`Router` under `cfg=c_bindings`) leak the (rare, small)
-   error message. Docstrings are capped to fit uniffi's fixed-size metadata buffers. Together
-   with the `Router`/`MessageRouter`/`ChannelSigner` traits this maps **`ChannelManager`** -
+   functions. Methods generic only over context types are thus mappable. Docstrings are capped
+   to fit uniffi's fixed-size metadata buffers. Together with the
+   `Router`/`MessageRouter`/`ChannelSigner` traits this maps **`ChannelManager`** -
    constructible entirely from a foreign language (with `KeysManager` serving as the entropy
-   source, node signer, and signer provider via its exported native trait implementations).
+   source, node signer, and signer provider via its `as_entropy_source()`/`as_node_signer()`/
+   `as_signer_provider()` views, and `ChainMonitor` as the `chain::Watch` via `as_watch()`).
 
  * Generic structs which are pure aggregations of their parameters (eg `MessageHandler`) are
    constructible one-shot objects, consumed when passed to a native function (the safe analog
@@ -159,8 +167,7 @@ iteratively. Currently mapped:
    serialization take its read lock, native `&mut self` methods (`ScoreUpdate`, ie feeding
    payment results back) take its write lock, and `LockableScore`-bound parameters substitute
    the canonical `ProbabilisticScorer` behind its lock. This maps **`DefaultRouter`** - LDK's
-   native pathfinder - which (via its exported `Router` implementation) can be passed directly
-   as a `ChannelManager`'s router. Types implementing `Default` also get `default()`
+   native pathfinder - whose `as_router()` view serves as a `ChannelManager`'s router. Types implementing `Default` also get `default()`
    constructors (eg `UserConfig.default()`).
 
  * Inherent methods (like trait methods before them) may be generic over substitutable `Deref`
@@ -172,8 +179,8 @@ iteratively. Currently mapped:
 
  * Chain synchronization: a `Header` custom type (80-byte consensus encoding) and the
    `TransactionData` transaction list (mapped as a `Vec` of `TupleU64Transaction` Records) map
-   the `Confirm` and `Listen` traits, exported on both `ChannelManager` and `ChainMonitor` -
-   foreign code drives block connection (`transactions_confirmed`/`best_block_updated`, or
+   the `Confirm` and `Listen` traits, reached through the `as_confirm()`/`as_listen()` views of
+   `ChannelManager` and `ChainMonitor` - foreign code drives block connection (`transactions_confirmed`/`best_block_updated`, or
    `filtered_block_connected`) and reorg handling (`get_relevant_txids`) directly. This also
    maps **`OutputSweeperSync`**, which slots into `BackgroundProcessor.start`.
 
@@ -195,10 +202,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    native default, which composes correctly through the adapter when the default delegates to
    other trait methods). But stateless defaults which implementations override (eg
    `OffersMessageHandler::release_pending_messages`, whose default returns an empty `Vec`
-   while `ChannelManager` releases its queued invoice requests) are exposed - under a
-   trait-prefixed name (`offers_message_handler_release_pending_messages`) since objects
-   implementing several such traits would otherwise collide - whenever a mapped object
-   implements the trait natively. Without this, a `ChannelManager` passed as an
+   while `ChannelManager` releases its queued invoice requests) are exposed (on the trait, and
+   so on objects' views of it) whenever a mapped object implements the trait natively. Without this, a `ChannelManager` passed as an
    `OnionMessenger`'s offers handler would never send its BOLT12 messages.
 
  * **Typed errors**: `Result`-returning functions, methods and trait methods raise the native
@@ -212,23 +217,46 @@ optionally with the channel signers themselves implemented in the foreign langua
    `IoError` error (one variant per `io::ErrorKind`, each with the message; `IoErrorKind`
    mirrors the kind itself for `DecodeError::Io`), so foreign `KVStoreSync` implementations
    raise `IoError.NotFound` for missing keys as the trait requires, and native I/O failures
-   (`FilesystemStore::read`, `BackgroundProcessor::join`) are catchable by kind. The
-   bindings' own `LdkError` remains only for native errors carrying no mappable
-   information: `Unspecified` for the unit `()` error type (which foreign implementations of
-   such trait methods raise) and `Other { msg }` for unmapped (external-crate or `String`)
-   error types, argument conversion failures, and unexpected exceptions thrown by foreign
-   trait implementations (which uniffi otherwise turns into panics). Foreign implementations
-   of the **message-handler traits** (`BaseMessageHandler`, `ChannelMessageHandler`,
-   `RoutingMessageHandler`, `OnionMessageHandler`, `SendOnlyMessageHandler`,
-   `CustomMessageHandler`) thus control the `ErrorAction` taken against a peer, and custom
-   message readers report the exact `DecodeError`. The `&'static str` errors of
-   `Router::find_route` (under `cfg=c_bindings`) are produced by interning the foreign
-   message (bounded to a fixed number of distinct messages). Note that the built-in stack
-   (`PeerManager` et al) still instantiates the concrete native handlers.
+   (`FilesystemStore::read`, `BackgroundProcessor::join`) are catchable by kind. Foreign
+   implementations of the **message-handler traits** (`BaseMessageHandler`,
+   `ChannelMessageHandler`, `RoutingMessageHandler`, `OnionMessageHandler`,
+   `SendOnlyMessageHandler`, `CustomMessageHandler`) thus control the `ErrorAction` taken
+   against a peer, and custom message readers report the exact `DecodeError`. Note that the
+   built-in stack (`PeerManager` et al) still instantiates the concrete native handlers.
+   There is **no bindings-level error type**: every raised error is the native one (or the
+   generated mirror of a well-known external one), and the few native error types which fit
+   neither are handled as follows.
+   - The unit `()` error carries no information and is not raised at all: `Result<T, ()>`
+     returns become `Option`s (None on failure) and `Result<(), ()>` returns become bools
+     (true on success) - in both directions, so a foreign `NodeSigner.sign_invoice` returns
+     None to fail and a foreign `peer_connected` returns false to disconnect (in Python, a
+     method which forgets to return anything returns None, ie false). Associated functions
+     failing this way cannot be uniffi constructors (which must return `Self` or raise), so
+     they become `{object}_{function}` free functions returning an `Option`
+     (`blinded_payment_path_one_hop(...)`, `human_readable_name_new(...)`,
+     `confirmed_utxo_new_p2wpkh(...)`).
+   - `&'static str`/`String` errors (`Router::find_route`, `build_route_from_hops`) raise the
+     `StrError` mirror carrying the message; where the native signature requires a static str
+     the foreign message is interned (bounded to a fixed number of distinct messages).
+   - `secp256k1::Error` is mirrored by the tabulated `Secp256k1Error` (`NodeId::as_pubkey`,
+     `recover_pk`, `verify_signature`, and as the payload of `Bolt11ParseError
+     ::MalformedSignature`, `SendError::Secp256k1` and `OnionPacket::public_key`'s result;
+     the unreadable invalid-parity integer of `InvalidParityValue` is dropped).
+   - `SignOrCreationError<()>` (`create_bolt11_invoice`, `create_phantom_invoice`) is mirrored
+     at its unit default parameter, with the unit-typed `SignError` field dropped - the general
+     rule for generic enums whose unbounded parameters default to `()`.
+   - Functions whose error type is none of the above are not exposed rather than raising
+     something vaguer (currently only `NodeId::from_str`, whose error is hex-conservative's).
+   An unexpected exception thrown by a foreign trait implementation (anything but the
+   method's declared error type) is a bug in that implementation: uniffi turns it into a
+   panic inside the native call, which surfaces as an `InternalError` to the caller (and may
+   poison locks), except for methods raising `IoError` or `StrError`, whose free-form
+   variants (`IoError.Other`, `StrError.Str`) absorb it.
  * Fixed-size byte arrays (`[u8; 32]` seeds, preimages, `[u8; 20]` script hashes, ...) are
    length-checked uniffi custom types (`Bytes32`, ...): wrong-length values are rejected at
    the FFI boundary like any other custom type (a uniffi `InternalError`), never inside mapped
-   code, so no method takes a fallible-conversion argument.
+   code - likewise fixed-size arrays of other primitives (`U16Array32`), so no conversion
+   from a foreign value can fail.
  * Consuming (`self`) methods on non-`Clone` value objects (`BackgroundProcessor::stop`/
    `join`, the peer-storage `encrypt`/`decrypt`/`into_vec`) are mapped by holding the native
    value in an `Option` which such methods take: like the C bindings' moved objects, any later
@@ -273,7 +301,7 @@ optionally with the channel signers themselves implemented in the foreign langua
    Strings, `&Script`/`Vec<&T>` returns are cloned out, `&[&T]` and `&[(&A, &B)]` arguments
    (`ChainMonitor::get_claimable_balances`, `batch_funding_transaction_generated`) and
    `&TransactionData` arguments (`ChannelMonitor::transactions_confirmed`) are rebuilt from
-   `Vec`s via call-scoped temporaries, and small primitive arrays map as `Vec`s.
+   `Vec`s via call-scoped temporaries.
  * Further bitcoin custom types: `Address` (as its string), `Witness` (consensus bytes),
    `Sequence`, the secp `Message` digest, `PubkeyHash`/`WPubkeyHash`/`ScriptHash`/`WScriptHash`,
    `WitnessVersion`/`WitnessProgram` (version byte + program) - mapping invoice fallback
@@ -299,16 +327,15 @@ optionally with the channel signers themselves implemented in the foreign langua
 
  * **Custom messages**: `Writeable` supertraits are satisfied by injecting a `write` method
    (the adapter's native `Writeable` impl calls it), trait methods generic over a reader take
-   the reader's remaining contents as a byte `Vec`, foreign `DecodeError`s map to
-   `InvalidValue`, and associated types projected to a trait's adapter are mapped wherever
+   the reader's remaining contents as a byte `Vec`, foreign `DecodeError`s are raised as
+   such, and associated types projected to a trait's adapter are mapped wherever
    they appear (`Option<Self::CustomMessage>`, `Vec<(PublicKey, Self::CustomMessage)>`) as
    the trait object. This maps the **`Type`**/`CustomMessageReader`/**`CustomMessageHandler`**
    and **`OnionMessageContents`**/**`CustomOnionMessageHandler`** traits as foreign-implementable
    interfaces, plus `OnionMessenger::send_onion_message`. `MessageHandler`'s and
    `OnionMessenger`'s custom-handler slots take an `Option`-al handler, defaulting to the
-   native `IgnoringMessageHandler` (whose own exported trait impls would collide with each
-   other, so the default uses private newtypes implementing the uniffi traits), whether the
-   slot's parameter is bounded through `Deref` or directly by the trait. Verified from
+   native `IgnoringMessageHandler` (through its own, unexported, impls of the uniffi traits),
+   whether the slot's parameter is bounded through `Deref` or directly by the trait. Verified from
    Python: two nodes exchange an application-defined p2p message type.
 
 Not yet mapped (roughly in planned order):
@@ -318,15 +345,12 @@ Not yet mapped (roughly in planned order):
    references into the graph) and `find_route`.
  * Methods taking a `DirectedChannelTransactionParameters` (produced by two methods, so
    ambiguous as a guard argument), traits taking references to non-`Clone` objects
-   (`SignStaticInvoiceFn`, `SignPayerProofFn`), `Result` fields whose error type is foreign
-   (`OnionPacket::public_key`), in-out `&mut [u8]` arguments
+   (`SignStaticInvoiceFn`, `SignPayerProofFn`), in-out `&mut [u8]` arguments
    (`ChannelManager::get_payment_preimage_decrypt_metadata`), references to non-`Clone`
    objects returned from accessors (`CombinedScorer::scorer`), and consuming methods generic
    over a signing function (`UnsignedInvoiceRequest::sign` and friends).
  * `&mut self` methods on mirrored enums (the mirrored value is passed by value, so mutations
-   would be discarded) and object-level exports of traits whose method names collide with an
-   already-exported trait on the same object (eg `ChannelManager` as `ChannelMessageHandler`;
-   harmless for the built-in stack, whose slots take the concrete handlers).
+   would be discarded), and `NodeId::from_str` (see the typed errors above).
 
 ## What the generator knows about the mapped code
 
@@ -336,8 +360,9 @@ specific types is confined to one tabulated section at the top of `uniffi_gen.rs
 "custom type" table (the FFI encodings of well-known rust-bitcoin/secp256k1 types and the
 not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`str`/`String`,
 `Script`/`ScriptBuf`), the reader traits (`io::Read`) whose generic readers are drained into
-byte vectors, the `io::Error`/`io::ErrorKind` mirrors (`IoError`/`IoErrorKind`, defined in
-the generated `lib.rs`), the serialization trait paths (and `DecodeError` as what
+byte vectors, the `io::Error`/`io::ErrorKind` and `secp256k1::Error` mirrors
+(`IoError`/`IoErrorKind`/`Secp256k1Error`, defined in the generated `lib.rs`, as is the
+`StrError` mirror of string errors), the serialization trait paths (and `DecodeError` as what
 deserialization fails with), and the secp256k1 context types (skipped entirely, as the C
 bindings do). The one remaining mapping *rule* tied
 to specific types is the scorer handling: `Score` implementors are held behind a
