@@ -549,3 +549,18 @@ uniffi::custom_type!(Bytes4, Vec<u8>, {
 		Ok(Bytes4(arr))
 	},
 });
+
+/// A fixed-length array of 32 u16 values, passed across the FFI as a list whose length is
+/// checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct U16Array32(pub [u16; 32]);
+uniffi::custom_type!(U16Array32, Vec<u16>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 32 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 32 elements, got {}", v.len()));
+		}
+		let arr: [u16; 32] = v[..].try_into().map_err(|_| uniffi::deps::anyhow::anyhow!("expected 32 elements"))?;
+		Ok(U16Array32(arr))
+	},
+});

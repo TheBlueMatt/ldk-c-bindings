@@ -302,12 +302,9 @@ impl OutputSweeperSync {
 	/// Returns `Err` on persistence failure, in which case the call may be safely retried.
 	///
 	/// [`Event::SpendableOutputs`]: crate::events::Event::SpendableOutputs
-	pub fn track_spendable_outputs(&self, output_descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, counterparty_node_id: Option<bitcoin::secp256k1::PublicKey>, exclude_static_outputs: bool, delay_until_height: Option<u32>) -> Result<(), crate::LdkError> {
+	pub fn track_spendable_outputs(&self, output_descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, channel_id: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, counterparty_node_id: Option<bitcoin::secp256k1::PublicKey>, exclude_static_outputs: bool, delay_until_height: Option<u32>) -> bool {
 		let mut ret = self.inner.track_spendable_outputs(output_descriptors.into_iter().map(|inner_arg| inner_arg.into_native()).collect(), channel_id.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), counterparty_node_id.map(|inner_arg| inner_arg), exclude_static_outputs, delay_until_height.map(|inner_arg| inner_arg));
-		match ret {
-			Ok(res) => Ok(()),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
+		ret.is_ok()
 	}
 	/// Returns a list of the currently tracked spendable outputs.
 	///
@@ -326,20 +323,14 @@ impl OutputSweeperSync {
 	/// no-op if a sweep is already pending.
 	///
 	/// Wraps [`OutputSweeper::regenerate_and_broadcast_spend_if_necessary`].
-	pub fn regenerate_and_broadcast_spend_if_necessary(&self) -> Result<(), crate::LdkError> {
+	pub fn regenerate_and_broadcast_spend_if_necessary(&self) -> bool {
 		let mut ret = self.inner.regenerate_and_broadcast_spend_if_necessary();
-		match ret {
-			Ok(res) => Ok(()),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
+		ret.is_ok()
 	}
 }
 
-use crate::lightning::chain::Listen;
-/// OutputSweeperSync can be used directly anywhere an implementation of Listen is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl Listen for OutputSweeperSync {
+// (Reached by foreign code through the as_listen view below)
+impl crate::lightning::chain::Listen for OutputSweeperSync {
 	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
 		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
@@ -350,11 +341,8 @@ impl Listen for OutputSweeperSync {
 	}
 }
 
-use crate::lightning::chain::Confirm;
-/// OutputSweeperSync can be used directly anywhere an implementation of Confirm is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl Confirm for OutputSweeperSync {
+// (Reached by foreign code through the as_confirm view below)
+impl crate::lightning::chain::Confirm for OutputSweeperSync {
 	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
 		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
@@ -370,6 +358,20 @@ impl Confirm for OutputSweeperSync {
 	fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
 		let mut ret = lightning::chain::Confirm::get_relevant_txids(&*self.inner);
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
+	}
+}
+
+#[uniffi::export]
+impl OutputSweeperSync {
+	/// This OutputSweeperSync as an implementation of Listen (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_listen(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Listen> {
+		self
+	}
+	/// This OutputSweeperSync as an implementation of Confirm (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_confirm(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Confirm> {
+		self
 	}
 }
 

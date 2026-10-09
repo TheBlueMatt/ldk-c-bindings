@@ -48,7 +48,7 @@ pub trait AsyncPaymentsMessageHandler: Send + Sync {
 	///
 	/// Typically, this is used for messages initiating an async payment flow rather than in response
 	/// to another message.
-	fn async_payments_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions>;
+	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of AsyncPaymentsMessageHandler,
@@ -98,7 +98,7 @@ impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for A
 		ret
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::async_payments::AsyncPaymentsMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.0.inner.async_payments_message_handler_release_pending_messages();
+		let mut ret = self.0.inner.release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }
@@ -291,6 +291,30 @@ impl OfferPaths {
 	}
 }
 
+// (Reached by foreign code through the as_onion_message_contents view below)
+impl crate::lightning::onion_message::packet::OnionMessageContents for OfferPaths {
+	fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	fn tlv_type(&self) -> u64 {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&*self.inner.read().unwrap());
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&*self.inner.read().unwrap());
+		ret
+	}
+}
+
+#[uniffi::export]
+impl OfferPaths {
+	/// This OfferPaths as an implementation of OnionMessageContents (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
+		self
+	}
+}
+
 /// A request from an async recipient to a static invoice server that a [`StaticInvoice`] be
 /// provided in response to [`InvoiceRequest`]s from payers.
 ///
@@ -375,6 +399,30 @@ impl ServeStaticInvoice {
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	pub fn set_forward_invoice_request_path(&self, val: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) {
 		self.inner.write().unwrap().forward_invoice_request_path = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+}
+
+// (Reached by foreign code through the as_onion_message_contents view below)
+impl crate::lightning::onion_message::packet::OnionMessageContents for ServeStaticInvoice {
+	fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	fn tlv_type(&self) -> u64 {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&*self.inner.read().unwrap());
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&*self.inner.read().unwrap());
+		ret
+	}
+}
+
+#[uniffi::export]
+impl ServeStaticInvoice {
+	/// This ServeStaticInvoice as an implementation of OnionMessageContents (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
+		self
 	}
 }
 
@@ -486,12 +534,8 @@ impl ReleaseHeldHtlc {
 	}
 }
 
-use crate::lightning::onion_message::packet::OnionMessageContents;
-/// A ReleaseHeldHtlc used (natively, as a default) as an implementation of OnionMessageContents
-pub struct ReleaseHeldHtlcAsOnionMessageContents {
-	pub(crate) inner: std::sync::RwLock<lightning::onion_message::async_payments::ReleaseHeldHtlc>,
-}
-impl OnionMessageContents for ReleaseHeldHtlcAsOnionMessageContents {
+// (Reached by foreign code through the as_onion_message_contents view below)
+impl crate::lightning::onion_message::packet::OnionMessageContents for ReleaseHeldHtlc {
 	fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
@@ -502,5 +546,14 @@ impl OnionMessageContents for ReleaseHeldHtlcAsOnionMessageContents {
 	fn msg_type(&self) -> String {
 		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&*self.inner.read().unwrap());
 		ret
+	}
+}
+
+#[uniffi::export]
+impl ReleaseHeldHtlc {
+	/// This ReleaseHeldHtlc as an implementation of OnionMessageContents (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
+		self
 	}
 }

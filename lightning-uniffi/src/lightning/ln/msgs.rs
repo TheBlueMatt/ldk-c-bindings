@@ -6895,7 +6895,7 @@ pub trait BaseMessageHandler: Send + Sync {
 	/// disconnecting them will prevent.
 	///
 	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool;
 }
 
 /// A holder for a (possibly foreign-language) implementation of BaseMessageHandler,
@@ -6938,10 +6938,7 @@ impl lightning::ln::msgs::BaseMessageHandler for BaseMessageHandlerAdapterRef {
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
 		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
-		}
+		if ret { Ok(()) } else { Err(()) }
 	}
 }
 
@@ -6975,7 +6972,7 @@ pub trait ChannelMessageHandler: Send + Sync {
 	/// disconnecting them will prevent.
 	///
 	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool;
 	/// Handle an incoming `open_channel` message from the given peer.
 	fn handle_open_channel(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OpenChannel>);
 	/// Handle an incoming `open_channel2` message from the given peer.
@@ -7102,10 +7099,7 @@ impl lightning::ln::msgs::BaseMessageHandler for ChannelMessageHandlerAdapterRef
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
 		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
-		}
+		if ret { Ok(()) } else { Err(()) }
 	}
 }
 impl lightning::ln::msgs::ChannelMessageHandler for ChannelMessageHandlerAdapterRef {
@@ -7296,7 +7290,7 @@ pub trait RoutingMessageHandler: Send + Sync {
 	/// disconnecting them will prevent.
 	///
 	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool;
 	/// Handle an incoming `node_announcement` message, returning `true` if it should be forwarded on,
 	/// `false` or returning an `Err` otherwise.
 	///
@@ -7383,10 +7377,7 @@ impl lightning::ln::msgs::BaseMessageHandler for RoutingMessageHandlerAdapterRef
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
 		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
-		}
+		if ret { Ok(()) } else { Err(()) }
 	}
 }
 impl lightning::ln::msgs::RoutingMessageHandler for RoutingMessageHandlerAdapterRef {
@@ -7480,7 +7471,7 @@ pub trait OnionMessageHandler: Send + Sync {
 	/// disconnecting them will prevent.
 	///
 	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool;
 	/// Handle an incoming `onion_message` message from the given peer.
 	fn handle_onion_message(&self, peer_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::OnionMessage>);
 	/// Returns the next pending onion message for the peer with the given node id.
@@ -7533,10 +7524,7 @@ impl lightning::ln::msgs::BaseMessageHandler for OnionMessageHandlerAdapterRef {
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
 		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
-		}
+		if ret { Ok(()) } else { Err(()) }
 	}
 }
 impl lightning::ln::msgs::OnionMessageHandler for OnionMessageHandlerAdapterRef {
@@ -7585,7 +7573,7 @@ pub trait SendOnlyMessageHandler: Send + Sync {
 	/// disconnecting them will prevent.
 	///
 	/// [`Self::peer_disconnected`] will not be called if `Err(())` is returned.
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError>;
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool;
 }
 
 /// A holder for a (possibly foreign-language) implementation of SendOnlyMessageHandler,
@@ -7628,10 +7616,7 @@ impl lightning::ln::msgs::BaseMessageHandler for SendOnlyMessageHandlerAdapterRe
 	}
 	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> {
 		let mut ret = self.0.inner.peer_connected(their_node_id, std::sync::Arc::new(crate::lightning::ln::msgs::Init { inner: std::sync::RwLock::new(Clone::clone(msg)) }), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
-		}
+		if ret { Ok(()) } else { Err(()) }
 	}
 }
 impl lightning::ln::msgs::SendOnlyMessageHandler for SendOnlyMessageHandlerAdapterRef {
@@ -7754,6 +7739,24 @@ impl OnionPacket {
 	/// BOLT 4 version number.
 	pub fn set_version(&self, val: u8) {
 		self.inner.write().unwrap().version = val;
+	}
+	/// In order to ensure we always return an error on onion decode in compliance with [BOLT
+	/// #4](https://github.com/lightning/bolts/blob/master/04-onion-routing.md), we have to
+	/// deserialize `OnionPacket`s contained in [`UpdateAddHTLC`] messages even if the ephemeral
+	/// public key (here) is bogus, so we hold a [`Result`] instead of a [`PublicKey`] as we'd
+	/// like.
+	pub fn get_public_key(&self) -> crate::tuples::ResultPublicKeySecp256k1Error {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).public_key;
+		match inner_val { Ok(ok_val) => crate::tuples::ResultPublicKeySecp256k1Error::Ok { value: Clone::clone(ok_val) }, Err(err_val) => crate::tuples::ResultPublicKeySecp256k1Error::Err { error: crate::Secp256k1Error::from_native(err_val) } }
+	}
+	/// In order to ensure we always return an error on onion decode in compliance with [BOLT
+	/// #4](https://github.com/lightning/bolts/blob/master/04-onion-routing.md), we have to
+	/// deserialize `OnionPacket`s contained in [`UpdateAddHTLC`] messages even if the ephemeral
+	/// public key (here) is bogus, so we hold a [`Result`] instead of a [`PublicKey`] as we'd
+	/// like.
+	pub fn set_public_key(&self, val: crate::tuples::ResultPublicKeySecp256k1Error) {
+		self.inner.write().unwrap().public_key = match val { crate::tuples::ResultPublicKeySecp256k1Error::Ok { value } => Ok(value), crate::tuples::ResultPublicKeySecp256k1Error::Err { error } => Err(<bitcoin::secp256k1::Error>::from(error.into_native())) };
 	}
 	/// HMAC to verify the integrity of hop_data.
 	pub fn get_hmac(&self) -> crate::custom_types::Bytes32 {

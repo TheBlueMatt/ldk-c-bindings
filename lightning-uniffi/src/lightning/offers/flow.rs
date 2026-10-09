@@ -36,12 +36,9 @@ impl OffersMessageFlow {
 	///
 	/// This method only needs to be called once when the server first takes on the recipient as a
 	/// client, or when the paths change, e.g. if the paths are set to expire at a particular time.
-	pub fn set_paths_to_static_invoice_server(&self, paths_to_static_invoice_server: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::LdkError> {
+	pub fn set_paths_to_static_invoice_server(&self, paths_to_static_invoice_server: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> bool {
 		let mut ret = self.inner.set_paths_to_static_invoice_server(paths_to_static_invoice_server.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
-		match ret {
-			Ok(res) => Ok(()),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
+		ret.is_ok()
 	}
 	/// Notifies the [`OffersMessageFlow`] that a new block has been observed.
 	///
@@ -63,11 +60,11 @@ impl OffersMessageFlow {
 	/// [`Self::set_paths_to_static_invoice_server`].
 	///
 	/// Errors if blinded path creation fails or the provided `recipient_id` is larger than 1KiB.
-	pub fn blinded_paths_for_async_recipient(&self, recipient_id: Vec<u8>, relative_expiry: Option<std::time::Duration>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::LdkError> {
+	pub fn blinded_paths_for_async_recipient(&self, recipient_id: Vec<u8>, relative_expiry: Option<std::time::Duration>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Option<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>> {
 		let mut ret = self.inner.blinded_paths_for_async_recipient(recipient_id, relative_expiry.map(|inner_arg| inner_arg), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
-			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(_) => None,
 		}
 	}
 	/// Verifies an [`InvoiceRequest`] using the provided [`OffersContext`] or the [`InvoiceRequest::metadata`].
@@ -81,11 +78,11 @@ impl OffersMessageFlow {
 	/// Returns an error if:
 	/// - Both [`OffersContext`] and [`InvoiceRequest`] metadata are absent or invalid.
 	/// - The verification process (via recipient context data or metadata) fails.
-	pub fn verify_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<crate::lightning::offers::flow::InvreqResponseInstructions, crate::LdkError> {
+	pub fn verify_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Option<crate::lightning::offers::flow::InvreqResponseInstructions> {
 		let mut ret = self.inner.verify_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.map(|inner_arg| inner_arg.into_native()));
 		match ret {
-			Ok(res) => Ok(crate::lightning::offers::flow::InvreqResponseInstructions::from_native(&res)),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(crate::lightning::offers::flow::InvreqResponseInstructions::from_native(&res)),
+			Err(_) => None,
 		}
 	}
 	/// Verifies a [`Bolt12Invoice`] using the invoice's payer metadata, returning the
@@ -97,11 +94,11 @@ impl OffersMessageFlow {
 	/// - If no context is provided, the invoice must correspond to a [`Refund`] without blinded
 	///   paths.
 	/// - If neither condition is met, verification fails.
-	pub fn verify_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
+	pub fn verify_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Option<lightning::ln::channelmanager::PaymentId> {
 		let mut ret = self.inner.verify_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
 		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(res),
+			Err(_) => None,
 		}
 	}
 	/// Verifies the provided [`AsyncPaymentsContext`] for an inbound [`HeldHtlcAvailable`] message.
@@ -113,12 +110,9 @@ impl OffersMessageFlow {
 	///
 	/// Returns `Err(())` if:
 	/// - The inbound payment context has expired.
-	pub fn verify_inbound_async_payment_context(&self, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Result<(), crate::LdkError> {
+	pub fn verify_inbound_async_payment_context(&self, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> bool {
 		let mut ret = self.inner.verify_inbound_async_payment_context(context.into_native());
-		match ret {
-			Ok(res) => Ok(()),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
+		ret.is_ok()
 	}
 	/// Enqueues the created [`InvoiceRequest`] to be sent to the counterparty.
 	///
@@ -225,11 +219,11 @@ impl OffersMessageFlow {
 	///
 	/// Returns the requested offer as well as a bool indicating whether the cache needs to be
 	/// persisted using [`Self::writeable_async_receive_offer_cache`].
-	pub fn get_async_receive_offer(&self) -> Result<crate::tuples::TupleOfferBool, crate::LdkError> {
+	pub fn get_async_receive_offer(&self) -> Option<crate::tuples::TupleOfferBool> {
 		let mut ret = self.inner.get_async_receive_offer();
 		match ret {
-			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleOfferBool { a: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some({ let (orig_a, orig_b) = res; crate::tuples::TupleOfferBool { a: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
+			Err(_) => None,
 		}
 	}
 	/// Sends out [`OfferPathsRequest`] and [`ServeStaticInvoice`] onion messages if we are an
@@ -243,12 +237,9 @@ impl OffersMessageFlow {
 	/// the cache can self-regulate the number of messages sent out.
 	///
 	/// Errors if we failed to create blinded reply paths when sending an [`OfferPathsRequest`] message.
-	pub fn check_refresh_async_receive_offer_cache(&self, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, timer_tick_occurred: bool) -> Result<(), crate::LdkError> {
+	pub fn check_refresh_async_receive_offer_cache(&self, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, timer_tick_occurred: bool) -> bool {
 		let mut ret = self.inner.check_refresh_async_receive_offer_cache(peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), crate::lightning::routing::router::RouterAdapter { inner: router }, timer_tick_occurred);
-		match ret {
-			Ok(res) => Ok(()),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
+		ret.is_ok()
 	}
 	/// Handles an incoming [`OfferPathsRequest`] onion message from an often-offline recipient who
 	/// wants us (the static invoice server) to serve [`StaticInvoice`]s to payers on their behalf.
@@ -278,11 +269,11 @@ impl OffersMessageFlow {
 	/// [`MAX_STATIC_INVOICE_SIZE_BYTES`].
 	///
 	/// [`ServeStaticInvoice::invoice`]: crate::onion_message::async_payments::ServeStaticInvoice::invoice
-	pub fn verify_serve_static_invoice_message(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Result<crate::tuples::TupleBytesU16, crate::LdkError> {
+	pub fn verify_serve_static_invoice_message(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Option<crate::tuples::TupleBytesU16> {
 		let mut ret = self.inner.verify_serve_static_invoice_message(&*message.inner.read().unwrap(), context.into_native());
 		match ret {
-			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBytesU16 { a: orig_a, b: orig_b, } }),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some({ let (orig_a, orig_b) = res; crate::tuples::TupleBytesU16 { a: orig_a, b: orig_b, } }),
+			Err(_) => None,
 		}
 	}
 	/// Indicates that a [`ServeStaticInvoice::invoice`] has been persisted and is ready to be served

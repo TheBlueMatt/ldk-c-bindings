@@ -380,7 +380,7 @@ impl UnsignedBolt12Invoice {
 #[uniffi::export(with_foreign)]
 pub trait SignBolt12InvoiceFn: Send + Sync {
 	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
-	fn sign_invoice(&self, message: std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::LdkError>;
+	fn sign_invoice(&self, message: std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>) -> Option<bitcoin::secp256k1::schnorr::Signature>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of SignBolt12InvoiceFn,
@@ -408,8 +408,8 @@ impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdap
 	fn sign_invoice(&self, message: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
 		let mut ret = self.0.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(message)) }));
 		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
+			Some(res) => Ok(res),
+			None => Err(()),
 		}
 	}
 }
@@ -417,8 +417,8 @@ impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnAdap
 	fn sign_invoice(&self, message: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
 		let mut ret = self.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(message)) }));
 		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
+			Some(res) => Ok(res),
+			None => Err(()),
 		}
 	}
 }
@@ -747,12 +747,12 @@ impl Bolt12Invoice {
 	/// checking the payer metadata from the invoice request.
 	///
 	/// Returns the associated [`PaymentId`] to use when sending the payment.
-	pub fn verify_using_metadata(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<lightning::ln::channelmanager::PaymentId, crate::LdkError> {
+	pub fn verify_using_metadata(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Option<lightning::ln::channelmanager::PaymentId> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.verify_using_metadata(&*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(res),
+			Err(_) => None,
 		}
 	}
 	/// Re-derives the payer's signing keypair for payer proof creation.
@@ -772,12 +772,12 @@ impl Bolt12Invoice {
 	/// [`RefundBuilder::deriving_signing_pubkey`]: crate::offers::refund::RefundBuilder::deriving_signing_pubkey
 	/// [`PaidBolt12Invoice::prove_payer_derived`]: crate::offers::payer_proof::PaidBolt12Invoice::prove_payer_derived
 	/// [`Nonce`]: crate::offers::nonce::Nonce
-	pub fn derive_payer_signing_keys(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<bitcoin::secp256k1::Keypair, crate::LdkError> {
+	pub fn derive_payer_signing_keys(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Option<bitcoin::secp256k1::Keypair> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.derive_payer_signing_keys(&*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(res),
+			Err(_) => None,
 		}
 	}
 	/// Returns the [`TaggedHash`] of the invoice that was signed.

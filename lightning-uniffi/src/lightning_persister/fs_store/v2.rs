@@ -121,11 +121,8 @@ impl FilesystemStoreV2 {
 	}
 }
 
-use crate::lightning::util::persist::KVStoreSync;
-/// FilesystemStoreV2 can be used directly anywhere an implementation of KVStoreSync is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl KVStoreSync for FilesystemStoreV2 {
+// (Reached by foreign code through the as_kv_store_sync view below)
+impl crate::lightning::util::persist::KVStoreSync for FilesystemStoreV2 {
 	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::IoError> {
 		let mut ret = lightning::util::persist::KVStoreSync::read(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key);
 		match ret {
@@ -153,5 +150,102 @@ impl KVStoreSync for FilesystemStoreV2 {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| inner_ret).collect()),
 			Err(e) => Err(crate::IoError::from_native(&e)),
 		}
+	}
+}
+
+// (Reached by foreign code through the as_paginated_kv_store_sync view below)
+impl crate::lightning::util::persist::PaginatedKVStoreSync for FilesystemStoreV2 {
+	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::read(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn write(&self, primary_namespace: String, secondary_namespace: String, key: String, buf: Vec<u8>) -> Result<(), crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::write(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::remove(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn list(&self, primary_namespace: String, secondary_namespace: String) -> Result<Vec<String>, crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::list(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace);
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| inner_ret).collect()),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn list_paginated(&self, primary_namespace: String, secondary_namespace: String, page_token: Option<std::sync::Arc<crate::lightning::util::persist::PageToken>>) -> Result<std::sync::Arc<crate::lightning::util::persist::PaginatedListResponse>, crate::IoError> {
+		let mut ret = lightning::util::persist::PaginatedKVStoreSync::list_paginated(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, page_token.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::util::persist::PaginatedListResponse { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+}
+
+// (Reached by foreign code through the as_migratable_kv_store_sync view below)
+impl crate::lightning::util::persist::MigratableKVStoreSync for FilesystemStoreV2 {
+	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::read(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn write(&self, primary_namespace: String, secondary_namespace: String, key: String, buf: Vec<u8>) -> Result<(), crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::write(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::remove(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn list(&self, primary_namespace: String, secondary_namespace: String) -> Result<Vec<String>, crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::list(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace);
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| inner_ret).collect()),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn list_all_keys(&self) -> Result<Vec<crate::tuples::TupleStringStringString>, crate::IoError> {
+		let mut ret = lightning::util::persist::MigratableKVStoreSync::list_all_keys(&*self.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleStringStringString { a: orig_a, b: orig_b, c: orig_c, } }).collect()),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+}
+
+#[uniffi::export]
+impl FilesystemStoreV2 {
+	/// This FilesystemStoreV2 as an implementation of KVStoreSync (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_kv_store_sync(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync> {
+		self
+	}
+	/// This FilesystemStoreV2 as an implementation of PaginatedKVStoreSync (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_paginated_kv_store_sync(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::util::persist::PaginatedKVStoreSync> {
+		self
+	}
+	/// This FilesystemStoreV2 as an implementation of MigratableKVStoreSync (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_migratable_kv_store_sync(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::util::persist::MigratableKVStoreSync> {
+		self
 	}
 }

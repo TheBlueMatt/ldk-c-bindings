@@ -33,11 +33,11 @@ pub fn sign(msg: Vec<u8>, sk: bitcoin::secp256k1::SecretKey) -> String {
 
 /// Recovers the PublicKey of the signer of the message given the message and the signature.
 #[uniffi::export]
-pub fn recover_pk(msg: Vec<u8>, sig: String) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError> {
+pub fn recover_pk(msg: Vec<u8>, sig: String) -> Result<bitcoin::secp256k1::PublicKey, crate::Secp256k1Error> {
 	let mut ret = lightning::util::message_signing::recover_pk(&msg, &sig);
 	match ret {
 		Ok(res) => Ok(res),
-		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::Secp256k1Error::from_native(&e)),
 	}
 }
 

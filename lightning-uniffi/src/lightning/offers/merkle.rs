@@ -53,54 +53,53 @@ impl TaggedHash {
 }
 
 /// Error when signing messages.
-#[derive(uniffi::Object)]
-#[uniffi::export(Debug, Eq)]
-pub struct SignError {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::offers::merkle::SignError>,
+#[derive(Clone, uniffi::Error)]
+pub enum SignError {
+	/// User-defined error when signing the message.
+	Signing,
+	/// Error when verifying the produced signature using the given pubkey.
+	Verification(crate::Secp256k1Error),
 }
-// (Raised types must implement Display, which the native type does not)
+impl SignError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::offers::merkle::SignError) -> Self {
+		match native {
+			lightning::offers::merkle::SignError::Signing => SignError::Signing,
+			lightning::offers::merkle::SignError::Verification(orig_a, ..) => SignError::Verification(crate::Secp256k1Error::from_native(orig_a)),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SignError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::offers::merkle::SignError {
+		match self {
+			SignError::Signing => lightning::offers::merkle::SignError::Signing,
+			SignError::Verification(orig_a) => lightning::offers::merkle::SignError::Verification(<bitcoin::secp256k1::Error>::from(orig_a.into_native())),
+		}
+	}
+}
 impl core::fmt::Display for SignError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+		f.write_str(match self {
+			SignError::Signing { .. } => "Signing",
+			SignError::Verification { .. } => "Verification",
+		})
 	}
 }
 impl core::fmt::Debug for SignError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+		core::fmt::Debug::fmt(&Clone::clone(self).into_native(), f)
 	}
 }
-impl core::cmp::PartialEq for SignError {
-	fn eq(&self, other: &Self) -> bool {
-		if std::ptr::eq(self, other) { return true; }
-		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
-	}
-}
-#[uniffi::export]
-impl SignError {
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::offers::merkle::SignError::Signing => "Signing".to_owned(),
-			lightning::offers::merkle::SignError::Verification(..) => "Verification".to_owned(),
-			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
-		}
-	}
-	/// Constructs a new Signing-variant SignError
-	#[uniffi::constructor]
-	pub fn signing() -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::merkle::SignError::Signing) }
-	}
-}
+impl std::error::Error for SignError {}
 
 /// Verifies the signature with a pubkey over the given message using a tagged hash as the message
 /// digest.
 #[uniffi::export]
-pub fn verify_signature(signature: bitcoin::secp256k1::schnorr::Signature, message: std::sync::Arc<crate::lightning::offers::merkle::TaggedHash>, pubkey: bitcoin::secp256k1::PublicKey) -> Result<(), crate::LdkError> {
+pub fn verify_signature(signature: bitcoin::secp256k1::schnorr::Signature, message: std::sync::Arc<crate::lightning::offers::merkle::TaggedHash>, pubkey: bitcoin::secp256k1::PublicKey) -> Result<(), crate::Secp256k1Error> {
 	let mut ret = lightning::offers::merkle::verify_signature(&signature, &*message.inner.read().unwrap(), pubkey);
 	match ret {
 		Ok(res) => Ok(()),
-		Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+		Err(e) => Err(crate::Secp256k1Error::from_native(&e)),
 	}
 }

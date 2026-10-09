@@ -115,10 +115,10 @@ impl RetryableSendFailure {
 impl core::fmt::Display for RetryableSendFailure {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			RetryableSendFailure::PaymentExpired => "PaymentExpired",
-			RetryableSendFailure::RouteNotFound => "RouteNotFound",
-			RetryableSendFailure::DuplicatePayment => "DuplicatePayment",
-			RetryableSendFailure::OnionPacketSizeExceeded => "OnionPacketSizeExceeded",
+			RetryableSendFailure::PaymentExpired { .. } => "PaymentExpired",
+			RetryableSendFailure::RouteNotFound { .. } => "RouteNotFound",
+			RetryableSendFailure::DuplicatePayment { .. } => "DuplicatePayment",
+			RetryableSendFailure::OnionPacketSizeExceeded { .. } => "OnionPacketSizeExceeded",
 		})
 	}
 }
@@ -165,8 +165,8 @@ impl Bolt11PaymentError {
 impl core::fmt::Display for Bolt11PaymentError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			Bolt11PaymentError::InvalidAmount => "InvalidAmount",
-			Bolt11PaymentError::SendingFailed(..) => "SendingFailed",
+			Bolt11PaymentError::InvalidAmount { .. } => "InvalidAmount",
+			Bolt11PaymentError::SendingFailed { .. } => "SendingFailed",
 		})
 	}
 }
@@ -224,11 +224,11 @@ impl Bolt12PaymentError {
 impl core::fmt::Display for Bolt12PaymentError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			Bolt12PaymentError::UnexpectedInvoice => "UnexpectedInvoice",
-			Bolt12PaymentError::DuplicateInvoice => "DuplicateInvoice",
-			Bolt12PaymentError::UnknownRequiredFeatures => "UnknownRequiredFeatures",
-			Bolt12PaymentError::SendingFailed(..) => "SendingFailed",
-			Bolt12PaymentError::BlindedPathCreationFailed => "BlindedPathCreationFailed",
+			Bolt12PaymentError::UnexpectedInvoice { .. } => "UnexpectedInvoice",
+			Bolt12PaymentError::DuplicateInvoice { .. } => "DuplicateInvoice",
+			Bolt12PaymentError::UnknownRequiredFeatures { .. } => "UnknownRequiredFeatures",
+			Bolt12PaymentError::SendingFailed { .. } => "SendingFailed",
+			Bolt12PaymentError::BlindedPathCreationFailed { .. } => "BlindedPathCreationFailed",
 		})
 	}
 }
@@ -289,9 +289,9 @@ impl ProbeSendFailure {
 impl core::fmt::Display for ProbeSendFailure {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			ProbeSendFailure::RouteNotFound => "RouteNotFound",
-			ProbeSendFailure::ParameterError(..) => "ParameterError",
-			ProbeSendFailure::DuplicateProbe => "DuplicateProbe",
+			ProbeSendFailure::RouteNotFound { .. } => "RouteNotFound",
+			ProbeSendFailure::ParameterError { .. } => "ParameterError",
+			ProbeSendFailure::DuplicateProbe { .. } => "DuplicateProbe",
 		})
 	}
 }
@@ -310,28 +310,32 @@ pub struct RecipientCustomTlvs {
 }
 #[uniffi::export]
 impl RecipientCustomTlvs {
-	/// Each TLV is provided as a `(u64, Vec<u8>)` for the type number and
-	/// serialized value respectively. TLV type numbers must be unique and
-	/// within the range reserved for custom types, i.e. >= 2^16, otherwise
-	/// this method will return `Err(())`.
-	///
-	/// This method will also error for TLV types in the experimental range
-	/// which have since been standardized within the protocol. This currently
-	/// includes 5482373484 (keysend) and 77_777 (invoice requests for async
-	/// payments).
-	#[uniffi::constructor]
-	pub fn new(tlvs: Vec<crate::tuples::TupleU64Bytes>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning::ln::outbound_payment::RecipientCustomTlvs>::new(tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
-		match ret {
-			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
-	}
 	/// Borrow the inner TLV list.
 	pub fn as_slice(&self) -> Vec<crate::tuples::TupleU64Bytes> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.as_slice();
 		ret.iter().map(|inner_val| crate::tuples::TupleU64Bytes { a: *(&(inner_val).0), b: (&(inner_val).1).clone(), }).collect()
+	}
+}
+
+/// Each TLV is provided as a `(u64, Vec<u8>)` for the type number and
+/// serialized value respectively. TLV type numbers must be unique and
+/// within the range reserved for custom types, i.e. >= 2^16, otherwise
+/// this method will return `Err(())`.
+///
+/// This method will also error for TLV types in the experimental range
+/// which have since been standardized within the protocol. This currently
+/// includes 5482373484 (keysend) and 77_777 (invoice requests for async
+/// payments).
+///
+/// (An associated function of RecipientCustomTlvs which may fail without further information, exposed as a
+/// free function returning None on failure, as uniffi constructors cannot.)
+#[uniffi::export]
+pub fn recipient_custom_tlvs_new(tlvs: Vec<crate::tuples::TupleU64Bytes>) -> Option<std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs>> {
+	let mut ret = <lightning::ln::outbound_payment::RecipientCustomTlvs>::new(tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect());
+	match ret {
+		Ok(res) => Some(std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientCustomTlvs { inner: std::sync::RwLock::new(res) })),
+		Err(_) => None,
 	}
 }
 

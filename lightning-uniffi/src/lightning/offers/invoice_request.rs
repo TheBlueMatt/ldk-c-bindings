@@ -237,7 +237,7 @@ impl UnsignedInvoiceRequest {
 #[uniffi::export(with_foreign)]
 pub trait SignInvoiceRequestFn: Send + Sync {
 	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
-	fn sign_invoice_request(&self, message: std::sync::Arc<crate::lightning::offers::invoice_request::UnsignedInvoiceRequest>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::LdkError>;
+	fn sign_invoice_request(&self, message: std::sync::Arc<crate::lightning::offers::invoice_request::UnsignedInvoiceRequest>) -> Option<bitcoin::secp256k1::schnorr::Signature>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of SignInvoiceRequestFn,
@@ -265,8 +265,8 @@ impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceReq
 	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
 		let mut ret = self.0.inner.sign_invoice_request(std::sync::Arc::new(crate::lightning::offers::invoice_request::UnsignedInvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(message)) }));
 		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
+			Some(res) => Ok(res),
+			None => Err(()),
 		}
 	}
 }
@@ -274,8 +274,8 @@ impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceReq
 	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
 		let mut ret = self.inner.sign_invoice_request(std::sync::Arc::new(crate::lightning::offers::invoice_request::UnsignedInvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(message)) }));
 		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(()),
+			Some(res) => Ok(res),
+			None => Err(()),
 		}
 	}
 }

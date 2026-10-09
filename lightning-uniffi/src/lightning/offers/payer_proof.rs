@@ -132,13 +132,13 @@ impl PayerProofError {
 impl core::fmt::Display for PayerProofError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			PayerProofError::IncompatibleInvoice => "IncompatibleInvoice",
-			PayerProofError::PreimageMismatch => "PreimageMismatch",
-			PayerProofError::MerkleError(..) => "MerkleError",
-			PayerProofError::InvalidInvoiceSignature => "InvalidInvoiceSignature",
-			PayerProofError::KeyDerivationFailed => "KeyDerivationFailed",
-			PayerProofError::DisallowedTlvType(..) => "DisallowedTlvType",
-			PayerProofError::DecodeError(..) => "DecodeError",
+			PayerProofError::IncompatibleInvoice { .. } => "IncompatibleInvoice",
+			PayerProofError::PreimageMismatch { .. } => "PreimageMismatch",
+			PayerProofError::MerkleError { .. } => "MerkleError",
+			PayerProofError::InvalidInvoiceSignature { .. } => "InvalidInvoiceSignature",
+			PayerProofError::KeyDerivationFailed { .. } => "KeyDerivationFailed",
+			PayerProofError::DisallowedTlvType { .. } => "DisallowedTlvType",
+			PayerProofError::DecodeError { .. } => "DecodeError",
 		})
 	}
 }

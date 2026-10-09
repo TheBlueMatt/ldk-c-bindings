@@ -122,13 +122,10 @@ impl BlindedMessagePath {
 	/// introduction node.
 	///
 	/// Will only modify `self` when returning `Ok`.
-	pub fn advance_path_by_one(&self, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>) -> Result<(), crate::LdkError> {
+	pub fn advance_path_by_one(&self, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, node_id_lookup: std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp>) -> bool {
 		let mut this_lock = self.inner.write().unwrap();
 		let mut ret = this_lock.advance_path_by_one(&(crate::lightning::sign::NodeSignerAdapter { inner: node_signer }), &(crate::lightning::blinded_path::NodeIdLookUpAdapter { inner: node_id_lookup }), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(()),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
+		ret.is_ok()
 	}
 	/// Creates a new [`BlindedMessagePath`] from its constituent parts.
 	///

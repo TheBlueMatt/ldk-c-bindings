@@ -755,11 +755,8 @@ impl MonitorUpdatingPersister {
 	}
 }
 
-use crate::lightning::chain::chainmonitor::Persist;
-/// MonitorUpdatingPersister can be used directly anywhere an implementation of Persist is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl Persist for MonitorUpdatingPersister {
+// (Reached by foreign code through the as_persist view below)
+impl crate::lightning::chain::chainmonitor::Persist for MonitorUpdatingPersister {
 	fn persist_new_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
 		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::persist_new_channel(&*self.inner, monitor_name.into_native(), &*monitor.inner);
 		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
@@ -771,6 +768,15 @@ impl Persist for MonitorUpdatingPersister {
 	fn archive_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName) {
 		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::archive_persisted_channel(&*self.inner, monitor_name.into_native());
 		ret
+	}
+}
+
+#[uniffi::export]
+impl MonitorUpdatingPersister {
+	/// This MonitorUpdatingPersister as an implementation of Persist (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_persist(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::chainmonitor::Persist> {
+		self
 	}
 }
 

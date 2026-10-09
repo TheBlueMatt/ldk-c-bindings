@@ -60,14 +60,6 @@ impl NodeId {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
-	/// Parse a NodeId from its string representation
-	#[uniffi::constructor]
-	pub fn from_str(s: String) -> Result<Self, crate::LdkError> {
-		match <lightning::routing::gossip::NodeId as core::str::FromStr>::from_str(&s) {
-			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
-		}
-	}
 	/// Create a new NodeId from a public key
 	#[uniffi::constructor]
 	pub fn from_pubkey(pubkey: bitcoin::secp256k1::PublicKey) -> Self {
@@ -96,12 +88,12 @@ impl NodeId {
 		crate::custom_types::Bytes33(*ret)
 	}
 	/// Get the public key from this NodeId
-	pub fn as_pubkey(&self) -> Result<bitcoin::secp256k1::PublicKey, crate::LdkError> {
+	pub fn as_pubkey(&self) -> Result<bitcoin::secp256k1::PublicKey, crate::Secp256k1Error> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.as_pubkey();
 		match ret {
 			Ok(res) => Ok(res),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::Secp256k1Error::from_native(&e)),
 		}
 	}
 }
@@ -496,11 +488,8 @@ impl P2PGossipSync {
 	}
 }
 
-use crate::lightning::ln::msgs::RoutingMessageHandler;
-/// P2PGossipSync can be used directly anywhere an implementation of RoutingMessageHandler is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl RoutingMessageHandler for P2PGossipSync {
+// (Reached by foreign code through the as_routing_message_handler view below)
+impl crate::lightning::ln::msgs::RoutingMessageHandler for P2PGossipSync {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
 		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
@@ -517,12 +506,9 @@ impl RoutingMessageHandler for P2PGossipSync {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(crate::LdkError::Unspecified),
-		}
+		ret.is_ok()
 	}
 	fn handle_node_announcement(&self, their_node_id: Option<bitcoin::secp256k1::PublicKey>, msg: std::sync::Arc<crate::lightning::ln::msgs::NodeAnnouncement>) -> Result<bool, crate::lightning::ln::msgs::LightningError> {
 		let mut ret = lightning::ln::msgs::RoutingMessageHandler::handle_node_announcement(&*self.inner, their_node_id.map(|inner_arg| inner_arg), &*msg.inner.read().unwrap());
@@ -584,6 +570,44 @@ impl RoutingMessageHandler for P2PGossipSync {
 	fn processing_queue_high(&self) -> bool {
 		let mut ret = lightning::ln::msgs::RoutingMessageHandler::processing_queue_high(&*self.inner);
 		ret
+	}
+}
+
+// (Reached by foreign code through the as_base_message_handler view below)
+impl crate::lightning::ln::msgs::BaseMessageHandler for P2PGossipSync {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
+	}
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner, their_node_id);
+		ret
+	}
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner);
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
+		ret.is_ok()
+	}
+}
+
+#[uniffi::export]
+impl P2PGossipSync {
+	/// This P2PGossipSync as an implementation of RoutingMessageHandler (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_routing_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::msgs::RoutingMessageHandler> {
+		self
+	}
+	/// This P2PGossipSync as an implementation of BaseMessageHandler (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_base_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::msgs::BaseMessageHandler> {
+		self
 	}
 }
 

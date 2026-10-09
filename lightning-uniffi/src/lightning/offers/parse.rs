@@ -44,6 +44,11 @@ impl Bolt12ParseError {
 	pub fn from_bolt12_semantic_error(value: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(value.into_native())) }
 	}
+	/// Constructs a Bolt12ParseError from a Secp256k1Error
+	#[uniffi::constructor]
+	pub fn from_secp256k1_error(value: crate::Secp256k1Error) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(<bitcoin::secp256k1::Error>::from(value.into_native()))) }
+	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -69,6 +74,12 @@ impl Bolt12ParseError {
 	pub fn invalid_semantics_a(&self) -> Option<crate::lightning::offers::parse::Bolt12SemanticError> {
 		if let lightning::offers::parse::Bolt12ParseError::InvalidSemantics(a, ..) = &*self.inner.read().unwrap() {
 			Some(crate::lightning::offers::parse::Bolt12SemanticError::from_native(a))
+		} else { None }
+	}
+	/// Returns the a of a InvalidSignature, or None for other variants
+	pub fn invalid_signature_a(&self) -> Option<crate::Secp256k1Error> {
+		if let lightning::offers::parse::Bolt12ParseError::InvalidSignature(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::Secp256k1Error::from_native(a))
 		} else { None }
 	}
 	/// Constructs a new InvalidContinuation-variant Bolt12ParseError
@@ -98,6 +109,13 @@ impl Bolt12ParseError {
 	pub fn invalid_semantics(a_arg: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidSemantics(
 			a_arg.into_native(),
+		)) }
+	}
+	/// Constructs a new InvalidSignature-variant Bolt12ParseError
+	#[uniffi::constructor]
+	pub fn invalid_signature(a_arg: crate::Secp256k1Error) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidSignature(
+			<bitcoin::secp256k1::Error>::from(a_arg.into_native()),
 		)) }
 	}
 }
@@ -254,38 +272,38 @@ impl Bolt12SemanticError {
 impl core::fmt::Display for Bolt12SemanticError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			Bolt12SemanticError::AlreadyExpired => "AlreadyExpired",
-			Bolt12SemanticError::UnsupportedChain => "UnsupportedChain",
-			Bolt12SemanticError::UnexpectedChain => "UnexpectedChain",
-			Bolt12SemanticError::MissingAmount => "MissingAmount",
-			Bolt12SemanticError::InvalidAmount => "InvalidAmount",
-			Bolt12SemanticError::InvalidCurrencyCode => "InvalidCurrencyCode",
-			Bolt12SemanticError::InsufficientAmount => "InsufficientAmount",
-			Bolt12SemanticError::UnexpectedAmount => "UnexpectedAmount",
-			Bolt12SemanticError::UnsupportedCurrency => "UnsupportedCurrency",
-			Bolt12SemanticError::UnknownRequiredFeatures => "UnknownRequiredFeatures",
-			Bolt12SemanticError::UnexpectedFeatures => "UnexpectedFeatures",
-			Bolt12SemanticError::MissingDescription => "MissingDescription",
-			Bolt12SemanticError::MissingIssuerSigningPubkey => "MissingIssuerSigningPubkey",
-			Bolt12SemanticError::UnexpectedIssuerSigningPubkey => "UnexpectedIssuerSigningPubkey",
-			Bolt12SemanticError::MissingQuantity => "MissingQuantity",
-			Bolt12SemanticError::InvalidQuantity => "InvalidQuantity",
-			Bolt12SemanticError::UnexpectedQuantity => "UnexpectedQuantity",
-			Bolt12SemanticError::InvalidMetadata => "InvalidMetadata",
-			Bolt12SemanticError::UnexpectedMetadata => "UnexpectedMetadata",
-			Bolt12SemanticError::MissingPayerMetadata => "MissingPayerMetadata",
-			Bolt12SemanticError::MissingPayerSigningPubkey => "MissingPayerSigningPubkey",
-			Bolt12SemanticError::DuplicatePaymentId => "DuplicatePaymentId",
-			Bolt12SemanticError::MissingPaths => "MissingPaths",
-			Bolt12SemanticError::UnexpectedPaths => "UnexpectedPaths",
-			Bolt12SemanticError::InvalidPayInfo => "InvalidPayInfo",
-			Bolt12SemanticError::MissingCreationTime => "MissingCreationTime",
-			Bolt12SemanticError::MissingPaymentHash => "MissingPaymentHash",
-			Bolt12SemanticError::UnexpectedPaymentHash => "UnexpectedPaymentHash",
-			Bolt12SemanticError::MissingSigningPubkey => "MissingSigningPubkey",
-			Bolt12SemanticError::InvalidSigningPubkey => "InvalidSigningPubkey",
-			Bolt12SemanticError::MissingSignature => "MissingSignature",
-			Bolt12SemanticError::UnexpectedHumanReadableName => "UnexpectedHumanReadableName",
+			Bolt12SemanticError::AlreadyExpired { .. } => "AlreadyExpired",
+			Bolt12SemanticError::UnsupportedChain { .. } => "UnsupportedChain",
+			Bolt12SemanticError::UnexpectedChain { .. } => "UnexpectedChain",
+			Bolt12SemanticError::MissingAmount { .. } => "MissingAmount",
+			Bolt12SemanticError::InvalidAmount { .. } => "InvalidAmount",
+			Bolt12SemanticError::InvalidCurrencyCode { .. } => "InvalidCurrencyCode",
+			Bolt12SemanticError::InsufficientAmount { .. } => "InsufficientAmount",
+			Bolt12SemanticError::UnexpectedAmount { .. } => "UnexpectedAmount",
+			Bolt12SemanticError::UnsupportedCurrency { .. } => "UnsupportedCurrency",
+			Bolt12SemanticError::UnknownRequiredFeatures { .. } => "UnknownRequiredFeatures",
+			Bolt12SemanticError::UnexpectedFeatures { .. } => "UnexpectedFeatures",
+			Bolt12SemanticError::MissingDescription { .. } => "MissingDescription",
+			Bolt12SemanticError::MissingIssuerSigningPubkey { .. } => "MissingIssuerSigningPubkey",
+			Bolt12SemanticError::UnexpectedIssuerSigningPubkey { .. } => "UnexpectedIssuerSigningPubkey",
+			Bolt12SemanticError::MissingQuantity { .. } => "MissingQuantity",
+			Bolt12SemanticError::InvalidQuantity { .. } => "InvalidQuantity",
+			Bolt12SemanticError::UnexpectedQuantity { .. } => "UnexpectedQuantity",
+			Bolt12SemanticError::InvalidMetadata { .. } => "InvalidMetadata",
+			Bolt12SemanticError::UnexpectedMetadata { .. } => "UnexpectedMetadata",
+			Bolt12SemanticError::MissingPayerMetadata { .. } => "MissingPayerMetadata",
+			Bolt12SemanticError::MissingPayerSigningPubkey { .. } => "MissingPayerSigningPubkey",
+			Bolt12SemanticError::DuplicatePaymentId { .. } => "DuplicatePaymentId",
+			Bolt12SemanticError::MissingPaths { .. } => "MissingPaths",
+			Bolt12SemanticError::UnexpectedPaths { .. } => "UnexpectedPaths",
+			Bolt12SemanticError::InvalidPayInfo { .. } => "InvalidPayInfo",
+			Bolt12SemanticError::MissingCreationTime { .. } => "MissingCreationTime",
+			Bolt12SemanticError::MissingPaymentHash { .. } => "MissingPaymentHash",
+			Bolt12SemanticError::UnexpectedPaymentHash { .. } => "UnexpectedPaymentHash",
+			Bolt12SemanticError::MissingSigningPubkey { .. } => "MissingSigningPubkey",
+			Bolt12SemanticError::InvalidSigningPubkey { .. } => "InvalidSigningPubkey",
+			Bolt12SemanticError::MissingSignature { .. } => "MissingSignature",
+			Bolt12SemanticError::UnexpectedHumanReadableName { .. } => "UnexpectedHumanReadableName",
 		})
 	}
 }

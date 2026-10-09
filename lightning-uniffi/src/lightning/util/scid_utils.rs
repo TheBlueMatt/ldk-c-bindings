@@ -41,9 +41,9 @@ impl ShortChannelIdError {
 impl core::fmt::Display for ShortChannelIdError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			ShortChannelIdError::BlockOverflow => "BlockOverflow",
-			ShortChannelIdError::TxIndexOverflow => "TxIndexOverflow",
-			ShortChannelIdError::VoutIndexOverflow => "VoutIndexOverflow",
+			ShortChannelIdError::BlockOverflow { .. } => "BlockOverflow",
+			ShortChannelIdError::TxIndexOverflow { .. } => "TxIndexOverflow",
+			ShortChannelIdError::VoutIndexOverflow { .. } => "VoutIndexOverflow",
 		})
 	}
 }

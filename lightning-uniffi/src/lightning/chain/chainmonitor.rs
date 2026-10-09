@@ -244,11 +244,11 @@ impl ChainMonitor {
 	///
 	/// Note that the result holds a mutex over our monitor set, and should not be held
 	/// indefinitely.
-	pub fn get_monitor(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>) -> Result<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>, crate::LdkError> {
+	pub fn get_monitor(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>) -> Option<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>> {
 		let mut ret = self.inner.get_monitor({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone((&*res))) })),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone((&*res))) })),
+			Err(_) => None,
 		}
 	}
 	/// Lists the channel ID of each [`ChannelMonitor`] being monitored.
@@ -354,11 +354,11 @@ impl ChainMonitor {
 	/// [`ChannelMonitor`]s which do not need to be persisted (i.e. were last written by LDK 0.1 or
 	/// later) will be loaded without persistence and this method will return
 	/// [`ChannelMonitorUpdateStatus::Completed`].
-	pub fn load_existing_monitor(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError> {
+	pub fn load_existing_monitor(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Option<crate::lightning::chain::ChannelMonitorUpdateStatus> {
 		let mut ret = self.inner.load_existing_monitor({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
 		match ret {
-			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
+			Err(_) => None,
 		}
 	}
 	/// Returns the number of pending monitor operations queued for later execution.
@@ -385,11 +385,8 @@ impl ChainMonitor {
 	}
 }
 
-use crate::lightning::ln::msgs::SendOnlyMessageHandler;
-/// ChainMonitor can be used directly anywhere an implementation of SendOnlyMessageHandler is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl SendOnlyMessageHandler for ChainMonitor {
+// (Reached by foreign code through the as_base_message_handler view below)
+impl crate::lightning::ln::msgs::BaseMessageHandler for ChainMonitor {
 	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
 		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
@@ -406,42 +403,38 @@ impl SendOnlyMessageHandler for ChainMonitor {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
 	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::LdkError> {
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
 		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(_) => Err(crate::LdkError::Unspecified),
-		}
+		ret.is_ok()
 	}
 }
 
-use crate::lightning::chain::Watch;
-/// ChainMonitor can be used directly anywhere an implementation of Watch is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl Watch for ChainMonitor {
-	fn watch_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::LdkError> {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::watch_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
-		match ret {
-			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
-			Err(_) => Err(crate::LdkError::Unspecified),
-		}
+// (Reached by foreign code through the as_send_only_message_handler view below)
+impl crate::lightning::ln::msgs::SendOnlyMessageHandler for ChainMonitor {
+	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
 	}
-	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::update_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*update.inner.read().unwrap());
-		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner, their_node_id);
+		ret
 	}
-	fn release_pending_monitor_events(&self) -> Vec<crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey> {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::release_pending_monitor_events(&*self.inner);
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c, orig_d) = inner_ret; crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey { a: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect(), d: orig_d, } }).collect()
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner);
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
+		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> bool {
+		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
+		ret.is_ok()
 	}
 }
 
-use crate::lightning::chain::Listen;
-/// ChainMonitor can be used directly anywhere an implementation of Listen is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl Listen for ChainMonitor {
+// (Reached by foreign code through the as_listen view below)
+impl crate::lightning::chain::Listen for ChainMonitor {
 	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
 		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
@@ -452,11 +445,8 @@ impl Listen for ChainMonitor {
 	}
 }
 
-use crate::lightning::chain::Confirm;
-/// ChainMonitor can be used directly anywhere an implementation of Confirm is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl Confirm for ChainMonitor {
+// (Reached by foreign code through the as_confirm view below)
+impl crate::lightning::chain::Confirm for ChainMonitor {
 	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
 		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
@@ -475,13 +465,63 @@ impl Confirm for ChainMonitor {
 	}
 }
 
-use crate::lightning::events::EventsProvider;
-/// ChainMonitor can be used directly anywhere an implementation of EventsProvider is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl EventsProvider for ChainMonitor {
+// (Reached by foreign code through the as_watch view below)
+impl crate::lightning::chain::Watch for ChainMonitor {
+	fn watch_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Option<crate::lightning::chain::ChannelMonitorUpdateStatus> {
+		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::watch_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
+		match ret {
+			Ok(res) => Some(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
+			Err(_) => None,
+		}
+	}
+	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::update_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*update.inner.read().unwrap());
+		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	}
+	fn release_pending_monitor_events(&self) -> Vec<crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey> {
+		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::release_pending_monitor_events(&*self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c, orig_d) = inner_ret; crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey { a: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect(), d: orig_d, } }).collect()
+	}
+}
+
+// (Reached by foreign code through the as_events_provider view below)
+impl crate::lightning::events::EventsProvider for ChainMonitor {
 	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>) {
 		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, crate::lightning::events::EventHandlerAdapter { inner: handler });
 		ret
+	}
+}
+
+#[uniffi::export]
+impl ChainMonitor {
+	/// This ChainMonitor as an implementation of BaseMessageHandler (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_base_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::msgs::BaseMessageHandler> {
+		self
+	}
+	/// This ChainMonitor as an implementation of SendOnlyMessageHandler (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_send_only_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::msgs::SendOnlyMessageHandler> {
+		self
+	}
+	/// This ChainMonitor as an implementation of Listen (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_listen(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Listen> {
+		self
+	}
+	/// This ChainMonitor as an implementation of Confirm (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_confirm(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Confirm> {
+		self
+	}
+	/// This ChainMonitor as an implementation of Watch (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_watch(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Watch> {
+		self
+	}
+	/// This ChainMonitor as an implementation of EventsProvider (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_events_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::events::EventsProvider> {
+		self
 	}
 }

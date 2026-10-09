@@ -144,23 +144,20 @@ impl EmptyNodeIdLookUp {
 	}
 }
 
-/// EmptyNodeIdLookUp can be used directly anywhere an implementation of NodeIdLookUp is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl NodeIdLookUp for EmptyNodeIdLookUp {
+// (Reached by foreign code through the as_node_id_look_up view below)
+impl crate::lightning::blinded_path::NodeIdLookUp for EmptyNodeIdLookUp {
 	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
 		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner.read().unwrap(), short_channel_id);
 		ret.map(|inner_ret| inner_ret)
 	}
 }
-/// A EmptyNodeIdLookUp used (natively, as a default) as an implementation of NodeIdLookUp
-pub struct EmptyNodeIdLookUpAsNodeIdLookUp {
-	pub(crate) inner: std::sync::RwLock<lightning::blinded_path::EmptyNodeIdLookUp>,
-}
-impl NodeIdLookUp for EmptyNodeIdLookUpAsNodeIdLookUp {
-	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner.read().unwrap(), short_channel_id);
-		ret.map(|inner_ret| inner_ret)
+
+#[uniffi::export]
+impl EmptyNodeIdLookUp {
+	/// This EmptyNodeIdLookUp as an implementation of NodeIdLookUp (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_node_id_look_up(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp> {
+		self
 	}
 }
 

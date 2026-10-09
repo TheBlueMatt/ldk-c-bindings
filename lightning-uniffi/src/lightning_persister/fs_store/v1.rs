@@ -32,11 +32,8 @@ impl FilesystemStore {
 	}
 }
 
-use crate::lightning::util::persist::KVStoreSync;
-/// FilesystemStore can be used directly anywhere an implementation of KVStoreSync is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl KVStoreSync for FilesystemStore {
+// (Reached by foreign code through the as_kv_store_sync view below)
+impl crate::lightning::util::persist::KVStoreSync for FilesystemStore {
 	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::IoError> {
 		let mut ret = lightning::util::persist::KVStoreSync::read(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key);
 		match ret {
@@ -64,5 +61,58 @@ impl KVStoreSync for FilesystemStore {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| inner_ret).collect()),
 			Err(e) => Err(crate::IoError::from_native(&e)),
 		}
+	}
+}
+
+// (Reached by foreign code through the as_migratable_kv_store_sync view below)
+impl crate::lightning::util::persist::MigratableKVStoreSync for FilesystemStore {
+	fn read(&self, primary_namespace: String, secondary_namespace: String, key: String) -> Result<Vec<u8>, crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::read(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn write(&self, primary_namespace: String, secondary_namespace: String, key: String, buf: Vec<u8>) -> Result<(), crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::write(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, buf);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn remove(&self, primary_namespace: String, secondary_namespace: String, key: String, lazy: bool) -> Result<(), crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::remove(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace, &key, lazy);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn list(&self, primary_namespace: String, secondary_namespace: String) -> Result<Vec<String>, crate::IoError> {
+		let mut ret = lightning::util::persist::KVStoreSync::list(&*self.inner.read().unwrap(), &primary_namespace, &secondary_namespace);
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| inner_ret).collect()),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+	fn list_all_keys(&self) -> Result<Vec<crate::tuples::TupleStringStringString>, crate::IoError> {
+		let mut ret = lightning::util::persist::MigratableKVStoreSync::list_all_keys(&*self.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleStringStringString { a: orig_a, b: orig_b, c: orig_c, } }).collect()),
+			Err(e) => Err(crate::IoError::from_native(&e)),
+		}
+	}
+}
+
+#[uniffi::export]
+impl FilesystemStore {
+	/// This FilesystemStore as an implementation of KVStoreSync (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_kv_store_sync(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync> {
+		self
+	}
+	/// This FilesystemStore as an implementation of MigratableKVStoreSync (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_migratable_kv_store_sync(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::util::persist::MigratableKVStoreSync> {
+		self
 	}
 }

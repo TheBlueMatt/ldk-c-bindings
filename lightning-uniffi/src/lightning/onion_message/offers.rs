@@ -32,7 +32,7 @@ pub trait OffersMessageHandler: Send + Sync {
 	///
 	/// Typically, this is used for messages initiating a payment flow rather than in response to
 	/// another message. The latter should use the return value of [`Self::handle_message`].
-	fn offers_message_handler_release_pending_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions>;
+	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of OffersMessageHandler,
@@ -62,7 +62,7 @@ impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHan
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.0.inner.offers_message_handler_release_pending_messages();
+		let mut ret = self.0.inner.release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
 }

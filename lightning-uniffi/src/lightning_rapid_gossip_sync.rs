@@ -88,8 +88,8 @@ impl GraphSyncError {
 impl core::fmt::Display for GraphSyncError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			GraphSyncError::DecodeError(..) => "DecodeError",
-			GraphSyncError::LightningError(..) => "LightningError",
+			GraphSyncError::DecodeError { .. } => "DecodeError",
+			GraphSyncError::LightningError { .. } => "LightningError",
 		})
 	}
 }
@@ -104,6 +104,12 @@ impl std::error::Error for GraphSyncError {}
 #[uniffi::export]
 pub fn graph_sync_error_from_io_error(value: crate::IoError) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
 	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from(<lightning::io::Error>::from(value.into_native())))
+}
+
+/// Constructs a GraphSyncError from a Secp256k1Error
+#[uniffi::export]
+pub fn graph_sync_error_from_secp256k1_error(value: crate::Secp256k1Error) -> crate::lightning_rapid_gossip_sync::GraphSyncError {
+	crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&lightning_rapid_gossip_sync::GraphSyncError::from(<bitcoin::secp256k1::Error>::from(value.into_native())))
 }
 
 /// Constructs a GraphSyncError from a DecodeError

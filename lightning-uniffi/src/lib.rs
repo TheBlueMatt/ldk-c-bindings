@@ -20,40 +20,101 @@
 
 uniffi::setup_scaffolding!("ldk");
 
-/// An error raised by the bindings themselves, or by native APIs whose error type carries
-/// no mappable information. Native APIs whose error type is mapped (eg `APIError`,
-/// `DecodeError`, `IoError`) raise that type instead.
+/// The error of native APIs which fail with a bare message (a `&'static str` or `String`)
+/// rather than a structured error type, eg `Router::find_route` and `build_route_from_hops`.
+/// Foreign implementations of such trait methods raise it (the message is then interned,
+/// see `intern_static_str`, where the native signature requires a static str).
 #[derive(Clone, Debug, uniffi::Error)]
-pub enum LdkError {
-	/// The operation failed without further detail: the native API reports this failure
-	/// with the unit type as its error. Implementations of traits whose methods natively
-	/// fail this way raise this variant.
-	Unspecified,
-	/// An error of a native type which the bindings do not map (eg an external crate's
-	/// error type, or a String), carrying the Debug form (or the String) of the underlying
-	/// error - not intended for programmatic handling, as its stability is not guaranteed.
-	/// Also raised when an argument conversion fails (eg an array of the wrong length),
-	/// and for unexpected exceptions thrown by foreign trait implementations.
-	Other {
-		/// The description of the underlying error.
+pub enum StrError {
+	/// The error, carrying its message
+	Str {
+		/// The error message
 		msg: String,
 	},
 }
-impl core::fmt::Display for LdkError {
+impl core::fmt::Display for StrError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		match self { StrError::Str { msg } => f.write_str(msg) }
+	}
+}
+impl std::error::Error for StrError {}
+// (Unexpected exceptions thrown by foreign implementations of methods which raise StrError
+// become its message, like any other string error)
+impl From<uniffi::UnexpectedUniFFICallbackError> for StrError {
+	fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self { StrError::Str { msg: e.reason } }
+}
+
+/// A secp256k1 error, mirroring `bitcoin::secp256k1::Error` (as raised by eg `NodeId::as_pubkey`
+/// and `recover_pk`, and carried by eg `Bolt11ParseError::MalformedSignature`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum Secp256k1Error {
+	/// The native `IncorrectSignature` error
+	IncorrectSignature,
+	/// The native `InvalidMessage` error
+	InvalidMessage,
+	/// The native `InvalidPublicKey` error
+	InvalidPublicKey,
+	/// The native `InvalidSignature` error
+	InvalidSignature,
+	/// The native `InvalidSecretKey` error
+	InvalidSecretKey,
+	/// The native `InvalidSharedSecret` error
+	InvalidSharedSecret,
+	/// The native `InvalidRecoveryId` error
+	InvalidRecoveryId,
+	/// The native `InvalidTweak` error
+	InvalidTweak,
+	/// The native `NotEnoughMemory` error
+	NotEnoughMemory,
+	/// The native `InvalidPublicKeySum` error
+	InvalidPublicKeySum,
+	/// The native `InvalidParityValue` error (whose invalid value, which is not readable, is not carried)
+	InvalidParityValue,
+	/// The native `InvalidEllSwift` error
+	InvalidEllSwift,
+}
+impl Secp256k1Error {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &bitcoin::secp256k1::Error) -> Self {
+		match native {
+			bitcoin::secp256k1::Error::IncorrectSignature => Secp256k1Error::IncorrectSignature,
+			bitcoin::secp256k1::Error::InvalidMessage => Secp256k1Error::InvalidMessage,
+			bitcoin::secp256k1::Error::InvalidPublicKey => Secp256k1Error::InvalidPublicKey,
+			bitcoin::secp256k1::Error::InvalidSignature => Secp256k1Error::InvalidSignature,
+			bitcoin::secp256k1::Error::InvalidSecretKey => Secp256k1Error::InvalidSecretKey,
+			bitcoin::secp256k1::Error::InvalidSharedSecret => Secp256k1Error::InvalidSharedSecret,
+			bitcoin::secp256k1::Error::InvalidRecoveryId => Secp256k1Error::InvalidRecoveryId,
+			bitcoin::secp256k1::Error::InvalidTweak => Secp256k1Error::InvalidTweak,
+			bitcoin::secp256k1::Error::NotEnoughMemory => Secp256k1Error::NotEnoughMemory,
+			bitcoin::secp256k1::Error::InvalidPublicKeySum => Secp256k1Error::InvalidPublicKeySum,
+			bitcoin::secp256k1::Error::InvalidParityValue(..) => Secp256k1Error::InvalidParityValue,
+			bitcoin::secp256k1::Error::InvalidEllSwift => Secp256k1Error::InvalidEllSwift,
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> bitcoin::secp256k1::Error {
 		match self {
-			LdkError::Unspecified => write!(f, "the operation failed"),
-			LdkError::Other { msg } => write!(f, "{}", msg),
+			Secp256k1Error::IncorrectSignature => bitcoin::secp256k1::Error::IncorrectSignature,
+			Secp256k1Error::InvalidMessage => bitcoin::secp256k1::Error::InvalidMessage,
+			Secp256k1Error::InvalidPublicKey => bitcoin::secp256k1::Error::InvalidPublicKey,
+			Secp256k1Error::InvalidSignature => bitcoin::secp256k1::Error::InvalidSignature,
+			Secp256k1Error::InvalidSecretKey => bitcoin::secp256k1::Error::InvalidSecretKey,
+			Secp256k1Error::InvalidSharedSecret => bitcoin::secp256k1::Error::InvalidSharedSecret,
+			Secp256k1Error::InvalidRecoveryId => bitcoin::secp256k1::Error::InvalidRecoveryId,
+			Secp256k1Error::InvalidTweak => bitcoin::secp256k1::Error::InvalidTweak,
+			Secp256k1Error::NotEnoughMemory => bitcoin::secp256k1::Error::NotEnoughMemory,
+			Secp256k1Error::InvalidPublicKeySum => bitcoin::secp256k1::Error::InvalidPublicKeySum,
+			Secp256k1Error::InvalidParityValue => bitcoin::secp256k1::Error::InvalidParityValue(bitcoin::secp256k1::Parity::from_i32(2).expect_err("2 is not a parity")),
+			Secp256k1Error::InvalidEllSwift => bitcoin::secp256k1::Error::InvalidEllSwift,
 		}
 	}
 }
-impl std::error::Error for LdkError {}
-// Unexpected exceptions thrown by foreign implementations of trait methods which raise
-// LdkError are passed on as errors (rather than panicking inside the native code which
-// called the implementation)
-impl From<uniffi::UnexpectedUniFFICallbackError> for LdkError {
-	fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self { LdkError::Other { msg: e.reason } }
+impl core::fmt::Display for Secp256k1Error {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(self, f)
+	}
 }
+impl std::error::Error for Secp256k1Error {}
 
 /// The kind of an I/O error, mirroring `std::io::ErrorKind` (as re-exported by `lightning::io`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

@@ -892,8 +892,7 @@ pub enum HTLCHandlingFailureType {
 	/// We were responsible for pathfinding and forwarding of a trampoline payment, but failed to
 	/// do so. An example of such an instance is when we can't find a route to the specified
 	/// trampoline destination.
-	TrampolineForward {
-	},
+	TrampolineForward,
 }
 impl HTLCHandlingFailureType {
 	#[allow(unused)]
@@ -913,8 +912,7 @@ impl HTLCHandlingFailureType {
 			lightning::events::HTLCHandlingFailureType::Receive { payment_hash, .. } => HTLCHandlingFailureType::Receive {
 				payment_hash: Clone::clone(payment_hash),
 			},
-			lightning::events::HTLCHandlingFailureType::TrampolineForward { .. } => HTLCHandlingFailureType::TrampolineForward {
-			},
+			lightning::events::HTLCHandlingFailureType::TrampolineForward { .. } => HTLCHandlingFailureType::TrampolineForward,
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of HTLCHandlingFailureType are mapped"),
 		}
@@ -936,8 +934,7 @@ impl HTLCHandlingFailureType {
 			HTLCHandlingFailureType::Receive { payment_hash, } => lightning::events::HTLCHandlingFailureType::Receive {
 				payment_hash: payment_hash,
 			},
-			HTLCHandlingFailureType::TrampolineForward { } => lightning::events::HTLCHandlingFailureType::TrampolineForward {
-			},
+			HTLCHandlingFailureType::TrampolineForward => lightning::events::HTLCHandlingFailureType::TrampolineForward { 			},
 		}
 	}
 }

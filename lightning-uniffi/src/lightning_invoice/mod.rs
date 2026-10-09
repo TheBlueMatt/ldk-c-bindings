@@ -68,6 +68,12 @@ impl Bolt11ParseError {
 			_ => "Unknown".to_owned(),
 		}
 	}
+	/// Returns the a of a MalformedSignature, or None for other variants
+	pub fn malformed_signature_a(&self) -> Option<crate::Secp256k1Error> {
+		if let lightning_invoice::Bolt11ParseError::MalformedSignature(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::Secp256k1Error::from_native(a))
+		} else { None }
+	}
 	/// Returns the a of a InvalidSliceLength, or None for other variants
 	pub fn invalid_slice_length_a(&self) -> Option<u64> {
 		if let lightning_invoice::Bolt11ParseError::InvalidSliceLength(a, ..) = &*self.inner.read().unwrap() {
@@ -85,6 +91,13 @@ impl Bolt11ParseError {
 		if let lightning_invoice::Bolt11ParseError::InvalidSliceLength(_, _, c, ..) = &*self.inner.read().unwrap() {
 			Some((*c).to_owned())
 		} else { None }
+	}
+	/// Constructs a new MalformedSignature-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn malformed_signature(a_arg: crate::Secp256k1Error) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::MalformedSignature(
+			<bitcoin::secp256k1::Error>::from(a_arg.into_native()),
+		)) }
 	}
 	/// Constructs a new BadPrefix-variant Bolt11ParseError
 	#[uniffi::constructor]
@@ -540,12 +553,12 @@ impl SignedRawBolt11Invoice {
 		std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceSignature { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// Recovers the public key used for signing the invoice from the recoverable signature.
-	pub fn recover_payee_pub_key(&self) -> Result<std::sync::Arc<crate::lightning_invoice::PayeePubKey>, crate::LdkError> {
+	pub fn recover_payee_pub_key(&self) -> Result<std::sync::Arc<crate::lightning_invoice::PayeePubKey>, crate::Secp256k1Error> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.recover_payee_pub_key();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::LdkError::Other { msg: format!("{:?}", e) }),
+			Err(e) => Err(crate::Secp256k1Error::from_native(&e)),
 		}
 	}
 	/// Checks if the signature is valid for the included payee public key or if none exists if it's
@@ -1394,5 +1407,53 @@ impl std::error::Error for Bolt11SemanticError {}
 /// Get the string representation of a Bolt11SemanticError
 #[uniffi::export]
 pub fn bolt11_semantic_error_to_str(obj: crate::lightning_invoice::Bolt11SemanticError) -> String {
+	format!("{}", obj.into_native())
+}
+
+/// When signing using a fallible method either an user-supplied `SignError` or a [`CreationError`]
+/// may occur.
+#[derive(Clone, uniffi::Error)]
+pub enum SignOrCreationError {
+	/// An error occurred during signing
+	SignError,
+	/// An error occurred while building the transaction
+	CreationError(crate::lightning_invoice::CreationError),
+}
+impl SignOrCreationError {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_invoice::SignOrCreationError<()>) -> Self {
+		match native {
+			lightning_invoice::SignOrCreationError::SignError(_, ..) => SignOrCreationError::SignError,
+			lightning_invoice::SignOrCreationError::CreationError(orig_a, ..) => SignOrCreationError::CreationError(crate::lightning_invoice::CreationError::from_native(orig_a)),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of SignOrCreationError are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning_invoice::SignOrCreationError<()> {
+		match self {
+			SignOrCreationError::SignError => lightning_invoice::SignOrCreationError::SignError(()),
+			SignOrCreationError::CreationError(orig_a) => lightning_invoice::SignOrCreationError::CreationError(orig_a.into_native()),
+		}
+	}
+}
+impl core::fmt::Display for SignOrCreationError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&Clone::clone(self).into_native(), f)
+	}
+}
+impl core::fmt::Debug for SignOrCreationError {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		f.write_str(match self {
+			SignOrCreationError::SignError { .. } => "SignError",
+			SignOrCreationError::CreationError { .. } => "CreationError",
+		})
+	}
+}
+impl std::error::Error for SignOrCreationError {}
+
+/// Get the string representation of a SignOrCreationError
+#[uniffi::export]
+pub fn sign_or_creation_error_to_str(obj: crate::lightning_invoice::SignOrCreationError) -> String {
 	format!("{}", obj.into_native())
 }

@@ -76,15 +76,6 @@ pub struct EncryptedOurPeerStorage {
 }
 #[uniffi::export]
 impl EncryptedOurPeerStorage {
-	/// Returns [`EncryptedOurPeerStorage`] if cipher is of appropriate length, else returns error.
-	#[uniffi::constructor]
-	pub fn new(cipher: Vec<u8>) -> Result<Self, crate::LdkError> {
-		let mut ret = <lightning::ln::our_peer_storage::EncryptedOurPeerStorage>::new(cipher);
-		match ret {
-			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(Some(res)) }),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
-		}
-	}
 	/// Returns cipher in the format [`Vec<u8>`].
 	pub fn into_vec(&self) -> Vec<u8> {
 		let mut this = self.inner.write().unwrap().take().expect("EncryptedOurPeerStorage was consumed by an earlier call and can no longer be used");
@@ -93,12 +84,25 @@ impl EncryptedOurPeerStorage {
 	}
 	/// Returns [`DecryptedOurPeerStorage`] if it successfully decrypts the ciphertext with the `key`,
 	/// else returns error.
-	pub fn decrypt(&self, key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>) -> Result<std::sync::Arc<crate::lightning::ln::our_peer_storage::DecryptedOurPeerStorage>, crate::LdkError> {
+	pub fn decrypt(&self, key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>) -> Option<std::sync::Arc<crate::lightning::ln::our_peer_storage::DecryptedOurPeerStorage>> {
 		let mut this = self.inner.write().unwrap().take().expect("EncryptedOurPeerStorage was consumed by an earlier call and can no longer be used");
 		let mut ret = this.decrypt(&*key.inner.read().unwrap());
 		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::our_peer_storage::DecryptedOurPeerStorage { inner: std::sync::RwLock::new(Some(res)) })),
-			Err(e) => Err({ let _ = e; crate::LdkError::Unspecified }),
+			Ok(res) => Some(std::sync::Arc::new(crate::lightning::ln::our_peer_storage::DecryptedOurPeerStorage { inner: std::sync::RwLock::new(Some(res)) })),
+			Err(_) => None,
 		}
+	}
+}
+
+/// Returns [`EncryptedOurPeerStorage`] if cipher is of appropriate length, else returns error.
+///
+/// (An associated function of EncryptedOurPeerStorage which may fail without further information, exposed as a
+/// free function returning None on failure, as uniffi constructors cannot.)
+#[uniffi::export]
+pub fn encrypted_our_peer_storage_new(cipher: Vec<u8>) -> Option<std::sync::Arc<crate::lightning::ln::our_peer_storage::EncryptedOurPeerStorage>> {
+	let mut ret = <lightning::ln::our_peer_storage::EncryptedOurPeerStorage>::new(cipher);
+	match ret {
+		Ok(res) => Some(std::sync::Arc::new(crate::lightning::ln::our_peer_storage::EncryptedOurPeerStorage { inner: std::sync::RwLock::new(Some(res)) })),
+		Err(_) => None,
 	}
 }

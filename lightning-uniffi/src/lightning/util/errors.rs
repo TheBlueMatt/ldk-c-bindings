@@ -117,7 +117,7 @@ impl core::fmt::Display for APIError {
 			APIError::FeeRateTooHigh { .. } => "FeeRateTooHigh",
 			APIError::InvalidRoute { .. } => "InvalidRoute",
 			APIError::ChannelUnavailable { .. } => "ChannelUnavailable",
-			APIError::MonitorUpdateInProgress => "MonitorUpdateInProgress",
+			APIError::MonitorUpdateInProgress { .. } => "MonitorUpdateInProgress",
 			APIError::IncompatibleShutdownScript { .. } => "IncompatibleShutdownScript",
 		})
 	}

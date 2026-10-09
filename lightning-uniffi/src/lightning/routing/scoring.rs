@@ -227,10 +227,8 @@ impl FixedPenaltyScorer {
 	}
 }
 
-/// FixedPenaltyScorer can be used directly anywhere an implementation of ScoreUpdate is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl ScoreUpdate for FixedPenaltyScorer {
+// (Reached by foreign code through the as_score_update view below)
+impl crate::lightning::routing::scoring::ScoreUpdate for FixedPenaltyScorer {
 	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
 		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
@@ -250,6 +248,15 @@ impl ScoreUpdate for FixedPenaltyScorer {
 	fn time_passed(&self, duration_since_epoch: std::time::Duration) {
 		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(&mut *self.inner.write().unwrap(), duration_since_epoch);
 		ret
+	}
+}
+
+#[uniffi::export]
+impl FixedPenaltyScorer {
+	/// This FixedPenaltyScorer as an implementation of ScoreUpdate (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_score_update(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::routing::scoring::ScoreUpdate> {
+		self
 	}
 }
 
@@ -351,10 +358,10 @@ impl ProbabilisticScorer {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
-	pub fn historical_estimated_channel_liquidity_probabilities(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleVecU16VecU16> {
+	pub fn historical_estimated_channel_liquidity_probabilities(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleU16Array32U16Array32> {
 		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
 		let mut ret = this_lock.historical_estimated_channel_liquidity_probabilities(scid, &*target.inner.read().unwrap());
-		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleVecU16VecU16 { a: orig_a.to_vec(), b: orig_b.to_vec(), } })
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU16Array32U16Array32 { a: crate::custom_types::U16Array32(orig_a), b: crate::custom_types::U16Array32(orig_b), } })
 	}
 	/// Query the probability of payment success sending the given `amount_msat` over the channel
 	/// with `scid` towards the given `target` node, based on the historical estimated liquidity
@@ -404,10 +411,8 @@ impl ProbabilisticScorer {
 	}
 }
 
-/// ProbabilisticScorer can be used directly anywhere an implementation of ScoreUpdate is expected,
-/// using its native implementation of the trait.
-#[uniffi::export]
-impl ScoreUpdate for ProbabilisticScorer {
+// (Reached by foreign code through the as_score_update view below)
+impl crate::lightning::routing::scoring::ScoreUpdate for ProbabilisticScorer {
 	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
 		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
@@ -427,6 +432,15 @@ impl ScoreUpdate for ProbabilisticScorer {
 	fn time_passed(&self, duration_since_epoch: std::time::Duration) {
 		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), duration_since_epoch);
 		ret
+	}
+}
+
+#[uniffi::export]
+impl ProbabilisticScorer {
+	/// This ProbabilisticScorer as an implementation of ScoreUpdate (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_score_update(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::routing::scoring::ScoreUpdate> {
+		self
 	}
 }
 

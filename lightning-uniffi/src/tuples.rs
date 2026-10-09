@@ -416,6 +416,15 @@ pub struct TupleTxidVecTupleU32TxOut {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
+pub struct TupleU16Array32U16Array32 {
+	/// The tuple's first element
+	pub a: crate::custom_types::U16Array32,
+	/// The tuple's second element
+	pub b: crate::custom_types::U16Array32,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
 pub struct TupleU32ScriptBuf {
 	/// The tuple's first element
 	pub a: u32,
@@ -495,13 +504,13 @@ pub struct TupleVecTupleHumanReadableNamePaymentIdString {
 	pub b: String,
 }
 
-/// A mapping of a native 2-element tuple type (see the field types)
-#[derive(Clone, uniffi::Record)]
-pub struct TupleVecU16VecU16 {
-	/// The tuple's first element
-	pub a: Vec<u16>,
-	/// The tuple's second element
-	pub b: Vec<u16>,
+/// A mapping of a native Result type (see the variants' field types)
+#[derive(Clone, uniffi::Enum)]
+pub enum ResultPublicKeySecp256k1Error {
+	/// The successful result
+	Ok { value: bitcoin::secp256k1::PublicKey },
+	/// The error
+	Err { error: crate::Secp256k1Error },
 }
 
 /// A mapping of a native Result type (see the variants' field types)
