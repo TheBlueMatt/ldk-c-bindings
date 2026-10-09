@@ -226,15 +226,12 @@ optionally with the channel signers themselves implemented in the foreign langua
    There is **no bindings-level error type**: every raised error is the native one (or the
    generated mirror of a well-known external one), and the few native error types which fit
    neither are handled as follows.
-   - The unit `()` error carries no information and is not raised at all: `Result<T, ()>`
-     returns become `Option`s (None on failure) and `Result<(), ()>` returns become bools
-     (true on success) - in both directions, so a foreign `NodeSigner.sign_invoice` returns
-     None to fail and a foreign `peer_connected` returns false to disconnect (in Python, a
-     method which forgets to return anything returns None, ie false). Associated functions
-     failing this way cannot be uniffi constructors (which must return `Self` or raise), so
-     they become `{object}_{function}` free functions returning an `Option`
-     (`blinded_payment_path_one_hop(...)`, `human_readable_name_new(...)`,
-     `confirmed_utxo_new_p2wpkh(...)`).
+   - The unit `()` error carries no information, and is raised as the single-variant
+     `UnitError` mirror (`UnitError.Unit`) rather than turning the result into an `Option` or
+     a bool: a native `Result` never becomes something a caller can forget to check. This
+     holds in both directions, so a foreign `NodeSigner.sign_invoice` or `peer_connected`
+     raises `UnitError.Unit` to fail (and a `peer_connected` which returns nothing has simply
+     succeeded).
    - `&'static str`/`String` errors (`Router::find_route`, `build_route_from_hops`) raise the
      `StrError` mirror carrying the message; where the native signature requires a static str
      the foreign message is interned (bounded to a fixed number of distinct messages).
@@ -250,8 +247,9 @@ optionally with the channel signers themselves implemented in the foreign langua
    An unexpected exception thrown by a foreign trait implementation (anything but the
    method's declared error type) is a bug in that implementation: uniffi turns it into a
    panic inside the native call, which surfaces as an `InternalError` to the caller (and may
-   poison locks), except for methods raising `IoError` or `StrError`, whose free-form
-   variants (`IoError.Other`, `StrError.Str`) absorb it.
+   poison locks), except for methods raising `IoError`, `StrError` or `UnitError`, which
+   absorb it (as `IoError.Other` or `StrError.Str` carrying the exception's text, or as the
+   bare `UnitError.Unit`).
  * Fixed-size byte arrays (`[u8; 32]` seeds, preimages, `[u8; 20]` script hashes, ...) are
    length-checked uniffi custom types (`Bytes32`, ...): wrong-length values are rejected at
    the FFI boundary like any other custom type (a uniffi `InternalError`), never inside mapped
@@ -361,8 +359,8 @@ specific types is confined to one tabulated section at the top of `uniffi_gen.rs
 not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`str`/`String`,
 `Script`/`ScriptBuf`), the reader traits (`io::Read`) whose generic readers are drained into
 byte vectors, the `io::Error`/`io::ErrorKind` and `secp256k1::Error` mirrors
-(`IoError`/`IoErrorKind`/`Secp256k1Error`, defined in the generated `lib.rs`, as is the
-`StrError` mirror of string errors), the serialization trait paths (and `DecodeError` as what
+(`IoError`/`IoErrorKind`/`Secp256k1Error`, defined in the generated `lib.rs`, as are the
+`StrError`/`UnitError` mirrors of string and unit errors), the serialization trait paths (and `DecodeError` as what
 deserialization fails with), and the secp256k1 context types (skipped entirely, as the C
 bindings do). The one remaining mapping *rule* tied
 to specific types is the scorer handling: `Score` implementors are held behind a
