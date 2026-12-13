@@ -769,6 +769,10 @@ impl crate::lightning::chain::chainmonitor::Persist for MonitorUpdatingPersister
 		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::archive_persisted_channel(&*self.inner, monitor_name.into_native());
 		ret
 	}
+	fn get_and_clear_completed_updates(&self) -> Vec<crate::tuples::TupleChannelIdU64> {
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::get_and_clear_completed_updates(&*self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleChannelIdU64 { a: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect()
+	}
 }
 
 #[uniffi::export]

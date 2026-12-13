@@ -143,6 +143,11 @@ pub trait Listen: Send + Sync {
 	/// Notifies the listener that a block was added at the given height, with the transaction data
 	/// possibly filtered.
 	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32);
+	/// Notifies the listener that a block was added at the given height.
+	///
+	/// (rust-lightning provides a default for this method: an implementation which does not
+	/// need its own calls `listen_block_connected_default` with itself and its arguments.)
+	fn block_connected(&self, block: bitcoin::block::Block, height: u32);
 	/// Notifies the listener that one or more blocks were removed in anticipation of a reorg.
 	///
 	/// The provided [`BlockLocator`] identifies the new best block after disconnecting blocks in
@@ -178,6 +183,10 @@ impl lightning::chain::Listen for ListenAdapterRef {
 		let mut ret = self.0.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
 		ret
 	}
+	fn block_connected(&self, block: &bitcoin::block::Block, height: u32) {
+		let mut ret = self.0.inner.block_connected(Clone::clone(block), height);
+		ret
+	}
 	fn blocks_disconnected(&self, fork_point_block: lightning::chain::BlockLocator) {
 		let mut ret = self.0.inner.blocks_disconnected(std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(fork_point_block) }));
 		ret
@@ -188,10 +197,38 @@ impl lightning::chain::Listen for ListenAdapter {
 		let mut ret = self.inner.filtered_block_connected(Clone::clone(header), txdata.iter().map(|inner_val| crate::tuples::TupleU64Transaction { a: (*(&(inner_val).0)) as u64, b: Clone::clone((*(&(inner_val).1))), }).collect(), height);
 		ret
 	}
+	fn block_connected(&self, block: &bitcoin::block::Block, height: u32) {
+		let mut ret = self.inner.block_connected(Clone::clone(block), height);
+		ret
+	}
 	fn blocks_disconnected(&self, fork_point_block: lightning::chain::BlockLocator) {
 		let mut ret = self.inner.blocks_disconnected(std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(fork_point_block) }));
 		ret
 	}
+}
+
+/// rust-lightning's default implementation of `Listen::block_connected`, for implementations of Listen which
+/// do not need their own: it runs the native default against `this` (whatever other methods
+/// of the trait the default calls reach `this` as usual, while its own `block_connected` is not called).
+///
+/// Notifies the listener that a block was added at the given height.
+#[uniffi::export]
+pub fn listen_block_connected_default(this: std::sync::Arc<dyn Listen>, block: bitcoin::block::Block, height: u32) {
+	// Implements the native trait (and its supertraits) by forwarding everything but
+	// `block_connected` to `this`, leaving that one method to the native default
+	#[derive(Clone)]
+	struct DefaultOnly(ListenAdapter);
+	impl lightning::chain::Listen for DefaultOnly {
+		fn filtered_block_connected(&self, header: &bitcoin::block::Header, txdata: &[(usize, &bitcoin::transaction::Transaction)], height: u32) {
+			<ListenAdapter as lightning::chain::Listen>::filtered_block_connected(&self.0, header, txdata, height)
+		}
+		fn blocks_disconnected(&self, fork_point_block: lightning::chain::BlockLocator) {
+			<ListenAdapter as lightning::chain::Listen>::blocks_disconnected(&self.0, fork_point_block)
+		}
+	}
+	let mut default_only = DefaultOnly(ListenAdapter { inner: this });
+	let mut ret = <DefaultOnly as lightning::chain::Listen>::block_connected(&default_only, &block, height);
+	ret
 }
 
 /// The `Confirm` trait is used to notify LDK when relevant transactions have been confirmed on

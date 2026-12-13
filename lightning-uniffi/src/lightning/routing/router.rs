@@ -40,6 +40,13 @@ impl crate::lightning::routing::router::Router for DefaultRouter {
 			Err(e) => Err(crate::StrError::Str { msg: e.to_owned() }),
 		}
 	}
+	fn find_route_with_id(&self, payer: bitcoin::secp256k1::PublicKey, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, first_hops: Option<Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>>, inflight_htlcs: std::sync::Arc<crate::lightning::routing::router::InFlightHtlcs>, _payment_hash: lightning_types::payment::PaymentHash, _payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::StrError> {
+		let mut ret = lightning::routing::router::Router::find_route_with_id(&*self.inner, &payer, &*route_params.inner.read().unwrap(), first_hops.as_ref().map(|v| v.iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()).as_ref().map(|v| v.iter().collect::<Vec<_>>()).as_ref().map(|v| &v[..]), { let inner_lock = inflight_htlcs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, _payment_hash, _payment_id);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::routing::router::Route { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::StrError::Str { msg: e.to_owned() }),
+		}
+	}
 	fn create_blinded_payment_paths(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, first_hops: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, tlvs: std::sync::Arc<crate::lightning::blinded_path::payment::ReceiveTlvs>, amount_msats: Option<u64>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, crate::UnitError> {
 		let mut ret = lightning::routing::router::Router::create_blinded_payment_paths(&*self.inner, recipient, { let inner_lock = local_node_receive_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, first_hops.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), { let inner_lock = tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, amount_msats.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
@@ -66,6 +73,17 @@ pub trait Router: Send + Sync {
 	/// The `payee` and the payment's value are given in [`RouteParameters::payment_params`]
 	/// and [`RouteParameters::final_value_msat`], respectively.
 	fn find_route(&self, payer: bitcoin::secp256k1::PublicKey, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, first_hops: Option<Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>>, inflight_htlcs: std::sync::Arc<crate::lightning::routing::router::InFlightHtlcs>) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::StrError>;
+	/// Finds a [`Route`] for a payment between the given `payer` and a payee.
+	///
+	/// The `payee` and the payment's value are given in [`RouteParameters::payment_params`]
+	/// and [`RouteParameters::final_value_msat`], respectively.
+	///
+	/// Includes a [`PaymentHash`] and a [`PaymentId`] to be able to correlate the request with a specific
+	/// payment.
+	///
+	/// (rust-lightning provides a default for this method: an implementation which does not
+	/// need its own calls `router_find_route_with_id_default` with itself and its arguments.)
+	fn find_route_with_id(&self, payer: bitcoin::secp256k1::PublicKey, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, first_hops: Option<Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>>, inflight_htlcs: std::sync::Arc<crate::lightning::routing::router::InFlightHtlcs>, _payment_hash: lightning_types::payment::PaymentHash, _payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::StrError>;
 	/// Creates [`BlindedPaymentPath`]s for payment to the `recipient` node. The channels in `first_hops`
 	/// are assumed to be with the `recipient`'s peers. The payment secret and any constraints are
 	/// given in `tlvs`. The `local_node_receive_key` is required to authenticate the blinded payment paths.
@@ -107,12 +125,52 @@ impl lightning::routing::router::Router for RouterAdapterRef {
 			Err(crate::StrError::Str { msg }) => Err(crate::intern_static_str(msg)),
 		}
 	}
+	fn find_route_with_id(&self, payer: &bitcoin::secp256k1::PublicKey, route_params: &lightning::routing::router::RouteParameters, first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, inflight_htlcs: lightning::routing::router::InFlightHtlcs, _payment_hash: lightning_types::payment::PaymentHash, _payment_id: lightning::ln::channelmanager::PaymentId) -> Result<lightning::routing::router::Route, &'static str> {
+		let mut ret = self.0.inner.find_route_with_id(Clone::clone(payer), std::sync::Arc::new(crate::lightning::routing::router::RouteParameters { inner: std::sync::RwLock::new(Clone::clone(route_params)) }), first_hops.map(|slice_val| slice_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(Clone::clone((*inner_val))) })).collect()), std::sync::Arc::new(crate::lightning::routing::router::InFlightHtlcs { inner: std::sync::RwLock::new(inflight_htlcs) }), _payment_hash, _payment_id);
+		match ret {
+			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			Err(crate::StrError::Str { msg }) => Err(crate::intern_static_str(msg)),
+		}
+	}
 	fn create_blinded_payment_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: lightning::sign::ReceiveAuthKey, first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, tlvs: lightning::blinded_path::payment::ReceiveTlvs, amount_msats: Option<u64>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
 		let mut ret = self.0.inner.create_blinded_payment_paths(recipient, std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(local_node_receive_key) }), first_hops.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(inner_ret) })).collect(), std::sync::Arc::new(crate::lightning::blinded_path::payment::ReceiveTlvs { inner: std::sync::RwLock::new(tlvs) }), amount_msats.map(|inner_ret| inner_ret));
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
+	}
+}
+
+/// rust-lightning's default implementation of `Router::find_route_with_id`, for implementations of Router which
+/// do not need their own: it runs the native default against `this` (whatever other methods
+/// of the trait the default calls reach `this` as usual, while its own `find_route_with_id` is not called).
+///
+/// Finds a [`Route`] for a payment between the given `payer` and a payee.
+///
+/// The `payee` and the payment's value are given in [`RouteParameters::payment_params`]
+/// and [`RouteParameters::final_value_msat`], respectively.
+///
+/// Includes a [`PaymentHash`] and a [`PaymentId`] to be able to correlate the request with a specific
+/// payment.
+#[uniffi::export]
+pub fn router_find_route_with_id_default(this: std::sync::Arc<dyn Router>, payer: bitcoin::secp256k1::PublicKey, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, first_hops: Option<Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>>, inflight_htlcs: std::sync::Arc<crate::lightning::routing::router::InFlightHtlcs>, _payment_hash: lightning_types::payment::PaymentHash, _payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::StrError> {
+	// Implements the native trait (and its supertraits) by forwarding everything but
+	// `find_route_with_id` to `this`, leaving that one method to the native default
+	#[derive(Clone)]
+	struct DefaultOnly(RouterAdapter);
+	impl lightning::routing::router::Router for DefaultOnly {
+		fn find_route(&self, payer: &bitcoin::secp256k1::PublicKey, route_params: &lightning::routing::router::RouteParameters, first_hops: Option<&[&lightning::ln::channel_state::ChannelDetails]>, inflight_htlcs: lightning::routing::router::InFlightHtlcs) -> Result<lightning::routing::router::Route, &'static str> {
+			<RouterAdapter as lightning::routing::router::Router>::find_route(&self.0, payer, route_params, first_hops, inflight_htlcs)
+		}
+		fn create_blinded_payment_paths<T: bitcoin::secp256k1::Signing + bitcoin::secp256k1::Verification>(&self, recipient: bitcoin::secp256k1::PublicKey, local_node_receive_key: lightning::sign::ReceiveAuthKey, first_hops: Vec<lightning::ln::channel_state::ChannelDetails>, tlvs: lightning::blinded_path::payment::ReceiveTlvs, amount_msats: Option<u64>, secp_ctx: &bitcoin::secp256k1::Secp256k1<T>) -> Result<Vec<lightning::blinded_path::payment::BlindedPaymentPath>, ()> {
+			<RouterAdapter as lightning::routing::router::Router>::create_blinded_payment_paths(&self.0, recipient, local_node_receive_key, first_hops, tlvs, amount_msats, secp_ctx)
+		}
+	}
+	let mut default_only = DefaultOnly(RouterAdapter { inner: this });
+	let mut ret = <DefaultOnly as lightning::routing::router::Router>::find_route_with_id(&default_only, &payer, &*route_params.inner.read().unwrap(), first_hops.as_ref().map(|v| v.iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()).as_ref().map(|v| v.iter().collect::<Vec<_>>()).as_ref().map(|v| &v[..]), { let inner_lock = inflight_htlcs.inner.read().unwrap(); Clone::clone(&*inner_lock) }, _payment_hash, _payment_id);
+	match ret {
+		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::routing::router::Route { inner: std::sync::RwLock::new(res) })),
+		Err(e) => Err(crate::StrError::Str { msg: e.to_owned() }),
 	}
 }
 

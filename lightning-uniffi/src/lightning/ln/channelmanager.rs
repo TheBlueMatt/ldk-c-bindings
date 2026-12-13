@@ -2455,6 +2455,10 @@ impl crate::lightning::chain::Listen for ChannelManager {
 		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
 		ret
 	}
+	fn block_connected(&self, block: bitcoin::block::Block, height: u32) {
+		let mut ret = lightning::chain::Listen::block_connected(&*self.inner, &block, height);
+		ret
+	}
 	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BlockLocator>) {
 		let mut ret = lightning::chain::Listen::blocks_disconnected(&*self.inner, { let inner_lock = fork_point_block.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret

@@ -32,6 +32,9 @@ pub trait OffersMessageHandler: Send + Sync {
 	///
 	/// Typically, this is used for messages initiating a payment flow rather than in response to
 	/// another message. The latter should use the return value of [`Self::handle_message`].
+	///
+	/// (rust-lightning provides a default for this method: an implementation which does not
+	/// need its own calls `offers_message_handler_release_pending_messages_default` with itself and its arguments.)
 	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions>;
 }
 
@@ -65,6 +68,30 @@ impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHan
 		let mut ret = self.0.inner.release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
+}
+
+/// rust-lightning's default implementation of `OffersMessageHandler::release_pending_messages`, for implementations of OffersMessageHandler which
+/// do not need their own: it runs the native default against `this` (whatever other methods
+/// of the trait the default calls reach `this` as usual, while its own `release_pending_messages` is not called).
+///
+/// Releases any [`OffersMessage`]s that need to be sent.
+///
+/// Typically, this is used for messages initiating a payment flow rather than in response to
+/// another message. The latter should use the return value of [`Self::handle_message`].
+#[uniffi::export]
+pub fn offers_message_handler_release_pending_messages_default(this: std::sync::Arc<dyn OffersMessageHandler>) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions> {
+	// Implements the native trait (and its supertraits) by forwarding everything but
+	// `release_pending_messages` to `this`, leaving that one method to the native default
+	#[derive(Clone)]
+	struct DefaultOnly(OffersMessageHandlerAdapter);
+	impl lightning::onion_message::offers::OffersMessageHandler for DefaultOnly {
+		fn handle_message(&self, message: lightning::onion_message::offers::OffersMessage, context: Option<lightning::blinded_path::message::OffersContext>, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::ResponseInstruction)> {
+			<OffersMessageHandlerAdapter as lightning::onion_message::offers::OffersMessageHandler>::handle_message(&self.0, message, context, responder)
+		}
+	}
+	let mut default_only = DefaultOnly(OffersMessageHandlerAdapter { inner: this });
+	let mut ret = <DefaultOnly as lightning::onion_message::offers::OffersMessageHandler>::release_pending_messages(&default_only);
+	ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOffersMessageMessageSendInstructions { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 }
 
 /// Possible BOLT 12 Offers messages sent and received via an [`OnionMessage`].

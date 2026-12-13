@@ -1,6 +1,6 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (58 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (53 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations.
@@ -15,12 +15,10 @@ the methods returning them (only those of their methods which could not be are l
 ## `lightning::chain`
 
 - `BlockLocator.previous_blocks`: field type `[Option<BlockHash>; ANTI_REORG_DELAY as usize * 2]` has no mapping
-- `Listen::block_connected`: is a provided method which stays hidden: implementations (foreign ones included) use the native default
 
 ## `lightning::chain::chainmonitor`
 
 - `ChainMonitor::process_pending_events_async`: is `async` (or `unsafe`, `extern` or variadic)
-- `Persist::get_and_clear_completed_updates`: is a provided method which stays hidden: implementations (foreign ones included) use the native default
 
 ## `lightning::chain::channelmonitor`
 
@@ -62,8 +60,6 @@ the methods returning them (only those of their methods which could not be are l
 
 ## `lightning::onion_message::dns_resolution`
 
-- `DNSResolverMessageHandler::provided_node_features`: is a provided method which stays hidden: implementations (foreign ones included) use the native default
-- `DNSResolverMessageHandler::release_pending_messages`: is a provided method which stays hidden: implementations (foreign ones included) use the native default
 - `DNSSECProof.name`: field type `Name` has no mapping
 - `DNSSECQuery.0`: field type `Name` has no mapping
 
@@ -79,7 +75,6 @@ the methods returning them (only those of their methods which could not be are l
 - `OneHopBlindedPathCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `PrivateHopCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `PublicHopCandidate`: it borrows from another object through its field `info: DirectedChannelInfo<'a>`, which is neither a plain reference nor a lock guard
-- `Router::find_route_with_id`: is a provided method which stays hidden: implementations (foreign ones included) use the native default
 - `ScorerAccountingForInFlightHtlcs`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover
 - `find_route`: its generic parameters `L: Logger, GL: Logger, S: ScoreLookUp` cannot be resolved
 

@@ -48,6 +48,9 @@ pub trait AsyncPaymentsMessageHandler: Send + Sync {
 	///
 	/// Typically, this is used for messages initiating an async payment flow rather than in response
 	/// to another message.
+	///
+	/// (rust-lightning provides a default for this method: an implementation which does not
+	/// need its own calls `async_payments_message_handler_release_pending_messages_default` with itself and its arguments.)
 	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions>;
 }
 
@@ -101,6 +104,45 @@ impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for A
 		let mut ret = self.0.inner.release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
 	}
+}
+
+/// rust-lightning's default implementation of `AsyncPaymentsMessageHandler::release_pending_messages`, for implementations of AsyncPaymentsMessageHandler which
+/// do not need their own: it runs the native default against `this` (whatever other methods
+/// of the trait the default calls reach `this` as usual, while its own `release_pending_messages` is not called).
+///
+/// Release any [`AsyncPaymentsMessage`]s that need to be sent.
+///
+/// Typically, this is used for messages initiating an async payment flow rather than in response
+/// to another message.
+#[uniffi::export]
+pub fn async_payments_message_handler_release_pending_messages_default(this: std::sync::Arc<dyn AsyncPaymentsMessageHandler>) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions> {
+	// Implements the native trait (and its supertraits) by forwarding everything but
+	// `release_pending_messages` to `this`, leaving that one method to the native default
+	#[derive(Clone)]
+	struct DefaultOnly(AsyncPaymentsMessageHandlerAdapter);
+	impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for DefaultOnly {
+		fn handle_offer_paths_request(&self, message: lightning::onion_message::async_payments::OfferPathsRequest, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::OfferPaths, lightning::onion_message::messenger::ResponseInstruction)> {
+			<AsyncPaymentsMessageHandlerAdapter as lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>::handle_offer_paths_request(&self.0, message, context, responder)
+		}
+		fn handle_offer_paths(&self, message: lightning::onion_message::async_payments::OfferPaths, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ServeStaticInvoice, lightning::onion_message::messenger::ResponseInstruction)> {
+			<AsyncPaymentsMessageHandlerAdapter as lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>::handle_offer_paths(&self.0, message, context, responder)
+		}
+		fn handle_serve_static_invoice(&self, message: lightning::onion_message::async_payments::ServeStaticInvoice, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) {
+			<AsyncPaymentsMessageHandlerAdapter as lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>::handle_serve_static_invoice(&self.0, message, context, responder)
+		}
+		fn handle_static_invoice_persisted(&self, message: lightning::onion_message::async_payments::StaticInvoicePersisted, context: lightning::blinded_path::message::AsyncPaymentsContext) {
+			<AsyncPaymentsMessageHandlerAdapter as lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>::handle_static_invoice_persisted(&self.0, message, context)
+		}
+		fn handle_held_htlc_available(&self, message: lightning::onion_message::async_payments::HeldHtlcAvailable, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ReleaseHeldHtlc, lightning::onion_message::messenger::ResponseInstruction)> {
+			<AsyncPaymentsMessageHandlerAdapter as lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>::handle_held_htlc_available(&self.0, message, context, responder)
+		}
+		fn handle_release_held_htlc(&self, message: lightning::onion_message::async_payments::ReleaseHeldHtlc, context: lightning::blinded_path::message::AsyncPaymentsContext) {
+			<AsyncPaymentsMessageHandlerAdapter as lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>::handle_release_held_htlc(&self.0, message, context)
+		}
+	}
+	let mut default_only = DefaultOnly(AsyncPaymentsMessageHandlerAdapter { inner: this });
+	let mut ret = <DefaultOnly as lightning::onion_message::async_payments::AsyncPaymentsMessageHandler>::release_pending_messages(&default_only);
+	ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions { a: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 }
 
 /// Possible async payment messages sent and received via an [`OnionMessage`].

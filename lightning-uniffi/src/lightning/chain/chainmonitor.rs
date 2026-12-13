@@ -124,6 +124,16 @@ pub trait Persist: Send + Sync {
 	/// restart, this method must in that case be idempotent, ensuring it can handle scenarios where
 	/// the monitor already exists in the archive.
 	fn archive_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName);
+	/// Fetches the set of [`ChannelMonitorUpdate`]s, previously persisted with
+	/// [`Self::update_persisted_channel`], which have completed.
+	///
+	/// Returning an update here is equivalent to calling
+	/// [`ChainMonitor::channel_monitor_updated`]. Because of this, this method is defaulted and
+	/// hidden in the docs.
+	///
+	/// (rust-lightning provides a default for this method: an implementation which does not
+	/// need its own calls `persist_get_and_clear_completed_updates_default` with itself and its arguments.)
+	fn get_and_clear_completed_updates(&self) -> Vec<crate::tuples::TupleChannelIdU64>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of Persist,
@@ -160,6 +170,10 @@ impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::Ecds
 		let mut ret = self.0.inner.archive_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name));
 		ret
 	}
+	fn get_and_clear_completed_updates(&self) -> Vec<(lightning::ln::types::ChannelId, u64)> {
+		let mut ret = self.0.inner.get_and_clear_completed_updates();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.b) }).collect()
+	}
 }
 impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for PersistAdapter {
 	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
@@ -174,6 +188,42 @@ impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::Ecds
 		let mut ret = self.inner.archive_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name));
 		ret
 	}
+	fn get_and_clear_completed_updates(&self) -> Vec<(lightning::ln::types::ChannelId, u64)> {
+		let mut ret = self.inner.get_and_clear_completed_updates();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.b) }).collect()
+	}
+}
+
+/// rust-lightning's default implementation of `Persist::get_and_clear_completed_updates`, for implementations of Persist which
+/// do not need their own: it runs the native default against `this` (whatever other methods
+/// of the trait the default calls reach `this` as usual, while its own `get_and_clear_completed_updates` is not called).
+///
+/// Fetches the set of [`ChannelMonitorUpdate`]s, previously persisted with
+/// [`Self::update_persisted_channel`], which have completed.
+///
+/// Returning an update here is equivalent to calling
+/// [`ChainMonitor::channel_monitor_updated`]. Because of this, this method is defaulted and
+/// hidden in the docs.
+#[uniffi::export]
+pub fn persist_get_and_clear_completed_updates_default(this: std::sync::Arc<dyn Persist>) -> Vec<crate::tuples::TupleChannelIdU64> {
+	// Implements the native trait (and its supertraits) by forwarding everything but
+	// `get_and_clear_completed_updates` to `this`, leaving that one method to the native default
+	#[derive(Clone)]
+	struct DefaultOnly(PersistAdapter);
+	impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for DefaultOnly {
+		fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
+			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::persist_new_channel(&self.0, monitor_name, monitor)
+		}
+		fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
+			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::update_persisted_channel(&self.0, monitor_name, monitor_update, monitor)
+		}
+		fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
+			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::archive_persisted_channel(&self.0, monitor_name)
+		}
+	}
+	let mut default_only = DefaultOnly(PersistAdapter { inner: this });
+	let mut ret = <DefaultOnly as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::get_and_clear_completed_updates(&default_only);
+	ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleChannelIdU64 { a: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect()
 }
 
 /// An implementation of [`chain::Watch`] for monitoring channels.
@@ -443,6 +493,10 @@ impl crate::lightning::ln::msgs::SendOnlyMessageHandler for ChainMonitor {
 impl crate::lightning::chain::Listen for ChainMonitor {
 	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
 		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
+		ret
+	}
+	fn block_connected(&self, block: bitcoin::block::Block, height: u32) {
+		let mut ret = lightning::chain::Listen::block_connected(&*self.inner, &block, height);
 		ret
 	}
 	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BlockLocator>) {

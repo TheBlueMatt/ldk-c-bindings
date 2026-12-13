@@ -103,11 +103,29 @@ pub struct TupleChannelIdPublicKey {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
+pub struct TupleChannelIdU64 {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
+	/// The tuple's second element
+	pub b: u64,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
 pub struct TupleChannelIdVecU64 {
 	/// The tuple's first element
 	pub a: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
 	/// The tuple's second element
 	pub b: Vec<u64>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleDNSResolverMessageMessageSendInstructions {
+	/// The tuple's first element
+	pub a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage,
+	/// The tuple's second element
+	pub b: crate::lightning::onion_message::messenger::MessageSendInstructions,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)

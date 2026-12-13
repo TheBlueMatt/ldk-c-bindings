@@ -133,6 +133,14 @@ uniffi::custom_type!(Header, Vec<u8>, {
 	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
 });
 
+/// A bitcoin block, passed across the FFI in its consensus encoding.
+pub use bitcoin::block::Block;
+uniffi::custom_type!(Block, Vec<u8>, {
+	remote,
+	lower: |block| bitcoin::consensus::encode::serialize(&block),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+});
+
 /// A partially-signed bitcoin transaction, passed across the FFI in its PSBT (BIP 174) binary
 /// encoding.
 pub use bitcoin::psbt::Psbt;

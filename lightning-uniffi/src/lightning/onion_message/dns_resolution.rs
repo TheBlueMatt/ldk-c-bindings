@@ -38,6 +38,18 @@ pub trait DNSResolverMessageHandler: Send + Sync {
 	///
 	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
 	fn handle_dnssec_proof(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>);
+	/// Gets the node feature flags which this handler itself supports. Useful for setting the
+	/// `dns_resolver` flag if this handler supports returning [`DNSSECProof`] messages in response
+	/// to [`DNSSECQuery`] messages.
+	///
+	/// (rust-lightning provides a default for this method: an implementation which does not
+	/// need its own calls `dns_resolver_message_handler_provided_node_features_default` with itself and its arguments.)
+	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures>;
+	/// Release any [`DNSResolverMessage`]s that need to be sent.
+	///
+	/// (rust-lightning provides a default for this method: an implementation which does not
+	/// need its own calls `dns_resolver_message_handler_release_pending_messages_default` with itself and its arguments.)
+	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions>;
 }
 
 /// A holder for a (possibly foreign-language) implementation of DNSResolverMessageHandler,
@@ -70,6 +82,70 @@ impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DNS
 		let mut ret = self.0.inner.handle_dnssec_proof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(message) }), std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(context) }));
 		ret
 	}
+	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
+		let mut ret = self.0.inner.provided_node_features();
+		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
+	}
+	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+		let mut ret = self.0.inner.release_pending_messages();
+		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
+	}
+}
+
+/// rust-lightning's default implementation of `DNSResolverMessageHandler::provided_node_features`, for implementations of DNSResolverMessageHandler which
+/// do not need their own: it runs the native default against `this` (whatever other methods
+/// of the trait the default calls reach `this` as usual, while its own `provided_node_features` is not called).
+///
+/// Gets the node feature flags which this handler itself supports. Useful for setting the
+/// `dns_resolver` flag if this handler supports returning [`DNSSECProof`] messages in response
+/// to [`DNSSECQuery`] messages.
+#[uniffi::export]
+pub fn dns_resolver_message_handler_provided_node_features_default(this: std::sync::Arc<dyn DNSResolverMessageHandler>) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+	// Implements the native trait (and its supertraits) by forwarding everything but
+	// `provided_node_features` to `this`, leaving that one method to the native default
+	#[derive(Clone)]
+	struct DefaultOnly(DNSResolverMessageHandlerAdapter);
+	impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DefaultOnly {
+		fn handle_dnssec_query(&self, message: lightning::onion_message::dns_resolution::DNSSECQuery, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::ResponseInstruction)> {
+			<DNSResolverMessageHandlerAdapter as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::handle_dnssec_query(&self.0, message, responder)
+		}
+		fn handle_dnssec_proof(&self, message: lightning::onion_message::dns_resolution::DNSSECProof, context: lightning::blinded_path::message::DNSResolverContext) {
+			<DNSResolverMessageHandlerAdapter as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::handle_dnssec_proof(&self.0, message, context)
+		}
+		fn release_pending_messages(&self) -> Vec<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+			<DNSResolverMessageHandlerAdapter as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::release_pending_messages(&self.0)
+		}
+	}
+	let mut default_only = DefaultOnly(DNSResolverMessageHandlerAdapter { inner: this });
+	let mut ret = <DefaultOnly as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::provided_node_features(&default_only);
+	std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+}
+
+/// rust-lightning's default implementation of `DNSResolverMessageHandler::release_pending_messages`, for implementations of DNSResolverMessageHandler which
+/// do not need their own: it runs the native default against `this` (whatever other methods
+/// of the trait the default calls reach `this` as usual, while its own `release_pending_messages` is not called).
+///
+/// Release any [`DNSResolverMessage`]s that need to be sent.
+#[uniffi::export]
+pub fn dns_resolver_message_handler_release_pending_messages_default(this: std::sync::Arc<dyn DNSResolverMessageHandler>) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions> {
+	// Implements the native trait (and its supertraits) by forwarding everything but
+	// `release_pending_messages` to `this`, leaving that one method to the native default
+	#[derive(Clone)]
+	struct DefaultOnly(DNSResolverMessageHandlerAdapter);
+	impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DefaultOnly {
+		fn handle_dnssec_query(&self, message: lightning::onion_message::dns_resolution::DNSSECQuery, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::ResponseInstruction)> {
+			<DNSResolverMessageHandlerAdapter as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::handle_dnssec_query(&self.0, message, responder)
+		}
+		fn handle_dnssec_proof(&self, message: lightning::onion_message::dns_resolution::DNSSECProof, context: lightning::blinded_path::message::DNSResolverContext) {
+			<DNSResolverMessageHandlerAdapter as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::handle_dnssec_proof(&self.0, message, context)
+		}
+		fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
+			<DNSResolverMessageHandlerAdapter as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::provided_node_features(&self.0)
+		}
+	}
+	let mut default_only = DefaultOnly(DNSResolverMessageHandlerAdapter { inner: this });
+	let mut ret = <DefaultOnly as lightning::onion_message::dns_resolution::DNSResolverMessageHandler>::release_pending_messages(&default_only);
+	ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleDNSResolverMessageMessageSendInstructions { a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 }
 
 /// An enum containing the possible onion messages which are used uses to request and receive
