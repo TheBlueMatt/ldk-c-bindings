@@ -367,6 +367,37 @@ pub struct ViewInfo {
 	/// The path of the mapped object whose methods produce the guard, and which the guard
 	/// borrows from
 	pub parent: String,
+	/// Whether the view stands for a plain reference to a generic struct (without lifetime
+	/// parameters, and not mapped as an object in its own right) which methods of the parent
+	/// hand out - eg LiquidityManagerSync::lsps2_client_handler's `Option<&LSPS2ClientHandler<ES,
+	/// KVStoreSyncWrapper<KS>>>` - rather than for a struct with a lifetime parameter: the
+	/// "guard" the view holds is then that reference itself.
+	pub by_ref: bool,
+	/// For a guard with type parameters (eg LSPS2ServiceHandlerSync<'a, CM, K, T>) or a
+	/// generic struct handed out by reference (see `by_ref`): the native types which the
+	/// methods producing it instantiate its type parameters with, in order, with the
+	/// parent's own parameter substitutions applied. Empty for guards generic over their
+	/// lifetime alone.
+	pub type_args: Vec<String>,
+	/// The substitutions of those type parameters, where the producers instantiate them with
+	/// one of the parent's own parameters. Parameters instantiated with some other type built
+	/// from them (eg `KVStoreSyncWrapper<KS>`) are None: they are part of the native type, but
+	/// arguments of such a type are not mappable.
+	pub type_substs: Vec<Option<ParamSubst>>,
+}
+
+impl ViewInfo {
+	/// The native type the view of the struct at `path` holds a value of, borrowing for the
+	/// given lifetime
+	fn guard_ty(&self, path: &str, lifetime: &str) -> String {
+		if self.by_ref {
+			format!("&{} {}<{}>", lifetime, path, self.type_args.join(", "))
+		} else if self.type_args.is_empty() {
+			format!("{}<{}>", path, lifetime)
+		} else {
+			format!("{}<{}, {}>", path, lifetime, self.type_args.join(", "))
+		}
+	}
 }
 
 /// A trait mapped as a uniffi callback interface (see UniffiTypes::traits)
@@ -2539,7 +2570,7 @@ fn ty_named_lifetimes(ty: &syn::Type) -> HashSet<String> {
 /// ViewKind): returns whether some field is a lock guard (true) or all its lifetime-carrying
 /// fields are plain references (false), or why it is neither.
 fn classify_guard_fields(s: &syn::ItemStruct, resolver: &ImportResolver) -> Result<bool, String> {
-	if s.generics.params.len() != 1 {
+	if s.generics.params.iter().filter(|param| matches!(param, syn::GenericParam::Lifetime(_))).count() != 1 {
 		return Err("it has several lifetime parameters".to_owned());
 	}
 	let mut holds_lock = false;
@@ -2596,6 +2627,88 @@ fn collect_ty_paths(ty: &syn::Type, resolver: &ImportResolver, is_candidate: &dy
 		},
 		_ => {},
 	}
+}
+
+/// Prints a native type with full paths (valid in any module of the generated crate), with
+/// the given generic parameters substituted (eg `KVStoreSyncWrapper<KS>` as
+/// `lightning::util::persist::KVStoreSyncWrapper<crate::..::KVStoreSyncAdapter>`). Only handles
+/// (possibly generic) path types.
+fn substituted_native_ty(ty: &syn::Type, resolver: &ImportResolver, param_substs: &HashMap<String, ParamSubst>) -> Option<String> {
+	let p = if let syn::Type::Path(p) = ty { p } else { return None; };
+	if p.qself.is_some() { return None; }
+	if let Some(ident) = p.path.get_ident() {
+		if let Some(subst) = param_substs.get(&format!("{}", ident)) { return Some(subst.native_ty()); }
+	}
+	let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+	match &p.path.segments.last()?.arguments {
+		syn::PathArguments::None => Some(resolved),
+		syn::PathArguments::AngleBracketed(args) => {
+			let mut native_args = Vec::new();
+			for arg in args.args.iter() {
+				match arg {
+					syn::GenericArgument::Type(arg_ty) => native_args.push(substituted_native_ty(arg_ty, resolver, param_substs)?),
+					_ => return None,
+				}
+			}
+			Some(format!("{}<{}>", resolved, native_args.join(", ")))
+		},
+		syn::PathArguments::Parenthesized(_) => None,
+	}
+}
+
+/// Finds where the given type names the struct at guard_path, returning the path naming it
+/// (with its generic arguments) and whether it is named behind a shared reference (`&Struct<..>`).
+fn find_guard_use<'t>(ty: &'t syn::Type, resolver: &ImportResolver, guard_path: &str) -> Option<(&'t syn::Path, bool)> {
+	match ty {
+		syn::Type::Path(p) if p.qself.is_none() => {
+			if resolver.maybe_resolve_path(&p.path, None).as_deref() == Some(guard_path) {
+				return Some((&p.path, false));
+			}
+			for seg in p.path.segments.iter() {
+				if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+					for arg in args.args.iter() {
+						if let syn::GenericArgument::Type(t) = arg {
+							if let Some(found) = find_guard_use(t, resolver, guard_path) { return Some(found); }
+						}
+					}
+				}
+			}
+			None
+		},
+		syn::Type::Reference(r) => match find_guard_use(&r.elem, resolver, guard_path) {
+			Some((path, false)) if r.mutability.is_none() && matches!(&*r.elem, syn::Type::Path(_)) => Some((path, true)),
+			other => other,
+		},
+		syn::Type::Paren(p) => find_guard_use(&p.elem, resolver, guard_path),
+		syn::Type::Group(g) => find_guard_use(&g.elem, resolver, guard_path),
+		syn::Type::Tuple(t) => t.elems.iter().find_map(|elem| find_guard_use(elem, resolver, guard_path)),
+		_ => None,
+	}
+}
+
+/// Maps the type parameters of an inherent impl block on a view of a generic struct (see
+/// ViewInfo::type_args) to the view's substitutions: the impl's self type must name each of
+/// the struct's type parameters as one of the impl's own (ie the impl is not written against
+/// a specialization). Parameters the view's producers instantiate with a type which is not a
+/// substitution of its own (see ViewInfo::type_substs) are left out, so that arguments of such
+/// a type are not mapped.
+fn view_impl_substs(i: &syn::ItemImpl, view: &ViewInfo) -> Option<HashMap<String, ParamSubst>> {
+	let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { return None; };
+	let type_args: Vec<&syn::Type> = match &self_p.path.segments.last()?.arguments {
+		syn::PathArguments::AngleBracketed(args) => args.args.iter()
+			.filter_map(|arg| if let syn::GenericArgument::Type(ty) = arg { Some(ty) } else { None }).collect(),
+		_ => return None,
+	};
+	if type_args.len() != view.type_substs.len() { return None; }
+	let mut res = HashMap::new();
+	for (arg, subst) in type_args.iter().zip(view.type_substs.iter()) {
+		let ident = if let syn::Type::Path(arg_p) = arg { arg_p.path.get_ident()? } else { return None; };
+		if !i.generics.params.iter().any(|param| if let syn::GenericParam::Type(tp) = param { tp.ident == *ident } else { false }) {
+			return None;
+		}
+		if let Some(subst) = subst { res.insert(format!("{}", ident), subst.clone()); }
+	}
+	Some(res)
 }
 
 /// Checks whether an inherent impl block is written against a specialization of its (generic)
@@ -2682,22 +2795,48 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 	let skip_view = |path: &str, reason: String| {
 		VIEW_SKIPS.with(|skips| { skips.borrow_mut().insert(path.to_owned(), reason); });
 	};
-	// The structs which are guards by their shape, and whether they hold a lock
+	// The structs which are guards by their shape, and whether they hold a lock. Besides the
+	// structs generic over a lifetime alone, these are structs which have type parameters as
+	// well (eg LSPS2ServiceHandlerSync<'a, CM, K, T>), and generic structs without a lifetime
+	// which are not mapped in their own right (eg LSPS2ClientHandler<ES, K>, whose `K: KVStore`
+	// does not resolve): a method handing out a reference to one of the latter hands out a
+	// guard all the same, the reference itself (see ViewInfo::by_ref). Either is exported at
+	// the one instantiation its producers return (see ViewInfo::type_args).
 	let mut candidates: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
+	let mut generic_candidates: HashMap<String, usize> = HashMap::new();
+	let mut by_ref_candidates: HashSet<String> = HashSet::new();
+	let mut methodless: HashSet<String> = HashSet::new();
 	for (module, astmod) in ast_storage.modules.iter() {
 		let orig_crate = module.splitn(2, "::").next().unwrap();
 		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
 		for item in astmod.items.iter() {
 			let s = if let syn::Item::Struct(s) = item { s } else { continue; };
 			let path = format!("{}::{}", module, s.ident);
-			if !uniffi.lifetime_structs.contains(&path) { continue; }
-			// (Lifetime-bound structs with a Display impl are returned as their string form
-			// instead, see FieldConv::DisplayStr)
-			if uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false) { continue; }
-			let holds_lock = match classify_guard_fields(s, &resolver) {
-				Ok(holds_lock) => holds_lock,
-				Err(reason) => { skip_view(&path, reason); continue; },
+			if s.generics.params.iter().any(|param| matches!(param, syn::GenericParam::Const(_))) { continue; }
+			let type_params = s.generics.params.iter().filter(|param| matches!(param, syn::GenericParam::Type(_))).count();
+			let by_ref = !s.generics.params.iter().any(|param| matches!(param, syn::GenericParam::Lifetime(_)));
+			if type_params == 0 {
+				if !uniffi.lifetime_structs.contains(&path) { continue; }
+				// (Lifetime-bound structs with a Display impl are returned as their string form
+				// instead, see FieldConv::DisplayStr)
+				if uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false) { continue; }
+			} else {
+				if !matches!(s.vis, syn::Visibility::Public(_)) || export_status(&s.attrs) != ExportStatus::Export { continue; }
+				// (Generic structs mapped as objects, per instantiation or through their
+				// aliases are returned as those)
+				if by_ref && (uniffi.objects.contains_key(&path) || uniffi.instantiations.contains_key(&path) ||
+						crate_types.reverse_alias_map.contains_key(&path)) {
+					continue;
+				}
+			}
+			let holds_lock = if by_ref { false } else {
+				match classify_guard_fields(s, &resolver) {
+					Ok(holds_lock) => holds_lock,
+					Err(reason) => { skip_view(&path, reason); continue; },
+				}
 			};
+			if type_params != 0 { generic_candidates.insert(path.clone(), type_params); }
+			if by_ref { by_ref_candidates.insert(path.clone()); }
 			// A view lends its guard out as `&self` only, so a struct without any `&self` method
 			// (eg a builder, whose methods all mutate or consume it) has nothing to offer as one
 			let has_ref_method = astmod.items.iter().any(|it| if let syn::Item::Impl(i) = it {
@@ -2710,8 +2849,14 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 				} else { false })
 			} else { false });
 			if !has_ref_method {
-				skip_view(&path, "it borrows from another object, and has no `&self` methods for a view of it to offer".to_owned());
-				continue;
+				// (A generic struct is only a guard at all if some method hands out a
+				// reference to it, which is found out below)
+				if by_ref {
+					methodless.insert(path.clone());
+				} else {
+					skip_view(&path, "it borrows from another object, and has no `&self` methods for a view of it to offer".to_owned());
+					continue;
+				}
 			}
 			candidates.insert(path, holds_lock);
 		}
@@ -2733,6 +2878,12 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			collect_ty_paths(ret_ty, &resolver, &|path| candidates.contains_key(path), &mut found);
 			found.dedup();
 			for guard_path in found {
+				// (Only a method handing out a reference to a struct without a lifetime of its
+				// own makes that struct a guard)
+				if by_ref_candidates.contains(&guard_path) &&
+						!matches!(find_guard_use(ret_ty, &resolver, &guard_path), Some((_, true))) {
+					continue;
+				}
 				producers.entry(guard_path).or_insert_with(Vec::new).push((parent, *module, m, param_substs));
 			}
 		}
@@ -2740,13 +2891,20 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 
 	for (guard_path, holds_lock) in candidates.iter() {
 		let guard_ident = path_ident(guard_path);
+		let by_ref = by_ref_candidates.contains(guard_path);
 		let guard_producers = match producers.get(guard_path) {
 			Some(guard_producers) => guard_producers,
 			None => {
-				skip_view(guard_path, "it borrows from another object, and no method of a mapped object returns it".to_owned());
+				if !by_ref {
+					skip_view(guard_path, "it borrows from another object, and no method of a mapped object returns it".to_owned());
+				}
 				continue;
 			},
 		};
+		if methodless.contains(guard_path) {
+			skip_view(guard_path, format!("`{}` hands out references to it, and it has no `&self` methods for a view of it to offer", path_ident(guard_producers[0].0)));
+			continue;
+		}
 		let parent = guard_producers[0].0;
 		let parent_ident = path_ident(parent);
 		if guard_producers.iter().any(|(other, _, _, _)| *other != parent) {
@@ -2797,11 +2955,81 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			}
 			ViewKind::Borrow
 		};
-		if !uniffi.claimed_type_idents.insert(guard_ident.to_owned()) {
+		// A generic guard is exported at the instantiation its producers return, which the
+		// native type of the guard the view holds is spelled with
+		let mut type_args: Option<(Vec<String>, Vec<Option<ParamSubst>>)> = None;
+		let mut instantiation_skip = None;
+		if let Some(type_params) = generic_candidates.get(guard_path) {
+			for (_, module, m, param_substs) in guard_producers.iter() {
+				let orig_crate = module.splitn(2, "::").next().unwrap();
+				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
+				let ret_ty = if let syn::ReturnType::Type(_, ty) = &m.sig.output { &**ty } else { continue; };
+				let use_path = match find_guard_use(ret_ty, &resolver, guard_path) {
+					Some((use_path, _)) => use_path,
+					None => continue,
+				};
+				let use_args: Vec<&syn::Type> = match &use_path.segments.last().unwrap().arguments {
+					syn::PathArguments::AngleBracketed(args) => args.args.iter()
+						.filter_map(|arg| if let syn::GenericArgument::Type(ty) = arg { Some(ty) } else { None }).collect(),
+					_ => Vec::new(),
+				};
+				let mut native_args = Vec::new();
+				let mut substs = Vec::new();
+				for arg in use_args.iter() {
+					let param_subst = if let syn::Type::Path(arg_p) = arg {
+						arg_p.path.get_ident().and_then(|ident| param_substs.get(&format!("{}", ident)))
+					} else { None };
+					match param_subst {
+						Some(subst) => {
+							native_args.push(subst.native_ty());
+							substs.push(Some(subst.clone()));
+						},
+						None => match substituted_native_ty(arg, &resolver, param_substs) {
+							Some(native) => {
+								native_args.push(native);
+								substs.push(None);
+							},
+							None => {
+								instantiation_skip = Some(format!("`{}::{}` returns it with the type argument `{}`, which cannot be spelled with the types `{}` is mapped with", parent_ident, m.sig.ident, src_str(*arg), parent_ident));
+								break;
+							},
+						},
+					}
+				}
+				if instantiation_skip.is_some() { break; }
+				if native_args.len() != *type_params {
+					instantiation_skip = Some(format!("`{}::{}` does not spell out its type arguments", parent_ident, m.sig.ident));
+					break;
+				}
+				match &type_args {
+					Some((existing, _)) if *existing != native_args => {
+						instantiation_skip = Some(format!("the methods of `{}` returning it return different instantiations of it, while a view is of a single native type", parent_ident));
+						break;
+					},
+					Some(_) => {},
+					None => type_args = Some((native_args, substs)),
+				}
+			}
+		}
+		if let Some(reason) = instantiation_skip {
+			skip_view(guard_path, reason);
+			continue;
+		}
+		// (A generic struct without a lifetime claimed its name when it was considered as an
+		// object, unless another type had it already)
+		let name_taken = if by_ref {
+			uniffi.objects.keys().chain(uniffi.mirror_enums.iter()).chain(uniffi.unit_enums.keys())
+				.chain(uniffi.traits.keys()).chain(uniffi.views.keys())
+				.any(|other| other != guard_path && path_ident(other) == guard_ident)
+		} else {
+			!uniffi.claimed_type_idents.insert(guard_ident.to_owned())
+		};
+		if name_taken {
 			skip_view(guard_path, "another type of the same name is already mapped".to_owned());
 			continue;
 		}
-		uniffi.views.insert(guard_path.clone(), ViewInfo { kind, parent: parent.clone() });
+		let (type_args, type_substs) = type_args.unwrap_or_default();
+		uniffi.views.insert(guard_path.clone(), ViewInfo { kind, parent: parent.clone(), by_ref, type_args, type_substs });
 	}
 
 	// A view which no mapped method produces would be dead weight: drop such views until none
@@ -2958,7 +3186,10 @@ fn map_view_ret_shape(ty: &syn::Type, resolver: &ImportResolver, crate_types: &C
 		syn::Type::Group(g) => map_view_ret_shape(&g.elem, resolver, crate_types, uniffi, top),
 		syn::Type::Path(p) if p.qself.is_none() => {
 			let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(resolved) => resolved, None => return unsupported() };
-			if uniffi.views.contains_key(&resolved) {
+			if let Some(info) = uniffi.views.get(&resolved) {
+				if info.by_ref {
+					return skip(format!("return type `{}` holds a `{}` by value, while its view stands for the references `{}` hands out", src_str(ty), path_ident(&resolved), path_ident(&info.parent)));
+				}
 				return Some(ViewShape::Leaf(resolved));
 			}
 			match &resolved as &str {
@@ -3014,6 +3245,18 @@ fn map_view_ret_shape(ty: &syn::Type, resolver: &ImportResolver, crate_types: &C
 				}
 			}
 			Some(ViewShape::Tuple(others, view_idx, Box::new(inner), name))
+		},
+		// A reference to a struct whose view stands for just such references (see
+		// ViewInfo::by_ref)
+		syn::Type::Reference(r) if r.mutability.is_none() => {
+			if let syn::Type::Path(p) = &*r.elem {
+				if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None).filter(|_| p.qself.is_none()) {
+					if uniffi.views.get(&resolved).map(|info| info.by_ref).unwrap_or(false) {
+						return Some(ViewShape::Leaf(resolved));
+					}
+				}
+			}
+			unsupported()
 		},
 		_ => unsupported(),
 	}
@@ -6150,9 +6393,9 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 			writeln!(w, "/// Names the native {} at any lifetime (see [`crate::GuardLifetime`])", s.ident).unwrap();
 			writeln!(w, "pub(crate) struct {}Lifetime;", s.ident).unwrap();
 			writeln!(w, "impl crate::GuardLifetime for {}Lifetime {{", s.ident).unwrap();
-			writeln!(w, "\ttype Guard<'a> = {}<'a>;", native_path).unwrap();
+			writeln!(w, "\ttype Guard<'a> = {};", info.guard_ty(&native_path, "'a")).unwrap();
 			writeln!(w, "\t// (Only compiles for guards which are covariant in their lifetime)").unwrap();
-			writeln!(w, "\tfn shorten<'s, 'a>(guard: &'s {}<'static>) -> &'s {}<'a> {{ guard }}", native_path, native_path).unwrap();
+			writeln!(w, "\tfn shorten<'s, 'a>(guard: &'s {}) -> &'s {} {{ guard }}", info.guard_ty(&native_path, "'static"), info.guard_ty(&native_path, "'a")).unwrap();
 			writeln!(w, "}}").unwrap();
 		},
 		ViewKind::Lock(producer) => {
@@ -6171,10 +6414,18 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 		},
 	}
 
+	// (What `Self` stands for in the guard's methods)
+	let self_native_ty = if info.by_ref {
+		format!("{}<{}>", native_path, info.type_args.join(", "))
+	} else if info.type_args.is_empty() {
+		native_path.clone()
+	} else {
+		info.guard_ty(&native_path, "'_")
+	};
 	let mut used_names = HashSet::new();
 	let mut methods = Vec::new();
 	for (m, param_substs) in impl_methods.iter() {
-		if let Some(name) = write_native_method(&mut methods, m, &native_path, &native_path, false, false, false, Some(&recv), param_substs, resolver, crate_types, uniffi, &used_names) {
+		if let Some(name) = write_native_method(&mut methods, m, &native_path, &self_native_ty, false, false, false, Some(&recv), param_substs, resolver, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 		} else if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
 			note_unmapped(module, format!("{}::{}", s.ident, m.sig.ident), take_skip_reason());
@@ -9816,6 +10067,21 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							collect_alias_impl_methods(i, &resolved, module, &resolver, &resolver, crate_types, uniffi, &mut impl_methods);
 							continue;
 						}
+						// The type parameters of impl blocks on views of generic structs are
+						// what the view's producers instantiate them with
+						if let Some(info) = uniffi.views.get(&resolved).filter(|info| !info.type_args.is_empty()) {
+							match view_impl_substs(i, info) {
+								Some(param_substs) => {
+									for impl_item in i.items.iter() {
+										if let syn::ImplItem::Method(m) = impl_item {
+											impl_methods.entry(resolved.clone()).or_insert_with(Vec::new).push((m, param_substs.clone()));
+										}
+									}
+								},
+								None => eprintln!("Skipping uniffi mapping of methods in a specialized impl block for {}", resolved),
+							}
+							continue;
+						}
 						// Impl blocks written against a specialization of a generic struct
 						// only apply to the object if it is mapped at that specialization
 						if let Some((Some(instantiation), _)) = uniffi.objects.get(&resolved) {
@@ -10027,7 +10293,7 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 			} else if has_lifetimes && matches!(item, syn::Item::Enum(_)) {
 				"it borrows from other objects (it has lifetime parameters), and its variants' fields cannot all be mirrored".to_owned()
 			} else if has_lifetimes {
-				"it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover".to_owned()
+				"it borrows from another object and is generic over constants as well, which neither views nor clones of a guard's target cover".to_owned()
 			} else if !generics.params.is_empty() {
 				"its generic parameters cannot all be resolved to mapped types".to_owned()
 			} else {
