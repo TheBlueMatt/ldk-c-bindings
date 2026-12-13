@@ -107,6 +107,15 @@ iteratively. Currently mapped:
    `ChainMonitor`) still take the object itself. Note that uniffi's Python lowering of trait
    arguments does not type-check: passing the object where its view is expected makes a
    broken foreign implementation of it (an `InternalError` naming the missing method).
+   Mirrored enums implementing a mapped trait are plain values without methods, so their
+   view is a `{snake_case_enum}_as_{trait}` function taking the value: the built-in onion
+   message enums (`OffersMessage`, `AsyncPaymentsMessage`, `DNSResolverMessage`,
+   `ParsedOnionMessageContents`) become the `OnionMessageContents` which
+   `OnionMessenger.send_onion_message` takes via eg
+   `offers_message_as_onion_message_contents(msg)`. The view holds the value it was given,
+   and each of its methods - the trait's provided methods included, see below - runs the
+   enum's native implementation on it (only traits without `&mut self` methods get one, as
+   nothing could keep the mutation).
  * Generic types whose type parameters are all `Deref`s to either mapped traits (substituted
    with the trait's adapter) or to other mapped generic types (substituted with the shared
    native object). Such objects hold their native type via an `Arc` so they can be shared

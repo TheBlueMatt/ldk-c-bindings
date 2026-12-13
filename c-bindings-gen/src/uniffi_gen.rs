@@ -6525,7 +6525,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// (The synthesized methods - constructors, write/read, getters - count as used names too)
 	let mut all_used_names = used_names.clone();
 	for name in generated_fn_names(&methods) { all_used_names.insert(name); }
-	write_object_trait_impls(w, ident, &native_path, shared, held, module, &all_used_names, libast, crate_types, uniffi);
+	write_object_trait_impls(w, ident, &native_path, shared, held, module, &all_used_names, libast, crate_types, uniffi, None);
 }
 
 /// An expression converting the owned uniffi argument `arg` into what a native trait method
@@ -6648,11 +6648,20 @@ fn write_native_trait_call<W: Write>(w: &mut W, native_call_path: &str, method_i
 /// InMemorySigner's ChannelSigner and EcdsaChannelSigner) expose every one of them. (uniffi
 /// cannot attach methods to an object through an interface alone: an exported trait impl
 /// always adds the methods to the object itself.)
-fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, shared: bool, held: bool, module: &str, used_names: &HashSet<String>, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+///
+/// `enum_fns` is given (with the crate-wide set of claimed function names) when the type is a
+/// mirrored enum rather than an object: the uniffi trait is then implemented for the mirror
+/// itself, each method converting the value to the native enum to call the native impl, and
+/// the view is an exported `{snake_case_enum}_as_{trait}` free function taking the value, as
+/// uniffi enums carry no methods (eg `offers_message_as_onion_message_contents`).
+fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, shared: bool, held: bool, module: &str, used_names: &HashSet<String>, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, mut enum_fns: Option<&mut HashSet<String>>) {
 	let impl_list = match crate_types.trait_impls.get(native_path) {
 		Some(list) => list,
 		None => return,
 	};
+	let is_enum = enum_fns.is_some();
+	// (Reference-holding enums only convert to their native form via an owned holder)
+	if is_enum && uniffi.borrowing_enums.contains(native_path) { return; }
 	let mut order: Vec<&String> = Vec::new();
 	let mut seen_traits = HashSet::new();
 	for trait_path in impl_list.iter() {
@@ -6673,6 +6682,10 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		// Traits with injected eq/hash methods cannot be delegated (the native impls cannot
 		// compare against arbitrary foreign implementations)
 		if mt.has_eq || mt.has_hash { continue; }
+		// A generic enum is mirrored at one instantiation, which the native impl must cover
+		if let Some((_, substs)) = uniffi.generic_enums.get(native_path) {
+			if !generic_enum_impl_applies(ident, trait_path, substs, obj_items, &obj_resolver, crate_types, uniffi) { continue; }
+		}
 
 		let locked = uniffi.lock_shared.contains(native_path);
 		let mut methods = Vec::new();
@@ -6693,8 +6706,9 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 					match map_trait_method(&m.sig, &mt.assoc_substs, &resolver, crate_types, uniffi) {
 						Some((args, ret, _, _, mut_self)) => {
 							// Mutating methods require a write lock, which plain-shared (generic
-							// machinery) objects don't have
-							if mut_self && shared && !locked { mappable = false; break 'chain; }
+							// machinery) objects don't have (and a mirrored enum's view holds a
+							// value, converted to the native enum anew for each call)
+							if mut_self && ((shared && !locked) || is_enum) { mappable = false; break 'chain; }
 							if !delegable_trait_args(&args) {
 								mappable = false;
 								break 'chain;
@@ -6742,6 +6756,11 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			eprintln!("Skipping uniffi view of {} on {}::{} as a method named {} exists", trait_path, module, ident, view_name);
 			continue;
 		}
+		let view_name = if let Some(claimed_fn_names) = enum_fns.as_deref_mut() {
+			let fn_name = format!("{}_{}", snake_case(&format!("{}", ident)), view_name);
+			if !claimed_fn_names.insert(fn_name.clone()) { continue; }
+			fn_name
+		} else { view_name };
 		views.push((trait_path.clone(), trait_name.to_owned(), view_name));
 
 		writeln!(w, "").unwrap();
@@ -6750,7 +6769,9 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			writeln!(w, "impl crate::{} for {} {{", trait_path, ident).unwrap();
 			let ident_str = format!("{}", ident);
 			let cow = uniffi.cow_objects.contains(native_path);
-			let read_ref = value_ref_expr(held, cow, &ident_str, "self.inner.read().unwrap()");
+			let read_ref = if is_enum {
+				"&Clone::clone(self).into_native()".to_owned()
+			} else { value_ref_expr(held, cow, &ident_str, "self.inner.read().unwrap()") };
 			let write_ref = if held {
 				format!("self.inner.write().unwrap().as_mut().expect(\"{} was consumed by an earlier call and can no longer be used\")", ident)
 			} else { value_mut_expr(cow, "self.inner.write().unwrap()") };
@@ -6804,7 +6825,17 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			writeln!(w, "}}").unwrap();
 		}
 	}
-	if !views.is_empty() {
+	if is_enum {
+		for (trait_path, trait_name, view_name) in views.iter() {
+			writeln!(w, "").unwrap();
+			writeln!(w, "/// The given {} as an implementation of {} (its native implementation of the trait),", ident, trait_name).unwrap();
+			writeln!(w, "/// usable wherever one is expected. The view's methods are the trait's.").unwrap();
+			writeln!(w, "#[uniffi::export]").unwrap();
+			writeln!(w, "pub fn {}(this: crate::{}) -> std::sync::Arc<dyn crate::{}> {{", view_name, native_path, trait_path).unwrap();
+			writeln!(w, "\tstd::sync::Arc::new(this)").unwrap();
+			writeln!(w, "}}").unwrap();
+		}
+	} else if !views.is_empty() {
 		writeln!(w, "").unwrap();
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} {{", ident).unwrap();
@@ -6817,6 +6848,38 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		}
 		writeln!(w, "}}").unwrap();
 	}
+}
+
+/// Returns true if the native impl of the given trait for a generic enum (found in the enum's
+/// module) covers the instantiation the enum is mirrored at (see UniffiTypes::generic_enums):
+/// the impl must be for the enum over its own parameters, which must substitute as the enum's.
+fn generic_enum_impl_applies(ident: &syn::Ident, trait_path: &str, substs: &[(String, ParamSubst)], obj_items: &[syn::Item], obj_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> bool {
+	for item in obj_items.iter() {
+		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+		let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
+		if obj_resolver.maybe_resolve_path(trait_p, None).as_deref() != Some(trait_path) { continue; }
+		let self_seg = match &*i.self_ty {
+			syn::Type::Path(self_p) if self_p.qself.is_none() => self_p.path.segments.last().unwrap(),
+			_ => continue,
+		};
+		if self_seg.ident != *ident { continue; }
+		let impl_substs: HashMap<String, ParamSubst> =
+			match resolve_generic_params(&i.generics, obj_resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
+				Some(impl_substs) => impl_substs.into_iter().collect(),
+				None => continue,
+			};
+		let args: Vec<&syn::GenericArgument> = match &self_seg.arguments {
+			syn::PathArguments::AngleBracketed(args) => args.args.iter().collect(),
+			_ => continue,
+		};
+		if args.len() == substs.len() && args.iter().zip(substs.iter()).all(|(arg, (_, subst))| match arg {
+			syn::GenericArgument::Type(syn::Type::Path(p)) => p.path.get_ident()
+				.and_then(|param| impl_substs.get(&format!("{}", param)))
+				.map(|impl_subst| impl_subst.native_ty() == subst.native_ty()).unwrap_or(false),
+			_ => false,
+		}) { return true; }
+	}
+	false
 }
 
 /// Finds the concrete type an object's native trait impl binds the given associated type to
@@ -8614,12 +8677,14 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							if let Some((args_ty, param_substs)) = readable_args_impls.get(&path) {
 								write_enum_readable_args_fn(&mut out, &e.ident, &path, args_ty, param_substs, &resolver, crate_types, uniffi, claimed_fn_names);
 							}
+							write_object_trait_impls(&mut out, &e.ident, &path, false, false, module, &HashSet::new(), libast, crate_types, uniffi, Some(&mut *claimed_fn_names));
 						} else if uniffi.mirror_enums.contains(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_mirror_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
 							if let Some((args_ty, param_substs)) = readable_args_impls.get(&path) {
 								write_enum_readable_args_fn(&mut out, &e.ident, &path, args_ty, param_substs, &resolver, crate_types, uniffi, claimed_fn_names);
 							}
+							write_object_trait_impls(&mut out, &e.ident, &path, false, false, module, &HashSet::new(), libast, crate_types, uniffi, Some(&mut *claimed_fn_names));
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
