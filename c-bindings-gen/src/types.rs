@@ -1330,7 +1330,6 @@ impl<'a> CrateTypes<'a> {
 /// A struct which tracks resolving rust types into C-mapped equivalents, exists for one specific
 /// module but contains a reference to the overall CrateTypes tracking.
 pub struct TypeResolver<'mod_lifetime, 'crate_lft: 'mod_lifetime> {
-	pub module_path: &'mod_lifetime str,
 	pub crate_types: &'mod_lifetime CrateTypes<'crate_lft>,
 	pub types: ImportResolver<'mod_lifetime, 'crate_lft>,
 }
@@ -1391,8 +1390,8 @@ pub fn well_known_array_len_const(path: &str) -> Option<&'static str> {
 }
 
 impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
-	pub fn new(module_path: &'a str, types: ImportResolver<'a, 'c>, crate_types: &'a CrateTypes<'c>) -> Self {
-		Self { module_path, types, crate_types }
+	pub fn new(_module_path: &'a str, types: ImportResolver<'a, 'c>, crate_types: &'a CrateTypes<'c>) -> Self {
+		Self { types, crate_types }
 	}
 
 	// *************************************************
