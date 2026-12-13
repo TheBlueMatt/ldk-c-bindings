@@ -6138,6 +6138,57 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 	writeln!(w, "}}").unwrap();
 }
 
+/// Writes out a free function deserializing a mirrored enum via its `ReadableArgs` impl (eg
+/// `OffersMessage`'s, which needs the TLV type the message was sent under and a logger), named
+/// `{snake_case_enum}_read` like the plain `Readable` reads (see write_enum_free_fns) and taking
+/// the deserialization args (each element of a tuple args type) after the bytes - the analog of
+/// the `read` constructors objects get (see write_readable_args_ctor).
+fn write_enum_readable_args_fn<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
+	// (Generic enums are read at their mapped instantiation only by code which names it)
+	if uniffi.generic_enums.contains_key(native_path) { return; }
+	let arg_tys: Vec<&syn::Type> = if let syn::Type::Tuple(tup) = args_ty { tup.elems.iter().collect() } else { vec![args_ty] };
+	let mut args = Vec::new();
+	for (idx, ty) in arg_tys.iter().enumerate() {
+		match map_arg_ty(ty, resolver, crate_types, uniffi, param_substs) {
+			Some(conv) => args.push((format!("arg_{}", tuple_field_name(idx)), conv)),
+			None => {
+				let (enum_module, enum_ident) = split_type_path(native_path);
+				note_unmapped(enum_module, format!("{}::read", enum_ident), format!("deserialization argument `{}` has no mapping", src_str(*ty)));
+				return;
+			},
+		}
+	}
+	let fn_name = format!("{}_read", snake_case(&format!("{}", ident)));
+	if !claimed_fn_names.insert(fn_name.clone()) { return; }
+	let decode_err = decode_err_ret(crate_types, uniffi);
+	writeln!(w, "").unwrap();
+	writeln!(w, "/// Read a {} from a byte array, created by {}_write, given the additional arguments its", ident, snake_case(&format!("{}", ident))).unwrap();
+	writeln!(w, "/// deserialization requires.").unwrap();
+	writeln!(w, "#[uniffi::export]").unwrap();
+	write!(w, "pub fn {}(ser: Vec<u8>", fn_name).unwrap();
+	for (name, conv) in args.iter() {
+		if let ArgConv::SkipSecp(_) = conv { continue; }
+		write!(w, ", {}: {}", name, conv.uniffi_ty()).unwrap();
+	}
+	writeln!(w, ") -> Result<crate::{}, {}> {{", native_path, decode_err.uniffi_ty()).unwrap();
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
+	}
+	// (Reference arguments borrow temporaries, which live as long as `args` does)
+	let arg_exprs = args.iter().map(|(name, conv)| conv.conv_expr(name)).collect::<Vec<_>>().join(", ");
+	if let syn::Type::Tuple(_) = args_ty {
+		writeln!(w, "\tlet args = ({});", arg_exprs).unwrap();
+	} else {
+		writeln!(w, "\tlet args = {};", arg_exprs).unwrap();
+	}
+	writeln!(w, "\tlet res: Result<{}, _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);", native_path).unwrap();
+	writeln!(w, "\tmatch res {{").unwrap();
+	writeln!(w, "\t\tOk(res) => Ok(crate::{}::from_native(&res)),", native_path).unwrap();
+	writeln!(w, "\t\t{}", decode_err.arm()).unwrap();
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "}}").unwrap();
+}
+
 /// Writes out a consumable-aggregate object (eg MessageHandler): a one-shot holder of the
 /// native type, constructed from its (substituted) fields and moved out of when passed to a
 /// native consumer (mirroring the C bindings' take_inner move semantics).
@@ -8532,9 +8583,15 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						if uniffi.unit_enums.contains_key(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_unit_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
+							if let Some((args_ty, param_substs)) = readable_args_impls.get(&path) {
+								write_enum_readable_args_fn(&mut out, &e.ident, &path, args_ty, param_substs, &resolver, crate_types, uniffi, claimed_fn_names);
+							}
 						} else if uniffi.mirror_enums.contains(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_mirror_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
+							if let Some((args_ty, param_substs)) = readable_args_impls.get(&path) {
+								write_enum_readable_args_fn(&mut out, &e.ident, &path, args_ty, param_substs, &resolver, crate_types, uniffi, claimed_fn_names);
+							}
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();

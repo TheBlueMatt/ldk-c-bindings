@@ -52,7 +52,10 @@ iteratively. Currently mapped:
  * Serialization as `write` methods and deserialization as `read` constructors, for objects whose
    native type implements the relevant `lightning::util::ser` traits. Types deserialized via
    `ReadableArgs` (eg `NetworkGraph`, `ProbabilisticScorer`) get `read` constructors taking the
-   required additional arguments (eg `NetworkGraph.read(ser, logger)`).
+   required additional arguments (eg `NetworkGraph.read(ser, logger)`), and mirrored enums
+   deserialized that way get `{snake_case_enum}_read` functions taking them after the bytes
+   (the onion message enums, read given the TLV type they were sent under:
+   `offers_message_read(ser, tlv_type, logger)`, `async_payments_message_read(ser, tlv_type)`).
  * Getters and setters (as `get_*`/`set_*` methods, matching the C bindings' naming) for public
    fields with trivially mappable types - ints, bools, `String`s, byte arrays/`Vec`s, the
    well-known types above, other mapped objects and enums, and `Option`s/`Vec`s thereof.
