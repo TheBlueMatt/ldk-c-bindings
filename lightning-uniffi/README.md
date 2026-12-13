@@ -423,6 +423,18 @@ optionally with the channel signers themselves implemented in the foreign langua
    `RouteHint.from_private_route` (an impl in another crate than `RouteHint` itself) and the
    `Bolt11ParseError.from_secp256k1_error`/`parse_or_semantic_error_from_*` conversions in
    its private `de` module included.
+ * `AsRef<T>` impls on objects, where `T` maps, become `as_{t}` accessors returning the `T`
+   as an owned copy, mapped exactly like a `&self` method returning `&T` and named after the
+   mapped type like the `from_{source}` constructors are: `as_tagged_hash()` on
+   `UnsignedBolt12Invoice`, `UnsignedInvoiceRequest`, `UnsignedStaticInvoice` and
+   `UnsignedPayerProof` (whose digest is otherwise unreachable, so this is what foreign
+   `SignStaticInvoiceFn`/`SignPayerProofFn` implementations sign:
+   `unsigned.as_tagged_hash().as_digest()`), and `as_bytes()` for the `AsRef<[u8]>` impls of
+   `Offer`, `Refund` and `PayerProof`. An accessor is not generated (and the impl is listed
+   in `UNMAPPED.md`) where its name is that of another method of the object
+   (`CurrencyCode::as_bytes`, the native method winning as always) or of one of the object's
+   `as_{trait}` views, where the impl is reflexive (`AsRef<TaggedHash> for TaggedHash`), or
+   where the type is a mirrored enum (which has no object) or a scorer held behind its lock.
  * `FromStr`/`Display` impls in private modules (`Bolt11Invoice`'s, in `lightning_invoice::de`)
    are found too, so BOLT11 invoices parse from and print to strings.
  * The **`Features` methods** (`supports_*`/`requires_*`/`set_*_optional`/`set_*_required`,

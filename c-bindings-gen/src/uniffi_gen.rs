@@ -297,6 +297,12 @@ pub struct UniffiTypes<'a> {
 	/// and its type arguments. Contains each instantiation's (resolved) type arguments and
 	/// its object's path.
 	pub instantiations: HashMap<String, Vec<(Vec<String>, String)>>,
+	/// `impl AsRef<T> for X` impls on local types, keyed by X's path, with the target type T
+	/// as written, mapped as `as_{t}` accessors on X's object returning the T it holds (often
+	/// the only way to reach it, eg an UnsignedPayerProof's TaggedHash). Each also has T as
+	/// spelled for X's module, where the accessor is written: with absolute paths (see
+	/// absolute_ty) if the impl is in another module, or None if it cannot be spelled there.
+	pub as_ref_impls: HashMap<String, Vec<(syn::Type, Option<syn::Type>)>>,
 }
 
 impl<'a> UniffiTypes<'a> {
@@ -1615,7 +1621,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new(), as_ref_impls: HashMap::new() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1638,6 +1644,16 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 								if let Some(src) = src {
 									uniffi.from_impls.entry(resolved).or_insert_with(Vec::new).push((module.to_owned(), src));
 								}
+							}
+						}
+						continue;
+					}
+					if trait_name == "AsRef" {
+						// `impl AsRef<T> for X` -> an as_t accessor
+						if let (syn::Type::Path(p), Some(target)) = (&*i.self_ty, first_type_arg(trait_p)) {
+							if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+								let spelled = if split_type_path(&resolved).0 == module { Some(target.clone()) } else { absolute_ty(target, resolver) };
+								uniffi.as_ref_impls.entry(resolved).or_insert_with(Vec::new).push((target.clone(), spelled));
 							}
 						}
 						continue;
@@ -7490,6 +7506,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	}
 
 	methods.extend_from_slice(&native_methods);
+	write_as_ref_accessors(&mut methods, ident, &native_path, &self_native_ty, shared, locked, held, module, resolver, crate_types, uniffi);
 
 	if !methods.is_empty() {
 		writeln!(w, "#[uniffi::export]").unwrap();
@@ -7502,6 +7519,81 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let mut all_used_names = used_names.clone();
 	for name in generated_fn_names(&methods) { all_used_names.insert(name); }
 	write_object_trait_impls(w, ident, &native_path, shared, held, module, &all_used_names, libast, crate_types, uniffi, None);
+}
+
+/// Writes out (into the given method block buffer, which already holds the object's other
+/// methods) an `as_{t}` accessor for each `impl AsRef<T> for` the object's native type whose
+/// target `T` is mapped, returning the (cloned) `T` - the name being derived from the mapped
+/// type's, as for `from_{x}` constructors (`as_tagged_hash`, or `as_bytes` for `AsRef<[u8]>`).
+/// The accessor is mapped like a `&self` method returning `&T`. Impls which cannot become an
+/// accessor are reported as unmapped: those whose target is not mapped, or is the type itself,
+/// and those whose accessor's name is taken by another method or by one of the object's
+/// `as_{trait}` views (see write_object_trait_impls) - as are those of lock-shared scorers.
+fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, held: bool, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let cow = uniffi.cow_objects.contains(native_path);
+	let as_ref_impls = match uniffi.as_ref_impls.get(native_path) { Some(impls) => impls, None => return };
+	// The names of the views the object may get, whether or not each ends up written
+	let view_names: HashMap<String, &String> = crate_types.trait_impls.get(native_path).map(|traits|
+		traits.iter().filter(|t| uniffi.traits.contains_key(*t))
+			.map(|t| (format!("as_{}", snake_case(path_ident(t))), t)).collect()).unwrap_or_default();
+	for (target, spelled) in as_ref_impls.iter() {
+		let unmapped = |reason: String| note_unmapped(module, format!("{} as AsRef<{}>", ident, src_str(target)), reason);
+		if locked {
+			unmapped("the object's native value is only reached through its score lock".to_owned());
+			continue;
+		}
+		let spelled = match spelled {
+			Some(spelled) => spelled,
+			None => { unmapped(format!("the target type `{}` has no mapping", src_str(target))); continue; },
+		};
+		let target_ty = subst_self(spelled, self_native_ty);
+		let ref_ty: syn::Type = syn::parse_quote!(&#target_ty);
+		let ret = map_ret_ty_intern(&ref_ty, resolver, crate_types, uniffi, false);
+		// (The mapped type's name, and the native spelling of the target)
+		let (token, native_target) = match &ret {
+			Some(RetKind::RefClone(conv)) => (conv.name_token(), conv.native_ty()),
+			Some(RetKind::RefSlice(FieldConv::Prim(prim))) if prim == "u8" => (FieldConv::Bytes.name_token(), "[u8]".to_owned()),
+			Some(RetKind::RefSlice(conv)) => (FieldConv::List(Box::new(conv.clone())).name_token(), format!("[{}]", conv.native_ty())),
+			Some(RetKind::RefToOwned(conv)) => {
+				let borrowed = if let syn::Type::Path(p) = &target_ty { resolver.maybe_resolve_path(&p.path, None) } else { None };
+				match borrowed {
+					Some(borrowed) => (conv.name_token(), borrowed),
+					None => { unmapped(format!("the target type `{}` has no mapping", src_str(target))); continue; },
+				}
+			},
+			_ => { unmapped(format!("the target type `{}` has no mapping", src_str(target))); continue; },
+		};
+		if ret.as_ref().map(|ret| match ret {
+			RetKind::RefClone(FieldConv::Obj(path, _))|RetKind::RefClone(FieldConv::TakeableObj(path))|
+			RetKind::RefClone(FieldConv::SharedObj(path, _, _)) => path == native_path,
+			_ => false,
+		}).unwrap_or(false) {
+			unmapped("the impl is reflexive: the accessor would return a copy of the object itself".to_owned());
+			continue;
+		}
+		let ret = ret.expect("unmapped targets were skipped above");
+		let name = keyword_safe(format!("as_{}", snake_case(&token)));
+		if methods_has_fn(methods, &name) {
+			unmapped(format!("its accessor would be named `{}`, which another method of the object is already named", name));
+			continue;
+		}
+		if let Some(trait_path) = view_names.get(&name) {
+			unmapped(format!("its accessor would be named `{}`, the name of the object's view as a `{}`", name, path_ident(trait_path)));
+			continue;
+		}
+		writeln!(methods, "\t/// The `{}` which this {} can be borrowed as (the native type's", src_str(target), ident).unwrap();
+		writeln!(methods, "\t/// `AsRef<{}>` implementation), returned as a copy.", src_str(target)).unwrap();
+		writeln!(methods, "\tpub fn {}(&self) -> {} {{", name, ret.uniffi_ok_ty().expect("reference returns have a type")).unwrap();
+		let receiver_expr = if shared {
+			"&*self.inner".to_owned()
+		} else {
+			writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
+			value_ref_expr(held, cow, &format!("{}", ident), "this_guard")
+		};
+		writeln!(methods, "\t\tlet mut ret = <{} as core::convert::AsRef<{}>>::as_ref({});", self_native_ty, native_target, receiver_expr).unwrap();
+		ret.write_ret_conv(methods, "\t\t", false, None);
+		writeln!(methods, "\t}}").unwrap();
+	}
 }
 
 /// Writes out the object of one concrete instantiation of a generic struct mapped per
@@ -9849,6 +9941,21 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		}
 	}
 
+	// `AsRef` impls map as accessors on objects (see write_as_ref_accessors, which reports those
+	// which could not be); enums mirrored as plain uniffi enums have no object to carry one, and
+	// views carry their guard's own methods only.
+	for (path, as_ref_impls) in uniffi.as_ref_impls.iter() {
+		let reason = if uniffi.mirror_enums.contains(path) || uniffi.unit_enums.contains_key(path) {
+			"the type is mirrored as a plain enum, which has no object to carry the accessor"
+		} else if uniffi.views.contains_key(path) {
+			"the type is exported as a view object, which carries the guard's own `&self` methods only"
+		} else { continue; };
+		let (module, ident) = split_type_path(path);
+		for (target, _) in as_ref_impls.iter() {
+			note_unmapped(module, format!("{} as AsRef<{}>", ident, src_str(target)), reason.to_owned());
+		}
+	}
+
 	let report_path = std::path::Path::new(out_dir).parent().expect("The uniffi output dir has a parent").join("UNMAPPED.md");
 	let mut out = std::fs::File::create(&report_path).expect("Unable to create UNMAPPED.md");
 	UNMAPPED.with(|unmapped| {
@@ -9858,7 +9965,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "The public LDK API which the uniffi bindings do not expose ({} items), and why. This file is", unmapped.len()).unwrap();
 		writeln!(out, "written by the bindings generator alongside the generated sources; do not edit it by hand.").unwrap();
 		writeln!(out, "").unwrap();
-		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations.").unwrap();
+		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other").unwrap();
+		writeln!(out, "than `AsRef` implementations, which map as accessor methods, where one could not be mapped).").unwrap();
 		writeln!(out, "Lifetime-bound builders do not appear as types of their own where their methods are folded into").unwrap();
 		writeln!(out, "the methods returning them (only those of their methods which could not be are listed).").unwrap();
 		writeln!(out, "The methods of generic structs which are mapped as one object per concrete instantiation are listed").unwrap();
