@@ -830,6 +830,15 @@ fn writeln_opaque<W: std::io::Write>(w: &mut W, ident: &syn::Ident, struct_name:
 	writeln!(w, "\t\tSelf {{ inner: self.inner, is_owned: false }}").unwrap();
 	writeln!(w, "\t}}\n}}").unwrap();
 
+	let full_path = format!("{}::{}", types.module_path, ident);
+	if types.crate_types.clone_required_implementors.contains(&full_path) && !types.crate_types.is_clonable(&format!("crate::{}", full_path)) {
+		writeln!(w, "// References to this object are passed for parameters which the mapped code requires to be").unwrap();
+		writeln!(w, "// Clone. As the underlying object is not, clones are further non-owning references to it.").unwrap();
+		writeln!(w, "impl Clone for {} {{", struct_name).unwrap();
+		writeln!(w, "\tfn clone(&self) -> Self {{ self.as_ref_to() }}").unwrap();
+		writeln!(w, "}}").unwrap();
+	}
+
 	write_cpp_wrapper(cpp_headers, &format!("{}", ident), true, None);
 }
 
@@ -3146,6 +3155,14 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 	// already get a cloned callback, so need no synthesized supertrait.
 	let mut required: HashSet<String> = crate_types.clone_required_traits.iter()
 		.filter(|p| crate_types.traits.contains_key(*p)).cloned().collect();
+	// Non-exported traits bounding such parameters map as their single (opaque) implementor,
+	// whose C struct is then what must be Clone (see CrateTypes::clone_required_implementors)
+	let implementors: HashSet<String> = crate_types.clone_required_traits.iter()
+		.filter(|p| !crate_types.traits.contains_key(*p))
+		.filter_map(|p| crate_types.traits_impld.get(p))
+		.filter(|impls| impls.len() == 1 && crate_types.opaques.contains_key(&impls[0]))
+		.map(|impls| impls[0].clone()).collect();
+	crate_types.clone_required_implementors = implementors;
 	loop {
 		let mut added = Vec::new();
 		for (path, t) in crate_types.traits.iter() {

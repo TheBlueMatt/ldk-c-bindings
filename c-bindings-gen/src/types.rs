@@ -1353,6 +1353,13 @@ pub struct CrateTypes<'a> {
 	pub clone_required_traits: HashSet<String>,
 	/// The traits in clone_required_traits, by AST object identity (see walk_supertraits)
 	clone_required_trait_ptrs: HashSet<usize>,
+	/// Opaque structs which are passed for parameters the mapped code requires to be Clone
+	/// (`CM: Deref + Clone where CM::Target: AChannelManager`): the single implementors of
+	/// non-exported traits bounding such parameters (see
+	/// TypeResolver::is_single_implementor_trait). Where the native struct is not Clone
+	/// itself, the C struct's Rust-level Clone hands out further non-owning references to the
+	/// same object, like the reference which is passed for the parameter to begin with.
+	pub clone_required_implementors: HashSet<String>,
 	/// Bounds inferred for generic structs' type parameters which the struct leaves unbounded,
 	/// from their inherent impl blocks (see impl_param_bounds), keyed by the identity of the
 	/// struct's `syn::Generics` and the type parameter's position.
@@ -1380,6 +1387,7 @@ impl<'a> CrateTypes<'a> {
 			unexportable_generics: HashSet::new(),
 			clonable_types: RefCell::new(initial_clonable_types()),
 			clone_required_traits: HashSet::new(), clone_required_trait_ptrs: HashSet::new(),
+			clone_required_implementors: HashSet::new(),
 			inferred_param_bounds: HashMap::new(), inferred_param_bounds_by_path: HashMap::new(),
 			deref_impld_traits: RefCell::new(HashSet::new()),
 			trait_impls: HashMap::new(), traits_impld: HashMap::new(),
