@@ -892,6 +892,40 @@ const TARGET_BUILTIN_TYPE_NAMES: &[(&str, &str)] = &[("Vec", "List"), ("HashMap"
 /// with fields (and of every error) besides its variants and its fields' types.
 const TARGET_ENUM_SCOPE_NAMES: &[&str] = &["Companion", "ErrorHandler", "Disposable"];
 
+/// Methods which the objects of a target language already have, as (name, number of arguments
+/// besides the receiver, whether constructors - static functions in the target languages - of
+/// that name and argument count are affected as well). A method uniffi would export under such
+/// a name (names are compared as target_camel_case spells them, so `notify_all` is
+/// `notifyAll`) is exported with RENAMED_METHOD_SUFFIX appended instead, see
+/// exported_method_name. Argument and return types are not compared. This governs every
+/// method name taken from the mapped code (methods of objects and views - their own and those
+/// they have through `Deref` -, trait methods, and the variant accessors and constructors of
+/// enums mapped as objects); the fixed names the generator adds itself (`new`, `write`, `free`,
+/// `get_*`, `as_*`, `from_*`, `try_from_*`, ...) are simply none of these.
+const TARGET_RESERVED_METHOD_NAMES: &[(&str, usize, bool)] = &[
+	// The final methods of `java.lang.Object`, which nothing on the JVM may redeclare (Kotlin:
+	// "accidental override"). `getClass` is not listed: a method only clashes with it if it
+	// returns a `java.lang.Class`, which no uniffi method does.
+	("wait", 0, false), ("wait", 1, false), ("wait", 2, false), ("notify", 0, false), ("notify_all", 0, false),
+	// A method of this signature *is* the JVM finalizer: it compiles, and the garbage
+	// collector then calls it on every object it collects.
+	("finalize", 0, false),
+	// The members of `kotlin.Any`, which every Kotlin class has (including the companion
+	// objects holding constructors) and which uniffi's objects override for the exported
+	// `Display`/`Hash` impls. (`to_string` is one of PRELUDE_TRAIT_METHODS above as well, which
+	// is about what a native call resolves to rather than about names: a `to_string` an object
+	// would have through `Deref` is not exported at all, its own under another name.)
+	("to_string", 0, true), ("hash_code", 0, true),
+	// What uniffi's Kotlin bindings give every object (and every trait implementation's
+	// wrapper) of their own.
+	("destroy", 0, false), ("close", 0, false), ("uniffi_clone_pointer", 0, false),
+];
+
+/// What is appended to the name of a method which cannot be exported under its own (see
+/// TARGET_RESERVED_METHOD_NAMES), as often as it takes. Must survive uniffi's case conversions,
+/// which drop a bare trailing underscore.
+const RENAMED_METHOD_SUFFIX: &str = "_native";
+
 /// Converts an identifier to UpperCamelCase exactly as uniffi's bindings generators (which use
 /// the `heck` crate) do for the type and variant names of the languages which spell those so
 /// (lowerCamelCase method names differ in their first word's case only): words end at
@@ -982,6 +1016,42 @@ fn exported_variant_names(enum_name: &str, variants: &[(String, Vec<String>)], n
 		taken.insert(target_camel_case(&name));
 		name
 	}).collect()
+}
+
+/// Returns the name under which a method natively named `native_name`, exported with
+/// `arg_count` arguments besides its receiver (as a constructor if `is_ctor`), is exported: its
+/// own, unless the objects of some target language already have a method of that name and
+/// argument count (see TARGET_RESERVED_METHOD_NAMES), in which case RENAMED_METHOD_SUFFIX is
+/// appended - as often as it takes for the name to be neither reserved nor one of `taken`
+/// (the names already exported on the same object or trait).
+fn exported_method_name(native_name: &str, arg_count: usize, is_ctor: bool, taken: &HashSet<String>) -> String {
+	let reserved = |name: &str| TARGET_RESERVED_METHOD_NAMES.iter().any(|(reserved, reserved_args, ctors)|
+		*reserved_args == arg_count && (*ctors || !is_ctor) && target_camel_case(reserved) == target_camel_case(name));
+	let mut name = native_name.to_owned();
+	while reserved(&name) || (name != native_name && taken.iter().any(|taken| target_camel_case(taken) == target_camel_case(&name))) {
+		name.push_str(RENAMED_METHOD_SUFFIX);
+	}
+	name
+}
+
+/// exported_method_name for a method of (any member of the chain of) a mapped trait taking the
+/// given arguments, the names taken being those of all the methods of the uniffi trait.
+fn exported_trait_method_name(mt: &MappedTrait, native_name: &str, args: &[(String, TraitArgConv)]) -> String {
+	let taken: HashSet<String> = mt.chain.iter().flat_map(|(_, _, chain_t)| chain_t.items.iter()).filter_map(|item| match item {
+		syn::TraitItem::Method(m) => Some(format!("{}", m.sig.ident)),
+		_ => None,
+	}).collect();
+	let arg_count = args.iter().filter(|(_, conv)| !matches!(conv, TraitArgConv::SkipSecp(_))).count();
+	exported_method_name(native_name, arg_count, false, &taken)
+}
+
+/// Writes the note added to the docs of a method exported under another name than its native
+/// one (see exported_method_name).
+fn writeln_renamed_method_docs<W: Write>(w: &mut W, native_name: &str, name: &str) {
+	if native_name == name { return; }
+	writeln!(w, "\t///").unwrap();
+	writeln!(w, "\t/// (Natively `{}`: exported as `{}`, as the objects of some target languages already have", native_name, name).unwrap();
+	writeln!(w, "\t/// a method named `{}` which takes as many arguments.)", native_name).unwrap();
 }
 
 /// Writes the note added to the docs of a variant exported under another name than its native
@@ -7066,6 +7136,7 @@ fn write_enum_accessors(methods: &mut Vec<u8>, native_path: &str, variants: &syn
 		let mut write_accessor = |name: &str, pattern: &str, binding: &str, field: &syn::Field| {
 			if export_status(&field.attrs) != ExportStatus::Export { return; }
 			if used_names.contains(name) { return; }
+			let name = &exported_method_name(name, 0, false, used_names);
 			if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 				writeln!(methods, "\t/// Returns the {} of a {}, or None for other variants", binding, var.ident).unwrap();
 				if conv.holds_object() {
@@ -7160,6 +7231,7 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 			},
 			syn::Fields::Unit => false,
 		};
+		let name = exported_method_name(&name, field_convs.len(), true, used_names);
 		writeln!(methods, "\t/// Constructs a new {}-variant {}", var.ident, native_path.rsplitn(2, "::").next().unwrap()).unwrap();
 		writeln!(methods, "\t#[uniffi::constructor]").unwrap();
 		write!(methods, "\tpub fn {}(", name).unwrap();
@@ -7373,12 +7445,15 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	if used_names.contains(&name) {
 		return skip("another method of the same name is already exported".to_owned());
 	}
+	let native_name = name;
+	let name = exported_method_name(&native_name, args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_))).count(), false, used_names);
 	shape.register_tuples(uniffi);
 	let view_path = shape.view_path().to_owned();
 	let view_ident = path_ident(&view_path);
 	let cow = uniffi.cow_objects.contains(native_path);
 
 	writeln_docs_capped(out, &m.attrs, "\t", 1500);
+	writeln_renamed_method_docs(out, &native_name, &name);
 	match view_recv(&view_path, uniffi) {
 		ViewRecv::Lock(parent_ty, parent_shared, parent_cow, _, lock) => {
 			writeln!(out, "\t///").unwrap();
@@ -7809,7 +7884,10 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		},
 	};
 
+	let native_name = name;
+	let name = exported_method_name(&native_name, args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_))).count() + setters.len(), false, used_names);
 	writeln_docs_capped(methods, &m.attrs, "\t", 1200);
+	writeln_renamed_method_docs(methods, &native_name, &name);
 	writeln!(methods, "\t///").unwrap();
 	writeln!(methods, "\t/// The builder this returns in native Rust is applied immediately: each Option-al").unwrap();
 	writeln!(methods, "\t/// argument, when set, invokes the corresponding builder method before building.").unwrap();
@@ -8058,6 +8136,9 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			_ => return skip("is an associated function which does not return `Self`".to_owned()),
 		}
 	}
+	// Methods which cannot keep their name in some target language are exported under another
+	let native_name = name;
+	let name = exported_method_name(&native_name, args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_))).count(), is_ctor, used_names);
 	let err_ty = ret.err_ty();
 	let body_indent = "\t\t";
 	// Builder-style methods - those consuming `self` and returning `Self` (or a `Result` of it) -
@@ -8094,6 +8175,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			writeln!(out, "\t/// effect alone.)").unwrap();
 		}
 	}
+	writeln_renamed_method_docs(out, &native_name, &name);
 	if is_ctor {
 		writeln!(out, "\t#[uniffi::constructor]").unwrap();
 	}
@@ -9751,7 +9833,9 @@ fn write_deref_methods(methods: &mut Vec<u8>, ident: &str, native_path: &str, se
 				let mut method = Vec::new();
 				// (The method is called on this object's own native value, reached as for any of
 				// its own methods, with the target as the method's `Self`)
-				if write_native_method(&mut method, m, native_path, &target_native, shared, locked, held, view, param_substs, &impl_resolver, crate_types, uniffi, &HashSet::new()).is_some() {
+				// (The method is exported under the name it has on the target, which is not its
+				// native one if that is reserved in some target language, see exported_method_name)
+				if let Some(name) = write_native_method(&mut method, m, native_path, &target_native, shared, locked, held, view, param_substs, &impl_resolver, crate_types, uniffi, &exported) {
 					// The method's docs say where it comes from (after the native docs, which may
 					// have been cut short)
 					let text = String::from_utf8(method).expect("generated code is UTF-8");
@@ -9791,6 +9875,10 @@ fn write_deref_methods(methods: &mut Vec<u8>, ident: &str, native_path: &str, se
 /// method's name if it was written, or None with the reason (see skip).
 fn write_deref_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, ident: &str, native_path: &str, shared: bool, locked: Option<&HeldIn>, held: bool, view: Option<&ViewRecv>, steps: &[String], target_path: &str, target_native: &str, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<String> {
 	let ViewProducer { name, args, shape } = analyze_view_producer(m, target_path, target_native, param_substs, resolver, crate_types, uniffi)?;
+	// (The target's object exports the producer, which is called below, under this name as well,
+	// see write_view_producer)
+	let native_name = name;
+	let name = exported_method_name(&native_name, args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_))).count(), false, &HashSet::new());
 	let view_ident = path_ident(shape.view_path());
 	let target_ident = path_ident(target_path);
 	if uniffi.views.get(shape.view_path()).map(|info| info.kind != ViewKind::Borrow).unwrap_or(true) {
@@ -9805,6 +9893,7 @@ fn write_deref_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, ident: 
 	shape.register_tuples(uniffi);
 
 	writeln_docs_capped(out, &m.attrs, "\t", 1500);
+	writeln_renamed_method_docs(out, &native_name, &name);
 	writeln!(out, "\t///").unwrap();
 	writeln!(out, "\t/// (A method of `{}`, which this {} dereferences to.", target_ident, ident).unwrap();
 	writeln!(out, "\t/// The returned {} is a view of a copy of that {}", view_ident, target_ident).unwrap();
@@ -10127,7 +10216,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 								impl_args = impl_args.iter().map(|(name, conv)| (name.clone(), conv.subst_trait_obj(&obj_trait, &binding))).collect();
 								impl_ret = impl_ret.subst_trait_obj(&obj_trait, &binding);
 							}
-							methods.push((chain_idx, &m.sig.ident, uniffi_name, args, ret, mut_self, ret_obj_conv, impl_args, impl_ret));
+							methods.push((chain_idx, &m.sig.ident, exported_trait_method_name(mt, &uniffi_name, &args), args, ret, mut_self, ret_obj_conv, impl_args, impl_ret));
 						},
 						None => { mappable = false; break 'chain; },
 					}
@@ -10365,7 +10454,7 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 							None => Some(Some(fn_name)),
 						}
 					});
-					methods.push((chain_idx, &m.sig.ident, uniffi_name, &m.attrs, args, ret, generics_str, mut_self));
+					methods.push((chain_idx, &m.sig.ident, exported_trait_method_name(mt, &uniffi_name, &args), &m.attrs, args, ret, generics_str, mut_self));
 				},
 				syn::TraitItem::Type(_) => {},
 				_ => unreachable!("mapped traits only contain methods and associated types"),
@@ -10381,8 +10470,9 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		writeln!(w, "#[uniffi::export]").unwrap();
 	}
 	writeln!(w, "pub trait {}: Send + Sync {{", trait_name).unwrap();
-	for ((_, _, uniffi_name, attrs, args, ret, _, _), provided) in methods.iter().zip(provided.iter()) {
+	for ((_, ident, uniffi_name, attrs, args, ret, _, _), provided) in methods.iter().zip(provided.iter()) {
 		writeln_docs_capped(w, attrs, "\t", 1000);
+		writeln_renamed_method_docs(w, &format!("{}", ident), uniffi_name);
 		if let Some(Some(default_fn)) = provided {
 			writeln!(w, "\t///").unwrap();
 			writeln!(w, "\t/// (rust-lightning provides a default for this method: an implementation which does not").unwrap();
@@ -10552,7 +10642,7 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		let (target_chain_idx, target_ident, target_name, target_attrs, target_args, target_ret, _, target_mut_self) = &methods[target_idx];
 		let this = if target_args.iter().any(|(arg_name, _)| arg_name == "this") { "this_impl" } else { "this" };
 		writeln!(w, "").unwrap();
-		writeln!(w, "/// rust-lightning's default implementation of `{}::{}`, for implementations of {} which", mt.chain[*target_chain_idx].2.ident, target_name, trait_name).unwrap();
+		writeln!(w, "/// rust-lightning's default implementation of `{}::{}`, for implementations of {} which", mt.chain[*target_chain_idx].2.ident, target_ident, trait_name).unwrap();
 		writeln!(w, "/// do not need their own: it runs the native default against `{}` (whatever other methods", this).unwrap();
 		writeln!(w, "/// of the trait the default calls reach `{}` as usual, while its own `{}` is not called).", this, target_name).unwrap();
 		writeln!(w, "///").unwrap();

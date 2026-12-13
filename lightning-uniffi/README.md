@@ -1016,6 +1016,25 @@ them.
    `StrError.Str` are: `LightningError.Struct { err, action }`, `ReplayEvent.Struct`. The
    name goes through the rule above like any variant's, so a mirrored struct with a field of a
    type named `Struct` would get `StructVariant`.
+ * **Methods named like one every object of a target language already has are suffixed
+   `_native`.** The generator has a table of (name, argument count) pairs for these, compared
+   as the target language spells them: the final methods of `java.lang.Object` which nothing
+   on the JVM may redeclare (`wait()`, `wait(a)`, `wait(a, b)`, `notify()`, `notifyAll()`), the
+   JVM finalizer (a method `finalize()` compiles in Kotlin, and is then called by the garbage
+   collector), the members of `kotlin.Any` (`toString()`, `hashCode()`, which Kotlin does not
+   let constructors be named either), and the methods uniffi's Kotlin bindings give every
+   object and every wrapper of a trait implementation (`destroy()`, `close()`,
+   `uniffiClonePointer()`). A method of an object, a view or a trait which would be exported
+   under such a name with that many arguments gets `_native` appended (a bare trailing
+   underscore would not survive uniffi's case conversions; the suffix is repeated should the
+   result be reserved again or the name of another method of the same object or trait):
+   `Future.wait_native()` / `waitNative()`, `Sleeper.wait_native()`,
+   `Notifier.notify_native()`, `UtxoCompletionNotifier.notify_native()` - while
+   `Future.wait_timeout(max_wait)` is no collision and keeps its name. Renamed trait methods are
+   implemented under the new name by foreign code, and a method an object has through `Deref`
+   (see above) has the name there which it has on the object it comes from. (`getClass()` is
+   not in the table: on the JVM a method only collides with it if it returns a
+   `java.lang.Class`.)
 
 ## What the generator knows about the mapped code
 
