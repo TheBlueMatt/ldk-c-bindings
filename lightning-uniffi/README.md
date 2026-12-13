@@ -581,6 +581,18 @@ optionally with the channel signers themselves implemented in the foreign langua
    in-memory `PeerManager`s, with the LSP's state persisted by the `BackgroundProcessor` and
    restored on restart.
 
+ * **Snapshot Records.** A lifetime-bound type passed by reference *into* a trait method
+   (`ScoreLookUp::channel_penalty_msat`'s `&CandidateRouteHop`) borrows from values which only
+   live for the call, and nothing the bindings own could keep them alive for a view object.
+   Where such a type has no other mapping, implementations receive a uniffi Record of what its
+   public argument-less `&self` accessors return - `candidate.source`, `.target`,
+   `.globally_unique_short_channel_id`, `.fees`, `.cltv_expiry_delta`, `.htlc_minimum_msat` -
+   copied out when the call is made. The conversion is one-way: no native value is ever built
+   from the Record, so such methods cannot be called on native implementations from foreign
+   code (objects get no `as_{trait}` view for such a trait). This maps the `ScoreLookUp` and
+   `Score` traits as foreign-implementable interfaces (the latter with `ScoreUpdate`'s methods
+   and `write` flattened in).
+
 Smaller shape rules worth knowing when reading the generated API:
 
  * Receivers spelled as a typed argument (`self: &mut Self`, as LDK's bindings-specific macros
@@ -618,9 +630,8 @@ What is not mapped, and why, is listed item by item in [`UNMAPPED.md`](UNMAPPED.
 generator writes alongside the sources on every run (so each regeneration's diff shows what
 became mapped or unmapped). In summary, as of LDK 0.3:
 
- * Custom scorers (`ScoreLookUp`/`Score`, whose `CandidateRouteHop` argument holds references
-   into the graph, and the `LockableScore` machinery around them), and with them `find_route`
-   and most of `CombinedScorer`.
+ * Custom scorers in `DefaultRouter` and the background processor (whose scorer slot is still
+   fixed to the `ProbabilisticScorer`), and `CombinedScorer::new`/`scorer`/`local_only_scorer`.
  * Stand-alone `OfferWithExplicitMetadataBuilder`s.
  * Method generics bounded by `IntoIterator` (`Sleeper::from_futures`, which is
    `Sleeper::new`) or by `AsRef` of a type without a tabulated owned form (`sign_message`,

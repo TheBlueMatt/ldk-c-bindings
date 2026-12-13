@@ -200,6 +200,15 @@ pub struct UniffiTypes<'a> {
 	/// shared with routers requiring a LockableScore (the C bindings similarly instantiate
 	/// MultiThreadedLockableScore with their Score trait struct).
 	pub lock_shared: HashSet<String>,
+	/// Lifetime-bound types passed by reference into trait methods (eg the CandidateRouteHop of
+	/// ScoreLookUp::channel_penalty_msat), which foreign implementations receive as a Record of
+	/// what the type's argument-less `&self` accessors return (see snapshot_getters). Filled as
+	/// trait methods are mapped, like `tuples`.
+	pub snapshots: std::cell::RefCell<std::collections::BTreeSet<String>>,
+	/// The exported types with lifetime (and no type) parameters which have no mapping of their
+	/// own as values - structs (other than those returned as their Display form) and enums which
+	/// could not be mirrored - and so may be passed as snapshots (see `snapshots`).
+	pub snapshot_candidates: HashSet<String>,
 	/// Native tuple types encountered while mapping, which are mapped as synthesized uniffi
 	/// Records (in the generated tuples module) with fields lettered a, b, c... The key is the
 	/// record's name (derived from the element types) and the value the elements' uniffi types.
@@ -1479,6 +1488,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// Generic enums which we may be able to mirror, if their parameters can be substituted
 	let mut generic_enum_candidates = Vec::new();
 	let mut lifetime_structs = HashSet::new();
+	// Exported enums with lifetime (and no type) parameters
+	let mut lifetime_enums = Vec::new();
 	// Bounds generic structs leave to their inherent impl blocks (see
 	// UniffiTypes::inferred_param_bounds)
 	let mut inferred_param_bounds: HashMap<String, HashMap<usize, Vec<syn::TypeParamBound>>> = HashMap::new();
@@ -1583,6 +1594,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					let path = format!("{}::{}", module, e.ident);
 					if !lifetimes_only {
 						derived_std.insert(path.clone(), derive_names(&e.attrs));
+					} else {
+						lifetime_enums.push(path.clone());
 					}
 					if !is_enum_opaque(e) && is_unit_enum(e) {
 						unit_enums.insert(path, e);
@@ -1660,7 +1673,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new(), as_ref_impls: HashMap::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), snapshots: Default::default(), snapshot_candidates: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new(), as_ref_impls: HashMap::new() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1905,6 +1918,21 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 	uniffi.option_held = option_held;
+
+	// The lifetime-bound types which trait methods may pass as snapshot Records (see
+	// UniffiTypes::snapshot_candidates): those without a mapping of their own, whose name no
+	// other mapped type has.
+	let mut snapshot_candidates: Vec<String> = lifetime_enums.into_iter().filter(|path| !uniffi.mirror_enums.contains(path)).collect();
+	let mut lifetime_struct_idents: HashMap<&str, usize> = HashMap::new();
+	for path in uniffi.lifetime_structs.iter() {
+		*lifetime_struct_idents.entry(path_ident(path)).or_insert(0) += 1;
+	}
+	for path in uniffi.lifetime_structs.iter() {
+		if uniffi.std_impls.get(path).map(|traits| traits.contains("Display")).unwrap_or(false) { continue; }
+		if claimed_idents.contains(path_ident(path)) || lifetime_struct_idents[path_ident(path)] != 1 { continue; }
+		snapshot_candidates.push(path.clone());
+	}
+	uniffi.snapshot_candidates = snapshot_candidates.into_iter().collect();
 
 	// Finally, decide which trait candidates have fully-mappable methods and which generic
 	// structs have fully-substitutable parameters. Traits, generic structs, and generic traits
@@ -2307,6 +2335,26 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 	uniffi.guard_derefs = guard_derefs;
+
+	// Only the snapshot Records which the traits that ended up mapped pass are generated (the
+	// registry also saw the methods of traits which did not): map those traits' methods again.
+	uniffi.snapshots.borrow_mut().clear();
+	for mt in uniffi.traits.values() {
+		for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+			let chain_items = &ast_storage.modules.get(chain_module).unwrap().items;
+			let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+			let chain_resolver = ImportResolver::new(chain_crate, ast_storage, chain_module, chain_items);
+			for item in chain_t.items.iter() {
+				if let syn::TraitItem::Method(m) = item {
+					if m.default.is_some() && mt.hidden_provided.contains_key(&(chain_idx, format!("{}", m.sig.ident))) { continue; }
+					let _ = map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, &uniffi);
+				}
+			}
+		}
+	}
+	for path in uniffi.snapshots.borrow().iter() {
+		claimed_idents.insert(path_ident(path).to_owned());
+	}
 
 	uniffi.claimed_type_idents = claimed_idents;
 	decide_views(ast_storage, crate_types, &mut uniffi);
@@ -2824,6 +2872,10 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			let by_ref = !s.generics.params.iter().any(|param| matches!(param, syn::GenericParam::Lifetime(_)));
 			if type_params == 0 {
 				if !uniffi.lifetime_structs.contains(&path) { continue; }
+				if uniffi.snapshots.borrow().contains(&path) {
+					skip_view(&path, "it is passed to trait implementations as a Record of what its accessors return, the name of which a view object would share".to_owned());
+					continue;
+				}
 				// (Lifetime-bound structs with a Display impl are returned as their string form
 				// instead, see FieldConv::DisplayStr)
 				if uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false) { continue; }
@@ -4826,6 +4878,14 @@ enum TraitArgConv {
 	/// implementation in a uniffi one), leaving the trait usable only via objects' native
 	/// implementations.
 	Param(ParamSubst),
+	/// The native trait method receives a reference to a lifetime-bound type which has no other
+	/// mapping (eg ScoreLookUp::channel_penalty_msat's `&CandidateRouteHop`). Whatever the value
+	/// borrows from is not ours to keep alive, so it cannot be handed to the implementation as
+	/// an object: the implementation instead receives a Record of what the type's accessors
+	/// return (see UniffiTypes::snapshots), copied out for the call. The conversion is one-way -
+	/// no native value can be built from the Record - so methods taking one cannot be called on
+	/// native implementations from the uniffi side. Contains the type's path.
+	Snapshot(String),
 }
 
 impl TraitArgConv {
@@ -4841,6 +4901,7 @@ impl TraitArgConv {
 			TraitArgConv::ReadBuf(_) => "Vec<u8>".to_owned(),
 			TraitArgConv::SkipSecp(_) => unreachable!("skipped arguments have no uniffi type"),
 			TraitArgConv::Param(subst) => subst.arg_uniffi_ty(),
+			TraitArgConv::Snapshot(path) => format!("crate::{}", path),
 		}
 	}
 	/// The native Rust type of the argument, printed with full paths
@@ -4862,6 +4923,7 @@ impl TraitArgConv {
 			TraitArgConv::ReadBuf(_) => "&mut R".to_owned(),
 			TraitArgConv::SkipSecp(ty) => ty.clone(),
 			TraitArgConv::Param(_) => unreachable!("adapters are not generated for param-generic methods"),
+			TraitArgConv::Snapshot(path) => format!("&{}", path),
 		}
 	}
 	/// An expression converting the native argument `expr` into the uniffi-exportable type
@@ -4885,8 +4947,42 @@ impl TraitArgConv {
 				format!("{{ let mut buf = Vec::new(); let _ = {}; buf }}", drain.replace("{r}", expr)),
 			TraitArgConv::SkipSecp(_) => unreachable!("skipped arguments are not passed through"),
 			TraitArgConv::Param(_) => unreachable!("adapters are not generated for param-generic methods"),
+			TraitArgConv::Snapshot(path) => format!("crate::{}::from_native({})", path, expr),
 		}
 	}
+}
+
+/// The accessors of a lifetime-bound type which make up its snapshot Record (see
+/// TraitArgConv::Snapshot): the public, exported, argument-less, non-generic `&self` methods of
+/// its inherent impls whose return value maps, with that mapping.
+fn snapshot_getters<'a>(path: &str, crate_types: &CrateTypes<'a>, uniffi: &UniffiTypes) -> Vec<(&'a syn::ImplItemMethod, RetKind)> {
+	let libast: &'a FullLibraryAST = crate_types.lib_ast;
+	let (module, ident) = split_type_path(path);
+	let items = match libast.modules.get(module) { Some(astmod) => &astmod.items, None => return Vec::new() };
+	let orig_crate = module.splitn(2, "::").next().unwrap();
+	let resolver = ImportResolver::new(orig_crate, libast, module, items);
+	let mut res = Vec::new();
+	for item in items.iter() {
+		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+		if i.trait_.is_some() || i.generics.params.iter().any(|param| !matches!(param, syn::GenericParam::Lifetime(_))) { continue; }
+		match &*i.self_ty {
+			syn::Type::Path(self_p) if self_p.path.segments.last().map(|seg| seg.ident == ident).unwrap_or(false) => {},
+			_ => continue,
+		}
+		for impl_item in i.items.iter() {
+			let m = if let syn::ImplItem::Method(m) = impl_item { m } else { continue; };
+			if let syn::Visibility::Public(_) = m.vis {} else { continue; }
+			if export_status(&m.attrs) != ExportStatus::Export { continue; }
+			if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || !m.sig.generics.params.is_empty() { continue; }
+			if m.sig.inputs.len() != 1 || receiver_of(&m.sig.inputs[0]) != Some((true, false)) { continue; }
+			match map_ret_ty_intern(match &m.sig.output { syn::ReturnType::Type(_, ty) => &**ty, syn::ReturnType::Default => continue },
+					&resolver, crate_types, uniffi, false) {
+				Some(RetKind::Unit)|None => continue,
+				Some(ret) => res.push((m, ret)),
+			}
+		}
+	}
+	res
 }
 
 /// Maps a native trait-method argument type into a TraitArgConv, or None if we cannot (yet) map
@@ -4933,7 +5029,16 @@ fn map_trait_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cra
 					if let Some(owned) = well_known_borrowed_form(&resolved) {
 						return Some(TraitArgConv::RefBorrowed(owned_form_conv(owned), resolved.clone()));
 					}
-					Some(TraitArgConv::Ref(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?))
+					if let Some(conv) = map_field_ty(&r.elem, resolver, crate_types, uniffi, true) {
+						return Some(TraitArgConv::Ref(conv));
+					}
+					// A lifetime-bound type without any other mapping is passed as a Record of
+					// what its accessors return, if it has any (see TraitArgConv::Snapshot)
+					if uniffi.snapshot_candidates.contains(&resolved) && !snapshot_getters(&resolved, crate_types, uniffi).is_empty() {
+						uniffi.snapshots.borrow_mut().insert(resolved.clone());
+						return Some(TraitArgConv::Snapshot(resolved));
+					}
+					None
 				},
 				_ => Some(TraitArgConv::Ref(map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?)),
 			}
@@ -8067,6 +8172,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		// The global context stands in for skipped secp context arguments
 		TraitArgConv::SkipSecp(_) => "&bitcoin::secp256k1::global::SECP256K1".to_owned(),
 		TraitArgConv::Param(subst) => subst.arg_conv_expr(arg),
+		TraitArgConv::Snapshot(_) => unreachable!("methods taking a snapshot Record are not delegable (see delegable_trait_args)"),
 	}
 }
 
@@ -8075,6 +8181,8 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 /// caller can be forwarded to a native implementation of the method.
 fn delegable_trait_args(args: &[(String, TraitArgConv)]) -> bool {
 	!args.iter().any(|(_, conv)| match conv {
+		// (No native value can be built from a snapshot Record)
+		TraitArgConv::Snapshot(_) => true,
 		TraitArgConv::RefSliceOfRefs(_) => false,
 		TraitArgConv::OptRef(inner) => match inner {
 			FieldConv::Obj(_, _)|FieldConv::SharedObj(_, _, false)|
@@ -8752,6 +8860,37 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		}
 		writeln!(w, "}}").unwrap();
 	}
+}
+
+/// Writes out the uniffi Record which a lifetime-bound type is passed to trait implementations
+/// as (see TraitArgConv::Snapshot): one field per accessor (see snapshot_getters), holding what
+/// it returned when the Record was made.
+fn writeln_uniffi_snapshot<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], module: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let native_path = format!("{}::{}", module, ident);
+	let getters = snapshot_getters(&native_path, crate_types, uniffi);
+	writeln!(w, "").unwrap();
+	writeln_docs_capped(w, attrs, "", 3000);
+	writeln!(w, "///").unwrap();
+	writeln!(w, "/// The native {} borrows from values which only live for the duration of the call it is", ident).unwrap();
+	writeln!(w, "/// passed in, so implementations receive this copy of what its accessors return instead (taken").unwrap();
+	writeln!(w, "/// when the call is made). It is never passed the other way.").unwrap();
+	writeln!(w, "#[derive(uniffi::Record)]").unwrap();
+	writeln!(w, "pub struct {} {{", ident).unwrap();
+	for (m, ret) in getters.iter() {
+		writeln_docs_capped(w, &m.attrs, "\t", 1000);
+		writeln!(w, "\tpub {}: {},", keyword_safe(format!("{}", m.sig.ident)), ret.uniffi_ok_ty().expect("snapshot accessors return a value")).unwrap();
+	}
+	writeln!(w, "}}").unwrap();
+	writeln!(w, "impl {} {{", ident).unwrap();
+	writeln!(w, "\t/// Copies what the native value's accessors return").unwrap();
+	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_path).unwrap();
+	writeln!(w, "\t\tSelf {{").unwrap();
+	for (m, ret) in getters.iter() {
+		writeln!(w, "\t\t\t{}: {{ let mut ret = native.{}(); {} }},", keyword_safe(format!("{}", m.sig.ident)), m.sig.ident, ret.ok_conv_expr("ret")).unwrap();
+	}
+	writeln!(w, "\t\t}}").unwrap();
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "}}").unwrap();
 }
 
 /// Writes out a plain uniffi enum mirroring the native enum at module::(e.ident), with conversion
@@ -10227,6 +10366,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							for (args, obj_path) in instantiations.iter() {
 								writeln_uniffi_instantiation(&mut out, &s, args, obj_path, items, module, libast, &resolver, crate_types, uniffi);
 							}
+						} else if uniffi.snapshots.borrow().contains(&path) {
+							writeln_uniffi_snapshot(&mut out, &s.ident, &s.attrs, module, crate_types, uniffi);
 						}
 					},
 					syn::Item::Enum(e) => {
@@ -10250,6 +10391,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
 							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
 							write_object_maybe_read_fn(&mut out, &e.ident, &path, crate_types, uniffi, claimed_fn_names);
+						} else if uniffi.snapshots.borrow().contains(&path) {
+							writeln_uniffi_snapshot(&mut out, &e.ident, &e.attrs, module, crate_types, uniffi);
 						}
 					},
 					syn::Item::Type(t) => {
@@ -10342,7 +10485,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 				uniffi.instantiations.contains_key(&path) ||
 				// (Lifetime-bound structs with a Display impl are returned as their string form)
 				(uniffi.lifetime_structs.contains(&path) && uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false)) ||
-				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some();
+				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some() ||
+				uniffi.snapshots.borrow().contains(&path);
 			if mapped { continue; }
 			let has_lifetimes = generics.params.iter().any(|param| matches!(param, syn::GenericParam::Lifetime(_)));
 			let view_skip = VIEW_SKIPS.with(|skips| skips.borrow().get(&path).cloned());
