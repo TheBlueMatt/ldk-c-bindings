@@ -850,6 +850,9 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 
 	pub fn maybe_resolve_path(&self, p: &syn::Path, generics: Option<&GenericTypes>) -> Option<String> {
 		self.maybe_resolve_imported_path(p, generics).map(|mut path| {
+			// Items publicly re-exported from private modules are declared in the re-exporting
+			// module as far as we're concerned (see hoist_private_reexports)
+			path = self.library.unhoisted_path(path);
 			if path == "core::ops::Deref" || path == "core::ops::DerefMut" {
 				let last_seg = p.segments.last().unwrap();
 				if let syn::PathArguments::AngleBracketed(args) = &last_seg.arguments {
@@ -926,7 +929,7 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 				}
 				break;
 			}
-			path
+			self.library.unhoisted_path(path)
 		})
 	}
 
@@ -982,9 +985,253 @@ pub struct ASTModule {
 pub struct FullLibraryAST {
 	pub modules: HashMap<String, ASTModule, NonRandomHash>,
 	pub dependencies: HashSet<syn::Ident>,
+	/// Private modules whose publicly re-exported items were hoisted into the re-exporting
+	/// (parent) module, see `hoist_private_reexports`. Maps the private module's path to its
+	/// parent's, so that paths naming items through the private module resolve to where the
+	/// items are now declared. Also maps the original paths of individual types hoisted into
+	/// a sibling module to their new paths, see `hoist_sibling_reexports`.
+	pub hoisted_mods: HashMap<String, String>,
 }
+
+/// Collects the names a use tree imports from the private module `priv_mod` of the current
+/// module, if it is of the form `[self::]priv_mod::{Name, ..}` (returning false for anything
+/// else).
+fn reexported_names(tree: &syn::UseTree, priv_mod: &syn::Ident, names: &mut Vec<String>) -> bool {
+	fn leaves(tree: &syn::UseTree, names: &mut Vec<String>) -> bool {
+		match tree {
+			syn::UseTree::Name(n) => { names.push(format!("{}", n.ident)); true },
+			syn::UseTree::Group(g) => g.items.iter().all(|t| leaves(t, names)),
+			// Renames and re-exports of items in nested modules are not hoisted, nor are
+			// glob re-exports (which upstream uses to switch between whole implementation
+			// modules by cfg, eg `hash_tables`, rather than to export individual items)
+			syn::UseTree::Rename(_)|syn::UseTree::Path(_)|syn::UseTree::Glob(_) => false,
+		}
+	}
+	match tree {
+		syn::UseTree::Path(p) if p.ident == "self" => reexported_names(&p.tree, priv_mod, names),
+		syn::UseTree::Path(p) if p.ident == *priv_mod => leaves(&p.tree, names),
+		_ => false,
+	}
+}
+
+/// The identifier a (nameable) item declares, if any.
+fn item_decl_ident(item: &syn::Item) -> Option<&syn::Ident> {
+	match item {
+		syn::Item::Struct(s) => Some(&s.ident),
+		syn::Item::Enum(e) => Some(&e.ident),
+		syn::Item::Trait(t) => Some(&t.ident),
+		syn::Item::Type(t) => Some(&t.ident),
+		syn::Item::Fn(f) => Some(&f.sig.ident),
+		syn::Item::Const(c) => Some(&c.ident),
+		syn::Item::Static(s) => Some(&s.ident),
+		syn::Item::Union(u) => Some(&u.ident),
+		syn::Item::Mod(m) => Some(&m.ident),
+		_ => None,
+	}
+}
+
+fn item_vis_mut(item: &mut syn::Item) -> Option<&mut syn::Visibility> {
+	match item {
+		syn::Item::Struct(s) => Some(&mut s.vis),
+		syn::Item::Enum(e) => Some(&mut e.vis),
+		syn::Item::Trait(t) => Some(&mut t.vis),
+		syn::Item::Type(t) => Some(&mut t.vis),
+		syn::Item::Fn(f) => Some(&mut f.vis),
+		syn::Item::Const(c) => Some(&mut c.vis),
+		syn::Item::Static(s) => Some(&mut s.vis),
+		syn::Item::Union(u) => Some(&mut u.vis),
+		syn::Item::Mod(m) => Some(&mut m.vis),
+		syn::Item::Use(u) => Some(&mut u.vis),
+		_ => None,
+	}
+}
+
+/// Items which a module publicly re-exports from one of its own private (inline) modules -
+/// `mod manager; pub use manager::{LiquidityManager, ..};` - are part of the module's public
+/// API, but the module they are defined in cannot be named by downstream code (ie by the
+/// generated bindings). Because we otherwise ignore everything declared in private modules,
+/// we hoist the contents of such private modules into the re-exporting module here, as if the
+/// re-exported items were declared there to begin with: the re-exported items stay public,
+/// while everything else which was public in the private module is demoted to `pub(crate)`
+/// (so that it is not mapped). The (now-empty) private module is left in place so that paths
+/// through it still resolve, see `FullLibraryAST::hoisted_mods`.
+///
+/// Private modules with items whose names collide with the parent's (or with `use super::`
+/// imports, which would change meaning) are left alone.
+fn hoist_private_reexports(module: &str, items: &mut Vec<syn::Item>, hoisted_mods: &mut HashMap<String, String>) {
+	let mut reexports: Vec<(syn::Ident, Vec<String>)> = Vec::new();
+	for item in items.iter() {
+		if let syn::Item::Mod(m) = item {
+			if m.content.is_none() || export_status(&m.attrs) != ExportStatus::Export { continue; }
+			if let syn::Visibility::Public(_) = m.vis { continue; }
+			let mut names = Vec::new();
+			for use_item in items.iter() {
+				if let syn::Item::Use(u) = use_item {
+					if let syn::Visibility::Public(_) = u.vis {} else { continue; }
+					if u.leading_colon.is_some() || export_status(&u.attrs) != ExportStatus::Export { continue; }
+					let mut these = Vec::new();
+					if reexported_names(&u.tree, &m.ident, &mut these) { names.extend(these); }
+				}
+			}
+			if !names.is_empty() { reexports.push((m.ident.clone(), names)); }
+		}
+	}
+	for (mod_ident, names) in reexports {
+		let mod_idx = items.iter().position(|item| if let syn::Item::Mod(m) = item { m.ident == mod_ident } else { false }).unwrap();
+		let collides = {
+			let priv_items = if let syn::Item::Mod(m) = &items[mod_idx] { &m.content.as_ref().unwrap().1 } else { unreachable!() };
+			priv_items.iter().any(|priv_item| {
+				if let syn::Item::Use(u) = priv_item {
+					if let syn::UseTree::Path(p) = &u.tree { if p.ident == "super" { return true; } }
+				}
+				match item_decl_ident(priv_item) {
+					Some(id) => items.iter().any(|item| item_decl_ident(item) == Some(id)),
+					None => false,
+				}
+			})
+		};
+		if collides {
+			eprintln!("Not hoisting the public re-exports of private module {}::{} as its contents would conflict with its parent's", module, mod_ident);
+			continue;
+		}
+		let mut priv_items = if let syn::Item::Mod(m) = &mut items[mod_idx] {
+			core::mem::replace(&mut m.content.as_mut().unwrap().1, Vec::new())
+		} else { unreachable!() };
+		for priv_item in priv_items.iter_mut() {
+			let reexported = match item_decl_ident(priv_item) {
+				Some(id) => if let syn::Item::Mod(_) = priv_item { false } else { names.iter().any(|n| id == n) },
+				None => false,
+			};
+			if !reexported {
+				if let Some(vis) = item_vis_mut(priv_item) {
+					if let syn::Visibility::Public(_) = vis {
+						*vis = syn::Visibility::Crate(syn::VisCrate { crate_token: syn::Token![crate](Span::call_site()) });
+					}
+				}
+			}
+		}
+		// Drop the re-exports themselves (now that the items are declared here)
+		items.retain(|item| if let syn::Item::Use(u) = item {
+			if let syn::Visibility::Public(_) = u.vis {
+				u.leading_colon.is_some() || !reexported_names(&u.tree, &mod_ident, &mut Vec::new())
+			} else { true }
+		} else { true });
+		let mod_idx = items.iter().position(|item| if let syn::Item::Mod(m) = item { m.ident == mod_ident } else { false }).unwrap();
+		let tail = items.split_off(mod_idx + 1);
+		items.extend(priv_items);
+		items.extend(tail);
+		eprintln!("Mapping the items {} publicly re-exports from its private module {} as if they were declared in it", module, mod_ident);
+		hoisted_mods.insert(format!("{}::{}", module, mod_ident), module.to_owned());
+	}
+}
+
+/// Like `hoist_private_reexports`, for a public module which re-exports types declared in a
+/// private sibling module - `pub(crate) mod peer_state; pub mod service { pub use
+/// super::peer_state::PaymentMethod; }`. As the private module is not the re-exporting
+/// module's own, only the re-exported structs and enums themselves are moved into the
+/// re-exporting module, along with their impl blocks (which are thus resolved with the
+/// re-exporting module's imports; derived impls are written with absolute paths and do not
+/// care). `items` are the items of the module containing both modules.
+fn hoist_sibling_reexports(module: &str, items: &mut Vec<syn::Item>, hoisted: &mut HashMap<String, String>) {
+	let priv_mods: Vec<syn::Ident> = items.iter().filter_map(|item| if let syn::Item::Mod(m) = item {
+		if m.content.is_none() || export_status(&m.attrs) != ExportStatus::Export { return None; }
+		if let syn::Visibility::Public(_) = m.vis { None } else { Some(m.ident.clone()) }
+	} else { None }).collect();
+	// (re-exporting module, private module, re-exported names)
+	let mut reexports: Vec<(syn::Ident, syn::Ident, Vec<String>)> = Vec::new();
+	for item in items.iter() {
+		let child = if let syn::Item::Mod(m) = item { m } else { continue; };
+		if let syn::Visibility::Public(_) = child.vis {} else { continue; }
+		if export_status(&child.attrs) != ExportStatus::Export { continue; }
+		let child_items = if let Some((_, child_items)) = &child.content { child_items } else { continue; };
+		for child_item in child_items.iter() {
+			let u = if let syn::Item::Use(u) = child_item { u } else { continue; };
+			if let syn::Visibility::Public(_) = u.vis {} else { continue; }
+			if u.leading_colon.is_some() || export_status(&u.attrs) != ExportStatus::Export { continue; }
+			let super_tree = match &u.tree { syn::UseTree::Path(p) if p.ident == "super" => &*p.tree, _ => continue };
+			for priv_mod in priv_mods.iter() {
+				let mut names = Vec::new();
+				if reexported_names(super_tree, priv_mod, &mut names) && !names.is_empty() {
+					reexports.push((child.ident.clone(), priv_mod.clone(), names));
+				}
+			}
+		}
+	}
+	for (child_ident, priv_ident, names) in reexports {
+		let is_named_type = |item: &syn::Item, name: &String| match item {
+			syn::Item::Struct(s) => s.ident == name && matches!(s.vis, syn::Visibility::Public(_)),
+			syn::Item::Enum(e) => e.ident == name && matches!(e.vis, syn::Visibility::Public(_)),
+			_ => false,
+		};
+		let impl_for = |item: &syn::Item, name: &String| if let syn::Item::Impl(i) = item {
+			if let syn::Type::Path(p) = &*i.self_ty {
+				p.qself.is_none() && p.path.segments.len() == 1 && p.path.segments[0].ident == name
+			} else { false }
+		} else { false };
+		let mod_items = |items: &Vec<syn::Item>, ident: &syn::Ident| items.iter().position(|item|
+			if let syn::Item::Mod(m) = item { m.ident == *ident } else { false }).unwrap();
+		let priv_idx = mod_items(items, &priv_ident);
+		let child_idx = mod_items(items, &child_ident);
+		let movable = {
+			let priv_items = if let syn::Item::Mod(m) = &items[priv_idx] { &m.content.as_ref().unwrap().1 } else { unreachable!() };
+			let child_items = if let syn::Item::Mod(m) = &items[child_idx] { &m.content.as_ref().unwrap().1 } else { unreachable!() };
+			names.iter().all(|name| priv_items.iter().any(|item| is_named_type(item, name)) &&
+				!child_items.iter().any(|item| item_decl_ident(item).map(|id| id == name).unwrap_or(false)))
+		};
+		if !movable {
+			eprintln!("Not hoisting the public re-exports of private module {}::{} in {}::{} as they are not all types (or would conflict)", module, priv_ident, module, child_ident);
+			continue;
+		}
+		let mut moved = Vec::new();
+		if let syn::Item::Mod(m) = &mut items[priv_idx] {
+			let priv_items = &mut m.content.as_mut().unwrap().1;
+			let mut kept = Vec::with_capacity(priv_items.len());
+			for item in priv_items.drain(..) {
+				if names.iter().any(|name| is_named_type(&item, name) || impl_for(&item, name)) {
+					moved.push(item);
+				} else {
+					kept.push(item);
+				}
+			}
+			*priv_items = kept;
+		}
+		if let syn::Item::Mod(m) = &mut items[child_idx] {
+			let child_items = &mut m.content.as_mut().unwrap().1;
+			// Drop the re-exports themselves (now that the types are declared here)
+			child_items.retain(|item| if let syn::Item::Use(u) = item {
+				if let (syn::Visibility::Public(_), syn::UseTree::Path(p)) = (&u.vis, &u.tree) {
+					!(p.ident == "super" && reexported_names(&p.tree, &priv_ident, &mut Vec::new()))
+				} else { true }
+			} else { true });
+			child_items.extend(moved);
+		}
+		for name in names {
+			eprintln!("Mapping {} which {}::{} publicly re-exports from the private module {}::{} as if it were declared in it", name, module, child_ident, module, priv_ident);
+			hoisted.insert(format!("{}::{}::{}", module, priv_ident, name), format!("{}::{}::{}", module, child_ident, name));
+		}
+	}
+}
+
 impl FullLibraryAST {
+	/// Maps a path naming an item through a hoisted private module (see
+	/// `hoist_private_reexports`), or a hoisted item itself (see `hoist_sibling_reexports`),
+	/// to the path the item was hoisted to.
+	pub fn unhoisted_path(&self, path: String) -> String {
+		for (hoisted, new_path) in self.hoisted_mods.iter() {
+			if path.starts_with(hoisted.as_str()) && (path.len() == hoisted.len() || path[hoisted.len()..].starts_with("::")) {
+				// (Private modules themselves are still where they were)
+				if path.len() == hoisted.len() && self.modules.contains_key(new_path) { continue; }
+				return format!("{}{}", new_path, &path[hoisted.len()..]);
+			}
+		}
+		path
+	}
+
 	fn load_module(&mut self, module: String, attrs: Vec<syn::Attribute>, mut items: Vec<syn::Item>) {
+		if module != "" {
+			hoist_private_reexports(&module, &mut items, &mut self.hoisted_mods);
+			hoist_sibling_reexports(&module, &mut items, &mut self.hoisted_mods);
+		}
 		let mut non_mod_items = Vec::with_capacity(items.len());
 		let mut submods = Vec::with_capacity(items.len());
 		for item in items.drain(..) {
@@ -1021,7 +1268,7 @@ impl FullLibraryAST {
 
 	pub fn load_lib(lib: syn::File) -> Self {
 		assert_eq!(export_status(&lib.attrs), ExportStatus::Export);
-		let mut res = Self { modules: HashMap::default(), dependencies: HashSet::new() };
+		let mut res = Self { modules: HashMap::default(), dependencies: HashSet::new(), hoisted_mods: HashMap::new() };
 		res.load_module("".to_owned(), lib.attrs, lib.items);
 		res
 	}
