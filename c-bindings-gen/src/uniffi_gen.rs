@@ -429,8 +429,24 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::key::TweakedPublicKey", "TweakedPublicKey")),
 		"core::num::NonZeroU64"|"std::num::NonZeroU64" =>
 			Some(("core::num::NonZeroU64", "NonZeroU64")),
+		// Named DnsName, as it sits in uniffi's flat namespace next to every other name
+		"dnssec_prover::rr::Name" =>
+			Some(("crate::custom_types::DnsName", "DnsName")),
 		_ => None,
 	}
+}
+
+/// Looks the given resolved path up in well_known_custom_type, as it is or as a path into an
+/// external crate: the import resolver only knows the crates some mapped crate declares via
+/// `extern crate`, and takes a path into any other (eg `dnssec_prover::rr::Name`) for one
+/// into a submodule of the importing module (`lightning::onion_message::dns_resolution::
+/// dnssec_prover::rr::Name`).
+fn well_known_custom_type_at(resolved_path: &str, crate_types: &CrateTypes) -> Option<(&'static str, &'static str)> {
+	well_known_custom_type(resolved_path).or_else(|| {
+		let module_end = resolved_path.match_indices("::").map(|(idx, _)| idx)
+			.filter(|idx| crate_types.lib_ast.modules.contains_key(&resolved_path[..*idx])).last()?;
+		well_known_custom_type(&resolved_path[module_end + 2..])
+	})
 }
 
 /// The names which well_known_custom_type types are exposed under in uniffi's flat namespace.
@@ -442,7 +458,7 @@ fn well_known_custom_type_names() -> &'static [&'static str] {
 	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
 	  "RecoverableSignature", "Address", "Witness", "Sequence", "Message", "PubkeyHash", "WPubkeyHash",
 	  "ScriptHash", "WScriptHash", "WitnessProgram", "WitnessVersion", "SignedAmount", "Keypair",
-	  "TweakedPublicKey", "NonZeroU64"]
+	  "TweakedPublicKey", "NonZeroU64", "DnsName"]
 }
 
 // ***********************************************************************************
@@ -2943,7 +2959,7 @@ fn first_type_arg(path: &syn::Path) -> Option<&syn::Type> {
 /// is mapped (type aliases, which require a resolver to follow, are handled by map_field_ty).
 fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, require_clonable_objs: bool) -> Option<FieldConv> {
 	let resolved = resolved.to_owned();
-	if let Some((canonical_path, _)) = well_known_custom_type(&resolved) {
+	if let Some((canonical_path, _)) = well_known_custom_type_at(&resolved, crate_types) {
 		Some(FieldConv::CloneNative(canonical_path.to_owned()))
 	} else if let Some((name, native)) = well_known_tabulated_enum(&resolved) {
 		Some(FieldConv::TabulatedEnum(native.to_owned(), name.to_owned()))
@@ -8400,6 +8416,17 @@ uniffi::custom_type!(NonZeroU64, u64, {{
 	remote,
 	lower: |v| v.get(),
 	try_lift: |v| core::num::NonZeroU64::new(v).ok_or_else(|| uniffi::deps::anyhow::anyhow!("Value must be non-zero")),
+}});
+
+/// A DNS name (as used in DNSSEC proofs), passed across the FFI as its string form: labels of
+/// ASCII letters, digits, `-`, `_` and `*`, each followed by a dot (eg
+/// `matt.user._bitcoin-payment.mattcorallo.com.`), at most 63 bytes per label and 255 in
+/// all. Anything else is rejected; names are lower-cased.
+pub use dnssec_prover::rr::Name as DnsName;
+uniffi::custom_type!(DnsName, String, {{
+	remote,
+	lower: |name| name.as_str().to_owned(),
+	try_lift: |v| DnsName::try_from(v).map_err(|()| uniffi::deps::anyhow::anyhow!("Not a valid DNS name")),
 }});
 
 /// A bitcoin transaction weight, passed across the FFI as a count of weight units.

@@ -409,7 +409,11 @@ optionally with the channel signers themselves implemented in the foreign langua
    BOLT12 signers), and the `OutputSpender` trait (exported on `KeysManager`). LDK 0.3 adds
    `SignedAmount` (a signed sat count), `Keypair` (its 32-byte secret key) and the taproot
    `TweakedPublicKey` (32 bytes) - `FundingContribution::net_value`,
-   `VerifiedInvoiceRequest::keys`, `Utxo::new_v1_p2tr`.
+   `VerifiedInvoiceRequest::keys`, `Utxo::new_v1_p2tr`. The DNS names of the DNSSEC onion
+   messages (dnssec-prover's `Name`) are the `DnsName` custom type, a string which must be
+   a valid, dot-terminated name (`DnssecQuery("matt.user._bitcoin-payment.example.com.")`,
+   `DnssecProof.get_name()`). As custom types must be named in the generated code, this
+   crate depends on dnssec-prover directly.
  * `BTreeMap<K, V>` fields, arguments and returns with an integer/bool/`String` key and any
    mappable value map as uniffi `HashMap`s (`dict`s in Python), eg the BOLT12 payment
    contexts' `payment_metadata`.
@@ -484,8 +488,8 @@ became mapped or unmapped). In summary, as of LDK 0.3:
 The generator is driven by the AST of the mapped crates: structs, enums, traits, impl blocks,
 generics and type aliases are mapped by their shape, not by name. The knowledge it does hold of
 specific types is confined to one tabulated section at the top of `uniffi_gen.rs`: the
-"custom type" table (the FFI encodings of well-known rust-bitcoin/secp256k1 types and the
-not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`str`/`String`,
+"custom type" table (the FFI encodings of well-known rust-bitcoin/secp256k1 types, of
+dnssec-prover's DNS name and of the not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`str`/`String`,
 `Script`/`ScriptBuf`), the reader traits (`io::Read`) whose generic readers are drained into
 byte vectors, the `io::Error`/`io::ErrorKind` and `secp256k1::Error` mirrors
 (`IoError`/`IoErrorKind`/`Secp256k1Error`, defined in the generated `lib.rs`, as are the
