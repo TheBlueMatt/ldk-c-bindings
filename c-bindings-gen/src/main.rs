@@ -125,7 +125,7 @@ fn walk_ast_second_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 								let self_is_generic_param = i.generics.params.iter().any(|param|
 									if let syn::GenericParam::Type(t) = param { t.ident == *self_ident } else { false });
 								if self_is_generic_param && blanket_derefs_to_impl(i, self_ident, &trait_path.1) {
-									if let Some(resolved_trait) = import_resolver.maybe_resolve_path(&trait_path.1, None) {
+									if let Some(resolved_trait) = import_resolver.maybe_resolve_path(&trait_path.1) {
 										crate_types.set_deref_impld(resolved_trait);
 									}
 								}
@@ -144,8 +144,8 @@ fn walk_ast_second_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 fn note_trait_impl(i: &syn::ItemImpl, import_resolver: &ImportResolver, crate_types: &mut CrateTypes) {
 	if let &syn::Type::Path(ref p) = &*i.self_ty {
 		if let Some(trait_path) = i.trait_.as_ref() {
-			if let Some(tp) = import_resolver.maybe_resolve_path(&trait_path.1, None) {
-				if let Some(sp) = import_resolver.maybe_resolve_path(&p.path, None) {
+			if let Some(tp) = import_resolver.maybe_resolve_path(&trait_path.1) {
+				if let Some(sp) = import_resolver.maybe_resolve_path(&p.path) {
 					match crate_types.trait_impls.entry(sp.clone()) {
 						hash_map::Entry::Occupied(mut e) => { e.get_mut().push(tp.clone()); },
 						hash_map::Entry::Vacant(e) => { e.insert(vec![tp.clone()]); },
@@ -205,7 +205,7 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 						// Aliases of primitives (eg `type SerialId = u64`) are resolved to the
 						// primitive wherever they are used, like non-path aliases
 						let aliases_primitive = if let syn::Type::Path(p) = &*t.ty {
-							match import_resolver.maybe_resolve_path(&p.path, None).as_deref() {
+							match import_resolver.maybe_resolve_path(&p.path).as_deref() {
 								Some("u8")|Some("u16")|Some("u32")|Some("u64")|Some("u128")|Some("usize")|
 								Some("i8")|Some("i16")|Some("i32")|Some("i64")|Some("f32")|Some("f64")|Some("bool") => true,
 								_ => false,
@@ -214,7 +214,7 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 						match &*t.ty {
 							syn::Type::Path(p) if !aliases_primitive => {
 								let args_obj = p.path.segments.last().unwrap().arguments.clone();
-								match crate_types.reverse_alias_map.entry(import_resolver.maybe_resolve_path(&p.path, None).unwrap()) {
+								match crate_types.reverse_alias_map.entry(import_resolver.maybe_resolve_path(&p.path).unwrap()) {
 									hash_map::Entry::Occupied(mut e) => { e.get_mut().push((type_path.clone(), args_obj)); },
 									hash_map::Entry::Vacant(e) => { e.insert(vec![(type_path.clone(), args_obj)]); },
 								}
@@ -230,7 +230,7 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 						if let Some(trait_path) = i.trait_.as_ref() {
 							if path_matches_nongeneric(&trait_path.1, &["core", "clone", "Clone"]) ||
 							   path_matches_nongeneric(&trait_path.1, &["Clone"]) {
-								if let Some(full_path) = import_resolver.maybe_resolve_path(&p.path, None) {
+								if let Some(full_path) = import_resolver.maybe_resolve_path(&p.path) {
 									crate_types.set_clonable("crate::".to_owned() + &full_path);
 								}
 							}
@@ -262,7 +262,7 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 					}
 					// First try to resolve path to find in-crate traits, but if that doesn't work
 					// assume its a prelude trait (eg Clone, etc) and just use the single ident.
-					let (resolved, ident) = if let Some(resolved) = import_resolver.maybe_resolve_path(&supertrait.path, None) {
+					let (resolved, ident) = if let Some(resolved) = import_resolver.maybe_resolve_path(&supertrait.path) {
 						(resolved, &supertrait.path.segments.last().unwrap().ident)
 					} else if let Some(ident) = supertrait.path.get_ident() {
 						(format!("{}", ident), ident)

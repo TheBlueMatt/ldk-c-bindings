@@ -353,7 +353,7 @@ fn concrete_type_args(path: &syn::Path, resolver: &ImportResolver, type_substs: 
 		match arg_ty {
 			syn::Type::Path(arg_p) if arg_p.qself.is_none() &&
 					arg_p.path.segments.iter().all(|seg| seg.arguments.is_empty()) =>
-				res.push(resolver.maybe_resolve_path(&arg_p.path, None)?),
+				res.push(resolver.maybe_resolve_path(&arg_p.path)?),
 			_ => return None,
 		}
 	}
@@ -823,7 +823,7 @@ fn reader_trait_drain(resolved_trait: &str, crate_types: &CrateTypes, depth: usi
 	let resolver = ImportResolver::new(module.splitn(2, "::").next().unwrap(), &crate_types.lib_ast, module, items);
 	for supertrait in t.supertraits.iter() {
 		if let syn::TypeParamBound::Trait(tr) = supertrait {
-			if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
+			if let Some(resolved) = resolver.maybe_resolve_path(&tr.path) {
 				if let Some(drain) = reader_trait_drain(&resolved, crate_types, depth + 1) { return Some(drain); }
 			}
 		}
@@ -868,7 +868,7 @@ fn secp_only_generics(generics: &syn::Generics, resolver: &ImportResolver) -> Op
 				let mut bounds = Vec::new();
 				for bound in tp.bounds.iter().chain(extra.iter()) {
 					if let syn::TypeParamBound::Trait(tr) = bound {
-						match resolver.maybe_resolve_path(&tr.path, None).as_deref() {
+						match resolver.maybe_resolve_path(&tr.path).as_deref() {
 							Some("bitcoin::secp256k1::Signing")|Some("secp256k1::Signing") =>
 								bounds.push("bitcoin::secp256k1::Signing"),
 							Some("bitcoin::secp256k1::Verification")|Some("secp256k1::Verification") =>
@@ -1101,7 +1101,7 @@ fn detect_lock_wrappers<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 			let mut trait_bounds = tp.bounds.iter().filter_map(|bound|
 				if let syn::TypeParamBound::Trait(tb) = bound { Some(tb) } else { None });
 			let bound = match (trait_bounds.next(), trait_bounds.next()) {
-				(Some(tb), None) => match resolver.maybe_resolve_path(&tb.path, None) { Some(bound) => bound, None => continue },
+				(Some(tb), None) => match resolver.maybe_resolve_path(&tb.path) { Some(bound) => bound, None => continue },
 				_ => continue,
 			};
 			let (bound_module, bound_t) = match find_trait_ast(&bound, ast_storage) { Some(found) => found, None => continue };
@@ -1147,7 +1147,7 @@ fn detect_lock_wrappers<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 						}
 					},
 					Some((_, trait_p, _)) => {
-						let lend_path = match resolver.maybe_resolve_path(trait_p, None) { Some(path) => path, None => continue };
+						let lend_path = match resolver.maybe_resolve_path(trait_p) { Some(path) => path, None => continue };
 						let lend_t = match find_trait_ast(&lend_path, ast_storage) { Some((_, t)) => t, None => continue };
 						for trait_item in lend_t.items.iter() {
 							let m = if let syn::TraitItem::Method(m) = trait_item { m } else { continue; };
@@ -1193,7 +1193,7 @@ fn detect_lock_wrappers<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 								if let syn::ImplItem::Type(it) = impl_item {
 									if it.ident != guard_assoc { continue; }
 									if let syn::Type::Path(guard_p) = &it.ty {
-										if let Some(guard) = resolver.maybe_resolve_path(&guard_p.path, None) { guards.push(guard); }
+										if let Some(guard) = resolver.maybe_resolve_path(&guard_p.path) { guards.push(guard); }
 									}
 								}
 							}
@@ -1357,7 +1357,7 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 						let param = format!("{}", p.path.segments[0].ident);
 						for bound in t.bounds.iter() {
 							if let syn::TypeParamBound::Trait(tr) = bound {
-								if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
+								if let Some(resolved) = resolver.maybe_resolve_path(&tr.path) {
 									if trait_bound_subst(&resolved, crate_types, uniffi, pending_traits, pending_structs).is_some() {
 										where_target_traits.insert(param.clone(), resolved);
 									}
@@ -1385,7 +1385,7 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 		let where_bounds = where_param_bounds(generics);
 		let extra_bounds = where_bounds.get(&param_name).map(|v| &v[..]).unwrap_or(&[]);
 		if (!type_param.bounds.is_empty() || !extra_bounds.is_empty()) && type_param.bounds.iter().chain(extra_bounds.iter()).all(|bound| match bound {
-			syn::TypeParamBound::Trait(tr) => resolver.maybe_resolve_path(&tr.path, None)
+			syn::TypeParamBound::Trait(tr) => resolver.maybe_resolve_path(&tr.path)
 				.map(|resolved| is_secp_ctx_bound(&resolved)).unwrap_or(false),
 			_ => false,
 		}) { continue; }
@@ -1408,14 +1408,14 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 			// resolver may not know, so it is matched as written.)
 			if format!("{}", trait_bound.path.segments.last().unwrap().ident) == "AsRef" {
 				if let Some(syn::Type::Path(borrowed_p)) = first_type_arg(&trait_bound.path) {
-					if let Some(owned) = resolver.maybe_resolve_path(&borrowed_p.path, None).and_then(|borrowed| well_known_borrowed_form(&borrowed)) {
+					if let Some(owned) = resolver.maybe_resolve_path(&borrowed_p.path).and_then(|borrowed| well_known_borrowed_form(&borrowed)) {
 						subst = Some(ParamSubst::OwnedForm(owned.to_owned()));
 					}
 				}
 				continue;
 			}
 			if format!("{}", trait_bound.path.segments.last().unwrap().ident) != "Deref" {
-				if let Some(resolved) = resolver.maybe_resolve_path(&trait_bound.path, None) {
+				if let Some(resolved) = resolver.maybe_resolve_path(&trait_bound.path) {
 					// Parameters bounded by the trait a lock wrapper's parameter is bounded by
 					// (or by a trait that one flattens) are filled by the wrapper's dispatch
 					// enum, so that native code generic over them is instantiated for the
@@ -1477,7 +1477,7 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 												if other_tp.ident == *target_ident {
 													for other_bound in other_tp.bounds.iter() {
 														if let syn::TypeParamBound::Trait(tr) = other_bound {
-															if let Some(other_resolved) = resolver.maybe_resolve_path(&tr.path, None) {
+															if let Some(other_resolved) = resolver.maybe_resolve_path(&tr.path) {
 																if let Some(s) = trait_bound_subst(&other_resolved, crate_types, uniffi, pending_traits, pending_structs) {
 																	subst = Some(s);
 																}
@@ -1488,7 +1488,7 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 											}
 										}
 									}
-									if let Some(resolved) = resolver.maybe_resolve_path(&target_p.path, None) {
+									if let Some(resolved) = resolver.maybe_resolve_path(&target_p.path) {
 										if uniffi.traits.contains_key(&resolved) {
 											subst = Some(ParamSubst::TraitAdapter(resolved));
 										} else if let Some((Some(instantiation), _)) = uniffi.objects.get(&resolved) {
@@ -1510,7 +1510,7 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 							// P: Deref<Target: Trait>
 							for cbound in constraint.bounds.iter() {
 								if let syn::TypeParamBound::Trait(tr) = cbound {
-									if let Some(resolved) = resolver.maybe_resolve_path(&tr.path, None) {
+									if let Some(resolved) = resolver.maybe_resolve_path(&tr.path) {
 										if let Some(s) = trait_bound_subst(&resolved, crate_types, uniffi, pending_traits, pending_structs) {
 											subst = Some(s);
 										}
@@ -1599,7 +1599,7 @@ fn all_variants_exported(e: &syn::ItemEnum) -> bool {
 fn ty_references_candidate(ty: &syn::Type, resolver: &ImportResolver, candidates: &HashSet<String>) -> bool {
 	match ty {
 		syn::Type::Path(p) => {
-			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 				if candidates.contains(&resolved) { return true; }
 			}
 			for seg in p.path.segments.iter() {
@@ -1666,11 +1666,11 @@ fn arc_shared_objects(ast_storage: &FullLibraryAST, crate_types: &CrateTypes, un
 					// and functions are mapped from
 					let relevant_trait = match &i.trait_ {
 						None => true,
-						Some((_, trait_path, _)) => resolver.maybe_resolve_path(trait_path, None).as_deref() == Some(SER_READABLE_ARGS),
+						Some((_, trait_path, _)) => resolver.maybe_resolve_path(trait_path).as_deref() == Some(SER_READABLE_ARGS),
 					};
 					if !relevant_trait { continue; }
 					let self_resolved = match &*i.self_ty {
-						syn::Type::Path(p) => match resolver.maybe_resolve_path(&p.path, None) {
+						syn::Type::Path(p) => match resolver.maybe_resolve_path(&p.path) {
 							Some(self_resolved) => Some(self_resolved),
 							None => continue,
 						},
@@ -1737,7 +1737,7 @@ fn find_instantiations(ty: &syn::Type, resolver: &ImportResolver, ast_storage: &
 					}
 				}
 			}
-			let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(r) => r, None => return };
+			let resolved = match resolver.maybe_resolve_path(&p.path) { Some(r) => r, None => return };
 			let candidate = match candidates.get(&resolved) { Some(s) => s, None => return };
 			let args = match concrete_type_args(&p.path, resolver, &HashMap::new()) { Some(args) => args, None => return };
 			if args.len() != candidate.generics.params.len() { return; }
@@ -1783,7 +1783,7 @@ fn instantiation_impls<'a>(items: &'a [syn::Item], struct_path: &str, args: &[St
 		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
 		if i.trait_.is_some() || !where_clause_trivial(&i.generics) { continue; }
 		let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
-		if resolver.maybe_resolve_path(&self_p.path, None).as_deref() != Some(struct_path) { continue; }
+		if resolver.maybe_resolve_path(&self_p.path).as_deref() != Some(struct_path) { continue; }
 		let self_args: Vec<&syn::Type> = match &self_p.path.segments.last().unwrap().arguments {
 			syn::PathArguments::AngleBracketed(a) => a.args.iter().filter_map(|arg|
 				if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }).collect(),
@@ -1817,14 +1817,14 @@ fn instantiation_impls<'a>(items: &'a [syn::Item], struct_path: &str, args: &[St
 						let suffix = format!("::{}", id);
 						impls.iter().any(|t| t.ends_with(&suffix))
 					}).unwrap_or(false);
-					let implemented = match resolver.maybe_resolve_path(&tb.path, None) {
+					let implemented = match resolver.maybe_resolve_path(&tb.path) {
 						Some(bound_resolved) => impls.contains(&bound_resolved) || by_name,
 						None => by_name,
 					};
 					if !implemented { continue 'impls; }
 				}
 				bindings.push((name, concrete.clone()));
-			} else if resolver.maybe_resolve_path(&arg_p.path, None).as_deref() != Some(concrete.as_str()) ||
+			} else if resolver.maybe_resolve_path(&arg_p.path).as_deref() != Some(concrete.as_str()) ||
 					arg_p.path.segments.iter().any(|seg| !seg.arguments.is_empty()) {
 				continue 'impls;
 			}
@@ -1840,12 +1840,12 @@ fn instantiation_impls<'a>(items: &'a [syn::Item], struct_path: &str, args: &[St
 /// (resolved) path of the type the method is implemented on - or a `Result` of it.
 fn sig_returns_self(sig: &syn::Signature, self_path: &str, resolver: &ImportResolver) -> bool {
 	let is_self = |ty: &syn::Type| if let syn::Type::Path(p) = ty {
-		p.qself.is_none() && (p.path.is_ident("Self") || resolver.maybe_resolve_path(&p.path, None).as_deref() == Some(self_path))
+		p.qself.is_none() && (p.path.is_ident("Self") || resolver.maybe_resolve_path(&p.path).as_deref() == Some(self_path))
 	} else { false };
 	let ty = if let syn::ReturnType::Type(_, ty) = &sig.output { &**ty } else { return false; };
 	if is_self(ty) { return true; }
 	if let syn::Type::Path(p) = ty {
-		if p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Result") {
+		if p.qself.is_none() && resolver.maybe_resolve_path(&p.path).as_deref() == Some("Result") {
 			return first_type_arg(&p.path).map(|ok_ty| is_self(ok_ty)).unwrap_or(false);
 		}
 	}
@@ -2008,7 +2008,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 							let items = &astmod.items;
 							let orig_crate = module.splitn(2, "::").next().unwrap();
 							let resolver = ImportResolver::new(orig_crate, ast_storage, module, items);
-							match resolver.maybe_resolve_path(&p.path, None) {
+							match resolver.maybe_resolve_path(&p.path) {
 								Some(resolved) if resolved.starts_with("lightning") => {},
 								_ => continue,
 							}
@@ -2072,7 +2072,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					if trait_name == "From" && i.generics.params.is_empty() {
 						// `impl From<X> for Y` -> a from_x constructor
 						if let (syn::Type::Path(p), Some(src)) = (&*i.self_ty, first_type_arg(trait_p)) {
-							if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+							if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 								// (The constructor is written in Y's module, with its imports)
 								let src = if split_type_path(&resolved).0 == module { Some(src.clone()) } else { absolute_ty(src, resolver) };
 								if let Some(src) = src {
@@ -2085,7 +2085,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					if trait_name == "AsRef" {
 						// `impl AsRef<T> for X` -> an as_t accessor
 						if let (syn::Type::Path(p), Some(target)) = (&*i.self_ty, first_type_arg(trait_p)) {
-							if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+							if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 								let spelled = if split_type_path(&resolved).0 == module { Some(target.clone()) } else { absolute_ty(target, resolver) };
 								uniffi.as_ref_impls.entry(resolved).or_insert_with(Vec::new).push((target.clone(), spelled));
 							}
@@ -2097,7 +2097,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						_ => continue,
 					}
 					if let syn::Type::Path(p) = &*i.self_ty {
-						if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+						if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 							// Recorded for any local type (objects and mirrored enums alike);
 							// the writers check what they map.
 							if trait_name == "FromStr" {
@@ -2285,7 +2285,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
 			if i.trait_.is_some() || !i.generics.params.is_empty() { continue; }
 			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
-			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			let self_resolved = match resolver.maybe_resolve_path(&self_p.path) { Some(r) => r, None => continue };
 			if !matches!(uniffi.objects.get(&self_resolved), Some((None, _))) { continue; }
 			if uniffi.value_fields.contains_key(&self_resolved) { continue; }
 			if crate_types.is_clonable(&format!("crate::{}", self_resolved)) { continue; }
@@ -2372,7 +2372,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 							let mut substituted = false;
 							for bound in at.bounds.iter() {
 								if let syn::TypeParamBound::Trait(tr) = bound {
-									if let Some(resolved) = chain_resolver.maybe_resolve_path(&tr.path, None) {
+									if let Some(resolved) = chain_resolver.maybe_resolve_path(&tr.path) {
 										if let Some(bound_mt) = uniffi.traits.get(&resolved) {
 											if bound_mt.has_adapter && bound_mt.foreign_implementable {
 												assoc_substs.push((format!("{}", at.ident),
@@ -2680,7 +2680,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					syn::Item::Impl(i) => {
 						if i.trait_.is_some() { continue; }
 						let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
-						let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+						let self_resolved = match resolver.maybe_resolve_path(&self_p.path) { Some(r) => r, None => continue };
 						let reachable = uniffi.objects.contains_key(&self_resolved) || uniffi.mirror_enums.contains(&self_resolved) ||
 							uniffi.unit_enums.contains_key(&self_resolved) || instantiated.contains(&self_resolved);
 						if !reachable { continue; }
@@ -2750,7 +2750,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
 			if format!("{}", trait_p.segments.last().unwrap().ident) != "Deref" { continue; }
 			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
-			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			let self_resolved = match resolver.maybe_resolve_path(&self_p.path) { Some(r) => r, None => continue };
 			if uniffi.objects.contains_key(&self_resolved) { continue; }
 			let self_ident = format!("{}", self_p.path.segments.last().unwrap().ident);
 			let is_guard = astmod.items.iter().any(|it| if let syn::Item::Struct(st) = it {
@@ -2773,7 +2773,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				if let syn::ImplItem::Type(t) = impl_item {
 					if format!("{}", t.ident) != "Target" { continue; }
 					if let syn::Type::Path(tp) = &t.ty {
-						if let Some(target) = resolver.maybe_resolve_path(&tp.path, None) {
+						if let Some(target) = resolver.maybe_resolve_path(&tp.path) {
 							if uniffi.objects.contains_key(&target) {
 								guard_derefs.insert(self_resolved.clone(), target);
 							}
@@ -2889,7 +2889,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
 			if i.trait_.is_some() { continue; }
 			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
-			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			let self_resolved = match resolver.maybe_resolve_path(&self_p.path) { Some(r) => r, None => continue };
 			// (Methods implemented outside of the type's own module are not mapped)
 			if self_resolved != format!("{}::{}", module, self_p.path.segments.last().unwrap().ident) { continue; }
 			if !unshared(&self_resolved, &uniffi) { continue; }
@@ -2986,7 +2986,7 @@ fn absolute_ty(ty: &syn::Type, resolver: &ImportResolver) -> Option<syn::Type> {
 	fn walk(ty: &mut syn::Type, resolver: &ImportResolver) -> bool {
 		match ty {
 			syn::Type::Path(p) if p.qself.is_none() => {
-				let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(resolved) => resolved, None => return false };
+				let resolved = match resolver.maybe_resolve_path(&p.path) { Some(resolved) => resolved, None => return false };
 				let mut abs: syn::Path = match syn::parse_str(&resolved) { Ok(abs) => abs, Err(_) => return false };
 				let mut arguments = p.path.segments.last().unwrap().arguments.clone();
 				if let syn::PathArguments::AngleBracketed(args) = &mut arguments {
@@ -3019,7 +3019,7 @@ fn collect_owned_ty_paths(ty: &syn::Type, resolver: &ImportResolver, type_params
 	match ty {
 		syn::Type::Path(p) if p.qself.is_none() => {
 			if p.path.get_ident().map(|ident| type_params.contains(&format!("{}", ident))).unwrap_or(false) { return; }
-			let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(resolved) => resolved, None => return };
+			let resolved = match resolver.maybe_resolve_path(&p.path) { Some(resolved) => resolved, None => return };
 			if resolved == "Vec" || resolved == "Option" {
 				if let Some(inner) = first_type_arg(&p.path) { collect_owned_ty_paths(inner, resolver, type_params, found); }
 			} else {
@@ -3087,7 +3087,7 @@ fn classify_guard_fields(s: &syn::ItemStruct, resolver: &ImportResolver) -> Resu
 				continue;
 			},
 			syn::Type::Path(p) if p.qself.is_none() => {
-				if resolver.maybe_resolve_path(&p.path, None).map(|resolved| well_known_lock_guard(&resolved)).unwrap_or(false) {
+				if resolver.maybe_resolve_path(&p.path).map(|resolved| well_known_lock_guard(&resolved)).unwrap_or(false) {
 					holds_lock = true;
 					continue;
 				}
@@ -3108,7 +3108,7 @@ fn classify_guard_fields(s: &syn::ItemStruct, resolver: &ImportResolver) -> Resu
 fn collect_ty_paths(ty: &syn::Type, resolver: &ImportResolver, is_candidate: &dyn Fn(&str) -> bool, found: &mut Vec<String>) {
 	match ty {
 		syn::Type::Path(p) if p.qself.is_none() => {
-			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 				if is_candidate(&resolved) { found.push(resolved); }
 			}
 			for seg in p.path.segments.iter() {
@@ -3143,7 +3143,7 @@ fn substituted_native_ty(ty: &syn::Type, resolver: &ImportResolver, param_substs
 	if let Some(ident) = p.path.get_ident() {
 		if let Some(subst) = param_substs.get(&format!("{}", ident)) { return Some(subst.native_ty()); }
 	}
-	let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+	let resolved = resolver.maybe_resolve_path(&p.path)?;
 	match &p.path.segments.last()?.arguments {
 		syn::PathArguments::None => Some(resolved),
 		syn::PathArguments::AngleBracketed(args) => {
@@ -3165,7 +3165,7 @@ fn substituted_native_ty(ty: &syn::Type, resolver: &ImportResolver, param_substs
 fn find_guard_use<'t>(ty: &'t syn::Type, resolver: &ImportResolver, guard_path: &str) -> Option<(&'t syn::Path, bool)> {
 	match ty {
 		syn::Type::Path(p) if p.qself.is_none() => {
-			if resolver.maybe_resolve_path(&p.path, None).as_deref() == Some(guard_path) {
+			if resolver.maybe_resolve_path(&p.path).as_deref() == Some(guard_path) {
 				return Some((&p.path, false));
 			}
 			for seg in p.path.segments.iter() {
@@ -3244,7 +3244,7 @@ fn impl_specialization_mismatch(i: &syn::ItemImpl, instantiation: &str, resolver
 				}
 			}
 			// (A concrete argument naming exactly what the object substitutes is fine)
-			let resolved = resolver.maybe_resolve_path(&arg_p.path, None);
+			let resolved = resolver.maybe_resolve_path(&arg_p.path);
 			let inst_arg = inst_args.get(idx).map(|ty| src_str(ty).replace(" ", ""));
 			if resolved.is_some() && inst_arg.is_some() && resolved == inst_arg { continue; }
 		}
@@ -3265,7 +3265,7 @@ fn mapped_inherent_impls<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crat
 			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
 			if i.trait_.is_some() { continue; }
 			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
-			let resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			let resolved = match resolver.maybe_resolve_path(&self_p.path) { Some(r) => r, None => continue };
 			if !uniffi.objects.contains_key(&resolved) { continue; }
 			if resolved != format!("{}::{}", module, self_p.path.segments.last().unwrap().ident) { continue; }
 			// (Impl blocks for another specialization than the object's are not mapped)
@@ -3436,7 +3436,7 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 				let returns_guard = match &m.sig.output {
 					syn::ReturnType::Type(_, ty) => match &**ty {
 						syn::Type::Path(p) if p.qself.is_none() =>
-							resolver.maybe_resolve_path(&p.path, None).as_ref() == Some(guard_path),
+							resolver.maybe_resolve_path(&p.path).as_ref() == Some(guard_path),
 						_ => false,
 					},
 					syn::ReturnType::Default => false,
@@ -3693,7 +3693,7 @@ fn map_view_ret_shape(ty: &syn::Type, resolver: &ImportResolver, crate_types: &C
 		syn::Type::Paren(p) => map_view_ret_shape(&p.elem, resolver, crate_types, uniffi, top),
 		syn::Type::Group(g) => map_view_ret_shape(&g.elem, resolver, crate_types, uniffi, top),
 		syn::Type::Path(p) if p.qself.is_none() => {
-			let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(resolved) => resolved, None => return unsupported() };
+			let resolved = match resolver.maybe_resolve_path(&p.path) { Some(resolved) => resolved, None => return unsupported() };
 			if let Some(info) = uniffi.views.get(&resolved) {
 				if info.by_ref {
 					return skip(format!("return type `{}` holds a `{}` by value, while its view stands for the references `{}` hands out", src_str(ty), path_ident(&resolved), path_ident(&info.parent)));
@@ -3758,7 +3758,7 @@ fn map_view_ret_shape(ty: &syn::Type, resolver: &ImportResolver, crate_types: &C
 		// ViewInfo::by_ref)
 		syn::Type::Reference(r) if r.mutability.is_none() => {
 			if let syn::Type::Path(p) = &*r.elem {
-				if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None).filter(|_| p.qself.is_none()) {
+				if let Some(resolved) = resolver.maybe_resolve_path(&p.path).filter(|_| p.qself.is_none()) {
 					if uniffi.views.get(&resolved).map(|info| info.by_ref).unwrap_or(false) {
 						return Some(ViewShape::Leaf(resolved));
 					}
@@ -4426,7 +4426,7 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 					return map_field_ty(&ty, resolver, crate_types, uniffi, require_clonable_objs);
 				}
 			}
-			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+			let resolved = resolver.maybe_resolve_path(&p.path)?;
 			// (An instantiation of a generic struct mapped per instantiation is its own object)
 			let resolved = uniffi.instantiation_obj(&p.path, &resolved, resolver).unwrap_or(resolved);
 			match &resolved as &str {
@@ -4449,7 +4449,7 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 					}
 					if let syn::Type::Path(inner_p) = inner {
 						if inner_p.qself.is_none() {
-							if let Some(inner_resolved) = resolver.maybe_resolve_path(&inner_p.path, None) {
+							if let Some(inner_resolved) = resolver.maybe_resolve_path(&inner_p.path) {
 								if inner_resolved == "u8" { return Some(FieldConv::Bytes); }
 							}
 						}
@@ -4500,7 +4500,7 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 		syn::Type::Array(arr) => {
 			if let syn::Type::Path(elem_p) = &*arr.elem {
 				if elem_p.qself.is_none() {
-					if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
+					if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path) {
 						// Lengths are resolved to literals (well-known constants via the table
 						// shared with the C generator), as the array type is printed outside
 						// the context where the length was defined.
@@ -4530,7 +4530,7 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 		syn::Type::Reference(r) if r.mutability.is_none() => {
 			let is_static = r.lifetime.as_ref().map(|lt| format!("{}", lt.ident) == "static").unwrap_or(false);
 			if let syn::Type::Path(p) = &*r.elem {
-				if is_static && p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("str") {
+				if is_static && p.qself.is_none() && resolver.maybe_resolve_path(&p.path).as_deref() == Some("str") {
 					return Some(FieldConv::StaticStr);
 				}
 				if !is_static && p.qself.is_none() {
@@ -5015,7 +5015,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				}
 				// &Option<P> where P is an in-scope generic parameter
 				if p.qself.is_none() && r.mutability.is_none() &&
-						resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Option") {
+						resolver.maybe_resolve_path(&p.path).as_deref() == Some("Option") {
 					if let Some(syn::Type::Path(inner_p)) = first_type_arg(&p.path) {
 						if let Some(inner_ident) = inner_p.path.get_ident() {
 							if let Some(subst) = param_substs.get(&format!("{}", inner_ident)) {
@@ -5049,7 +5049,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					}
 					if let syn::Type::Path(elem_p) = &*s.elem {
 						if elem_p.qself.is_none() {
-							if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
+							if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path) {
 								if elem_resolved == "u8" { return Some(ArgConv::Ref(FieldConv::Bytes)); }
 							}
 						}
@@ -5058,7 +5058,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					Some(ArgConv::RefSlice(inner))
 				},
 				syn::Type::Path(p) if p.qself.is_none() => {
-					let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+					let resolved = resolver.maybe_resolve_path(&p.path)?;
 					let resolved = uniffi.instantiation_obj(&p.path, &resolved, resolver).unwrap_or(resolved);
 					if is_secp_ctx_path(&resolved) {
 						return Some(ArgConv::SkipSecp(false));
@@ -5112,7 +5112,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					return Some(ArgConv::Param(subst.clone()));
 				}
 			}
-			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 				// A context taken by value (eg OffersMessageFlow::new's) is a clone of the global one
 				if is_secp_ctx_path(&resolved) {
 					return Some(ArgConv::SkipSecp(true));
@@ -5154,7 +5154,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					if let Some(syn::Type::Reference(r)) = first_type_arg(&p.path) {
 						if let syn::Type::Path(elem_p) = &*r.elem {
 							if r.mutability.is_none() && elem_p.qself.is_none() {
-								if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
+								if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path) {
 									if let Some((Some(instantiation), _)) = uniffi.objects.get(&elem_resolved) {
 										if !uniffi.held_in.contains_key(&elem_resolved) && !uniffi.consumable.contains(&elem_resolved) &&
 												value_inst_ty(&elem_resolved).is_none() {
@@ -5168,7 +5168,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				}
 			}
 			// Option<P> where P is an in-scope generic parameter
-			if resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Option") {
+			if resolver.maybe_resolve_path(&p.path).as_deref() == Some("Option") {
 				if let Some(syn::Type::Path(inner_p)) = first_type_arg(&p.path) {
 					if let Some(inner_ident) = inner_p.path.get_ident() {
 						if let Some(subst) = param_substs.get(&format!("{}", inner_ident)) {
@@ -5198,7 +5198,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 			if let Some(conv) = map_field_ty(ty, resolver, crate_types, uniffi, false).filter(|conv| moves_only(conv)) {
 				return Some(ArgConv::Owned(conv));
 			}
-			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 				let resolved = uniffi.instantiation_obj(&p.path, &resolved, resolver).unwrap_or(resolved);
 				if uniffi.option_held.contains(&resolved) {
 					return Some(ArgConv::Owned(FieldConv::TakeableObj(resolved)));
@@ -5211,7 +5211,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				// ... as are the elements of a Vec or an Option of such objects
 				if resolved == "Vec" || resolved == "Option" {
 					if let Some(syn::Type::Path(elem_p)) = first_type_arg(&p.path) {
-						if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None).filter(|_| elem_p.qself.is_none()) {
+						if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path).filter(|_| elem_p.qself.is_none()) {
 							if let (Some((None, _)), false) = (uniffi.objects.get(&elem_resolved), uniffi.option_held.contains(&elem_resolved)) {
 								if let Some(fields) = uniffi.value_fields.get(&elem_resolved) {
 									return Some(ArgConv::OwnedRebuildIn(elem_resolved, fields.clone(), resolved == "Vec"));
@@ -5231,7 +5231,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 fn is_u8_slice(ty: &syn::Type, resolver: &ImportResolver) -> bool {
 	match ty {
 		syn::Type::Slice(s) => match &*s.elem {
-			syn::Type::Path(p) => p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("u8"),
+			syn::Type::Path(p) => p.qself.is_none() && resolver.maybe_resolve_path(&p.path).as_deref() == Some("u8"),
 			_ => false,
 		},
 		_ => false,
@@ -5514,12 +5514,12 @@ fn map_trait_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cra
 					}
 				},
 				syn::Type::Path(p) if p.qself.is_none() => {
-					let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+					let resolved = resolver.maybe_resolve_path(&p.path)?;
 					if is_secp_ctx_path(&resolved) {
 						let ctx_ty = if let Some(syn::Type::Path(arg_p)) = first_type_arg(&p.path) {
 							// Concrete context markers (eg All) must be printed fully-qualified,
 							// while method generic parameters are printed as-is.
-							match resolver.maybe_resolve_path(&arg_p.path, None) {
+							match resolver.maybe_resolve_path(&arg_p.path) {
 								Some(arg_resolved) => {
 									let marker = arg_resolved.rsplitn(2, "::").next().unwrap().to_owned();
 									format!("bitcoin::secp256k1::{}", marker)
@@ -5556,7 +5556,7 @@ fn map_trait_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cra
 			}
 		},
 		syn::Type::Path(p) if p.qself.is_none() &&
-				resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Option") => {
+				resolver.maybe_resolve_path(&p.path).as_deref() == Some("Option") => {
 			if let Some(syn::Type::Reference(r)) = first_type_arg(&p.path) {
 				if r.mutability.is_some() { return None; }
 				if let syn::Type::Slice(s) = &*r.elem {
@@ -5798,7 +5798,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 		if let syn::GenericParam::Type(tp) = &sig.generics.params[0] {
 			if tp.bounds.len() == 1 {
 				if let syn::TypeParamBound::Trait(tr) = &tp.bounds[0] {
-					if let Some(bound) = resolver.maybe_resolve_path(&tr.path, None) {
+					if let Some(bound) = resolver.maybe_resolve_path(&tr.path) {
 						if let Some(drain) = reader_trait_drain(&bound, crate_types, 0) {
 							reader_param = Some((format!("{}", tp.ident), drain.to_owned()));
 							reader_generics = Some(format!("<{}: {}>", tp.ident, bound));
@@ -5898,7 +5898,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 					let mut result_args = None;
 					if let syn::Type::Path(p) = ty {
 						if p.qself.is_none() {
-							if resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Result") {
+							if resolver.maybe_resolve_path(&p.path).as_deref() == Some("Result") {
 								if let syn::PathArguments::AngleBracketed(args) = &p.path.segments.last().unwrap().arguments {
 									let tys: Vec<&syn::Type> = args.args.iter().filter_map(|arg|
 										if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }).collect();
@@ -5930,7 +5930,7 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 							}
 						}
 						if let syn::Type::Path(err_p) = err_ty {
-							match resolver.maybe_resolve_path(&err_p.path, None).as_deref() {
+							match resolver.maybe_resolve_path(&err_p.path).as_deref() {
 								Some("String")|Some("alloc::string::String")|Some("std::string::String") =>
 									return Some((args, TraitRet::ResultRet(ok, TraitErrConv::Str(false)), generics_str, uses_param, mut_self)),
 								_ => {},
@@ -5992,7 +5992,7 @@ fn resolve_trait_chain<'a>(path: &str, module: &str, t: &'a syn::ItemTrait, ast_
 							"Eq"|"PartialEq" => flags.1 = true,
 							"Hash" => flags.2 = true,
 							_ => {
-								let resolved = match resolver.maybe_resolve_path(&supertrait.path, None) {
+								let resolved = match resolver.maybe_resolve_path(&supertrait.path) {
 									Some(resolved) => resolved,
 									None => return false,
 								};
@@ -6110,7 +6110,7 @@ impl ErrRet {
 /// Returns true if the given type is `str` (the referent of a `&'static str` error)
 fn is_str_path(ty: &syn::Type, resolver: &ImportResolver) -> bool {
 	if let syn::Type::Path(p) = ty {
-		p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("str")
+		p.qself.is_none() && resolver.maybe_resolve_path(&p.path).as_deref() == Some("str")
 	} else { false }
 }
 
@@ -6128,7 +6128,7 @@ fn map_err_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateType
 		syn::Type::Tuple(tup) if tup.elems.is_empty() => Some(ErrRet::Unit),
 		syn::Type::Reference(r) if r.mutability.is_none() && is_str_path(&r.elem, resolver) => Some(ErrRet::Str),
 		syn::Type::Path(p) if p.qself.is_none() => {
-			match resolver.maybe_resolve_path(&p.path, None).as_deref() {
+			match resolver.maybe_resolve_path(&p.path).as_deref() {
 				Some("String")|Some("alloc::string::String")|Some("std::string::String") => return Some(ErrRet::Str),
 				_ => {},
 			}
@@ -6268,7 +6268,7 @@ fn map_ret_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 			}
 			if let syn::Type::Path(p) = &*r.elem {
 				if p.qself.is_none() {
-					if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+					if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 						if let Some(owned) = well_known_borrowed_form(&resolved) {
 							return Some(RetKind::RefToOwned(owned_form_conv(owned)));
 						}
@@ -6279,7 +6279,7 @@ fn map_ret_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 		},
 		syn::Type::Path(p) => {
 			if p.qself.is_some() { return None; }
-			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+			let resolved = resolver.maybe_resolve_path(&p.path)?;
 			if resolved == "Result" {
 				if !allow_result { return None; }
 				let ok_ty = first_type_arg(&p.path)?;
@@ -6414,9 +6414,9 @@ fn derive_names(attrs: &[syn::Attribute]) -> HashSet<String> {
 fn result_err_path(output: &syn::ReturnType, resolver: &ImportResolver) -> Option<String> {
 	let ty = if let syn::ReturnType::Type(_, ty) = output { ty } else { return None; };
 	let p = if let syn::Type::Path(p) = &**ty { p } else { return None; };
-	if p.qself.is_some() || resolver.maybe_resolve_path(&p.path, None).as_deref() != Some("Result") { return None; }
+	if p.qself.is_some() || resolver.maybe_resolve_path(&p.path).as_deref() != Some("Result") { return None; }
 	match nth_type_arg(&p.path, 1)? {
-		syn::Type::Path(ep) if ep.qself.is_none() => resolver.maybe_resolve_path(&ep.path, None),
+		syn::Type::Path(ep) if ep.qself.is_none() => resolver.maybe_resolve_path(&ep.path),
 		_ => None,
 	}
 }
@@ -7185,14 +7185,14 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	let mut ctor_fallible = false;
 	let mut builder_ty = ret_ty;
 	if let syn::Type::Path(p) = ret_ty {
-		if p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Result") {
+		if p.qself.is_none() && resolver.maybe_resolve_path(&p.path).as_deref() == Some("Result") {
 			builder_ty = first_type_arg(&p.path)?;
 			ctor_fallible = true;
 		}
 	}
 	let builder_path = if let syn::Type::Path(p) = builder_ty {
 		if p.qself.is_some() { return None; }
-		resolver.maybe_resolve_path(&p.path, None)?
+		resolver.maybe_resolve_path(&p.path)?
 	} else { return None; };
 	// (...nor mapped as one object per instantiation, the builder being returned as one)
 	if uniffi.objects.contains_key(&builder_path) || uniffi.instantiations.contains_key(&builder_path) { return None; }
@@ -7204,7 +7204,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 			for arg in a.args.iter() {
 				if let syn::GenericArgument::Type(t) = arg {
 					if let syn::Type::Path(ap) = t {
-						builder_args.push(resolver.maybe_resolve_path(&ap.path, None)?);
+						builder_args.push(resolver.maybe_resolve_path(&ap.path)?);
 					} else { return None; }
 				}
 			}
@@ -7258,7 +7258,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		let applies = self_type_args.iter().zip(builder_args.iter()).all(|(self_arg, concrete)| match self_arg {
 			syn::Type::Path(ap) =>
 				ap.path.get_ident().map(|id| impl_type_params.contains(&format!("{}", id))).unwrap_or(false) ||
-				builder_resolver.maybe_resolve_path(&ap.path, None).as_deref() == Some(concrete.as_str()),
+				builder_resolver.maybe_resolve_path(&ap.path).as_deref() == Some(concrete.as_str()),
 			_ => false,
 		});
 		if !applies { continue; }
@@ -7394,7 +7394,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 fn const_array_len(expr: &syn::Expr, resolver: &ImportResolver) -> Option<u64> {
 	match expr {
 		syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) => len.base10_parse().ok(),
-		syn::Expr::Path(ep) => resolver.maybe_resolve_path(&ep.path, None)
+		syn::Expr::Path(ep) => resolver.maybe_resolve_path(&ep.path)
 			.and_then(|p| crate::types::well_known_array_len_const(&p)).and_then(|l| l.parse().ok()),
 		syn::Expr::Paren(p) => const_array_len(&p.expr, resolver),
 		syn::Expr::Group(g) => const_array_len(&g.expr, resolver),
@@ -7920,7 +7920,7 @@ fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: 
 			};
 			let arg_resolved = match alias_args.get(idx) {
 				Some(syn::GenericArgument::Type(syn::Type::Path(ap))) =>
-					match alias_resolver.maybe_resolve_path(&ap.path, None) {
+					match alias_resolver.maybe_resolve_path(&ap.path) {
 						Some(r) => r,
 						None => continue 'aliases,
 					},
@@ -7941,7 +7941,7 @@ fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: 
 						},
 						None => false,
 					};
-					let bound_ok = match resolver.maybe_resolve_path(&tb.path, None) {
+					let bound_ok = match resolver.maybe_resolve_path(&tb.path) {
 						Some(bound_resolved) => impls.contains(&bound_resolved) || by_name,
 						None => by_name,
 					};
@@ -7969,7 +7969,7 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 	let mut obj_ident = None;
 	for elem in tup.elems.iter() {
 		if let syn::Type::Path(p) = elem {
-			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
 				if uniffi.objects.contains_key(&resolved) {
 					obj_ident = Some(resolved.rsplitn(2, "::").next().unwrap().to_owned());
 				}
@@ -8006,7 +8006,7 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 		syn::Type::Path(args_p) => {
 			// An args struct: collapse its `new` constructor's arguments into ours
 			let args_ident = format!("{}", args_p.path.segments.last().unwrap().ident);
-			let args_resolved = match resolver.maybe_resolve_path(&args_p.path, None) {
+			let args_resolved = match resolver.maybe_resolve_path(&args_p.path) {
 				Some(resolved) => resolved,
 				None => return,
 			};
@@ -8590,7 +8590,7 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 			Some(RetKind::RefSlice(FieldConv::Prim(prim))) if prim == "u8" => (FieldConv::Bytes.name_token(), "[u8]".to_owned()),
 			Some(RetKind::RefSlice(conv)) => (FieldConv::List(Box::new(conv.clone())).name_token(), format!("[{}]", conv.native_ty())),
 			Some(RetKind::RefToOwned(conv)) => {
-				let borrowed = if let syn::Type::Path(p) = &target_ty { resolver.maybe_resolve_path(&p.path, None) } else { None };
+				let borrowed = if let syn::Type::Path(p) = &target_ty { resolver.maybe_resolve_path(&p.path) } else { None };
 				match borrowed {
 					Some(borrowed) => (conv.name_token(), borrowed),
 					None => { unmapped(format!("the target type `{}` has no mapping", src_str(target))); continue; },
@@ -9058,7 +9058,7 @@ fn generic_enum_impl_applies(ident: &syn::Ident, trait_path: &str, substs: &[(St
 	for item in obj_items.iter() {
 		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
 		let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
-		if obj_resolver.maybe_resolve_path(trait_p, None).as_deref() != Some(trait_path) { continue; }
+		if obj_resolver.maybe_resolve_path(trait_p).as_deref() != Some(trait_path) { continue; }
 		let self_seg = match &*i.self_ty {
 			syn::Type::Path(self_p) if self_p.qself.is_none() => self_p.path.segments.last().unwrap(),
 			_ => continue,
@@ -9093,7 +9093,7 @@ fn impl_assoc_conv(obj_ident: &syn::Ident, trait_path: &str, assoc_name: &str, o
 				Some((_, trait_p, _)) => trait_p,
 				None => continue,
 			};
-			if obj_resolver.maybe_resolve_path(trait_p, None).as_deref() != Some(trait_path) { continue; }
+			if obj_resolver.maybe_resolve_path(trait_p).as_deref() != Some(trait_path) { continue; }
 			match &*i.self_ty {
 				syn::Type::Path(self_p)
 					if self_p.path.segments.last().map(|seg| seg.ident == *obj_ident).unwrap_or(false) => {},
@@ -9103,7 +9103,7 @@ fn impl_assoc_conv(obj_ident: &syn::Ident, trait_path: &str, assoc_name: &str, o
 				if let syn::ImplItem::Type(at) = impl_item {
 					if format!("{}", at.ident) == assoc_name {
 						if let syn::Type::Path(p) = &at.ty {
-							if p.qself.is_none() && matches!(obj_resolver.maybe_resolve_path(&p.path, None).as_deref(),
+							if p.qself.is_none() && matches!(obj_resolver.maybe_resolve_path(&p.path).as_deref(),
 									Some("core::convert::Infallible")|Some("std::convert::Infallible")) {
 								return Some(FieldConv::Never);
 							}
@@ -10901,7 +10901,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 				if let syn::Item::Impl(i) = item {
 					if let syn::Type::Tuple(_) = &*i.self_ty {
 						if let Some((_, trait_path, _)) = &i.trait_ {
-							if resolver.maybe_resolve_path(trait_path, None).as_deref() == Some(SER_READABLE_ARGS) {
+							if resolver.maybe_resolve_path(trait_path).as_deref() == Some(SER_READABLE_ARGS) {
 								if let syn::PathArguments::AngleBracketed(args) = &trait_path.segments.last().unwrap().arguments {
 									if let Some(args_ty) = args.args.iter().find_map(|arg|
 											if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }) {
@@ -10913,7 +10913,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						continue;
 					}
 					if let syn::Type::Path(p) = &*i.self_ty {
-						let resolved = match resolver.maybe_resolve_path(&p.path, None) {
+						let resolved = match resolver.maybe_resolve_path(&p.path) {
 							Some(resolved) if uniffi.objects.contains_key(&resolved) ||
 							uniffi.views.contains_key(&resolved) ||
 							uniffi.mirror_enums.contains(&resolved) ||
@@ -10937,7 +10937,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 								continue;
 							}
 							// Note the trait impls we can map read constructors from
-							if resolver.maybe_resolve_path(trait_path, None).as_deref() != Some(SER_READABLE_ARGS) {
+							if resolver.maybe_resolve_path(trait_path).as_deref() != Some(SER_READABLE_ARGS) {
 								continue;
 							}
 							let args_ty = if let syn::PathArguments::AngleBracketed(args) = &trait_path.segments.last().unwrap().arguments {
@@ -11036,7 +11036,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 					let i = if let syn::Item::Impl(i) = priv_item { i } else { continue; };
 					if i.trait_.is_some() || i.generics.params.is_empty() { continue; }
 					if let syn::Type::Path(p) = &*i.self_ty {
-						if let Some(resolved) = priv_resolver.maybe_resolve_path(&p.path, None) {
+						if let Some(resolved) = priv_resolver.maybe_resolve_path(&p.path) {
 							if crate_types.reverse_alias_map.contains_key(&resolved) {
 								collect_alias_impl_methods(i, &resolved, module, &priv_resolver, &resolver, crate_types, uniffi, &mut impl_methods);
 							}
@@ -11109,7 +11109,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							let mut alias_fields = None;
 							let mut std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
 							if let syn::Type::Path(p) = &*t.ty {
-								if let Some(real) = resolver.maybe_resolve_path(&p.path, None) {
+								if let Some(real) = resolver.maybe_resolve_path(&p.path) {
 									if let Some(real_impls) = uniffi.std_impls.get(&real) {
 										std_impls.extend(real_impls.iter().cloned());
 									}

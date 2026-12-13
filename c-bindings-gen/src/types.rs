@@ -131,97 +131,6 @@ pub fn is_enum_opaque(e: &syn::ItemEnum) -> bool {
 	false
 }
 
-/// A stack of sets of generic resolutions.
-///
-/// This tracks the template parameters for a function, struct, or trait, allowing resolution into
-/// a concrete type. By pushing a new context onto the stack, this can track a function's template
-/// parameters inside of a generic struct or trait.
-///
-/// It maps both direct types as well as Deref<Target = X>, mapping them via the provided
-/// TypeResolver's resolve_path function (ie traits map to the concrete jump table, structs to the
-/// concrete C container struct, etc).
-#[must_use]
-pub struct GenericTypes<'a, 'b> {
-	self_ty: Option<String>,
-	parent: Option<&'b GenericTypes<'b, 'b>>,
-	typed_generics: HashMap<&'a syn::Ident, String>,
-	default_generics: HashMap<&'a syn::Ident, (syn::Type, syn::Type, syn::Type)>,
-	/// Associated types projected from trait-bounded parameters (eg `SP::EcdsaSigner` for
-	/// `SP: SignerProvider`), keyed by (parameter, associated type) and resolved to the
-	/// associated type's own trait bound.
-	assoc_generics: HashMap<(String, String), String>,
-}
-impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
-
-	/// Attempt to resolve a Path as a generic parameter and return the full path. as both a string
-	/// and syn::Path.
-	pub fn maybe_resolve_path<'b>(&'b self, path: &syn::Path) -> Option<&'b String> {
-		if let Some(ident) = path.get_ident() {
-			if let Some(ty) = &self.self_ty {
-				if format!("{}", ident) == "Self" {
-					return Some(&ty);
-				}
-			}
-			if let Some(res) = self.typed_generics.get(ident) {
-				return Some(res);
-			}
-		} else {
-			// Associated types are usually specified as "Self::Generic", so we check for that
-			// explicitly here, as well as for projections from trait-bounded parameters (eg
-			// "SP::EcdsaSigner", see learn_projected_assoc_types).
-			let mut it = path.segments.iter();
-			if path.segments.len() == 2 {
-				let first = format!("{}", it.next().unwrap().ident);
-				let ident = &it.next().unwrap().ident;
-				if first == "Self" {
-					if let Some(res) = self.typed_generics.get(ident) {
-						return Some(res);
-					}
-				} else if let Some(res) = self.assoc_generics.get(&(first, format!("{}", ident))) {
-					return Some(res);
-				}
-			}
-		}
-		if let Some(parent) = self.parent {
-			parent.maybe_resolve_path(path)
-		} else {
-			None
-		}
-	}
-}
-
-pub trait ResolveType<'a> { fn resolve_type(&'a self, ty: &'a syn::Type) -> &'a syn::Type; }
-impl<'a, 'b, 'c: 'a + 'b> ResolveType<'c> for Option<&GenericTypes<'a, 'b>> {
-	fn resolve_type(&'c self, ty: &'c syn::Type) -> &'c syn::Type {
-		if let Some(us) = self {
-			match ty {
-				syn::Type::Path(p) => {
-					if let Some(ident) = p.path.get_ident() {
-						if let Some((ty, _, _)) = us.default_generics.get(ident) {
-							return self.resolve_type(ty);
-						}
-					}
-				},
-				syn::Type::Reference(syn::TypeReference { elem, mutability, .. }) => {
-					if let syn::Type::Path(p) = &**elem {
-						if let Some(ident) = p.path.get_ident() {
-							if let Some((_, refty, mut_ref_ty)) = us.default_generics.get(ident) {
-								if mutability.is_some() {
-									return self.resolve_type(mut_ref_ty);
-								} else {
-									return self.resolve_type(refty);
-								}
-							}
-						}
-					}
-				}
-				_ => {},
-			}
-			us.parent.resolve_type(ty)
-		} else { ty }
-	}
-}
-
 #[derive(Clone, PartialEq)]
 // The type of declaration and the object itself
 pub enum DeclType<'a> {
@@ -408,13 +317,7 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 		} else { None }
 	}
 
-	fn maybe_resolve_imported_path(&self, p: &syn::Path, generics: Option<&GenericTypes>) -> Option<String> {
-		if let Some(gen_types) = generics {
-			if let Some(resp) = gen_types.maybe_resolve_path(p) {
-				return Some(resp.clone());
-			}
-		}
-
+	fn maybe_resolve_imported_path(&self, p: &syn::Path) -> Option<String> {
 		let result = if p.leading_colon.is_some() {
 			let mut res: String = p.segments.iter().enumerate().map(|(idx, seg)| {
 				format!("{}{}", if idx == 0 { "" } else { "::" }, seg.ident)
@@ -466,8 +369,8 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 		}
 	}
 
-	pub fn maybe_resolve_path(&self, p: &syn::Path, generics: Option<&GenericTypes>) -> Option<String> {
-		self.maybe_resolve_imported_path(p, generics).map(|mut path| {
+	pub fn maybe_resolve_path(&self, p: &syn::Path) -> Option<String> {
+		self.maybe_resolve_imported_path(p).map(|mut path| {
 			// Items publicly re-exported from private modules are declared in the re-exporting
 			// module as far as we're concerned (see hoist_private_reexports)
 			path = self.library.unhoisted_path(path);
@@ -477,7 +380,7 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 					assert_eq!(args.args.len(), 1);
 					if let syn::GenericArgument::Binding(binding) = &args.args[0] {
 						if let syn::Type::Path(p) = &binding.ty {
-							if let Some(inner_ty) = self.maybe_resolve_path(&p.path, generics) {
+							if let Some(inner_ty) = self.maybe_resolve_path(&p.path) {
 								let mut module_riter = inner_ty.rsplitn(2, "::");
 								let ty_ident = module_riter.next().unwrap();
 								let module_name = module_riter.next().unwrap();
