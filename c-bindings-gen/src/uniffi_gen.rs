@@ -3215,6 +3215,14 @@ enum FieldConv {
 	/// CustomMessage), only appearing where an object's native trait impl binds an associated
 	/// type to it: conversions from it are unreachable, and values can never be converted to it.
 	Never,
+	/// A mapped (value) object which an object's native trait impl binds an associated type
+	/// to (eg LiquidityManagerSync's CustomMessage = RawLSPSMessage), where the uniffi trait's
+	/// signature names the associated type's bounding trait (see TraitObj): native values are
+	/// handed out as the mapped object viewed as that trait, and trait objects passed in are
+	/// converted to the native type by serializing them (through the trait's injected `write`)
+	/// and reading the native type back. Contains the bounding trait's path and the object's
+	/// conversion.
+	ObjAsTrait(String, Box<FieldConv>),
 }
 
 /// The letter-name of the idx'th tuple record field (or enum tuple-variant field)
@@ -3258,6 +3266,7 @@ impl FieldConv {
 			FieldConv::PrimArr(prim, len) => format!("crate::custom_types::{}", prim_array_name(prim, len)),
 			FieldConv::TraitObj(trait_path) => format!("std::sync::Arc<dyn crate::{}>", trait_path),
 			FieldConv::Never => "core::convert::Infallible".to_owned(),
+			FieldConv::ObjAsTrait(trait_path, _) => format!("std::sync::Arc<dyn crate::{}>", trait_path),
 			FieldConv::ParamObj(subst) => subst.arg_uniffi_ty(),
 		}
 	}
@@ -3372,6 +3381,7 @@ impl FieldConv {
 			FieldConv::PrimArr(prim, len) => format!("crate::custom_types::{}(*{})", prim_array_name(prim, len), expr),
 			FieldConv::TraitObj(_) => format!("std::sync::Arc::clone(&{}.inner)", expr),
 			FieldConv::Never => format!("match *{} {{}}", expr),
+			FieldConv::ObjAsTrait(trait_path, obj) => format!("({} as std::sync::Arc<dyn crate::{}>)", obj.conv_expr(expr), trait_path),
 			FieldConv::ParamObj(subst) => subst.field_ref_conv(expr),
 		}
 	}
@@ -3405,6 +3415,7 @@ impl FieldConv {
 			FieldConv::PrimArr(prim, len) => format!("[{}; {}]", prim, len),
 			FieldConv::TraitObj(trait_path) => format!("crate::{}", adapter_path(trait_path)),
 			FieldConv::Never => "core::convert::Infallible".to_owned(),
+			FieldConv::ObjAsTrait(_, obj) => obj.native_ty(),
 			FieldConv::ParamObj(subst) => subst.native_ty(),
 		}
 	}
@@ -3457,6 +3468,7 @@ impl FieldConv {
 			FieldConv::PrimArr(prim, len) => format!("crate::custom_types::{}({})", prim_array_name(prim, len), expr),
 			FieldConv::TraitObj(_) => format!("{}.inner", expr),
 			FieldConv::Never => format!("match {} {{}}", expr),
+			FieldConv::ObjAsTrait(trait_path, obj) => format!("({} as std::sync::Arc<dyn crate::{}>)", obj.to_owned_expr(expr), trait_path),
 			FieldConv::ParamObj(subst) => subst.field_owned_conv(expr),
 		}
 	}
@@ -3512,6 +3524,12 @@ impl FieldConv {
 			FieldConv::PrimArr(_, _) => format!("{}.0", expr),
 			FieldConv::TraitObj(trait_path) => format!("crate::{} {{ inner: {} }}", adapter_path(trait_path), expr),
 			FieldConv::Never => format!("{{ let _ = {}; unreachable!(\"the native implementation accepts no such values\") }}", expr),
+			// (A trait object which does not serialize as the native type is not one the
+			// native implementation produced or can accept - a bug in the calling code, which
+			// panics like any other mistyped foreign value)
+			FieldConv::ObjAsTrait(trait_path, obj) =>
+				format!("<{} as {}>::read_from_fixed_length_buffer(&mut &crate::{}::write(&*{})[..]).expect(\"the passed {} is not the {} the native implementation takes\")",
+					obj.native_ty(), SER_LENGTH_READABLE, trait_path, expr, path_ident(trait_path), path_ident(&obj.native_ty())),
 			FieldConv::ParamObj(subst) => subst.arg_conv_expr(expr),
 		}
 	}
@@ -3547,6 +3565,7 @@ impl FieldConv {
 			FieldConv::PrimArr(prim, len) => prim_array_name(prim, len),
 			FieldConv::TraitObj(trait_path) => trait_path.rsplitn(2, "::").next().unwrap().to_owned(),
 			FieldConv::Never => "Never".to_owned(),
+			FieldConv::ObjAsTrait(trait_path, _) => trait_path.rsplitn(2, "::").next().unwrap().to_owned(),
 			FieldConv::ParamObj(subst) => subst.name_token(),
 		}
 	}
@@ -7891,6 +7910,26 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 								let binding = match impl_assoc_conv(ident, owner, assoc_name, obj_items, &obj_resolver, crate_types, uniffi) {
 									Some(binding) => binding,
 									None => { mappable = false; break 'chain; },
+								};
+								// An inhabited binding is exposed as the trait object the uniffi
+								// trait's signatures name: the binding's mapped object viewed as
+								// the bounding trait on the way out, and (where taken as an
+								// argument) read back from the passed trait object's
+								// serialization on the way in (see FieldConv::ObjAsTrait).
+								let binding = match binding {
+									FieldConv::Never => binding,
+									FieldConv::Obj(ref binding_path, _) => {
+										let binding_impls = crate_types.trait_impls.get(binding_path);
+										let impls = |trait_path: &str| binding_impls.map(|l| l.iter().any(|t| t == trait_path)).unwrap_or(false);
+										let serializes = uniffi.traits.get(&obj_trait).map(|obj_mt| obj_mt.foreign_implementable && obj_mt.has_writeable).unwrap_or(false);
+										let taken = impl_args.iter().any(|(_, conv)| conv.contains_trait_obj(&obj_trait));
+										if !impls(&obj_trait) || (taken && !(serializes && (impls(SER_READABLE) || impls(SER_LENGTH_READABLE)))) {
+											mappable = false;
+											break 'chain;
+										}
+										FieldConv::ObjAsTrait(obj_trait.clone(), Box::new(binding.clone()))
+									},
+									_ => { mappable = false; break 'chain; },
 								};
 								impl_args = impl_args.iter().map(|(name, conv)| (name.clone(), conv.subst_trait_obj(&obj_trait, &binding))).collect();
 								impl_ret = impl_ret.subst_trait_obj(&obj_trait, &binding);

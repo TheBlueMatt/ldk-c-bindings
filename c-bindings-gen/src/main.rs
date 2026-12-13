@@ -1346,6 +1346,35 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 								if uncallable_function {
 									write!(w, "unreachable!();").unwrap();
 								} else {
+									// Arguments of an associated type are taken as the trait struct
+									// of the trait bounding it, while the native impl takes its own
+									// concrete type (eg LiquidityManagerSync's CustomMessage =
+									// RawLSPSMessage, taken as a `Type`). As there is no way to
+									// downcast a trait struct, the concrete type is read back from
+									// the trait struct's serialization. An object which does not
+									// serialize as the concrete type is not one the native impl
+									// handed out or accepts, which is a bug in the calling code.
+									for inp in $trait_meth.sig.inputs.iter() {
+										let arg = if let syn::FnArg::Typed(arg) = inp { arg } else { continue; };
+										let assoc_ident = match first_seg_self(&*arg.ty) {
+											Some(mut remaining) => match get_single_remaining_path_seg(&mut remaining) { Some(id) => id, None => continue },
+											None => continue,
+										};
+										// (The associated type may be bound by the type's impl of a
+										// supertrait, eg CustomMessageReader for CustomMessageHandler)
+										let binding = impl_associated_types.get(assoc_ident).cloned()
+											.or_else(|| impl_assoc_binding(&i.self_ty, assoc_ident, $types));
+										let concrete = match binding.and_then(|id| $types.maybe_resolve_ident(id)) {
+											Some(concrete) if $types.crate_types.opaques.contains_key(&concrete) => concrete,
+											_ => continue,
+										};
+										let arg_ident = if let syn::Pat::Ident(id) = &*arg.pat { &id.ident } else { unimplemented!() };
+										let readable = $types.crate_types.trait_impls.get(&concrete).map(|impls| impls.iter().any(|t|
+											t == "lightning::util::ser::Readable" || t == "lightning::util::ser::LengthReadable")).unwrap_or(false);
+										assert!(readable, "{} is taken as a trait struct by {}::{} but cannot be read back from one", concrete, $trait_path, $m.sig.ident);
+										write!(w, "let mut {} = <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &lightning::util::ser::Writeable::encode(&{})[..]).expect(\"The passed object was not a {}\");\n\t",
+											arg_ident, concrete, arg_ident, concrete.rsplitn(2, "::").next().unwrap()).unwrap();
+									}
 									write_method_var_decl_body(w, &$trait_meth.sig, "", &mut trait_resolver, Some(&meth_gen_types), false);
 									let mut takes_self = false;
 									for inp in $m.sig.inputs.iter() {
@@ -1751,6 +1780,29 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 			}
 		}
 	}
+}
+
+/// Finds the (single-ident) type which some trait impl for the given self type, in the module
+/// being converted, binds the given associated type to.
+fn impl_assoc_binding<'a>(self_ty: &syn::Type, assoc_ident: &syn::Ident, types: &TypeResolver<'_, 'a>) -> Option<&'a syn::Ident> {
+	let self_ident = if let syn::Type::Path(p) = self_ty { &p.path.segments.last()?.ident } else { return None; };
+	for item in types.crate_types.lib_ast.modules.get(types.module_path)?.items.iter() {
+		let other = if let syn::Item::Impl(other) = item { other } else { continue; };
+		if other.trait_.is_none() { continue; }
+		match &*other.self_ty {
+			syn::Type::Path(p) if p.path.segments.last().map(|seg| seg.ident == *self_ident).unwrap_or(false) => {},
+			_ => continue,
+		}
+		for impl_item in other.items.iter() {
+			if let syn::ImplItem::Type(t) = impl_item {
+				if t.ident != *assoc_ident { continue; }
+				if let syn::Type::Path(p) = &t.ty {
+					if let Some(id) = single_ident_generic_path_to_ident(&p.path) { return Some(id); }
+				}
+			}
+		}
+	}
+	None
 }
 
 /// Checks whether an impl block on a (directly exported) generic struct is written against a
