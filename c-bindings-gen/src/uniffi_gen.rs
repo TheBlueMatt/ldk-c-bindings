@@ -4195,6 +4195,10 @@ enum ArgConv {
 	/// a mutable call-scoped local (see prelude_stmt), and returned to the caller alongside the
 	/// function's own return value (see map_inout_ret). Only mapped where that is done.
 	InOutBytes(bool),
+	/// The native function takes an Option of a slice of the type (of references to the type,
+	/// if the bool is set - `Option<&[&T]>`, eg find_route's first hops), taken as an Option-al
+	/// Vec from which the slice is built via call-scoped temporaries
+	OptRefSlice(FieldConv, bool),
 }
 
 impl ParamSubst {
@@ -4280,6 +4284,7 @@ impl ArgConv {
 			ArgConv::Param(subst) => subst.arg_uniffi_ty(),
 			ArgConv::OptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::RefParam(subst, _) => subst.arg_uniffi_ty(),
+			ArgConv::OptRefSlice(conv, _) => format!("Option<Vec<{}>>", conv.uniffi_ty()),
 			ArgConv::Consume(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::OwnedRebuild(path, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::OwnedRebuildIn(path, _, vec) => format!("{}<std::sync::Arc<crate::{}>>", if *vec { "Vec" } else { "Option" }, path),
@@ -4296,7 +4301,7 @@ impl ArgConv {
 	fn owned_native_ty(&self) -> Option<String> {
 		match self {
 			ArgConv::Owned(conv) => Some(conv.native_ty()),
-			ArgConv::Ref(_)|ArgConv::RefSlice(_)|ArgConv::OptRef(_) => None,
+			ArgConv::Ref(_)|ArgConv::RefSlice(_)|ArgConv::OptRef(_)|ArgConv::OptRefSlice(_, _) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
 			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::View(_, _)|ArgConv::InOutBytes(_) => None,
@@ -4345,6 +4350,15 @@ impl ArgConv {
 				format!("{}.map(|inner_arg| {})", arg, subst.arg_conv_expr("inner_arg")),
 			ArgConv::RefParam(subst, mutable) =>
 				format!("&{}({})", if *mutable { "mut " } else { "" }, subst.arg_conv_expr(arg)),
+			// (The chained temporaries all live until the end of the call statement)
+			ArgConv::OptRefSlice(conv, elem_refs) => {
+				let owned = format!("{}.map(|v| {})", arg, owned_vec_expr("v", conv));
+				if *elem_refs {
+					format!("{}.as_ref().map(|v| v.iter().collect::<Vec<_>>()).as_ref().map(|v| &v[..])", owned)
+				} else {
+					format!("{}.as_ref().map(|v| &v[..])", owned)
+				}
+			},
 			ArgConv::RefOptParam(subst) =>
 				format!("&{}.map(|inner_arg| {})", arg, subst.arg_conv_expr("inner_arg")),
 			// The references borrow the natives held by the passed wrappers' Arcs, which the
@@ -4552,6 +4566,18 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				// Option<&T>: the Option-al owned value is converted into a temporary
 				if resolved == "Option" {
 					if let Some(syn::Type::Reference(r)) = first_type_arg(&p.path) {
+						// Option<&[T]> and Option<&[&T]> (eg find_route's first hops), like the
+						// same arguments of trait methods (see TraitArgConv::OptRefSlice)
+						if let (syn::Type::Slice(s), true) = (&*r.elem, r.mutability.is_none()) {
+							let (elem, elem_refs) = match &*s.elem {
+								syn::Type::Reference(elem_r) if elem_r.mutability.is_none() => (&*elem_r.elem, true),
+								syn::Type::Reference(_) => return None,
+								elem => (elem, false),
+							};
+							let inner = map_field_ty(elem, resolver, crate_types, uniffi, true)?;
+							if inner.ret_only() || inner.contains_by_ref() { return None; }
+							return Some(ArgConv::OptRefSlice(inner, elem_refs));
+						}
 						if r.mutability.is_none() {
 							let inner = map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?;
 							if inner.ret_only() || inner.contains_by_ref() { return None; }

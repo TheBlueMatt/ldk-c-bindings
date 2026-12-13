@@ -611,6 +611,8 @@ Smaller shape rules worth knowing when reading the generated API:
    like any other method (over secp contexts, or over parameters which substitute to mapped
    traits, eg `create_offer_builder_using_router`'s `MessageRouter` or `get_htlc_sigs`'
    `EntropySource`).
+ * `Option<&[T]>` and `Option<&[&T]>` arguments of functions and methods are taken as an
+   optional list (`find_route`'s `first_hops`), as they already were in trait methods.
 
 What is not mapped, and why, is listed item by item in [`UNMAPPED.md`](UNMAPPED.md), which the
 generator writes alongside the sources on every run (so each regeneration's diff shows what
