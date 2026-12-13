@@ -388,7 +388,11 @@ optionally with the channel signers themselves implemented in the foreign langua
    (`ResultTxOutUtxoLookupError { Ok { value }, Err { error } }` in the `tuples` module), which
    lets `UtxoResult` mirror and maps `UtxoFuture::resolve` - foreign `UtxoLookup`
    implementations can thus actually answer lookups. `Option<()>` fields map as bools,
-   `&'static str` fields are readable, `PrintableString` returns (offer descriptions) map as
+   `&'static str` values are Strings in both directions (`Record.new(...)`, `set_file`,
+   `InboundHTLCErr.set_msg`): a string coming from foreign code is interned, ie retained for
+   the life of the process once per distinct string, up to 1024 of them, after which a fixed
+   placeholder string is stored instead (so such values should be the constants they are
+   natively, not generated text). `PrintableString` returns (offer descriptions) map as
    Strings, `&Script`/`Vec<&T>` returns are cloned out, `&[&T]` and `&[(&A, &B)]` arguments
    (`ChainMonitor::get_claimable_balances`, `batch_funding_transaction_generated`) and
    `&TransactionData` arguments (`ChannelMonitor::transactions_confirmed`) are rebuilt from

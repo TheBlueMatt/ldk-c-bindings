@@ -2504,8 +2504,8 @@ enum FieldConv {
 	ListRef(Box<FieldConv>),
 	/// An `Option<()>` (eg the require_confirmed_inputs message fields), mapped as a bool
 	OptUnit,
-	/// A `&'static str` field (eg Record::file), mapped as a String. Only appears in return
-	/// (getter) positions.
+	/// A `&'static str` (eg Record::file), mapped as a String. Values coming in from foreign code
+	/// are interned to get a static str (see the generated lib.rs's intern_static_str).
 	StaticStr,
 	/// A fixed-length array of a (non-u8) primitive (`[T; N]`), mapped like ByteArr as a
 	/// length-checked `{T}Array{N}` custom type (see UniffiTypes::prim_arrays)
@@ -2628,7 +2628,7 @@ impl FieldConv {
 			FieldConv::Map(k, v) => k.ret_only() || v.ret_only(),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.ret_only()),
 			FieldConv::Result(ok, err, _) => ok.ret_only() || err.ret_only(),
-			FieldConv::ListRef(_)|FieldConv::StaticStr => true,
+			FieldConv::ListRef(_) => true,
 			_ => false,
 		}
 	}
@@ -2811,8 +2811,9 @@ impl FieldConv {
 			FieldConv::Result(ok, err, name) =>
 				format!("match {} {{ crate::tuples::{}::Ok {{ value }} => Ok({}), crate::tuples::{}::Err {{ error }} => Err({}) }}",
 					expr, name, ok.from_conv_expr("value"), name, err.from_conv_expr("error")),
-			FieldConv::ListRef(_)|FieldConv::StaticStr =>
+			FieldConv::ListRef(_) =>
 				format!("{{ let _ = {}; unreachable!(\"return-only conversions never map arguments\") }}", expr),
+			FieldConv::StaticStr => format!("crate::intern_static_str({})", expr),
 			FieldConv::OptUnit => format!("if {} {{ Some(()) }} else {{ None }}", expr),
 			FieldConv::PrimArr(_, _) => format!("{}.0", expr),
 			FieldConv::TraitObj(trait_path) => format!("crate::{} {{ inner: {} }}", adapter_path(trait_path), expr),
@@ -9061,16 +9062,16 @@ fn write_lib_common<W: Write>(out: &mut W) {
 	writeln!(out, "impl std::error::Error for IoError {{}}").unwrap();
 	writeln!(out, "").unwrap();
 
-	writeln!(out, "/// Interns the error messages returned by foreign implementations of trait methods whose").unwrap();
-	writeln!(out, "/// native signature returns a `&'static str` (Router::find_route), so that repeated errors").unwrap();
-	writeln!(out, "/// do not leak: each distinct message is leaked once, up to a cap after which a fixed").unwrap();
-	writeln!(out, "/// message is returned instead.").unwrap();
+	writeln!(out, "/// Interns the strings foreign code provides where the native API requires a `&'static str`").unwrap();
+	writeln!(out, "/// (the error messages returned by foreign implementations of Router::find_route, values of").unwrap();
+	writeln!(out, "/// fields like Record::file), so that repeated strings do not leak: each distinct string is").unwrap();
+	writeln!(out, "/// leaked once, up to a cap after which a fixed string is returned instead.").unwrap();
 	writeln!(out, "pub(crate) fn intern_static_str(msg: String) -> &'static str {{").unwrap();
 	writeln!(out, "\tstatic INTERNED: std::sync::Mutex<Option<std::collections::HashSet<&'static str>>> = std::sync::Mutex::new(None);").unwrap();
 	writeln!(out, "\tlet mut interned = INTERNED.lock().unwrap();").unwrap();
 	writeln!(out, "\tlet interned = interned.get_or_insert_with(std::collections::HashSet::new);").unwrap();
 	writeln!(out, "\tif let Some(existing) = interned.get(&msg[..]) {{ return existing; }}").unwrap();
-	writeln!(out, "\tif interned.len() >= 1024 {{ return \"error (too many distinct error messages to retain)\"; }}").unwrap();
+	writeln!(out, "\tif interned.len() >= 1024 {{ return \"(too many distinct static strings to retain)\"; }}").unwrap();
 	writeln!(out, "\tlet leaked: &'static str = Box::leak(msg.into_boxed_str());").unwrap();
 	writeln!(out, "\tinterned.insert(leaked);").unwrap();
 	writeln!(out, "\tleaked").unwrap();
