@@ -60,7 +60,9 @@ iteratively. Currently mapped:
    despite uniffi objects always being shared: `&self` methods take the read lock, setters and
    native `&mut self` methods take the write lock, and native methods consuming `self` operate
    on a clone of the native object (leaving the wrapper usable, unlike the native semantics;
-   only mapped for `Clone` native types). Generic (`Arc`-shared) objects remain `&self`-only,
+   only mapped for `Clone` native types). Objects which views borrow from (see the guard types
+   below) hold an `Arc` of the native value behind that lock and are mutated copy-on-write.
+   Generic (`Arc`-shared) objects remain `&self`-only,
    except that their consuming methods are likewise mapped when the instantiation is `Clone`
    (the `SyncFundingBuilder` builder methods).
  * `new` constructors taking each field, for structs where every field is public and mappable.
@@ -272,14 +274,54 @@ optionally with the channel signers themselves implemented in the foreign langua
    (the `channel_monitors` taken as a list of `ChannelMonitor` objects). `read_channel_monitors`
    maps as a free function generic over its `Deref` parameters. A node can thus be fully
    restarted from a `KVStoreSync`.
- * Lifetime-bound **guard types**: argument-less `&self` methods returning one (eg
-   `NetworkGraph::read_only`'s `ReadOnlyNetworkGraph`, `CommitmentTransaction::trust`) have the
-   guard's own `&self` methods hoisted onto the parent object (`network_graph.list_channels()`;
-   names are prefixed with the producing method when several methods return the same guard type,
-   eg `holder_broadcastable_contest_delay`), pure guards which `Deref` to a mapped object
-   (`ChainMonitor::get_monitor`'s `LockedChannelMonitor`) return a clone of that object, and
-   arguments of a (uniquely-produced) guard type are taken as the producing object with the
-   guard acquired for the call (`blinded_path.public_introduction_node_id(network_graph)`).
+ * Lifetime-bound **guard types** (structs with a lifetime parameter, borrowing from the object
+   whose method returns them) are exported as **view objects** of their own, returned by the
+   methods producing them under their native names and carrying the guard's `&self` methods,
+   so that foreign code reads like the Rust: `commitment_tx.trust().txid()`,
+   `commitment_tx.verify(params.as_holder_broadcastable())` (raising `verify`'s error),
+   `trusted.get_htlc_sigs(key, params.as_counterparty_broadcastable(), entropy_source)`,
+   `network_graph.read_only().channel(scid)`. Guard-typed arguments take the view object
+   (`blinded_path.public_introduction_node_id(network_graph.read_only())`). Producers may take
+   arguments (other views among them) and may return the guard directly, in an `Option`, in a
+   `Result`, or in a tuple with other mappable elements - `channel_info.as_directed_to(target)`
+   returns an optional `TupleDirectedChannelInfoNodeId` Record of the view and the source
+   node. A guard is one of two kinds, decided by its fields alone:
+   - *Borrow-only views* - every lifetime-carrying field is a plain reference
+     (`TrustedCommitmentTransaction`, `TrustedClosingTransaction`,
+     `DirectedChannelTransactionParameters`, `DirectedChannelInfo`) - hold the **real native
+     guard**, created by running the producing method exactly once (so `verify` verifies
+     once), next to a share of the native value it borrows from. The objects such views
+     borrow from hold their native value as `RwLock<Arc<Native>>`: creating a view clones the
+     `Arc` (no data is copied), and whatever mutates the object (setters, `&mut self` methods)
+     does so copy-on-write (`Arc::make_mut`). A live view thus keeps showing the value as it
+     was when the view was created - what the Rust borrow guarantees - while the object itself
+     never blocks on its views and shows the new value, as do views created afterwards.
+     (Objects wrapping a generic native type hold it in an `Arc` anyway, and are never mutated
+     through it.) Each view has a `free()` method which drops the native guard and its share
+     of the value early; anything called on a freed view panics (an `InternalError`), like on a
+     consumed object, and destroying the view frees it too. The lifetime erasure this takes is
+     confined to one small helper in the generated `lib.rs` (`OwnedGuard`, which holds the
+     only `unsafe` involved, along with the argument for its soundness); the views are
+     `Send + Sync` because the native guards are, without any `unsafe impl`.
+   - *Lock-holding guards* - some field is a lock guard (`ReadOnlyNetworkGraph`) - must never
+     be kept alive by a foreign object: std lock guards are not `Send`, and a forgotten object
+     would hold an LDK lock indefinitely. Their view holds only the producing object, and
+     acquires the native guard inside each call, releasing it before returning: **every call
+     takes the lock afresh, so consecutive calls are not a consistent snapshot**. Only guards
+     returned plain by a single argument-less `&self` method map this way (that method being
+     what each call re-runs).
+
+   A guard is exported when the methods returning it all belong to one mapped object (which,
+   for a borrow-only view, must be `Clone` or `Arc`-held), at least one of those methods maps,
+   and the guard has `&self` methods to offer - builders, whose methods all mutate or consume
+   them, are collapsed instead (see above). A producer must take `&self` and return a guard
+   which borrows from nothing else. Guards and producers which do not qualify are listed in
+   `UNMAPPED.md` with the reason. Views carry the guard's own `&self` methods only: methods
+   which mutate or consume the guard, methods returning another guard, and methods the guard
+   only has through `Deref` to the object it borrows from are not on the view. Lifetime-bound
+   structs with a `Display` impl are returned as strings rather than views, and pure guards
+   which `Deref` to a mapped object and have no methods of their own
+   (`ChainMonitor::get_monitor`'s `LockedChannelMonitor`) return a clone of that object.
  * Enums mapped as objects get per-variant constructors (`DecodeError.short_read()`,
    `MonitorEvent.completed(...)`); mirrored and unit enums get `{snake}_from_str`/`_to_str`
    free functions where native `FromStr`/`Display` impls exist (`socket_address_from_str`), plus
@@ -348,9 +390,10 @@ Smaller shape rules worth knowing when reading the generated API:
  * Array lengths which are constant integer expressions are evaluated (`[u8; 20 * 65]` is the
    length-checked `Bytes1300`), and `NonZeroU64` is a `u64` which rejects zero on the way in
    (which lets `Quantity` be mirrored as a plain enum).
- * Builder-returning methods and hoisted guard methods may be generic like any other method (over
-   secp contexts, or over parameters which substitute to mapped traits, eg
-   `create_offer_builder_using_router`'s `MessageRouter`).
+ * Builder-returning methods, methods returning views and the methods of views may be generic
+   like any other method (over secp contexts, or over parameters which substitute to mapped
+   traits, eg `create_offer_builder_using_router`'s `MessageRouter` or `get_htlc_sigs`'
+   `EntropySource`).
 
 What is not mapped, and why, is listed item by item in [`UNMAPPED.md`](UNMAPPED.md), which the
 generator writes alongside the sources on every run (so each regeneration's diff shows what
@@ -359,11 +402,6 @@ became mapped or unmapped). In summary, as of LDK 0.3:
  * Custom scorers (`ScoreLookUp`/`Score`, whose `CandidateRouteHop` argument holds references
    into the graph, and the `LockableScore` machinery around them), and with them `find_route`
    and most of `CombinedScorer`.
- * Guards which are not simply returned from an argument-less `&self` method: `verify`
-   (returning a `Result` of a guard), `ChannelInfo::as_directed_to` (an `Option` of a tuple
-   holding one), and methods taking a `DirectedChannelTransactionParameters` (produced by two
-   methods, so ambiguous as a guard argument: `CommitmentTransaction::new`/`verify`,
-   `get_htlc_sigs`).
  * Payer proofs (`PayerProofBuilder` is generic over strategy types LDK does not export to
    bindings), and stand-alone `OfferWithExplicitMetadataBuilder`s.
  * In-out `&mut [u8]` arguments (`ChannelManager::get_payment_preimage_decrypt_metadata`),
@@ -385,8 +423,9 @@ not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`
 byte vectors, the `io::Error`/`io::ErrorKind` and `secp256k1::Error` mirrors
 (`IoError`/`IoErrorKind`/`Secp256k1Error`, defined in the generated `lib.rs`, as are the
 `StrError`/`UnitError` mirrors of string and unit errors), the serialization trait paths (and `DecodeError` as what
-deserialization fails with), and the secp256k1 context types (skipped entirely, as the C
-bindings do). The one remaining mapping *rule* tied
+deserialization fails with), the lock guard types (which make a lifetime-bound struct a
+lock-holding guard rather than a borrow-only view), and the secp256k1 context types (skipped
+entirely, as the C bindings do). The one remaining mapping *rule* tied
 to specific types is the scorer handling: `Score` implementors are held behind a
 `MultiThreadedLockableScore` and `LockableScore`-bound parameters substitute the
 `ProbabilisticScorer`, which will go away once the scoring traits themselves are mapped.

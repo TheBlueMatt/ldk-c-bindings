@@ -40,6 +40,8 @@ thread_local! {
 	static MAPPED: std::cell::RefCell<HashSet<(String, String)>> = std::cell::RefCell::new(HashSet::new());
 	/// Why trait candidates could not be mapped (as of the last attempt), by trait path.
 	static TRAIT_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
+	/// Why lifetime-bound structs are not exported as views (see decide_views), by struct path.
+	static VIEW_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
 }
 
 /// Abandons a mapping attempt, recording why for whoever reports the item as unmapped.
@@ -235,13 +237,20 @@ pub struct UniffiTypes<'a> {
 	/// `impl From<X> for Y` impls on local types, keyed by Y's path, with the impl's module and
 	/// the source type X, mapped as `from_{x}` constructors.
 	pub from_impls: HashMap<String, Vec<(String, syn::Type)>>,
-	/// Lifetime-bound guard structs (eg ReadOnlyNetworkGraph) produced by an argument-less
-	/// `&self` method on a mapped object (NetworkGraph::read_only), mapped to that (object path,
-	/// method name). Arguments of the guard type are taken as the producing object, with the
-	/// guard acquired for the duration of the call.
-	pub guard_producers: HashMap<String, (String, String)>,
+	/// Lifetime-bound guard structs (eg ReadOnlyNetworkGraph, TrustedCommitmentTransaction)
+	/// exported as view objects of their own, returned by the methods producing them (see
+	/// ViewInfo), by the guard's path.
+	pub views: HashMap<String, ViewInfo>,
+	/// The value objects which some borrow-only view (see ViewKind::Borrow) borrows from. These
+	/// hold their native value as `RwLock<Arc<Native>>` rather than `RwLock<Native>`: creating a
+	/// view clones the Arc (no data is copied), and whatever mutates the object does so
+	/// copy-on-write (`Arc::make_mut`), so that a live view keeps seeing the value as it was
+	/// when the view was created, like the native borrow it stands for.
+	pub cow_objects: HashSet<String>,
+	/// The idents of all mapped types (uniffi exposes types in a single flat namespace)
+	pub claimed_type_idents: HashSet<String>,
 	/// Exported structs with lifetime (and no type) parameters, which cannot be mapped as
-	/// objects (see guard_derefs/guard_producers for how some are handled). Those with a
+	/// objects (see guard_derefs/views for how some are handled). Those with a
 	/// Display impl map as Strings in return positions (FieldConv::DisplayStr).
 	pub lifetime_structs: HashSet<String>,
 	/// Bounds inferred for generic structs' type parameters which the struct leaves unbounded,
@@ -255,6 +264,30 @@ pub struct UniffiTypes<'a> {
 	/// The parameter substitutions in scope while mapping a generic enum's fields (see
 	/// FieldConv::ParamObj)
 	pub current_param_substs: std::cell::RefCell<HashMap<String, ParamSubst>>,
+}
+
+/// How a lifetime-bound guard struct is exported as a view object, decided purely by the
+/// struct's fields (see classify_guard_fields)
+#[derive(Clone, PartialEq, Eq)]
+pub enum ViewKind {
+	/// Every lifetime-carrying field is a plain reference (eg TrustedCommitmentTransaction): the
+	/// view object holds the native guard itself, alongside an Arc of the native value it
+	/// borrows from (see the generated lib.rs' OwnedGuard), created by running the producing
+	/// method exactly once.
+	Borrow,
+	/// Some field is a lock guard (eg ReadOnlyNetworkGraph): the view object holds only the
+	/// producing object, and acquires the native guard anew within each call, so that no lock
+	/// is ever held between calls. Contains the name of the (argument-less) producing method.
+	Lock(String),
+}
+
+/// A lifetime-bound guard struct exported as a view object (see UniffiTypes::views)
+#[derive(Clone)]
+pub struct ViewInfo {
+	pub kind: ViewKind,
+	/// The path of the mapped object whose methods produce the guard, and which the guard
+	/// borrows from
+	pub parent: String,
 }
 
 /// A trait mapped as a uniffi callback interface (see UniffiTypes::traits)
@@ -443,6 +476,17 @@ fn well_known_borrowed_form(resolved_path: &str) -> Option<&'static str> {
 fn owned_form_conv(owned_path: &str) -> FieldConv {
 	if owned_path == "String" { FieldConv::Str } else {
 		FieldConv::CloneNative(well_known_custom_type(owned_path).expect("owned forms are custom types").0.to_owned())
+	}
+}
+
+/// Well-known lock guard types. A lifetime-bound struct holding one must never be kept alive
+/// by a foreign object (std lock guards are not Send, and a forgotten object would hold the
+/// lock indefinitely), see ViewKind::Lock.
+fn well_known_lock_guard(resolved_path: &str) -> bool {
+	match resolved_path {
+		"std::sync::RwLockReadGuard"|"std::sync::RwLockWriteGuard"|"std::sync::MutexGuard"|
+		"lightning::sync::RwLockReadGuard"|"lightning::sync::RwLockWriteGuard"|"lightning::sync::MutexGuard" => true,
+		_ => false,
 	}
 }
 
@@ -1223,7 +1267,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), guard_producers: HashMap::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1700,7 +1744,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			} else { false });
 			if !is_guard { continue; }
 			// Guards with exported methods of their own (eg TrustedCommitmentTransaction) are
-			// mapped by hoisting those methods instead (see try_write_guard_methods)
+			// never mapped as clones of their target
 			let has_own_methods = astmod.items.iter().any(|it| if let syn::Item::Impl(oi) = it {
 				oi.trait_.is_none() && match &*oi.self_ty {
 					syn::Type::Path(sp) => format!("{}", sp.path.segments.last().unwrap().ident) == self_ident,
@@ -1726,39 +1770,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	}
 	uniffi.guard_derefs = guard_derefs;
 
-	// Guards produced by argument-less &self methods on mapped objects (NetworkGraph::read_only
-	// -> ReadOnlyNetworkGraph), so arguments of the guard type can be taken as the object
-	// (A guard type produced by several methods - eg DirectedChannelTransactionParameters from
-	// as_holder_broadcastable/as_counterparty_broadcastable - is ambiguous and not mapped)
-	let mut guard_producers: HashMap<String, (String, String)> = HashMap::new();
-	let mut ambiguous_guards = HashSet::new();
-	for (module, astmod) in ast_storage.modules.iter() {
-		let orig_crate = module.splitn(2, "::").next().unwrap();
-		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
-		for item in astmod.items.iter() {
-			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
-			if i.trait_.is_some() { continue; }
-			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
-			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
-			if !uniffi.objects.contains_key(&self_resolved) { continue; }
-			let locked = uniffi.lock_shared.contains(&self_resolved);
-			for impl_item in i.items.iter() {
-				if let syn::ImplItem::Method(m) = impl_item {
-					if let Some(guard_path) = guard_return_path(m, locked, &resolver, &uniffi) {
-						if !is_lifetime_guard_struct(&guard_path, ast_storage) { continue; }
-						let producer = (self_resolved.clone(), format!("{}", m.sig.ident));
-						match guard_producers.get(&guard_path) {
-							Some(existing) if *existing != producer => { ambiguous_guards.insert(guard_path); },
-							_ => { guard_producers.insert(guard_path, producer); },
-						}
-					}
-				}
-			}
-		}
-	}
-	for guard_path in ambiguous_guards.iter() { guard_producers.remove(guard_path); }
-	uniffi.guard_producers = guard_producers;
-
+	uniffi.claimed_type_idents = claimed_idents;
+	decide_views(ast_storage, crate_types, &mut uniffi);
 
 	// The types used as the error type of some Result-returning function, method, trait method
 	// or FromStr impl (see UniffiTypes::error_types): mapped enums among them are declared as
@@ -1799,6 +1812,591 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	uniffi
 }
 
+/// Returns true if the given type mentions a lifetime anywhere, ie it is or contains a
+/// reference or a type with a lifetime argument.
+fn ty_mentions_lifetime(ty: &syn::Type) -> bool {
+	use quote::ToTokens;
+	fn scan(tokens: proc_macro2::TokenStream) -> bool {
+		tokens.into_iter().any(|tt| match tt {
+			TokenTree::Punct(p) => p.as_char() == '\'' || p.as_char() == '&',
+			TokenTree::Group(g) => scan(g.stream()),
+			_ => false,
+		})
+	}
+	scan(ty.to_token_stream())
+}
+
+/// The names of the lifetimes the given type names explicitly (excluding `'_` and `'static`)
+fn ty_named_lifetimes(ty: &syn::Type) -> HashSet<String> {
+	use quote::ToTokens;
+	fn scan(tokens: proc_macro2::TokenStream, res: &mut HashSet<String>) {
+		let mut after_tick = false;
+		for tt in tokens {
+			match tt {
+				TokenTree::Punct(p) => after_tick = p.as_char() == '\'',
+				TokenTree::Ident(i) => {
+					let name = format!("{}", i);
+					if after_tick && name != "_" && name != "static" { res.insert(name); }
+					after_tick = false;
+				},
+				TokenTree::Group(g) => { scan(g.stream(), res); after_tick = false; },
+				_ => after_tick = false,
+			}
+		}
+	}
+	let mut res = HashSet::new();
+	scan(ty.to_token_stream(), &mut res);
+	res
+}
+
+/// Classifies an exported struct with lifetime parameters as a guard by its fields alone (see
+/// ViewKind): returns whether some field is a lock guard (true) or all its lifetime-carrying
+/// fields are plain references (false), or why it is neither.
+fn classify_guard_fields(s: &syn::ItemStruct, resolver: &ImportResolver) -> Result<bool, String> {
+	if s.generics.params.len() != 1 {
+		return Err("it has several lifetime parameters".to_owned());
+	}
+	let mut holds_lock = false;
+	let mut borrows = false;
+	for (idx, field) in s.fields.iter().enumerate() {
+		if !ty_mentions_lifetime(&field.ty) { continue; }
+		match &field.ty {
+			syn::Type::Reference(r) if r.mutability.is_none() && !ty_mentions_lifetime(&r.elem) => {
+				borrows = true;
+				continue;
+			},
+			syn::Type::Path(p) if p.qself.is_none() => {
+				if resolver.maybe_resolve_path(&p.path, None).map(|resolved| well_known_lock_guard(&resolved)).unwrap_or(false) {
+					holds_lock = true;
+					continue;
+				}
+			},
+			_ => {},
+		}
+		let name = field.ident.as_ref().map(|ident| format!("{}", ident)).unwrap_or_else(|| format!("{}", idx));
+		return Err(format!("it borrows from another object through its field `{}: {}`, which is neither a plain reference nor a lock guard", name, src_str(&field.ty)));
+	}
+	if !holds_lock && !borrows {
+		return Err("it has a lifetime parameter which none of its fields uses in a reference or a lock guard".to_owned());
+	}
+	Ok(holds_lock)
+}
+
+/// Collects the (resolved) paths accepted by `is_candidate` which appear anywhere in the given
+/// type.
+fn collect_ty_paths(ty: &syn::Type, resolver: &ImportResolver, is_candidate: &dyn Fn(&str) -> bool, found: &mut Vec<String>) {
+	match ty {
+		syn::Type::Path(p) if p.qself.is_none() => {
+			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				if is_candidate(&resolved) { found.push(resolved); }
+			}
+			for seg in p.path.segments.iter() {
+				if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+					for arg in args.args.iter() {
+						if let syn::GenericArgument::Type(t) = arg {
+							collect_ty_paths(t, resolver, is_candidate, found);
+						}
+					}
+				}
+			}
+		},
+		syn::Type::Reference(r) => collect_ty_paths(&r.elem, resolver, is_candidate, found),
+		syn::Type::Slice(s) => collect_ty_paths(&s.elem, resolver, is_candidate, found),
+		syn::Type::Array(a) => collect_ty_paths(&a.elem, resolver, is_candidate, found),
+		syn::Type::Paren(p) => collect_ty_paths(&p.elem, resolver, is_candidate, found),
+		syn::Type::Group(g) => collect_ty_paths(&g.elem, resolver, is_candidate, found),
+		syn::Type::Tuple(t) => {
+			for elem in t.elems.iter() { collect_ty_paths(elem, resolver, is_candidate, found); }
+		},
+		_ => {},
+	}
+}
+
+/// The inherent impl blocks of mapped objects whose methods are mapped (those in the object's
+/// own module whose generics resolve like the object's own), with the object's path, its
+/// module's resolver inputs, and the parameter substitutions in scope.
+fn mapped_inherent_impls<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Vec<(String, &'a String, &'a syn::ItemImpl, HashMap<String, ParamSubst>)> {
+	let mut res = Vec::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+			if i.trait_.is_some() { continue; }
+			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+			let resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			if !uniffi.objects.contains_key(&resolved) { continue; }
+			if resolved != format!("{}::{}", module, self_p.path.segments.last().unwrap().ident) { continue; }
+			let param_substs = if i.generics.params.iter().all(|param| matches!(param, syn::GenericParam::Lifetime(_))) {
+				HashMap::new()
+			} else {
+				let generics = with_inferred_bounds(&i.generics, uniffi.inferred_param_bounds.get(&resolved));
+				match resolve_generic_params(&generics, &resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true) {
+					Some(substs) => substs.into_iter().collect(),
+					None => continue,
+				}
+			};
+			res.push((resolved, module, i, param_substs));
+		}
+	}
+	res
+}
+
+/// Decides which lifetime-bound guard structs are exported as view objects (see
+/// UniffiTypes::views), and with them which value objects are held copy-on-write (see
+/// UniffiTypes::cow_objects). Runs once all objects are decided.
+///
+/// A guard struct becomes a view if its fields classify it (see classify_guard_fields), the
+/// methods returning it all belong to a single mapped object whose native value a view can
+/// share, and at least one of those methods maps (see analyze_view_producer). Everything else
+/// is recorded with the reason, for the unmapped API report.
+fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, uniffi: &mut UniffiTypes<'a>) {
+	let skip_view = |path: &str, reason: String| {
+		VIEW_SKIPS.with(|skips| { skips.borrow_mut().insert(path.to_owned(), reason); });
+	};
+	// The structs which are guards by their shape, and whether they hold a lock
+	let mut candidates: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let s = if let syn::Item::Struct(s) = item { s } else { continue; };
+			let path = format!("{}::{}", module, s.ident);
+			if !uniffi.lifetime_structs.contains(&path) { continue; }
+			// (Lifetime-bound structs with a Display impl are returned as their string form
+			// instead, see FieldConv::DisplayStr)
+			if uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false) { continue; }
+			let holds_lock = match classify_guard_fields(s, &resolver) {
+				Ok(holds_lock) => holds_lock,
+				Err(reason) => { skip_view(&path, reason); continue; },
+			};
+			// A view lends its guard out as `&self` only, so a struct without any `&self` method
+			// (eg a builder, whose methods all mutate or consume it) has nothing to offer as one
+			let has_ref_method = astmod.items.iter().any(|it| if let syn::Item::Impl(i) = it {
+				i.trait_.is_none() && match &*i.self_ty {
+					syn::Type::Path(self_p) => self_p.path.segments.last().map(|seg| seg.ident == s.ident).unwrap_or(false),
+					_ => false,
+				} && i.items.iter().any(|ii| if let syn::ImplItem::Method(m) = ii {
+					matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export &&
+						m.sig.inputs.iter().any(|inp| receiver_of(inp) == Some((true, false)))
+				} else { false })
+			} else { false });
+			if !has_ref_method {
+				skip_view(&path, "it borrows from another object, and has no `&self` methods for a view of it to offer".to_owned());
+				continue;
+			}
+			candidates.insert(path, holds_lock);
+		}
+	}
+
+	// The methods of mapped objects returning each candidate (in any position of their return
+	// type), as (object path, module, method, parameter substitutions in scope)
+	let impls = mapped_inherent_impls(ast_storage, crate_types, uniffi);
+	let mut producers: HashMap<String, Vec<(&String, &'a String, &'a syn::ImplItemMethod, &HashMap<String, ParamSubst>)>> = HashMap::new();
+	for (parent, module, i, param_substs) in impls.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
+		for impl_item in i.items.iter() {
+			let m = if let syn::ImplItem::Method(m) = impl_item { m } else { continue; };
+			if let syn::Visibility::Public(_) = m.vis {} else { continue; }
+			if export_status(&m.attrs) != ExportStatus::Export { continue; }
+			let ret_ty = if let syn::ReturnType::Type(_, ty) = &m.sig.output { &**ty } else { continue; };
+			let mut found = Vec::new();
+			collect_ty_paths(ret_ty, &resolver, &|path| candidates.contains_key(path), &mut found);
+			found.dedup();
+			for guard_path in found {
+				producers.entry(guard_path).or_insert_with(Vec::new).push((parent, *module, m, param_substs));
+			}
+		}
+	}
+
+	for (guard_path, holds_lock) in candidates.iter() {
+		let guard_ident = path_ident(guard_path);
+		let guard_producers = match producers.get(guard_path) {
+			Some(guard_producers) => guard_producers,
+			None => {
+				skip_view(guard_path, "it borrows from another object, and no method of a mapped object returns it".to_owned());
+				continue;
+			},
+		};
+		let parent = guard_producers[0].0;
+		let parent_ident = path_ident(parent);
+		if guard_producers.iter().any(|(other, _, _, _)| *other != parent) {
+			let mut parents: Vec<&str> = guard_producers.iter().map(|(other, _, _, _)| path_ident(other)).collect();
+			parents.sort();
+			parents.dedup();
+			skip_view(guard_path, format!("methods of several objects return it (`{}`), while a view borrows from a single type of object", parents.join("`, `")));
+			continue;
+		}
+		let shared = matches!(uniffi.objects.get(parent), Some((Some(_), _)));
+		if uniffi.lock_shared.contains(parent) || uniffi.consumable.contains(parent) || uniffi.option_held.contains(parent) {
+			skip_view(guard_path, format!("the `{}` it borrows from is held in a way a view cannot share (behind a lock of its own, or until consumed)", parent_ident));
+			continue;
+		}
+		let kind = if *holds_lock {
+			// A lock-holding guard is re-acquired within each call, which only a method taking
+			// nothing but `&self` and returning the plain guard allows
+			let bare_argless = |module: &String, m: &syn::ImplItemMethod| {
+				let orig_crate = module.splitn(2, "::").next().unwrap();
+				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(module).unwrap().items);
+				let returns_guard = match &m.sig.output {
+					syn::ReturnType::Type(_, ty) => match &**ty {
+						syn::Type::Path(p) if p.qself.is_none() =>
+							resolver.maybe_resolve_path(&p.path, None).as_ref() == Some(guard_path),
+						_ => false,
+					},
+					syn::ReturnType::Default => false,
+				};
+				returns_guard && m.sig.inputs.len() == 1 && receiver_of(&m.sig.inputs[0]) == Some((true, false)) &&
+					m.sig.generics.params.iter().all(|param| matches!(param, syn::GenericParam::Lifetime(_)))
+			};
+			if guard_producers.len() != 1 || !bare_argless(guard_producers[0].1, guard_producers[0].2) {
+				let names: Vec<String> = guard_producers.iter().map(|(_, _, m, _)| format!("{}::{}", parent_ident, m.sig.ident)).collect();
+				skip_view(guard_path, format!("it holds a lock, which is only re-acquired per call when a single argument-less `&self` method returns the plain guard (`{}` return it)", names.join("`, `")));
+				continue;
+			}
+			ViewKind::Lock(format!("{}", guard_producers[0].2.sig.ident))
+		} else {
+			if !shared && !crate_types.is_clonable(&format!("crate::{}", parent)) {
+				skip_view(guard_path, format!("the `{}` it borrows from is not `Clone`, so it could not be modified while a view borrows from it", parent_ident));
+				continue;
+			}
+			// (Field-less structs are constructed from nothing wherever one is needed, see
+			// UniffiTypes::unit_structs, rather than held copy-on-write)
+			if !shared && uniffi.unit_structs.contains_key(parent) {
+				skip_view(guard_path, format!("the `{}` it borrows from has no fields to borrow", parent_ident));
+				continue;
+			}
+			ViewKind::Borrow
+		};
+		if !uniffi.claimed_type_idents.insert(guard_ident.to_owned()) {
+			skip_view(guard_path, "another type of the same name is already mapped".to_owned());
+			continue;
+		}
+		uniffi.views.insert(guard_path.clone(), ViewInfo { kind, parent: parent.clone() });
+	}
+
+	// A view which no mapped method produces would be dead weight: drop such views until none
+	// remain (methods may take other views as arguments, so one removal can lead to another).
+	loop {
+		uniffi.cow_objects = uniffi.views.values()
+			.filter(|info| info.kind == ViewKind::Borrow && matches!(uniffi.objects.get(&info.parent), Some((None, _))))
+			.map(|info| info.parent.clone()).collect();
+		let mut dead = Vec::new();
+		for guard_path in candidates.keys() {
+			if !uniffi.views.contains_key(guard_path) { continue; }
+			let mut reasons = Vec::new();
+			let mut produced = false;
+			for (parent, module, m, param_substs) in producers.get(guard_path).expect("views have producers").iter() {
+				let orig_crate = module.splitn(2, "::").next().unwrap();
+				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
+				let self_native_ty = match uniffi.objects.get(*parent) {
+					Some((Some(instantiation), _)) => instantiation.clone(),
+					_ => (*parent).clone(),
+				};
+				if analyze_view_producer(m, parent, &self_native_ty, param_substs, &resolver, crate_types, uniffi).is_some() {
+					produced = true;
+					break;
+				}
+				reasons.push(format!("`{}::{}` {}", path_ident(parent), m.sig.ident, take_skip_reason()));
+			}
+			if !produced { dead.push((guard_path.clone(), reasons)); }
+		}
+		if dead.is_empty() { break; }
+		for (guard_path, reasons) in dead {
+			uniffi.views.remove(&guard_path);
+			skip_view(&guard_path, format!("none of the methods returning it can be mapped: {}", reasons.join("; ")));
+		}
+	}
+}
+
+/// Where the view sits in the return type of a method producing it (see analyze_view_producer):
+/// producers return their guard bare, or inside an `Option`, a (top-level) `Result`, or a tuple
+/// with other mappable elements, in any combination.
+#[derive(Clone)]
+enum ViewShape {
+	/// The guard itself. Contains its path.
+	Leaf(String),
+	/// An `Option` of a shape
+	Opt(Box<ViewShape>),
+	/// A `Result` of a shape, with the mapping of its error
+	Res(Box<ViewShape>, ErrRet),
+	/// A tuple with a shape as one element (at the given index), mapped as a synthesized Record
+	/// (see UniffiTypes::tuples) of the given name. The other elements are converted to owned
+	/// values (references among them are cloned out) before the producer's borrow ends.
+	Tuple(Vec<Option<FieldConv>>, usize, Box<ViewShape>, String),
+}
+
+impl ViewShape {
+	/// The path of the guard produced
+	fn view_path(&self) -> &str {
+		match self {
+			ViewShape::Leaf(path) => path,
+			ViewShape::Opt(inner)|ViewShape::Res(inner, _)|ViewShape::Tuple(_, _, inner, _) => inner.view_path(),
+		}
+	}
+	/// The uniffi type returned (for a Result, the type of its Ok value: errors are raised)
+	fn uniffi_ty(&self) -> String {
+		match self {
+			ViewShape::Leaf(path) => format!("std::sync::Arc<crate::{}>", path),
+			ViewShape::Opt(inner) => format!("Option<{}>", inner.uniffi_ty()),
+			ViewShape::Res(inner, _) => inner.uniffi_ty(),
+			ViewShape::Tuple(_, _, _, name) => format!("crate::tuples::{}", name),
+		}
+	}
+	/// A short type-derived token naming the shape (see FieldConv::name_token)
+	fn name_token(&self) -> String {
+		match self {
+			ViewShape::Leaf(path) => path_ident(path).to_owned(),
+			ViewShape::Opt(inner) => format!("Option{}", inner.name_token()),
+			ViewShape::Res(inner, _) => inner.name_token(),
+			ViewShape::Tuple(_, _, _, name) => name.clone(),
+		}
+	}
+	/// Registers the Records of the shape's tuples (see UniffiTypes::tuples). Only done once the
+	/// producer is actually written, so that no Record refers to a view which ends up unmapped.
+	fn register_tuples(&self, uniffi: &UniffiTypes) {
+		match self {
+			ViewShape::Leaf(_) => {},
+			ViewShape::Opt(inner)|ViewShape::Res(inner, _) => inner.register_tuples(uniffi),
+			ViewShape::Tuple(others, _, inner, name) => {
+				inner.register_tuples(uniffi);
+				uniffi.tuples.borrow_mut().entry(name.clone()).or_insert_with(||
+					others.iter().map(|other| match other {
+						Some(conv) => conv.uniffi_ty(),
+						None => inner.uniffi_ty(),
+					}).collect());
+			},
+		}
+	}
+	/// An expression splitting the producer's native return value `expr` into
+	/// `Result<(guard, extras), failure>`: the native guard, the owned conversions of whatever
+	/// was returned alongside it, or (where the producer returned no guard) what it returned
+	/// instead. This runs inside OwnedGuard::try_new's closure: nothing but the guard itself
+	/// leaves it still borrowing.
+	fn split_expr(&self, expr: &str) -> String {
+		match self {
+			ViewShape::Leaf(_) => format!("Ok::<_, core::convert::Infallible>(({}, ()))", expr),
+			ViewShape::Opt(inner) =>
+				format!("match {} {{ Some(view_val) => {}.map_err(Some), None => Err(None) }}", expr, inner.split_expr("view_val")),
+			ViewShape::Res(inner, err) =>
+				format!("match {} {{ Ok(view_val) => {}.map_err(Ok), {} => Err(Err({})) }}", expr, inner.split_expr("view_val"), err.pat(), err.conv_expr("e")),
+			ViewShape::Tuple(others, view_idx, inner, _) => {
+				let pat: Vec<String> = (0..others.len()).map(|idx| format!("view_elem_{}", tuple_field_name(idx))).collect();
+				let rest: Vec<String> = others.iter().enumerate().filter_map(|(idx, other)|
+					other.as_ref().map(|conv| conv.to_owned_expr(&format!("view_elem_{}", tuple_field_name(idx)))) ).collect();
+				let rest = if rest.is_empty() { "()".to_owned() } else { format!("({},)", rest.join(", ")) };
+				format!("{{ let ({}{}) = {}; let view_rest = {}; match {} {{ Ok((view_guard, view_extra)) => Ok((view_guard, (view_rest, view_extra))), Err(view_fail) => Err((view_rest, view_fail)) }} }}",
+					pat.join(", "), if pat.len() == 1 { "," } else { "" }, expr, rest, inner.split_expr(&format!("view_elem_{}", tuple_field_name(*view_idx))))
+			},
+		}
+	}
+	/// An expression rebuilding the mapped return value from `expr`, the result of split_expr
+	/// with the guard replaced by its view object. For a Result shape this evaluates to a
+	/// `Result` raising the mapped error.
+	fn join_expr(&self, expr: &str) -> String {
+		match self {
+			ViewShape::Leaf(_) => format!("match {} {{ Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {{}} }}", expr),
+			ViewShape::Opt(inner) =>
+				format!("match {} {{ Ok(view_ok) => Some(Ok(view_ok)), Err(Some(view_fail)) => Some(Err(view_fail)), Err(None) => None }}.map(|view_res| {})",
+					expr, inner.join_expr("view_res")),
+			ViewShape::Res(inner, _) =>
+				format!("match {} {{ Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }}.map(|view_res| {})",
+					expr, inner.join_expr("view_res")),
+			ViewShape::Tuple(others, _, inner, name) => {
+				let mut fields = String::new();
+				let mut rest_idx = 0;
+				for (idx, other) in others.iter().enumerate() {
+					if other.is_some() {
+						fields.push_str(&format!("{}: view_rest.{}, ", tuple_field_name(idx), rest_idx));
+						rest_idx += 1;
+					} else {
+						fields.push_str(&format!("{}: view_inner, ", tuple_field_name(idx)));
+					}
+				}
+				format!("{{ let (view_rest, view_res) = match {} {{ Ok((view_obj, (view_rest, view_extra))) => (view_rest, Ok((view_obj, view_extra))), Err((view_rest, view_fail)) => (view_rest, Err(view_fail)) }}; let view_inner = {}; crate::tuples::{} {{ {}}} }}",
+					expr, inner.join_expr("view_res"), name, fields)
+			},
+		}
+	}
+}
+
+/// Maps the return type of a method producing a view into the shape the view sits in, or None
+/// (with the reason, see skip) if the type holds no view or holds one in an unsupported way.
+fn map_view_ret_shape(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, top: bool) -> Option<ViewShape> {
+	let unsupported = || skip(format!("return type `{}` holds a lifetime-bound guard in a position other than directly, in an `Option`, in a `Result`, or in a tuple", src_str(ty)));
+	match ty {
+		syn::Type::Paren(p) => map_view_ret_shape(&p.elem, resolver, crate_types, uniffi, top),
+		syn::Type::Group(g) => map_view_ret_shape(&g.elem, resolver, crate_types, uniffi, top),
+		syn::Type::Path(p) if p.qself.is_none() => {
+			let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(resolved) => resolved, None => return unsupported() };
+			if uniffi.views.contains_key(&resolved) {
+				return Some(ViewShape::Leaf(resolved));
+			}
+			match &resolved as &str {
+				"Option" => {
+					let inner = match first_type_arg(&p.path) { Some(inner) => inner, None => return unsupported() };
+					Some(ViewShape::Opt(Box::new(map_view_ret_shape(inner, resolver, crate_types, uniffi, false)?)))
+				},
+				"Result" if top => {
+					let (ok_ty, err_ty) = match (nth_type_arg(&p.path, 0), nth_type_arg(&p.path, 1)) {
+						(Some(ok_ty), Some(err_ty)) => (ok_ty, err_ty),
+						_ => return unsupported(),
+					};
+					let inner = map_view_ret_shape(ok_ty, resolver, crate_types, uniffi, false)?;
+					let err = match map_err_ty(err_ty, resolver, crate_types, uniffi) {
+						Some(err) => err,
+						None => return skip(format!("error type `{}` has no mapping", src_str(err_ty))),
+					};
+					Some(ViewShape::Res(Box::new(inner), err))
+				},
+				_ => unsupported(),
+			}
+		},
+		syn::Type::Tuple(tup) if !tup.elems.is_empty() => {
+			let mut others = Vec::new();
+			let mut view = None;
+			for (idx, elem) in tup.elems.iter().enumerate() {
+				let mut found = Vec::new();
+				collect_ty_paths(elem, resolver, &|path| uniffi.views.contains_key(path), &mut found);
+				if !found.is_empty() {
+					if view.is_some() {
+						return skip(format!("return type `{}` holds several lifetime-bound guards", src_str(ty)));
+					}
+					view = Some((idx, map_view_ret_shape(elem, resolver, crate_types, uniffi, false)?));
+					others.push(None);
+					continue;
+				}
+				let conv = match elem {
+					syn::Type::Reference(r) if r.mutability.is_none() =>
+						map_field_ty(&r.elem, resolver, crate_types, uniffi, true).map(|conv| FieldConv::ByRef(Box::new(conv))),
+					elem => map_field_ty(elem, resolver, crate_types, uniffi, false),
+				};
+				match conv {
+					Some(conv) => others.push(Some(conv)),
+					None => return skip(format!("tuple element `{}` of the return type has no mapping", src_str(elem))),
+				}
+			}
+			let (view_idx, inner) = match view { Some(view) => view, None => return unsupported() };
+			let mut name = "Tuple".to_owned();
+			for other in others.iter() {
+				match other {
+					Some(conv) => name.push_str(&conv.name_token()),
+					None => name.push_str(&inner.name_token()),
+				}
+			}
+			Some(ViewShape::Tuple(others, view_idx, Box::new(inner), name))
+		},
+		_ => unsupported(),
+	}
+}
+
+/// A mappable method producing a view (see analyze_view_producer)
+struct ViewProducer {
+	/// The (native, and exported) name of the method
+	name: String,
+	args: Vec<(String, ArgConv)>,
+	shape: ViewShape,
+}
+
+/// Returns true if the given method's return type holds a view (see UniffiTypes::views)
+/// anywhere.
+fn returns_view(m: &syn::ImplItemMethod, resolver: &ImportResolver, uniffi: &UniffiTypes) -> bool {
+	let mut found = Vec::new();
+	if let syn::ReturnType::Type(_, ty) = &m.sig.output {
+		collect_ty_paths(ty, resolver, &|path| uniffi.views.contains_key(path), &mut found);
+	}
+	!found.is_empty()
+}
+
+/// Checks whether the given inherent method of the mapped object at native_path can be mapped
+/// as a producer of the view its return type holds (see UniffiTypes::views), returning how, or
+/// None (with the reason, see skip).
+///
+/// A producer takes `&self` (which the view borrows from) plus any mappable arguments, among
+/// them other views, and returns its guard in one of the shapes of ViewShape.
+fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<ViewProducer> {
+	if let syn::Visibility::Public(_) = m.vis {} else { return skip("is not public".to_owned()); }
+	if export_status(&m.attrs) != ExportStatus::Export { return skip("is not exported".to_owned()); }
+	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() || m.sig.variadic.is_some() {
+		return skip("is `async` (or `unsafe`, `extern` or variadic)".to_owned());
+	}
+	let mut merged_substs;
+	let param_substs = match secp_only_generics(&m.sig.generics, resolver) {
+		Some(_) if where_clause_trivial(&m.sig.generics) => param_substs,
+		_ => {
+			match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
+				Some(substs) => {
+					merged_substs = param_substs.clone();
+					for (name, subst) in substs { merged_substs.insert(name, subst); }
+					&merged_substs
+				},
+				None => return skip(format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params))),
+			}
+		},
+	};
+	let ret_ty = match &m.sig.output {
+		syn::ReturnType::Type(_, ty) => &**ty,
+		syn::ReturnType::Default => return skip("returns nothing".to_owned()),
+	};
+	let shape = map_view_ret_shape(ret_ty, resolver, crate_types, uniffi, true)?;
+	let info = uniffi.views.get(shape.view_path()).expect("shapes hold mapped views");
+	let view_ident = path_ident(shape.view_path());
+	if info.parent != native_path {
+		return skip(format!("returns a `{}`, which is mapped as a view of `{}`", view_ident, path_ident(&info.parent)));
+	}
+
+	// The guard may only borrow from the receiver: its lifetime is either elided (and thus the
+	// receiver's) or names the receiver's and no argument's
+	let ret_lifetimes = ty_named_lifetimes(ret_ty);
+	let mut have_receiver = false;
+	let mut args = Vec::new();
+	for inp in m.sig.inputs.iter() {
+		if let Some((by_ref, mutable)) = receiver_of(inp) {
+			if !by_ref || mutable {
+				return skip(format!("returns a `{}` borrowing from `{}self`, while views share the object they borrow from", view_ident, if by_ref { "&mut " } else { "" }));
+			}
+			let recv_lifetimes = match inp {
+				syn::FnArg::Receiver(recv) => recv.reference.as_ref().and_then(|(_, lt)| lt.as_ref())
+					.map(|lt| format!("{}", lt.ident)).into_iter().collect::<HashSet<String>>(),
+				syn::FnArg::Typed(arg) => ty_named_lifetimes(&arg.ty),
+			};
+			if !ret_lifetimes.is_subset(&recv_lifetimes) {
+				return skip(format!("returns a `{}` whose lifetime is not that of `&self`", view_ident));
+			}
+			have_receiver = true;
+			continue;
+		}
+		match inp {
+			syn::FnArg::Receiver(_) => unreachable!(),
+			syn::FnArg::Typed(arg) => {
+				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
+					format!("{}", id.ident)
+				} else { return skip("an argument is a pattern".to_owned()); };
+				if !ret_lifetimes.is_disjoint(&ty_named_lifetimes(&arg.ty)) {
+					return skip(format!("returns a `{}` which may borrow from argument `{}`, while views borrow from the object alone", view_ident, arg_name));
+				}
+				let arg_ty = subst_self(&arg.ty, self_native_ty);
+				match map_arg_ty(&arg_ty, resolver, crate_types, uniffi, param_substs) {
+					Some(conv) => args.push((arg_name, conv)),
+					None => return skip(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty))),
+				}
+			},
+		}
+	}
+	if !have_receiver {
+		return skip(format!("returns a `{}` without taking `&self` for it to borrow from", view_ident));
+	}
+	if let ViewKind::Lock(producer) = &info.kind {
+		// (decide_views only maps lock-holding guards with a single such producer)
+		let bare = matches!(shape, ViewShape::Leaf(_));
+		if !bare || !args.is_empty() || m.sig.ident != producer {
+			return skip(format!("returns the lock-holding `{}` other than as the plain result of the argument-less method re-acquiring it", view_ident));
+		}
+	}
+	Some(ViewProducer { name: format!("{}", m.sig.ident), args, shape })
+}
+
 /// Describes how a (field) type is converted from the native type to a uniffi-exportable one.
 #[derive(Clone)]
 enum FieldConv {
@@ -1828,8 +2426,10 @@ enum FieldConv {
 	/// A well-known type which is registered with uniffi as a "custom type" (passed over the FFI
 	/// as a byte Vec, see the generated bitcoin_types.rs), used in its native form here.
 	CloneNative(String),
-	/// Another mapped object type (which is clonable), passed as an Arc'd wrapper object
-	Obj(String),
+	/// Another mapped object type (which is clonable), passed as an Arc'd wrapper object. The
+	/// bool indicates the wrapper holds its native value copy-on-write (see
+	/// UniffiTypes::cow_objects).
+	Obj(String, bool),
 	/// A mirrored unit enum
 	UnitEnum(String),
 	/// A mirrored enum with fields. The bool indicates whether the native enum holds references
@@ -1911,7 +2511,7 @@ impl FieldConv {
 			FieldConv::ByteArr(len) => format!("crate::custom_types::Bytes{}", len),
 			FieldConv::Bytes => "Vec<u8>".to_owned(),
 			FieldConv::CloneNative(path) => path.clone(),
-			FieldConv::Obj(path)|FieldConv::TakeableObj(path) => format!("std::sync::Arc<crate::{}>", path),
+			FieldConv::Obj(path, _)|FieldConv::TakeableObj(path) => format!("std::sync::Arc<crate::{}>", path),
 			FieldConv::UnitEnum(path) => format!("crate::{}", path),
 			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path) => format!("crate::{}", path),
 			FieldConv::TabulatedEnum(_, name) => format!("crate::{}", name),
@@ -2008,7 +2608,7 @@ impl FieldConv {
 			FieldConv::ByteArr(len) => format!("crate::custom_types::Bytes{}(*{})", len, expr),
 			FieldConv::Bytes => format!("{}.clone()", expr),
 			FieldConv::CloneNative(_) => format!("Clone::clone({})", expr),
-			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Clone::clone({})) }})", path, expr),
+			FieldConv::Obj(path, cow) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, value_inner_expr(*cow, &format!("Clone::clone({})", expr))),
 			// (Only reachable for clonable types, which option-held objects never are)
 			FieldConv::TakeableObj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Some(Clone::clone({}))) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
@@ -2057,7 +2657,7 @@ impl FieldConv {
 			FieldConv::ByteArr(len) => format!("[u8; {}]", len),
 			FieldConv::Bytes => "Vec<u8>".to_owned(),
 			FieldConv::CloneNative(path) => path.clone(),
-			FieldConv::Obj(path)|FieldConv::TakeableObj(path) => path.clone(),
+			FieldConv::Obj(path, _)|FieldConv::TakeableObj(path) => path.clone(),
 			FieldConv::UnitEnum(path) => path.clone(),
 			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path) => path.clone(),
 			FieldConv::TabulatedEnum(native, _) => native.clone(),
@@ -2091,7 +2691,7 @@ impl FieldConv {
 			FieldConv::ByteArr(len) => format!("crate::custom_types::Bytes{}({})", len, expr),
 			FieldConv::Bytes => expr.to_owned(),
 			FieldConv::CloneNative(_) => expr.to_owned(),
-			FieldConv::Obj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}) }})", path, expr),
+			FieldConv::Obj(path, cow) => format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, value_inner_expr(*cow, expr)),
 			FieldConv::TakeableObj(path) => format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Some({})) }})", path, expr),
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path) => format!("crate::{}::from_native(&{})", path, expr),
@@ -2144,7 +2744,7 @@ impl FieldConv {
 			FieldConv::ByteArr(_) => format!("{}.0", expr),
 			FieldConv::Bytes => expr.to_owned(),
 			FieldConv::CloneNative(_) => expr.to_owned(),
-			FieldConv::Obj(_) => format!("{{ let inner_lock = {}.inner.read().unwrap(); Clone::clone(&*inner_lock) }}", expr),
+			FieldConv::Obj(_, cow) => format!("{{ let inner_lock = {}.inner.read().unwrap(); Clone::clone({}inner_lock) }}", expr, value_deref(*cow)),
 			// (Passing an option-held object by value moves the native value out of the wrapper)
 			FieldConv::TakeableObj(path) => format!("{}.inner.write().unwrap().take().expect(\"{} was consumed by an earlier call and can no longer be used\")", expr, path.rsplitn(2, "::").next().unwrap()),
 			FieldConv::UnitEnum(_) => format!("{}.into_native()", expr),
@@ -2201,7 +2801,7 @@ impl FieldConv {
 			// ECDSASignature vs Signature), so look the alias up to keep names unambiguous
 			FieldConv::CloneNative(path) => well_known_custom_type(path)
 				.expect("CloneNative paths are canonical").1.to_owned(),
-			FieldConv::Obj(path)|FieldConv::SharedObj(path, _, _)|FieldConv::UnitEnum(path)|
+			FieldConv::Obj(path, _)|FieldConv::SharedObj(path, _, _)|FieldConv::UnitEnum(path)|
 			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path)|FieldConv::TakeableObj(path) =>
 				path.rsplitn(2, "::").next().unwrap().to_owned(),
 			FieldConv::TabulatedEnum(_, name) => name.clone(),
@@ -2272,7 +2872,8 @@ fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 			let locked = uniffi.lock_shared.contains(&resolved);
 			Some(FieldConv::SharedObj(resolved, instantiation.clone(), locked))
 		} else {
-			Some(FieldConv::Obj(resolved))
+			let cow = uniffi.cow_objects.contains(&resolved);
+			Some(FieldConv::Obj(resolved, cow))
 		}
 	} else if uniffi.lifetime_structs.contains(&resolved) && uniffi.std_impls.get(&resolved).map(|t| t.contains("Display")).unwrap_or(false) {
 		Some(FieldConv::DisplayStr(resolved))
@@ -2284,7 +2885,7 @@ fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 			let locked = uniffi.lock_shared.contains(target);
 			FieldConv::SharedObj(target.clone(), instantiation.clone(), locked)
 		} else {
-			FieldConv::Obj(target.clone())
+			FieldConv::Obj(target.clone(), uniffi.cow_objects.contains(target))
 		};
 		Some(FieldConv::DerefClone(resolved, Box::new(inner)))
 	} else { None }
@@ -2572,12 +3173,10 @@ enum ArgConv {
 	/// `send_payment_for_bolt12_invoice`'s context), taken as an Option-al owned value which
 	/// is converted into a call-scoped temporary the reference borrows
 	OptRef(FieldConv),
-	/// The native function takes a reference to a lifetime-bound guard produced by a method on
-	/// a mapped object (eg `&ReadOnlyNetworkGraph` from NetworkGraph::read_only, see
-	/// UniffiTypes::guard_producers), taken as the producing object with the guard acquired via
-	/// a call-scoped temporary. Contains the object's path, its native (instantiated) type,
-	/// the producing method, and the object's holding kind (shared, lock-shared).
-	GuardOf(String, String, String, bool, bool),
+	/// The native function takes a reference to a lifetime-bound guard exported as a view
+	/// object (see UniffiTypes::views), taken as that view, whose native guard is bound to a
+	/// call-scoped local (see prelude_stmt). Contains the guard's path and how it is reached.
+	View(String, ViewRecv),
 }
 
 impl ParamSubst {
@@ -2662,7 +3261,7 @@ impl ArgConv {
 			ArgConv::OwnedRebuild(path, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::RefOptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::VecRef(conv)|ArgConv::RefSliceRef(conv) => format!("Vec<{}>", conv.uniffi_ty()),
-			ArgConv::GuardOf(path, _, _, _, _) => format!("std::sync::Arc<crate::{}>", path),
+			ArgConv::View(path, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::SkipSecp(_) => unreachable!("skipped arguments have no uniffi type"),
 		}
 	}
@@ -2674,29 +3273,17 @@ impl ArgConv {
 			ArgConv::Ref(_)|ArgConv::RefSlice(_)|ArgConv::OptRef(_) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
-			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::GuardOf(_, _, _, _, _) => None,
+			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::View(_, _) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
 			ArgConv::OwnedRebuild(path, _) => Some(path.clone()),
 		}
 	}
 	/// A statement which must precede the native call for arguments whose conversion must
-	/// outlive the call expression (GuardOf: the guard is bound to a named local so references
-	/// the native function returns into it remain valid), if any.
+	/// outlive the call expression (View: the native guard is bound to a named local, so that
+	/// references the native function returns into it remain valid), if any.
 	fn prelude_stmt(&self, arg: &str) -> Option<String> {
 		match self {
-			ArgConv::GuardOf(_, native_ty, method, shared, locked) => {
-				// Value and lock-shared objects' own lock guards must be bound first, as the
-				// produced guard borrows from them
-				let (lock_stmt, receiver) = if *locked {
-					(format!("let guard_lock_{} = lightning::routing::scoring::LockableScore::read_lock(&*{}.inner); ", arg, arg),
-						format!("&*guard_lock_{}", arg))
-				} else if *shared {
-					(String::new(), format!("&*{}.inner", arg))
-				} else {
-					(format!("let guard_lock_{} = {}.inner.read().unwrap(); ", arg, arg), format!("&*guard_lock_{}", arg))
-				};
-				Some(format!("{}let guard_{} = <{}>::{}({});", lock_stmt, arg, native_ty, method, receiver))
-			},
+			ArgConv::View(path, recv) => Some(recv.bind_stmts(path, arg, &format!("view_{}", arg)).join(" ")),
 			_ => None,
 		}
 	}
@@ -2706,7 +3293,7 @@ impl ArgConv {
 			ArgConv::Owned(conv) => conv.from_conv_expr(arg),
 			ArgConv::Ref(conv) => match conv {
 				// Borrow the native object via a (call-scoped) read guard, no clone required
-				FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
+				FieldConv::Obj(_, cow) => format!("{}{}.inner.read().unwrap()", value_deref(*cow), arg),
 				FieldConv::TakeableObj(path) => format!("{}.inner.read().unwrap().as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", arg, path.rsplitn(2, "::").next().unwrap()),
 				FieldConv::SharedObj(_, _, locked) => {
 					if *locked {
@@ -2750,7 +3337,7 @@ impl ArgConv {
 			},
 			// (The guard is bound by a prelude statement, see prelude_stmt, so that references
 			// the native function returns into it outlive the call)
-			ArgConv::GuardOf(_, _, _, _, _) => format!("&guard_{}", arg),
+			ArgConv::View(_, recv) => recv.guard_ref(&format!("view_{}", arg)),
 			ArgConv::Consume(_, ident, _) =>
 				format!("{}.inner.lock().unwrap().take().expect(\"{} was already moved into a consumer\")", arg, ident),
 			ArgConv::OwnedRebuild(path, fields) => {
@@ -2855,15 +3442,10 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					if is_secp_ctx_path(&resolved) {
 						return Some(ArgConv::SkipSecp(false));
 					}
-					if let Some((obj_path, method)) = uniffi.guard_producers.get(&resolved) {
+					if uniffi.views.contains_key(&resolved) {
 						if r.mutability.is_some() { return None; }
-						let (shared_instantiation, _) = uniffi.objects.get(obj_path)?;
-						let locked = uniffi.lock_shared.contains(obj_path);
-						let native_ty = match shared_instantiation {
-							Some(instantiation) => instantiation.clone(),
-							None => obj_path.clone(),
-						};
-						return Some(ArgConv::GuardOf(obj_path.clone(), native_ty, method.clone(), shared_instantiation.is_some(), locked));
+						let recv = view_recv(&resolved, uniffi);
+						return Some(ArgConv::View(resolved, recv));
 					}
 					// References to non-path type aliases (eg &TransactionData, an alias of
 					// [(usize, &Transaction)]) map as references to the aliased type
@@ -2890,7 +3472,8 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 								let locked = uniffi.lock_shared.contains(&resolved);
 								return Some(ArgConv::Ref(FieldConv::SharedObj(resolved, instantiation.clone(), locked)));
 							} else {
-								return Some(ArgConv::Ref(FieldConv::Obj(resolved)));
+								let cow = uniffi.cow_objects.contains(&resolved);
+								return Some(ArgConv::Ref(FieldConv::Obj(resolved, cow)));
 							}
 						}
 					}
@@ -3736,7 +4319,7 @@ fn is_str_path(ty: &syn::Type, resolver: &ImportResolver) -> bool {
 /// mapped error enum (see is_enum_error_conv), a tabulated external error, or an object
 /// (which, unlike callback interfaces, exported functions can raise).
 fn is_fn_error_conv(conv: &FieldConv) -> bool {
-	is_enum_error_conv(conv) || matches!(conv, FieldConv::Obj(_)|FieldConv::TabulatedEnum(_, _))
+	is_enum_error_conv(conv) || matches!(conv, FieldConv::Obj(_, _)|FieldConv::TabulatedEnum(_, _))
 }
 
 /// Maps the error type of a native `Result` return, or None if errors of this type cannot be
@@ -4068,8 +4651,8 @@ fn generics_bound_by_std_traits(generics: &syn::Generics) -> bool {
 /// non_exhaustive, which prevents literal construction from another crate).
 fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::Attribute], fields: &syn::Fields, native_path: &str, held: bool, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	if has_attr(attrs, "non_exhaustive") { return; }
-	// (Option-held objects wrap the value in Some)
-	let (wrap_pfx, wrap_sfx) = if held { ("Some(", ")") } else { ("", "") };
+	// (Option-held objects wrap the value in Some, objects views borrow from in an Arc)
+	let (wrap_pfx, wrap_sfx) = if held { ("Some(", ")") } else if uniffi.cow_objects.contains(native_path) { ("std::sync::Arc::new(", ")") } else { ("", "") };
 
 	// (arg_name, field_initializer_prefix, conv)
 	let mut field_convs = Vec::new();
@@ -4182,7 +4765,7 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 		args[0].1.owned_native_ty().unwrap()
 	};
 	writeln!(methods, "\t\tmatch <{} as lightning::util::ser::ReadableArgs<{}>>::read(&mut &ser[..], args) {{", self_native_ty, args_native_ty).unwrap();
-	writeln!(methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(shared, locked, held, "res")).unwrap();
+	writeln!(methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(shared, locked, held, uniffi.cow_objects.contains(self_native_ty), "res")).unwrap();
 	writeln!(methods, "\t\t\t{}", decode_err.arm()).unwrap();
 	writeln!(methods, "\t\t}}").unwrap();
 	writeln!(methods, "\t}}").unwrap();
@@ -4190,7 +4773,7 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 
 /// An expression wrapping the native value `expr` into a new wrapper object (`Self`), given the
 /// object's holding kind (shared, lock-shared, option-held)
-fn wrap_self_expr(shared: bool, locked: bool, held: bool, expr: &str) -> String {
+fn wrap_self_expr(shared: bool, locked: bool, held: bool, cow: bool, expr: &str) -> String {
 	if locked {
 		format!("Self {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }}", expr)
 	} else if shared {
@@ -4198,7 +4781,37 @@ fn wrap_self_expr(shared: bool, locked: bool, held: bool, expr: &str) -> String 
 	} else if held {
 		format!("Self {{ inner: std::sync::RwLock::new(Some({})) }}", expr)
 	} else {
-		format!("Self {{ inner: std::sync::RwLock::new({}) }}", expr)
+		format!("Self {{ inner: {} }}", value_inner_expr(cow, expr))
+	}
+}
+
+/// The value of the `inner` field of a value object's wrapper holding the native value `expr`:
+/// behind a lock, and (for objects views borrow from, see UniffiTypes::cow_objects) in an Arc
+/// which views share and mutation replaces copy-on-write.
+fn value_inner_expr(cow: bool, expr: &str) -> String {
+	if cow {
+		format!("std::sync::RwLock::new(std::sync::Arc::new({}))", expr)
+	} else {
+		format!("std::sync::RwLock::new({})", expr)
+	}
+}
+
+/// The operator turning the (read or write) lock guard of a value object's `inner` field into a
+/// reference to its native value (through the Arc of objects held copy-on-write, see
+/// UniffiTypes::cow_objects)
+fn value_deref(cow: bool) -> &'static str {
+	if cow { "&**" } else { "&*" }
+}
+
+/// The expression yielding a mutable reference to the native value of a (non-option-held) value
+/// object from the write guard of its `inner` field (the expression `guard`). Objects held
+/// copy-on-write (see UniffiTypes::cow_objects) are un-shared first: if a view still borrows
+/// from the current value, the object moves on to a copy of it.
+fn value_mut_expr(cow: bool, guard: &str) -> String {
+	if cow {
+		format!("std::sync::Arc::make_mut(&mut *{})", guard)
+	} else {
+		format!("&mut *{}", guard)
 	}
 }
 
@@ -4211,11 +4824,11 @@ fn path_ident(path: &str) -> &str {
 /// The expression yielding a reference to the native value of a value object (held behind a
 /// RwLock, and in an Option for option-held objects - see UniffiTypes::option_held) from its
 /// read guard `guard`
-fn value_ref_expr(held: bool, ident: &str, guard: &str) -> String {
+fn value_ref_expr(held: bool, cow: bool, ident: &str, guard: &str) -> String {
 	if held {
 		format!("{}.as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", guard, ident)
 	} else {
-		format!("&*{}", guard)
+		format!("{}{}", value_deref(cow), guard)
 	}
 }
 
@@ -4260,7 +4873,7 @@ fn write_enum_accessors(methods: &mut Vec<u8>, native_path: &str, variants: &syn
 	if !used_names.contains("variant_name") {
 		writeln!(methods, "\t/// Returns the name of this value's current enum variant").unwrap();
 		writeln!(methods, "\tpub fn variant_name(&self) -> String {{").unwrap();
-		writeln!(methods, "\t\tmatch &*self.inner.read().unwrap() {{").unwrap();
+		writeln!(methods, "\t\tmatch {}self.inner.read().unwrap() {{", value_deref(uniffi.cow_objects.contains(native_path))).unwrap();
 		for var in variants.iter() {
 			match &var.fields {
 				syn::Fields::Unit =>
@@ -4284,7 +4897,7 @@ fn write_enum_accessors(methods: &mut Vec<u8>, native_path: &str, variants: &syn
 			if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 				writeln!(methods, "\t/// Returns the {} of a {}, or None for other variants", binding, var.ident).unwrap();
 				writeln!(methods, "\tpub fn {}(&self) -> Option<{}> {{", name, conv.uniffi_ty()).unwrap();
-				writeln!(methods, "\t\tif let {}::{}{} = &*self.inner.read().unwrap() {{", native_path, var.ident, pattern).unwrap();
+				writeln!(methods, "\t\tif let {}::{}{} = {}self.inner.read().unwrap() {{", native_path, var.ident, pattern, value_deref(uniffi.cow_objects.contains(native_path))).unwrap();
 				writeln!(methods, "\t\t\tSome({})", conv.conv_expr(binding)).unwrap();
 				writeln!(methods, "\t\t}} else {{ None }}").unwrap();
 				writeln!(methods, "\t}}").unwrap();
@@ -4379,19 +4992,21 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 			write!(methods, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 		}
 		writeln!(methods, ") -> Self {{").unwrap();
+		// (Objects views borrow from hold their value in an Arc, see UniffiTypes::cow_objects)
+		let (wrap_pfx, wrap_sfx) = if uniffi.cow_objects.contains(native_path) { ("std::sync::Arc::new(", ")") } else { ("", "") };
 		match &var.fields {
 			syn::Fields::Unit => {
-				writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}::{}) }}", native_path, var.ident).unwrap();
+				writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}{}::{}{}) }}", wrap_pfx, native_path, var.ident, wrap_sfx).unwrap();
 			},
 			_ if named => {
-				writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}::{} {{", native_path, var.ident).unwrap();
+				writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}{}::{} {{", wrap_pfx, native_path, var.ident).unwrap();
 				for (arg_name, field_pfx, conv) in field_convs.iter() {
 					writeln!(methods, "\t\t\t{}{},", field_pfx, conv.from_conv_expr(arg_name)).unwrap();
 				}
-				writeln!(methods, "\t\t}}) }}").unwrap();
+				writeln!(methods, "\t\t}}{}) }}", wrap_sfx).unwrap();
 			},
 			_ => {
-				writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}::{}(", native_path, var.ident).unwrap();
+				writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}{}::{}(", wrap_pfx, native_path, var.ident).unwrap();
 				let mut convs = field_convs.iter();
 				for idx in 0..var.fields.len() {
 					if unit_fields.contains(&idx) {
@@ -4401,7 +5016,7 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 						writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
 					}
 				}
-				writeln!(methods, "\t\t)) }}").unwrap();
+				writeln!(methods, "\t\t){}) }}", wrap_sfx).unwrap();
 			},
 		}
 		writeln!(methods, "\t}}").unwrap();
@@ -4412,8 +5027,12 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 /// Writes out getter methods (into the given method block buffer) for any fields of the given
 /// struct which we know how to map.
 fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: &syn::Fields, shared: bool, held: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let cow = uniffi.cow_objects.contains(native_path);
 	let write_target = if held {
 		format!("self.inner.write().unwrap().as_mut().expect(\"{} was consumed by an earlier call and can no longer be used\")", ident)
+	} else if cow {
+		// (If a view still borrows from the current value, the object moves on to a copy of it)
+		"std::sync::Arc::make_mut(&mut *self.inner.write().unwrap())".to_owned()
 	} else { "self.inner.write().unwrap()".to_owned() };
 	let mut write_getter = |getter_name: &str, accessor: &str, field: &syn::Field| {
 		if let syn::Visibility::Public(_) = field.vis {} else { return; }
@@ -4431,7 +5050,7 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 					writeln!(methods, "\t\tlet inner_val = &self.inner.{};", accessor).unwrap();
 				} else {
 					writeln!(methods, "\t\tlet inner_lock = self.inner.read().unwrap();").unwrap();
-					writeln!(methods, "\t\tlet inner_val = &({}).{};", value_ref_expr(held, ident, "inner_lock"), accessor).unwrap();
+					writeln!(methods, "\t\tlet inner_val = &({}).{};", value_ref_expr(held, cow, ident, "inner_lock"), accessor).unwrap();
 				}
 				writeln!(methods, "\t\t{}", conv.conv_expr("inner_val")).unwrap();
 				writeln!(methods, "\t}}").unwrap();
@@ -4464,218 +5083,215 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 	}
 }
 
-/// Writes out a uniffi-exported wrapper (into the method block buffer) for the given native
-/// inherent method, if its receiver, argument, and return types are all mappable. No-receiver
-/// associated functions returning Self are mapped as named constructors; other associated
-/// functions and methods taking `self`/`&mut self` are not (yet) mappable. Returns the name of
-/// the emitted method if one was written.
-/// If `m` is an argument-less `&self` method returning a bare (non-mapped) type by value -
-/// the shape of a method returning a lifetime-bound guard - returns the resolved path of the
-/// returned type.
-fn guard_return_path(m: &syn::ImplItemMethod, locked: bool, resolver: &ImportResolver, uniffi: &UniffiTypes) -> Option<String> {
-	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
-	if export_status(&m.attrs) != ExportStatus::Export { return None; }
-	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-			m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) ||
-			!m.sig.generics.params.is_empty() || locked {
-		return None;
-	}
-	// Only an argument-less &self method can be re-acquired per hoisted call
-	let mut have_receiver = false;
-	for inp in m.sig.inputs.iter() {
-		match receiver_of(inp) {
-			Some((true, false)) => have_receiver = true,
-			_ => return None,
-		}
-	}
-	if !have_receiver { return None; }
-
-	// The return type must be a bare (non-Result) exported struct which is not itself mapped
-	// (ie it has lifetime parameters)
-	let guard_ty = match &m.sig.output {
-		syn::ReturnType::Type(_, ty) => &**ty,
-		syn::ReturnType::Default => return None,
-	};
-	let guard_path = if let syn::Type::Path(p) = guard_ty {
-		if p.qself.is_some() { return None; }
-		resolver.maybe_resolve_path(&p.path, None)?
-	} else { return None; };
-	if uniffi.objects.contains_key(&guard_path) { return None; }
-	Some(guard_path)
+/// How the methods of a view object (and callers passing one as an argument) reach the native
+/// guard it stands for (see ViewKind)
+#[derive(Clone)]
+enum ViewRecv {
+	/// The view holds the native guard in an OwnedGuard, behind an Option which `free` empties
+	Borrow,
+	/// The view holds only its parent, whose producing method re-acquires the guard per call.
+	/// Contains the parent's native type, whether the parent is a shared (Arc-held) object
+	/// rather than a value object, whether a value parent is held copy-on-write, and the
+	/// producing method.
+	Lock(String, bool, bool, String),
 }
 
-/// Returns true if the given (resolved) path names an exported struct with lifetime parameters
-/// (and no type parameters), ie a guard type like ReadOnlyNetworkGraph.
-fn is_lifetime_guard_struct(guard_path: &str, libast: &FullLibraryAST) -> bool {
-	let mut path_it = guard_path.rsplitn(2, "::");
-	let guard_ident = path_it.next().unwrap();
-	let guard_module = match path_it.next() { Some(guard_module) => guard_module, None => return false };
-	let guard_astmod = match libast.modules.get(guard_module) { Some(astmod) => astmod, None => return false };
-	guard_astmod.items.iter().any(|item| if let syn::Item::Struct(st) = item {
-		format!("{}", st.ident) == guard_ident && export_status(&st.attrs) == ExportStatus::Export &&
-			st.generics.params.iter().any(|param| if let syn::GenericParam::Lifetime(_) = param { true } else { false }) &&
-			!st.generics.params.iter().any(|param| if let syn::GenericParam::Type(_) = param { true } else { false })
-	} else { false })
+/// How the native guard behind the view at the given path is reached
+fn view_recv(view_path: &str, uniffi: &UniffiTypes) -> ViewRecv {
+	let info = uniffi.views.get(view_path).expect("only mapped views are received");
+	match &info.kind {
+		ViewKind::Borrow => ViewRecv::Borrow,
+		ViewKind::Lock(producer) => {
+			let (parent_ty, shared) = match uniffi.objects.get(&info.parent) {
+				Some((Some(instantiation), _)) => (instantiation.clone(), true),
+				_ => (info.parent.clone(), false),
+			};
+			ViewRecv::Lock(parent_ty, shared, uniffi.cow_objects.contains(&info.parent), producer.clone())
+		},
+	}
 }
 
-/// Attempts to map a method returning a lifetime-bound guard (eg NetworkGraph::read_only's
-/// ReadOnlyNetworkGraph, a read-lock guard) by hoisting each of the guard's mappable &self
-/// methods onto the parent object - the guard is acquired, queried, and dropped within a
-/// single call, so its borrow of the parent never escapes. Hoisted methods keep the guard
-/// method's own name (eg network_graph.list_channels()), unless `name_prefix` is given (when
-/// several methods on the object return the same guard type, eg
-/// ChannelTransactionParameters::as_holder_broadcastable/as_counterparty_broadcastable, each
-/// method's hoisted names are prefixed with its own name, less any leading `as_`). Only
-/// argument-less &self methods returning such a guard are hoisted from (see
-/// guard_return_path). Returns the hoisted names.
-fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_prefix: Option<&str>, self_native_ty: &str, shared: bool, locked: bool, held: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Vec<String> {
-	let guard_path = match guard_return_path(m, locked, resolver, uniffi) {
-		Some(guard_path) => guard_path,
-		None => return Vec::new(),
-	};
-	let mut path_it = guard_path.rsplitn(2, "::");
-	let guard_ident = path_it.next().unwrap();
-	let guard_module = match path_it.next() { Some(guard_module) => guard_module, None => return Vec::new() };
-	let guard_astmod = match libast.modules.get(guard_module) { Some(astmod) => astmod, None => return Vec::new() };
-	let guard_crate = guard_module.splitn(2, "::").next().unwrap();
-	let guard_resolver = ImportResolver::new(guard_crate, libast, guard_module, &guard_astmod.items);
-	let mut found_struct = false;
-	for item in guard_astmod.items.iter() {
-		if let syn::Item::Struct(s) = item {
-			if format!("{}", s.ident) != guard_ident { continue; }
-			if export_status(&s.attrs) != ExportStatus::Export { return Vec::new(); }
-			if s.generics.params.iter().any(|param|
-					if let syn::GenericParam::Lifetime(_) = param { false } else { true }) {
-				return Vec::new();
-			}
-			found_struct = true;
+impl ViewRecv {
+	/// The statements binding `{var}` to the native guard of the view object `obj` (an
+	/// expression) for the rest of the enclosing block: methods are called on `{var}` directly,
+	/// and guard_ref gives the reference to pass it by.
+	fn bind_stmts(&self, view_path: &str, obj: &str, var: &str) -> Vec<String> {
+		match self {
+			ViewRecv::Borrow => vec![
+				format!("let {}_lock = {}.inner.read().unwrap();", var, obj),
+				format!("let {} = {}_lock.as_ref().expect(\"{} was freed and can no longer be used\").get();", var, var, path_ident(view_path)),
+			],
+			ViewRecv::Lock(parent_ty, true, _, producer) => vec![
+				format!("let {} = <{}>::{}(&*{}.parent);", var, parent_ty, producer, obj),
+			],
+			ViewRecv::Lock(parent_ty, false, cow, producer) => vec![
+				format!("let {}_lock = {}.parent.inner.read().unwrap();", var, obj),
+				format!("let {} = <{}>::{}({}{}_lock);", var, parent_ty, producer, value_deref(*cow), var),
+			],
 		}
 	}
-	if !found_struct { return Vec::new(); }
-	// (The guard itself is not a mapped type, but is covered by its methods being hoisted)
-	note_mapped(guard_module, guard_ident.to_owned());
-
-	let mut hoisted = Vec::new();
-	for item in guard_astmod.items.iter() {
-		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
-		if i.trait_.is_some() { continue; }
-		match &*i.self_ty {
-			syn::Type::Path(self_p)
-				if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == guard_ident).unwrap_or(false) => {},
-			_ => continue,
+	/// The expression referring to the native guard bound by bind_stmts
+	fn guard_ref(&self, var: &str) -> String {
+		match self {
+			ViewRecv::Borrow => var.to_owned(),
+			ViewRecv::Lock(_, _, _, _) => format!("&{}", var),
 		}
-		for impl_item in i.items.iter() {
-			let gm = if let syn::ImplItem::Method(gm) = impl_item { gm } else { continue; };
-			if let syn::Visibility::Public(_) = gm.vis {} else { continue; }
-			if export_status(&gm.attrs) != ExportStatus::Export { continue; }
-			let guard_method = format!("{}::{}", guard_ident, gm.sig.ident);
-			// (Secp context generics are inferred from the global context argument, other
-			// parameters substitute like any other method's)
-			let guard_method_substs: Option<HashMap<String, ParamSubst>> =
-				if !where_clause_trivial(&gm.sig.generics) {
-					None
-				} else if secp_only_generics(&gm.sig.generics, &guard_resolver).is_some() {
-					Some(HashMap::new())
-				} else {
-					resolve_generic_params(&gm.sig.generics, &guard_resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false)
-						.map(|substs| substs.into_iter().collect())
-				};
-			let guard_method_substs = match guard_method_substs {
-				Some(substs) => substs,
-				None => {
-					note_unmapped(guard_module, guard_method, format!("its generic parameters `{}` cannot be resolved", src_str(&gm.sig.generics.params)));
-					continue;
-				},
-			};
-			let name = match name_prefix {
-				Some(prefix) => format!("{}_{}", prefix, gm.sig.ident),
-				None => format!("{}", gm.sig.ident),
-			};
-			if used_names.contains(&name) || hoisted.contains(&name) {
-				note_unmapped(guard_module, guard_method, format!("hoisting it onto the object returning its type would collide with that object's `{}`", name));
-				continue;
-			}
-			let mut recv_ok = false;
-			let mut args = Vec::new();
-			let mut unmappable = None;
-			for inp in gm.sig.inputs.iter() {
-				match inp {
-					_ if receiver_of(inp).is_some() => {
-						if receiver_of(inp) != Some((true, false)) {
-							unmappable = Some("does not take `&self`".to_owned());
-							break;
-						}
-						recv_ok = true;
-					},
-					syn::FnArg::Receiver(_) => unreachable!(),
-					syn::FnArg::Typed(arg) => {
-						if let syn::Pat::Ident(id) = &*arg.pat {
-							match map_arg_ty(&arg.ty, &guard_resolver, crate_types, uniffi, &guard_method_substs) {
-								Some(conv) => args.push((format!("{}", id.ident), conv)),
-								None => {
-									unmappable = Some(format!("argument `{}: {}` has no mapping", id.ident, src_str(&arg.ty)));
-									break;
-								},
-							}
-						} else { unmappable = Some("an argument is a pattern".to_owned()); break; }
-					},
-				}
-			}
-			if unmappable.is_none() && !recv_ok { unmappable = Some("does not take `&self`".to_owned()); }
-			if let Some(reason) = unmappable {
-				note_unmapped(guard_module, guard_method, reason);
-				continue;
-			}
-			let ret = match map_ret_ty(&gm.sig.output, &guard_resolver, crate_types, uniffi) {
-				Some(ret) => ret,
-				None => {
-					let ret_str = if let syn::ReturnType::Type(_, ty) = &gm.sig.output { src_str(&**ty) } else { String::new() };
-					note_unmapped(guard_module, guard_method, format!("return type `{}` has no mapping", ret_str));
-					continue;
-				},
-			};
-			note_mapped(guard_module, guard_method);
-			let err_ty = ret.err_ty();
+	}
+}
 
-			writeln_docs_capped(methods, &gm.attrs, "\t", 1200);
-			writeln!(methods, "\t///").unwrap();
-			writeln!(methods, "\t/// (Calls `{}` on the native {} returned by `{}`, within this call.)", gm.sig.ident, guard_ident, m.sig.ident).unwrap();
-			write!(methods, "\tpub fn {}(&self", name).unwrap();
-			for (arg_name, conv) in args.iter() {
-				if let ArgConv::SkipSecp(_) = conv { continue; }
-				write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
-			}
-			write!(methods, ")").unwrap();
-			if let Some(err_ty) = &err_ty {
-				write!(methods, " -> Result<{}, {}>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
-			} else if let Some(ty) = ret.uniffi_ok_ty() {
-				write!(methods, " -> {}", ty).unwrap();
-			}
-			writeln!(methods, " {{").unwrap();
-			let receiver_expr = if shared {
-				"&*self.inner".to_owned()
+/// Writes out (into the given method block buffer) the given method of the mapped object at
+/// native_path as the producer of the view its return type holds (see analyze_view_producer,
+/// which decides whether it can be), under its native name. Returns the name if the method was
+/// written, or None with the reason (see skip).
+///
+/// For a borrow-only view, the producer shares the object's native value (cloning its Arc) and
+/// runs the native method once against it, keeping the native guard in the returned view; a
+/// producer which fails (returns `Err` or `None`) raises or returns just that. For a
+/// lock-holding view nothing is acquired here at all: the returned view only remembers the
+/// object.
+fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+	let ViewProducer { name, args, shape } = analyze_view_producer(m, native_path, self_native_ty, param_substs, resolver, crate_types, uniffi)?;
+	if used_names.contains(&name) {
+		return skip("another method of the same name is already exported".to_owned());
+	}
+	shape.register_tuples(uniffi);
+	let view_path = shape.view_path().to_owned();
+	let view_ident = path_ident(&view_path);
+	let cow = uniffi.cow_objects.contains(native_path);
+
+	writeln_docs_capped(out, &m.attrs, "\t", 1500);
+	match view_recv(&view_path, uniffi) {
+		ViewRecv::Lock(_, parent_shared, _, _) => {
+			writeln!(out, "\t///").unwrap();
+			writeln!(out, "\t/// The returned {} holds no lock: each call on it takes the lock for just that call.", view_ident).unwrap();
+			if parent_shared {
+				writeln!(out, "\tpub fn {}(&self) -> {} {{", name, shape.uniffi_ty()).unwrap();
+				writeln!(out, "\t\tstd::sync::Arc::new(crate::{} {{ parent: std::sync::Arc::clone(&self.inner) }})", view_path).unwrap();
 			} else {
-				writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
-				value_ref_expr(held, path_ident(self_native_ty), "this_guard")
-			};
-			writeln!(methods, "\t\tlet lock_guard = <{}>::{}({});", self_native_ty, m.sig.ident, receiver_expr).unwrap();
-			for (prelude_arg, prelude_conv) in args.iter() {
-				if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
+				writeln!(out, "\tpub fn {}(self: std::sync::Arc<Self>) -> {} {{", name, shape.uniffi_ty()).unwrap();
+				writeln!(out, "\t\tstd::sync::Arc::new(crate::{} {{ parent: self }})", view_path).unwrap();
 			}
-			write!(methods, "\t\tlet mut ret = lock_guard.{}(", gm.sig.ident).unwrap();
-			let mut first_arg = true;
-			for (arg_name, conv) in args.iter() {
-				if !first_arg { write!(methods, ", ").unwrap(); }
-				first_arg = false;
-				write!(methods, "{}", conv.conv_expr(arg_name)).unwrap();
+			writeln!(out, "\t}}").unwrap();
+			return Some(name);
+		},
+		ViewRecv::Borrow => {},
+	}
+
+	writeln!(out, "\t///").unwrap();
+	writeln!(out, "\t/// The returned {} is a view of this object as it is now: later changes to this object", view_ident).unwrap();
+	writeln!(out, "\t/// do not show through it.").unwrap();
+	write!(out, "\tpub fn {}(&self", name).unwrap();
+	for (arg_name, conv) in args.iter() {
+		if let ArgConv::SkipSecp(_) = conv { continue; }
+		write!(out, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+	}
+	write!(out, ")").unwrap();
+	if let ViewShape::Res(_, err) = &shape {
+		writeln!(out, " -> Result<{}, {}> {{", shape.uniffi_ty(), err.uniffi_ty()).unwrap();
+	} else {
+		writeln!(out, " -> {} {{", shape.uniffi_ty()).unwrap();
+	}
+	// The view shares the native value as it is now. (Value objects replace it copy-on-write
+	// when mutated; shared objects are never mutated through their Arc.)
+	if shared {
+		writeln!(out, "\t\tlet view_owner = std::sync::Arc::clone(&self.inner);").unwrap();
+	} else {
+		assert!(cow, "borrow-only views of value objects are only mapped for copy-on-write objects");
+		writeln!(out, "\t\tlet view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());").unwrap();
+	}
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "\t\t{}", stmt).unwrap(); }
+	}
+	writeln!(out, "\t\tlet view_res = crate::OwnedGuard::<{}, crate::{}Lifetime>::try_new(view_owner, |view_this| {{", self_native_ty, view_path).unwrap();
+	write!(out, "\t\t\tlet mut ret = view_this.{}(", m.sig.ident).unwrap();
+	for (idx, (arg_name, conv)) in args.iter().enumerate() {
+		if idx != 0 { write!(out, ", ").unwrap(); }
+		write!(out, "{}", conv.conv_expr(arg_name)).unwrap();
+	}
+	writeln!(out, ");").unwrap();
+	writeln!(out, "\t\t\t{}", shape.split_expr("ret")).unwrap();
+	writeln!(out, "\t\t}});").unwrap();
+	writeln!(out, "\t\tlet view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new(Some(view_guard)) }}), view_extra));", view_path).unwrap();
+	writeln!(out, "\t\t{}", shape.join_expr("view_res")).unwrap();
+	writeln!(out, "\t}}").unwrap();
+	Some(name)
+}
+
+/// Writes out a uniffi Object standing for the lifetime-bound guard struct at module::(s.ident)
+/// (see UniffiTypes::views), with the guard's mappable `&self` methods. The methods producing
+/// the guard return it (see write_view_producer), and guard-typed arguments take it.
+fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let native_path = format!("{}::{}", module, s.ident);
+	let info = uniffi.views.get(&native_path).expect("only mapped views are written");
+	let recv = view_recv(&native_path, uniffi);
+	let (parent_ty, parent_shared) = match uniffi.objects.get(&info.parent) {
+		Some((Some(instantiation), _)) => (instantiation.clone(), true),
+		_ => (info.parent.clone(), false),
+	};
+	let parent_ident = path_ident(&info.parent);
+
+	writeln!(w, "").unwrap();
+	writeln_docs_capped(w, &s.attrs, "", 4000);
+	writeln!(w, "///").unwrap();
+	match &info.kind {
+		ViewKind::Borrow => {
+			writeln!(w, "/// This is a view of the {} whose method returned it, as that object was at the time:", parent_ident).unwrap();
+			writeln!(w, "/// later changes to the {} do not show through it. It keeps that value alive until it is", parent_ident).unwrap();
+			writeln!(w, "/// destroyed or `free`d, after which calling it panics.").unwrap();
+			writeln!(w, "#[derive(uniffi::Object)]").unwrap();
+			writeln!(w, "pub struct {} {{", s.ident).unwrap();
+			writeln!(w, "\t/// The native guard along with the (shared, never mutated) native object it borrows from,").unwrap();
+			writeln!(w, "\t/// or None once freed").unwrap();
+			writeln!(w, "\tpub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<{}, {}Lifetime>>>,", parent_ty, s.ident).unwrap();
+			writeln!(w, "}}").unwrap();
+			writeln!(w, "/// Names the native {} at any lifetime (see [`crate::GuardLifetime`])", s.ident).unwrap();
+			writeln!(w, "pub(crate) struct {}Lifetime;", s.ident).unwrap();
+			writeln!(w, "impl crate::GuardLifetime for {}Lifetime {{", s.ident).unwrap();
+			writeln!(w, "\ttype Guard<'a> = {}<'a>;", native_path).unwrap();
+			writeln!(w, "\t// (Only compiles for guards which are covariant in their lifetime)").unwrap();
+			writeln!(w, "\tfn shorten<'s, 'a>(guard: &'s {}<'static>) -> &'s {}<'a> {{ guard }}", native_path, native_path).unwrap();
+			writeln!(w, "}}").unwrap();
+		},
+		ViewKind::Lock(producer) => {
+			writeln!(w, "/// This object holds no lock: every call on it takes the lock (via the native").unwrap();
+			writeln!(w, "/// `{}::{}`) for the duration of that call alone. Consecutive calls are thus not", parent_ident, producer).unwrap();
+			writeln!(w, "/// a consistent snapshot - the {} may change between them.", parent_ident).unwrap();
+			writeln!(w, "#[derive(uniffi::Object)]").unwrap();
+			writeln!(w, "pub struct {} {{", s.ident).unwrap();
+			writeln!(w, "\t/// The object whose `{}` guard each call acquires", producer).unwrap();
+			if parent_shared {
+				writeln!(w, "\tpub(crate) parent: std::sync::Arc<{}>,", parent_ty).unwrap();
+			} else {
+				writeln!(w, "\tpub(crate) parent: std::sync::Arc<crate::{}>,", info.parent).unwrap();
 			}
-			writeln!(methods, ");").unwrap();
-			ret.write_ret_conv(methods, "\t\t", false, None);
-			writeln!(methods, "\t}}").unwrap();
-			hoisted.push(name);
+			writeln!(w, "}}").unwrap();
+		},
+	}
+
+	let mut used_names = HashSet::new();
+	let mut methods = Vec::new();
+	for (m, param_substs) in impl_methods.iter() {
+		if let Some(name) = write_native_method(&mut methods, m, &native_path, &native_path, false, false, false, Some(&recv), param_substs, resolver, crate_types, uniffi, &used_names) {
+			used_names.insert(name);
+		} else if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
+			note_unmapped(module, format!("{}::{}", s.ident, m.sig.ident), take_skip_reason());
 		}
 	}
-	hoisted
+	if info.kind == ViewKind::Borrow && !used_names.contains("free") {
+		writeln!(&mut methods, "\t/// Releases the native {} and this view's share of the {} it borrows from,", s.ident, parent_ident).unwrap();
+		writeln!(&mut methods, "\t/// without waiting for this object to be destroyed. Calling anything else on this object").unwrap();
+		writeln!(&mut methods, "\t/// afterwards panics.").unwrap();
+		writeln!(&mut methods, "\tpub fn free(&self) {{").unwrap();
+		writeln!(&mut methods, "\t\tlet freed = self.inner.write().unwrap().take();").unwrap();
+		writeln!(&mut methods, "\t\tdrop(freed);").unwrap();
+		writeln!(&mut methods, "\t}}").unwrap();
+	}
+	if !methods.is_empty() {
+		writeln!(w, "#[uniffi::export]").unwrap();
+		writeln!(w, "impl {} {{", s.ident).unwrap();
+		w.write_all(&methods).unwrap();
+		writeln!(w, "}}").unwrap();
+	}
 }
 
 /// Attempts to map a method returning a lifetime-bound builder (eg
@@ -4904,7 +5520,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		"&*self.inner".to_owned()
 	} else {
 		writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
-		value_ref_expr(held, path_ident(self_native_ty), "this_guard")
+		value_ref_expr(held, uniffi.cow_objects.contains(self_native_ty), path_ident(self_native_ty), "this_guard")
 	};
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
@@ -4988,7 +5604,17 @@ fn receiver_of(inp: &syn::FnArg) -> Option<(bool, bool)> {
 	}
 }
 
-fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, held: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+/// Writes out a uniffi-exported wrapper (into the method block buffer) for the given native
+/// inherent method, if its receiver, argument, and return types are all mappable. No-receiver
+/// associated functions returning Self are mapped as named constructors; other associated
+/// functions are not (yet) mappable. Returns the name of the emitted method if one was
+/// written, or None with the reason (see skip).
+///
+/// `view` is given for the methods of a guard exported as a view object (see
+/// UniffiTypes::views), which reach the native guard as it describes rather than through an
+/// `inner` field holding the native value; only their `&self` methods map.
+fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, held: bool, view: Option<&ViewRecv>, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+	let cow = uniffi.cow_objects.contains(native_path);
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
@@ -5028,6 +5654,9 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		match inp {
 			_ if receiver_of(inp).is_some() => {
 				let (by_ref, mutable) = receiver_of(inp).unwrap();
+				if view.is_some() && (!by_ref || mutable) {
+					return skip(format!("takes `{}self`, while a view only lends its guard out as `&self`", if by_ref { "&mut " } else { "" }));
+				}
 				if !by_ref {
 					// Consuming methods are mapped by consuming a clone of the native object
 					// (the wrapper remains usable, unlike the native semantics), or, for
@@ -5075,11 +5704,14 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	};
 
 	let is_ctor = receiver == 0;
+	if is_ctor && view.is_some() {
+		return skip("is an associated function of a lifetime-bound guard, which only the methods returning it construct".to_owned());
+	}
 	if is_ctor {
 		// Associated functions can only be mapped if they return Self (as named constructors)
 		let inner = if let RetKind::ResultOk(inner, _) = &ret { &**inner } else { &ret };
 		match inner {
-			RetKind::Owned(FieldConv::Obj(path)) if path == native_path => {},
+			RetKind::Owned(FieldConv::Obj(path, _)) if path == native_path => {},
 			RetKind::Owned(FieldConv::TakeableObj(path)) if path == native_path => {},
 			RetKind::Owned(FieldConv::SharedObj(path, _, _)) if path == native_path => {},
 			_ => return skip("is an associated function which does not return `Self`".to_owned()),
@@ -5113,10 +5745,20 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	writeln!(out, " {{").unwrap();
 
+	// Views passed as arguments are bound first: using a freed view panics, which must not
+	// happen while this object's write lock is held (and would be poisoned)
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "{}{}", body_indent, stmt).unwrap(); }
+	}
 	// Bind the receiver (or, for consuming methods, a clone of the native object) as a named
 	// local so that returned references outlive the call statement
 	let consumed_msg = format!("{} was consumed by an earlier call and can no longer be used", path_ident(native_path));
 	match receiver {
+		1 if view.is_some() => {
+			for stmt in view.unwrap().bind_stmts(native_path, "self", "this_guard") {
+				writeln!(out, "\t\t{}", stmt).unwrap();
+			}
+		},
 		1 if locked => writeln!(out, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);").unwrap(),
 		1 if held => {
 			writeln!(out, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
@@ -5128,16 +5770,18 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			writeln!(out, "\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
 			writeln!(out, "\t\tlet mut this_lock = this_guard.as_mut().expect(\"{}\");", consumed_msg).unwrap();
 		},
+		2 if cow => {
+			// (If a view still borrows from the current value, the object moves on to a copy of it)
+			writeln!(out, "\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
+			writeln!(out, "\t\tlet mut this_lock = std::sync::Arc::make_mut(&mut *this_guard);").unwrap();
+		},
 		2 => writeln!(out, "\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap(),
 		3 if shared => writeln!(out, "\t\tlet mut this = Clone::clone(&*self.inner);").unwrap(),
 		// (The write guard is a temporary dropped at the end of the statement, so a consuming
 		// method which blocks - eg BackgroundProcessor::join - does not hold the wrapper's lock)
 		3 if held => writeln!(out, "\t\tlet mut this = self.inner.write().unwrap().take().expect(\"{}\");", consumed_msg).unwrap(),
-		3 => writeln!(out, "\t\tlet mut this = Clone::clone(&*self.inner.read().unwrap());").unwrap(),
+		3 => writeln!(out, "\t\tlet mut this = Clone::clone({}self.inner.read().unwrap());", value_deref(cow)).unwrap(),
 		_ => {},
-	}
-	for (prelude_arg, prelude_conv) in args.iter() {
-		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "{}{}", body_indent, stmt).unwrap(); }
 	}
 	write!(out, "{}let mut ret = ", body_indent).unwrap();
 	match receiver {
@@ -5145,6 +5789,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			// Note the angle brackets, required for associated fns on instantiated generic types
 			write!(out, "<{}>::{}(", self_native_ty, m.sig.ident).unwrap();
 		},
+		1 if view.is_some() => write!(out, "this_guard.{}(", m.sig.ident).unwrap(),
 		1 if shared && !locked => write!(out, "self.inner.{}(", m.sig.ident).unwrap(),
 		1|2 => write!(out, "this_lock.{}(", m.sig.ident).unwrap(),
 		3 => write!(out, "this.{}(", m.sig.ident).unwrap(),
@@ -5156,7 +5801,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	writeln!(out, ");").unwrap();
 
-	let wrap_self = |expr: &str| wrap_self_expr(shared, locked, held, expr);
+	let wrap_self = |expr: &str| wrap_self_expr(shared, locked, held, cow, expr);
 	let ok_override: Option<&dyn Fn(&str) -> String> = if is_ctor { Some(&wrap_self) } else { None };
 	ret.write_ret_conv(out, body_indent, false, ok_override);
 	writeln!(out, "\t}}").unwrap();
@@ -5510,6 +6155,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let shared = shared_instantiation.is_some();
 	let locked = uniffi.lock_shared.contains(&native_path);
 	let held = uniffi.option_held.contains(&native_path);
+	let cow = uniffi.cow_objects.contains(&native_path);
 	let has_fromstr = uniffi.fromstr_impls.contains_key(&native_path);
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, attrs, "", 4000);
@@ -5539,6 +6185,13 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(w, "\t/// The underlying native Rust object, taken (leaving None) by consuming methods, after").unwrap();
 		writeln!(w, "\t/// which any use of this object panics").unwrap();
 		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<Option<{}>>,", native_path).unwrap();
+	} else if cow {
+		// Value objects which views borrow from (see UniffiTypes::cow_objects) share their
+		// native value with those views, and replace it copy-on-write when mutated
+		writeln!(w, "\t/// The underlying native Rust object, shared with the views borrowing from it: whatever").unwrap();
+		writeln!(w, "\t/// mutates this object replaces the value (`Arc::make_mut`) rather than changing it under").unwrap();
+		writeln!(w, "\t/// a live view").unwrap();
+		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<std::sync::Arc<{}>>,", native_path).unwrap();
 	} else {
 		// Value objects are held behind a lock so that native &mut self methods (and field
 		// setters) can be mapped despite uniffi objects always being shared references.
@@ -5552,7 +6205,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	} else if shared {
 		format!("&*{}.inner", var)
 	} else {
-		value_ref_expr(held, &ident_str, &format!("{}.inner.read().unwrap()", var))
+		value_ref_expr(held, cow, &ident_str, &format!("{}.inner.read().unwrap()", var))
 	};
 	let mut fallback_std: Vec<&str> = Vec::new();
 	if uniffi.error_types.contains(&native_path) && !locked {
@@ -5610,7 +6263,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// gave them up for.
 	let mut unmapped_methods: Vec<Option<String>> = Vec::new();
 	for (m, param_substs) in impl_methods.iter() {
-		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, &self_native_ty, shared, locked, held, param_substs, resolver, crate_types, uniffi, &used_names) {
+		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, &self_native_ty, shared, locked, held, None, param_substs, resolver, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 			unmapped_methods.push(None);
 		} else if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
@@ -5627,21 +6280,16 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 			unmapped_methods[idx] = None;
 		}
 	}
-	// ... and methods returning (unmappable, lifetime-bound) guards get the guard's own
-	// methods hoisted onto this object. Where several methods return the same guard type, the
-	// hoisted names are prefixed with the returning method's name to keep them apart.
-	let guard_paths: Vec<Option<String>> = impl_methods.iter()
-		.map(|(m, _)| guard_return_path(m, locked, resolver, uniffi)).collect();
-	for (idx, ((m, _), guard_path)) in impl_methods.iter().zip(guard_paths.iter()).enumerate() {
-		let guard_path = if let Some(guard_path) = guard_path { guard_path } else { continue; };
-		let returners = guard_paths.iter().filter(|p| p.as_ref() == Some(guard_path)).count();
-		let prefix = if returners > 1 {
-			let ident = format!("{}", m.sig.ident);
-			Some(ident.strip_prefix("as_").map(|s| s.to_owned()).unwrap_or(ident))
-		} else { None };
-		for name in try_write_guard_methods(&mut native_methods, m, prefix.as_deref(), &self_native_ty, shared, locked, held, resolver, libast, crate_types, uniffi, &used_names) {
-			used_names.insert(name);
-			unmapped_methods[idx] = None;
+	// ... and methods returning lifetime-bound guards exported as view objects (see
+	// UniffiTypes::views) return the view
+	for (idx, (m, param_substs)) in impl_methods.iter().enumerate() {
+		if unmapped_methods[idx].is_none() || !returns_view(m, resolver, uniffi) { continue; }
+		match write_view_producer(&mut native_methods, m, &native_path, &self_native_ty, shared, param_substs, resolver, crate_types, uniffi, &used_names) {
+			Some(name) => {
+				used_names.insert(name);
+				unmapped_methods[idx] = None;
+			},
+			None => unmapped_methods[idx] = Some(take_skip_reason()),
 		}
 	}
 	for ((m, _), reason) in impl_methods.iter().zip(unmapped_methods.into_iter()) {
@@ -5667,7 +6315,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t/// Constructs a {} with sane defaults", ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn default() -> Self {{").unwrap();
-		writeln!(&mut methods, "\t\t{}", wrap_self_expr(shared, locked, held, "Default::default()")).unwrap();
+		writeln!(&mut methods, "\t\t{}", wrap_self_expr(shared, locked, held, cow, "Default::default()")).unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
 	// `impl From<X> for Self` impls become from_x constructors (for value objects)
@@ -5689,7 +6337,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 				writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 				let from_expr = format!("{}::from({})", native_path, conv.conv_expr("value"));
 				writeln!(&mut methods, "\tpub fn {}(value: {}) -> Self {{", name, conv.uniffi_ty()).unwrap();
-				writeln!(&mut methods, "\t\t{}", wrap_self_expr(false, false, held, &from_expr)).unwrap();
+				writeln!(&mut methods, "\t\t{}", wrap_self_expr(false, false, held, cow, &from_expr)).unwrap();
 				writeln!(&mut methods, "\t}}").unwrap();
 			}
 		}
@@ -5714,7 +6362,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn read(ser: Vec<u8>) -> Result<Self, {}> {{", decode_err.uniffi_ty()).unwrap();
 		writeln!(&mut methods, "\t\tmatch <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {{", native_path).unwrap();
-		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, "res")).unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, cow, "res")).unwrap();
 		writeln!(&mut methods, "\t\t\t{}", decode_err.arm()).unwrap();
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
@@ -5729,7 +6377,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn from_str(s: String) -> Result<Self, {}> {{", parse_err.uniffi_ty()).unwrap();
 		writeln!(&mut methods, "\t\tmatch <{} as core::str::FromStr>::from_str(&s) {{", native_path).unwrap();
-		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, "res")).unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, cow, "res")).unwrap();
 		writeln!(&mut methods, "\t\t\t{}", parse_err.arm()).unwrap();
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
@@ -5767,7 +6415,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		TraitArgConv::Owned(FieldConv::MirrorEnum(_, true)) => format!("owned_{}.as_native()", arg),
 		TraitArgConv::Owned(conv) => conv.from_conv_expr(arg),
 		TraitArgConv::Ref(conv) => match conv {
-			FieldConv::Obj(_) => format!("&*{}.inner.read().unwrap()", arg),
+			FieldConv::Obj(_, cow) => format!("{}{}.inner.read().unwrap()", value_deref(*cow), arg),
 			FieldConv::TakeableObj(path) => format!("{}.inner.read().unwrap().as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", arg, path_ident(path)),
 			FieldConv::SharedObj(_, _, locked) => {
 				if *locked {
@@ -5790,7 +6438,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		TraitArgConv::RefSlice(conv) =>
 			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr("inner_arg")),
 		TraitArgConv::OptRef(conv) => match conv {
-			FieldConv::Obj(_) => format!("{}.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref()", arg),
+			FieldConv::Obj(_, cow) => format!("{}.as_ref().map(|inner_arg| Clone::clone({}inner_arg.inner.read().unwrap())).as_ref()", arg, value_deref(*cow)),
 			FieldConv::SharedObj(_, _, false) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
 			FieldConv::Prim(_)|FieldConv::CloneNative(_) => format!("{}.as_ref()", arg),
 			_ => unreachable!(),
@@ -5880,7 +6528,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 							if args.iter().any(|(_, conv)| match conv {
 								TraitArgConv::RefSliceOfRefs(_) => false,
 								TraitArgConv::OptRef(inner) => match inner {
-									FieldConv::Obj(_)|FieldConv::SharedObj(_, _, false)|
+									FieldConv::Obj(_, _)|FieldConv::SharedObj(_, _, false)|
 									FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
 									_ => true,
 								},
@@ -5939,10 +6587,11 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		{
 			writeln!(w, "impl crate::{} for {} {{", trait_path, ident).unwrap();
 			let ident_str = format!("{}", ident);
-			let read_ref = value_ref_expr(held, &ident_str, "self.inner.read().unwrap()");
+			let cow = uniffi.cow_objects.contains(native_path);
+			let read_ref = value_ref_expr(held, cow, &ident_str, "self.inner.read().unwrap()");
 			let write_ref = if held {
 				format!("self.inner.write().unwrap().as_mut().expect(\"{} was consumed by an earlier call and can no longer be used\")", ident)
-			} else { "&mut *self.inner.write().unwrap()".to_owned() };
+			} else { value_mut_expr(cow, "self.inner.write().unwrap()") };
 			if injected_write {
 				let receiver_expr = if locked {
 					"&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)"
@@ -7572,6 +8221,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 					if let syn::Type::Path(p) = &*i.self_ty {
 						let resolved = match resolver.maybe_resolve_path(&p.path, None) {
 							Some(resolved) if uniffi.objects.contains_key(&resolved) ||
+							uniffi.views.contains_key(&resolved) ||
 							uniffi.mirror_enums.contains(&resolved) ||
 							uniffi.unit_enums.contains_key(&resolved) ||
 							// Generic structs with exported aliases (Features), see below
@@ -7624,7 +8274,9 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							collect_alias_impl_methods(i, &resolved, module, &resolver, &resolver, crate_types, uniffi, &mut impl_methods);
 							continue;
 						}
-						let param_substs = if i.generics.params.is_empty() {
+						// (Lifetime parameters, eg of the impl blocks of guards exported as views,
+						// need no substitution)
+						let param_substs = if i.generics.params.iter().all(|param| matches!(param, syn::GenericParam::Lifetime(_))) {
 							HashMap::new()
 						} else {
 							// (Impl blocks may leave parameters unbounded which other impl
@@ -7675,6 +8327,9 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						let path = format!("{}::{}", module, s.ident);
 						if uniffi.mirror_structs.contains_key(&path) {
 							writeln_uniffi_mirror_struct(&mut out, &s, module, &resolver, crate_types, uniffi);
+						} else if uniffi.views.contains_key(&path) {
+							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
+							writeln_uniffi_view(&mut out, &s, methods, module, &resolver, crate_types, uniffi);
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							if uniffi.consumable.contains(&path) {
 								writeln_uniffi_consumable(&mut out, &s, shared_instantiation.as_deref().unwrap(), module, &resolver, crate_types, uniffi);
@@ -7785,15 +8440,22 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 				uniffi.mirror_enums.contains(&path) || uniffi.traits.contains_key(&path) ||
 				uniffi.unit_structs.contains_key(&path) || uniffi.mirror_structs.contains_key(&path) ||
 				uniffi.value_fields.contains_key(&path) || uniffi.generic_enums.contains_key(&path) ||
-				uniffi.guard_derefs.contains_key(&path) || uniffi.guard_producers.contains_key(&path) ||
+				uniffi.guard_derefs.contains_key(&path) || uniffi.views.contains_key(&path) ||
+				// (Lifetime-bound structs with a Display impl are returned as their string form)
+				(uniffi.lifetime_structs.contains(&path) && uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false)) ||
 				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some();
 			if mapped { continue; }
 			let has_lifetimes = generics.params.iter().any(|param| matches!(param, syn::GenericParam::Lifetime(_)));
+			let view_skip = VIEW_SKIPS.with(|skips| skips.borrow().get(&path).cloned());
 			let reason = if is_trait {
 				TRAIT_SKIPS.with(|skips| skips.borrow().get(&path).cloned())
 					.unwrap_or_else(|| "it is generic, or another type of the same name is already mapped".to_owned())
+			} else if let Some(view_skip) = view_skip {
+				view_skip
+			} else if has_lifetimes && matches!(item, syn::Item::Enum(_)) {
+				"it borrows from other objects (it has lifetime parameters), and its variants' fields cannot all be mirrored".to_owned()
 			} else if has_lifetimes {
-				"it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it".to_owned()
+				"it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover".to_owned()
 			} else if !generics.params.is_empty() {
 				"its generic parameters cannot all be resolved to mapped types".to_owned()
 			} else {
@@ -7813,8 +8475,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "written by the bindings generator alongside the generated sources; do not edit it by hand.").unwrap();
 		writeln!(out, "").unwrap();
 		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations.").unwrap();
-		writeln!(out, "Lifetime-bound builders and guards do not appear as types of their own where their methods are").unwrap();
-		writeln!(out, "folded into the methods returning them (only those of their methods which could not be are listed).").unwrap();
+		writeln!(out, "Lifetime-bound builders do not appear as types of their own where their methods are folded into").unwrap();
+		writeln!(out, "the methods returning them (only those of their methods which could not be are listed).").unwrap();
 		let mut last_module = None;
 		for ((module, item), reason) in unmapped.iter() {
 			if last_module != Some(module) {
@@ -8028,7 +8690,79 @@ fn write_lib_common<W: Write>(out: &mut W) {
 	writeln!(out, "\tleaked").unwrap();
 	writeln!(out, "}}").unwrap();
 	writeln!(out, "").unwrap();
+
+	// The one piece of lifetime erasure behind the view objects holding a native guard (see
+	// ViewKind::Borrow and writeln_uniffi_view)
+	out.write_all(OWNED_GUARD_SRC.as_bytes()).unwrap();
+	writeln!(out, "").unwrap();
 }
+
+/// The helper types (of the generated lib.rs) through which a view object holds a native
+/// lifetime-bound guard next to the value it borrows from, see ViewKind::Borrow.
+const OWNED_GUARD_SRC: &str = r#"/// Names a native lifetime-bound guard type (eg `TrustedCommitmentTransaction<'a>`) at any
+/// lifetime, so that [`OwnedGuard`] can be generic over guard types. Implemented by a marker
+/// type next to each view object.
+pub(crate) trait GuardLifetime: 'static {
+	/// The native guard, borrowing for `'a`
+	type Guard<'a>;
+	/// Shortens the lifetime a guard claims to borrow for. Every implementation's body is just
+	/// `guard`, which only compiles if the guard type is covariant in its lifetime (ie if
+	/// shortening it is sound), so no guard for which it is not can be put in an [`OwnedGuard`].
+	fn shorten<'s, 'a>(guard: &'s Self::Guard<'static>) -> &'s Self::Guard<'a>;
+}
+
+/// A native lifetime-bound guard (eg the `TrustedCommitmentTransaction<'_>` returned by
+/// `CommitmentTransaction::trust`) stored alongside a share of the native value it borrows from,
+/// which is what a view object holds.
+pub(crate) struct OwnedGuard<O: 'static, G: GuardLifetime> {
+	// NOTE: `guard` must stay declared before `owner`: fields are dropped in declaration order,
+	// and the guard borrows from the owner.
+	guard: G::Guard<'static>,
+	owner: std::sync::Arc<O>,
+}
+
+impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
+	/// Runs `make` (once) against the given owner, storing the guard it returns next to the
+	/// owner it borrows from. Whatever else `make` returns (alongside the guard, or instead of
+	/// one) is handed back as is; as `X` and `E` are chosen by the caller outside of the
+	/// borrow's lifetime, neither can borrow from the owner.
+	pub(crate) fn try_new<X, E>(
+		owner: std::sync::Arc<O>, make: impl for<'a> FnOnce(&'a O) -> Result<(G::Guard<'a>, X), E>,
+	) -> Result<(Self, X), E> {
+		// SAFETY: this extends the borrow of the owner's value (and with it the lifetime of the
+		// guard `make` derives from it) beyond what the compiler can check, to `'static`. That is
+		// sound because the reference never outlives, and never sees a change to, what it points
+		// at, and because the made-up `'static` never becomes visible:
+		//  * The value lives in the heap allocation of `owner`, an `Arc` which is stored in
+		//    `Self` right next to the guard, is never taken back out of it, and is dropped after
+		//    the guard (field order above). Moving the `Arc` (into `Self`, or `Self` around) does
+		//    not move the value. If `make` fails or panics, no guard exists by the time `owner`
+		//    is dropped at the end of this function, as `E` and `X` cannot borrow (see above).
+		//  * The value is not mutated while it is borrowed here: an `Arc` only ever hands out
+		//    shared references, `Arc::get_mut` is never called on `self.owner` (the field is
+		//    private to this type, which does not call it), and `Arc::get_mut`/`Arc::make_mut`
+		//    on anyone else's clone of the `Arc` find it shared for as long as `self.owner`
+		//    exists and thus refuse or copy the value instead (this is how the objects views
+		//    borrow from are mutated, see their `inner` field). Interior mutability inside the
+		//    value is as visible through the extended borrow as through any shared reference.
+		//  * `make` must work for every lifetime (`for<'a>`), so it cannot tell that it was given
+		//    `'static` and cannot stash the reference or the guard anywhere outliving its call,
+		//    and the guard is only ever handed out again by `get`, at a lifetime no longer than
+		//    the borrow of `self` (see there).
+		let owner_ref: &'static O = unsafe { &*std::sync::Arc::as_ptr(&owner) };
+		let (guard, extra) = make(owner_ref)?;
+		Ok((Self { guard, owner }, extra))
+	}
+
+	/// The native guard, claiming to borrow only for as long as `self` is borrowed (rather than
+	/// the `'static` it is stored as): references obtained through it cannot outlive that borrow
+	/// of `self`, during which neither the guard nor the owner can be dropped, so callers convert
+	/// whatever they return from them into owned values first.
+	pub(crate) fn get<'a>(&'a self) -> &'a G::Guard<'a> {
+		G::shorten(&self.guard)
+	}
+}
+"#;
 
 /// Writes the generated tuples module, containing a uniffi Record for each native tuple type
 /// encountered while mapping (see UniffiTypes::tuples). Must run after all other modules have
