@@ -839,12 +839,18 @@ fn where_param_bounds(generics: &syn::Generics) -> HashMap<String, Vec<syn::Type
 /// such a trait can default to it. Like the implementor fallbacks in trait_bound_subst, this
 /// must wait for any implementor which may still be decided in a later round (the first
 /// returned bool), so decisions and later re-derivations never disagree.
+///
+/// Only the implementors in the trait's own crate count: what a slot of the trait defaults to
+/// is a matter of the crate defining the trait and its slots, which implementations added by
+/// crates building on it (eg lightning-liquidity's LiquidityManagerSync, a CustomMessageHandler)
+/// do not change.
 fn empty_implementor(trait_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_structs: &HashSet<String>) -> (bool, Option<(String, String)>) {
+	let trait_crate = trait_path.splitn(2, "::").next().unwrap();
 	let implementors_pending = crate_types.traits_impld.get(trait_path)
 		.map(|implementors| implementors.iter().any(|imp| pending_structs.contains(imp))).unwrap_or(false);
 	let empty = crate_types.traits_impld.get(trait_path).and_then(|implementors| {
 		if implementors_pending { return None; }
-		let unique: HashSet<&String> = implementors.iter().collect();
+		let unique: HashSet<&String> = implementors.iter().filter(|imp| imp.splitn(2, "::").next().unwrap() == trait_crate).collect();
 		if unique.iter().any(|imp| uniffi.objects.get(*imp).map(|(inst, _)| inst.is_some()).unwrap_or(false)) {
 			return None;
 		}
