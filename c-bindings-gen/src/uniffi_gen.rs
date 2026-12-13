@@ -4731,7 +4731,9 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 				}
 			}
 		},
-		syn::Fields::Unit => return,
+		// (A unit struct is its own only value, constructed like an empty struct of either
+		// other kind, which the loops above cover)
+		syn::Fields::Unit => named = false,
 	}
 	writeln!(methods, "\t/// Constructs a new {} given each field", ident).unwrap();
 	writeln!(methods, "\t#[uniffi::constructor]").unwrap();
@@ -4741,7 +4743,9 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 		write!(methods, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 	}
 	writeln!(methods, ") -> Self {{").unwrap();
-	if named {
+	if let syn::Fields::Unit = fields {
+		writeln!(methods, "\t\tSelf {{ inner: {}{}{}{}) }}", holder, wrap_pfx, native_path, wrap_sfx).unwrap();
+	} else if named {
 		writeln!(methods, "\t\tSelf {{ inner: {}{}{} {{", holder, wrap_pfx, native_path).unwrap();
 		for (arg_name, field_pfx, conv) in field_convs.iter() {
 			writeln!(methods, "\t\t\t{}{},", field_pfx, conv.from_conv_expr(arg_name)).unwrap();

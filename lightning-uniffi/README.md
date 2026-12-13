@@ -72,7 +72,8 @@ iteratively. Currently mapped:
    Generic (`Arc`-shared) objects remain `&self`-only,
    except that their consuming methods are likewise mapped when the instantiation is `Clone`
    (the `SyncFundingBuilder` builder methods).
- * `new` constructors taking each field, for structs where every field is public and mappable.
+ * `new` constructors taking each field, for structs where every field is public and mappable
+   (unit structs included, which take nothing: `CurrencyCodeError()`).
  * Inherent `&self` methods and free-standing functions whose argument and return types are all
    mappable (including `&T` arguments, `&[T]` slices, and `Result`s - see the typed errors
    below). Associated functions returning `Self` are exported as named constructors. Where a native method's name conflicts with a synthesized
