@@ -67,11 +67,29 @@ iteratively. Currently mapped:
    despite uniffi objects always being shared: `&self` methods take the read lock, setters and
    native `&mut self` methods take the write lock, and native methods consuming `self` operate
    on a clone of the native object (leaving the wrapper usable, unlike the native semantics;
-   only mapped for `Clone` native types). Objects which views borrow from (see the guard types
+   only mapped for `Clone` native types) - except builder-style methods, which update the
+   object in place (see below). Objects which views borrow from (see the guard types
    below) hold an `Arc` of the native value behind that lock and are mutated copy-on-write.
    Generic (`Arc`-shared) objects remain `&self`-only,
    except that their consuming methods are likewise mapped when the instantiation is `Clone`
    (the `SyncFundingBuilder` builder methods).
+ * **Builder-style methods** - every method which consumes `self` and returns `Self` or
+   `Result<Self, E>` (`FundingBuilder::add_output`/`add_input`,
+   `RecipientOnionFields::with_custom_tlvs`) - update the object in place and return that
+   same object, so `builder.add_output(out)` takes effect whether it is written as a
+   statement or chained (`builder.add_output(a).add_output(b).build()`), where native code
+   would rebind the builder (`let builder = builder.add_output(out)`). The update happens
+   under the object's write lock. For `Clone` native types it is made on a copy which is
+   stored back only on success, so a failing call raises and leaves the object exactly as it
+   was. Non-`Clone` types (held in an `Option`, see the consuming methods below) have their
+   native value taken out and the result stored back: if such a call fails the native value
+   is gone, and the object is left consumed - any later use panics, as after any other
+   consuming method. An object which views borrow from replaces its `Arc` with one of the
+   updated value, like any other mutation of it: views created before the call keep showing
+   the value as it was. Consuming methods returning anything else (finishers like `build`,
+   conversions like `into_inner`) are mapped as described above and below. Note that foreign
+   languages get a new handle to the same object back, not the identical handle (in Python
+   `builder.add_output(out) is builder` is false, while both names refer to one builder).
  * `new` constructors taking each field, for structs where every field is public and mappable
    (unit structs included, which take nothing: `CurrencyCodeError()`).
  * Inherent `&self` methods and free-standing functions whose argument and return types are all
@@ -309,7 +327,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    value in an `Option` which such methods take: like the C bindings' moved objects, any later
    use of the wrapper panics (an `InternalError`). Dropping an un-stopped
    `BackgroundProcessor` still stops and joins it, as natively. (Consuming methods on `Clone`
-   types consume a clone, leaving the wrapper usable.) Non-`Clone` value objects which some
+   types consume a clone, leaving the wrapper usable; builder-style methods store their
+   result back into the object, see above.) Non-`Clone` value objects which some
    function takes by value are held the same way, and passing one - alone, or in a list or
    an `Option` - moves it out of its wrapper: `Sleeper(futures)` consumes each `Future` it
    is given (while `Sleeper.from_single_future(future)` and friends, which take references

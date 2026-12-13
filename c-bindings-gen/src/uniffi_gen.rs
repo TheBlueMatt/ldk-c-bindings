@@ -5857,6 +5857,17 @@ fn const_array_len(expr: &syn::Expr, resolver: &ImportResolver) -> Option<u64> {
 	}
 }
 
+/// Returns true if the given return mapping is the object at `native_path` itself (possibly in a
+/// `Result`), ie the mapped method returns `Self`.
+fn ret_is_self(ret: &RetKind, native_path: &str) -> bool {
+	let inner = if let RetKind::ResultOk(inner, _) = ret { &**inner } else { ret };
+	match inner {
+		RetKind::Owned(FieldConv::Obj(path, _))|RetKind::Owned(FieldConv::TakeableObj(path))|
+		RetKind::Owned(FieldConv::SharedObj(path, _, _)) => path == native_path,
+		_ => false,
+	}
+}
+
 /// If `inp` is a method's receiver, returns whether it is taken by reference and whether that
 /// reference is mutable. Aside from the `self`/`&self`/`&mut self` shorthand, receivers may be
 /// spelled as a typed `self: Self`/`self: &Self`/`self: &mut Self` argument (which
@@ -6005,14 +6016,40 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	let err_ty = ret.err_ty();
 	let body_indent = "\t\t";
+	// Builder-style methods - those consuming `self` and returning `Self` (or a `Result` of it) -
+	// update the object in place and return the object itself (the receiver's own `Arc`), so
+	// that foreign callers can chain such calls or make them as statements for their effect,
+	// where a native caller would rebind the builder. (Mapping them like other consuming
+	// methods, on a clone which is returned as a new object, silently drops the update of any
+	// caller not using the return value.) Shared objects keep the clone-returning mapping, as
+	// they cannot be updated through their `Arc`.
+	let in_place = receiver == 3 && !shared && ret_is_self(&ret, native_path);
+	if in_place && inout.is_some() {
+		return skip("is a builder-style method with an in-out buffer argument, which it cannot return alongside the object".to_owned());
+	}
 
 	writeln_docs_capped(out, &m.attrs, "\t", 1500);
+	if in_place {
+		writeln!(out, "\t///").unwrap();
+		writeln!(out, "\t/// (Updates this object in place and returns it: calls may be chained, or made for their").unwrap();
+		if held && err_ty.is_some() {
+			writeln!(out, "\t/// effect alone. If the call fails the native object has been consumed, and this object can").unwrap();
+			writeln!(out, "\t/// no longer be used.)").unwrap();
+		} else if err_ty.is_some() {
+			writeln!(out, "\t/// effect alone. If the call fails this object is left unchanged.)").unwrap();
+		} else {
+			writeln!(out, "\t/// effect alone.)").unwrap();
+		}
+	}
 	if is_ctor {
 		writeln!(out, "\t#[uniffi::constructor]").unwrap();
 	}
 	write!(out, "\tpub fn {}(", name).unwrap();
 	let mut first_arg = true;
-	if receiver != 0 {
+	if in_place {
+		write!(out, "self: std::sync::Arc<Self>").unwrap();
+		first_arg = false;
+	} else if receiver != 0 {
 		write!(out, "&self").unwrap();
 		first_arg = false;
 	}
@@ -6039,6 +6076,74 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	// Bind the receiver (or, for consuming methods, a clone of the native object) as a named
 	// local so that returned references outlive the call statement
 	let consumed_msg = format!("{} was consumed by an earlier call and can no longer be used", path_ident(native_path));
+	if in_place {
+		// The native value is replaced under the wrapper's write lock, held across the call so
+		// that concurrent in-place updates apply one after the other. Clone types are updated
+		// via a copy which is only stored back on success, so a failed call leaves the object
+		// exactly as it was; option-held (non-Clone) objects have their value taken out and the
+		// result stored back, so a failed call (which consumed the only native value) leaves
+		// them consumed, like any other consuming method does. Objects views borrow from (see
+		// UniffiTypes::cow_objects) get a new Arc of the result: a view of the previous value
+		// keeps its share of that, as with any other mutation of the object.
+		let (store_pfx, store_sfx) = if held { ("Some(", ")") } else if cow { ("std::sync::Arc::new(", ")") } else { ("", "") };
+		// Objects passed by moving them out of their wrappers are taken first: that panics if
+		// the object passed was consumed already, which must not happen with this object's
+		// write lock held (and, for an option-held object, its own native value taken out,
+		// which would be lost with it)
+		fn moves_obj(conv: &FieldConv) -> bool {
+			match conv {
+				FieldConv::TakeableObj(_) => true,
+				FieldConv::List(inner)|FieldConv::Opt(inner) => moves_obj(inner),
+				_ => false,
+			}
+		}
+		let moved = |conv: &ArgConv| match conv {
+			ArgConv::Owned(field_conv) => moves_obj(field_conv),
+			ArgConv::Consume(_, _, _) => true,
+			_ => false,
+		};
+		for (arg_name, conv) in args.iter() {
+			if moved(conv) {
+				writeln!(out, "\t\tlet moved_{}: {} = {};", arg_name, conv.owned_native_ty().expect("moved arguments are owned"), conv.conv_expr(arg_name)).unwrap();
+			}
+		}
+		writeln!(out, "\t\t{{").unwrap();
+		writeln!(out, "\t\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
+		if held {
+			// (The lock is released before panicking on a consumed object, so that it is not
+			// poisoned and every later use reports the same thing)
+			writeln!(out, "\t\t\tlet mut this = match this_guard.take() {{").unwrap();
+			writeln!(out, "\t\t\t\tSome(this) => this,").unwrap();
+			writeln!(out, "\t\t\t\tNone => {{ drop(this_guard); panic!(\"{}\") }},", consumed_msg).unwrap();
+			writeln!(out, "\t\t\t}};").unwrap();
+		} else {
+			writeln!(out, "\t\t\tlet mut this = Clone::clone({}this_guard);", value_deref(cow)).unwrap();
+		}
+		write!(out, "\t\t\tlet mut ret = this.{}(", m.sig.ident).unwrap();
+		for (idx, (arg_name, conv)) in args.iter().enumerate() {
+			if idx != 0 { write!(out, ", ").unwrap(); }
+			if moved(conv) {
+				write!(out, "moved_{}", arg_name).unwrap();
+			} else {
+				write!(out, "{}", conv.conv_expr(arg_name)).unwrap();
+			}
+		}
+		writeln!(out, ");").unwrap();
+		if let RetKind::ResultOk(_, err) = &ret {
+			writeln!(out, "\t\t\tmatch ret {{").unwrap();
+			writeln!(out, "\t\t\t\tOk(res) => {{ *this_guard = {}res{}; }},", store_pfx, store_sfx).unwrap();
+			writeln!(out, "\t\t\t\t{} => return Err({}),", err.pat(), err.conv_expr("e")).unwrap();
+			writeln!(out, "\t\t\t}}").unwrap();
+			writeln!(out, "\t\t}}").unwrap();
+			writeln!(out, "\t\tOk(self)").unwrap();
+		} else {
+			writeln!(out, "\t\t\t*this_guard = {}ret{};", store_pfx, store_sfx).unwrap();
+			writeln!(out, "\t\t}}").unwrap();
+			writeln!(out, "\t\tself").unwrap();
+		}
+		writeln!(out, "\t}}").unwrap();
+		return Some(name);
+	}
 	match receiver {
 		1 if view.is_some() => {
 			for stmt in view.unwrap().bind_stmts(native_path, "self", "this_guard") {
