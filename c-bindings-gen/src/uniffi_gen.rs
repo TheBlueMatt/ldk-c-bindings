@@ -878,6 +878,11 @@ const PRELUDE_TRAIT_METHODS: &[&str] = &[
 /// exported_variant_names), as often as it takes.
 const RENAMED_VARIANT_SUFFIX: &str = "Variant";
 
+/// The name of the only variant of the error enum a struct is mirrored as (see
+/// UniffiTypes::mirror_structs). It names what is mirrored, as the variants of the generated
+/// `UnitError` and `StrError` do, and is subject to exported_variant_names like any other.
+const MIRROR_STRUCT_VARIANT: &str = "Struct";
+
 /// uniffi built-in types which uniffi's Kotlin bindings name unqualified wherever they are
 /// used (all others are spelled with their package, or have no name at all), with that name:
 /// a variant of that name hides them just as it would hide a generated type.
@@ -11174,18 +11179,22 @@ fn writeln_uniffi_mirror_struct<W: Write>(w: &mut W, s: &syn::ItemStruct, module
 		syn::Fields::Named(f) => f.named.iter().collect(),
 		_ => Vec::new(),
 	};
+	// The variant is ours to name: MIRROR_STRUCT_VARIANT, unless that would hide a type the
+	// fields use (see exported_variant_names)
+	let field_tys: Vec<String> = named_fields.iter().map(|field| field_conv(field).uniffi_ty()).collect();
+	let variant = exported_variant_names(&format!("{}", s.ident), &[(MIRROR_STRUCT_VARIANT.to_owned(), field_tys)], true).pop().unwrap();
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &s.attrs, "", 3000);
 	writeln!(w, "///").unwrap();
-	writeln!(w, "/// (Natively a struct, mapped as a single-variant error enum - named after the struct, as is").unwrap();
-	writeln!(w, "/// its variant - so that trait implementations can raise it.)").unwrap();
+	writeln!(w, "/// (Natively a struct, mapped as a single-variant error enum - named after the struct, its").unwrap();
+	writeln!(w, "/// fields those of the variant `{}` - so that trait implementations can raise it.)", variant).unwrap();
 	writeln!(w, "#[derive(Clone, uniffi::Error)]").unwrap();
 	writeln!(w, "pub enum {} {{", s.ident).unwrap();
-	writeln!(w, "\t/// The {}", s.ident).unwrap();
+	writeln!(w, "\t/// The {} (which is a struct natively: this variant has no native name)", s.ident).unwrap();
 	if named_fields.is_empty() {
-		writeln!(w, "\t{},", s.ident).unwrap();
+		writeln!(w, "\t{},", variant).unwrap();
 	} else {
-		writeln!(w, "\t{} {{", s.ident).unwrap();
+		writeln!(w, "\t{} {{", variant).unwrap();
 		for field in named_fields.iter() {
 			writeln_docs_capped(w, &field.attrs, "\t\t", 400);
 			writeln!(w, "\t\t{}: {},", field.ident.as_ref().unwrap(), field_conv(field).uniffi_ty()).unwrap();
@@ -11198,9 +11207,9 @@ fn writeln_uniffi_mirror_struct<W: Write>(w: &mut W, s: &syn::ItemStruct, module
 	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_path).unwrap();
 	if named_fields.is_empty() {
 		writeln!(w, "\t\tlet _ = native;").unwrap();
-		writeln!(w, "\t\t{}::{}", s.ident, s.ident).unwrap();
+		writeln!(w, "\t\t{}::{}", s.ident, variant).unwrap();
 	} else {
-		writeln!(w, "\t\t{}::{} {{", s.ident, s.ident).unwrap();
+		writeln!(w, "\t\t{}::{} {{", s.ident, variant).unwrap();
 		for field in named_fields.iter() {
 			let ident = field.ident.as_ref().unwrap();
 			writeln!(w, "\t\t\t{}: {},", ident, field_conv(field).conv_expr(&format!("(&native.{})", ident))).unwrap();
@@ -11213,7 +11222,7 @@ fn writeln_uniffi_mirror_struct<W: Write>(w: &mut W, s: &syn::ItemStruct, module
 	if named_fields.is_empty() {
 		writeln!(w, "\t\t{}{}", native_path, suffix.unwrap_or("")).unwrap();
 	} else {
-		write!(w, "\t\tlet {}::{} {{ ", s.ident, s.ident).unwrap();
+		write!(w, "\t\tlet {}::{} {{ ", s.ident, variant).unwrap();
 		for field in named_fields.iter() {
 			write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
 		}

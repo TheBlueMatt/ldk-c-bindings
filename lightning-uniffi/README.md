@@ -372,8 +372,9 @@ optionally with the channel signers themselves implemented in the foreign langua
    uniffi `Error`s (exception hierarchies in foreign languages, still usable as plain values),
    objects used as errors are raised as such, and structs which foreign trait implementations
    must raise (uniffi callback interfaces can only raise enums) are mirrored as single-variant
-   error enums named after the struct and its only variant (`LightningError.LightningError {
-   err, action }`, `ReplayEvent.ReplayEvent`). `io::Error` is mirrored by the tabulated
+   error enums named after the struct, whose only variant `Struct` has the struct's fields
+   (`LightningError.Struct { err, action }`, `ReplayEvent.Struct`; see "Names" below for why
+   the variant is not named after the struct as well). `io::Error` is mirrored by the tabulated
    `IoError` error (one variant per `io::ErrorKind`, each with the message; `IoErrorKind`
    mirrors the kind itself for `DecodeError::Io`), so foreign `KVStoreSync` implementations
    raise `IoError.NotFound` for missing keys as the trait requires, and native I/O failures
@@ -1006,6 +1007,15 @@ them.
    those). Enums without fields which are not errors are not affected (their variants are
    plain constants everywhere), nor are enums mapped as objects (whose variants only appear
    in method names).
+ * **The variant of a struct mirrored as an error enum is named `Struct`.** A struct which
+   foreign trait implementations must be able to raise is mirrored as an error enum of the
+   struct's name with a single variant (see "Typed errors" above). That variant has no native
+   name; naming it after the struct too made it a variant named like its enum (the case above:
+   in Kotlin `LightningException.LightningException` was its own supertype). It is named for
+   what it mirrors instead, as the variants of the generated `UnitError.Unit` and
+   `StrError.Str` are: `LightningError.Struct { err, action }`, `ReplayEvent.Struct`. The
+   name goes through the rule above like any variant's, so a mirrored struct with a field of a
+   type named `Struct` would get `StructVariant`.
 
 ## What the generator knows about the mapped code
 
