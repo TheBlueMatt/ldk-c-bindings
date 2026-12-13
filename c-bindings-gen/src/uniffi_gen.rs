@@ -6189,6 +6189,33 @@ fn write_enum_readable_args_fn<W: Write>(w: &mut W, ident: &syn::Ident, native_p
 	writeln!(w, "}}").unwrap();
 }
 
+/// Writes out a `{snake_case_object}_read` free function for a value object whose native type
+/// is only `MaybeReadable` (eg MonitorEvent): its bytes may decode to nothing (a value this
+/// version does not understand but may skip), which a uniffi constructor - always returning
+/// the object - cannot express. This matches the `MaybeReadable` reads of mirrored enums (see
+/// write_enum_free_fns).
+fn write_object_maybe_read_fn<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
+	let impl_list = match crate_types.trait_impls.get(native_path) { Some(impl_list) => impl_list, None => return };
+	if impl_list.iter().any(|t| t == SER_READABLE || t == SER_LENGTH_READABLE) || !impl_list.iter().any(|t| t == SER_MAYBE_READABLE) { return; }
+	let conv = match map_resolved_simple(native_path, crate_types, uniffi, false) {
+		Some(conv @ FieldConv::Obj(_, _))|Some(conv @ FieldConv::TakeableObj(_)) => conv,
+		_ => return,
+	};
+	let fn_name = format!("{}_read", snake_case(&format!("{}", ident)));
+	if !claimed_fn_names.insert(fn_name.clone()) { return; }
+	let decode_err = decode_err_ret(crate_types, uniffi);
+	writeln!(w, "").unwrap();
+	writeln!(w, "/// Read a {} from a byte array, created by {}::write. Returns None if the bytes", ident, ident).unwrap();
+	writeln!(w, "/// decode to a value which this version does not understand (but may skip).").unwrap();
+	writeln!(w, "#[uniffi::export]").unwrap();
+	writeln!(w, "pub fn {}(ser: Vec<u8>) -> Result<Option<{}>, {}> {{", fn_name, conv.uniffi_ty(), decode_err.uniffi_ty()).unwrap();
+	writeln!(w, "\tmatch <{} as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {{", native_path).unwrap();
+	writeln!(w, "\t\tOk(res) => Ok(res.map(|res| {})),", conv.to_owned_expr("res")).unwrap();
+	writeln!(w, "\t\t{}", decode_err.arm()).unwrap();
+	writeln!(w, "\t}}").unwrap();
+	writeln!(w, "}}").unwrap();
+}
+
 /// Writes out a consumable-aggregate object (eg MessageHandler): a one-shot holder of the
 /// native type, constructed from its (substituted) fields and moved out of when passed to a
 /// native consumer (mirroring the C bindings' take_inner move semantics).
@@ -8575,6 +8602,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 								let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 								let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
 								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
+								write_object_maybe_read_fn(&mut out, &s.ident, &path, crate_types, uniffi, claimed_fn_names);
 							}
 						}
 					},
@@ -8596,6 +8624,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
 							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
+							write_object_maybe_read_fn(&mut out, &e.ident, &path, crate_types, uniffi, claimed_fn_names);
 						}
 					},
 					syn::Item::Type(t) => {

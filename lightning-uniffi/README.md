@@ -56,6 +56,10 @@ iteratively. Currently mapped:
    deserialized that way get `{snake_case_enum}_read` functions taking them after the bytes
    (the onion message enums, read given the TLV type they were sent under:
    `offers_message_read(ser, tlv_type, logger)`, `async_payments_message_read(ser, tlv_type)`).
+   Objects whose native type is only `MaybeReadable` are read by a `{snake_case_object}_read`
+   free function returning an `Option` (`monitor_event_read`; `None` for bytes which decode
+   to something this version may skip) rather than by a constructor, which could only ever
+   return the object.
  * Getters and setters (as `get_*`/`set_*` methods, matching the C bindings' naming) for public
    fields with trivially mappable types - ints, bools, `String`s, byte arrays/`Vec`s, the
    well-known types above, other mapped objects and enums, and `Option`s/`Vec`s thereof.
