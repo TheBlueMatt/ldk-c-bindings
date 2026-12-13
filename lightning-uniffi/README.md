@@ -76,11 +76,16 @@ iteratively. Currently mapped:
    `&self`-only, except that their consuming methods other than builder-style ones are
    likewise mapped when the instantiation is `Clone`.
  * **Builder-style methods** - every method which consumes `self` and returns `Self` or
-   `Result<Self, E>` (`FundingBuilder::add_output`/`add_input`,
-   `RecipientOnionFields::with_custom_tlvs`) - update the object in place and return that
-   same object, so `builder.add_output(out)` takes effect whether it is written as a
-   statement or chained (`builder.add_output(a).add_output(b).build()`), where native code
-   would rebind the builder (`let builder = builder.add_output(out)`). The update happens
+   `Result<Self, E>` - update the object in place and return that same object, so
+   `builder.set(x)` takes effect whether it is written as a statement or chained
+   (`builder.set(a).set(b).build()`), where native code would rebind the builder
+   (`let builder = builder.set(x)`). Note that LDK itself takes `&mut self` in its
+   builder-style methods when built for bindings (`FundingBuilder::add_output`/`add_input`,
+   `RecipientOnionFields::with_custom_tlvs`, the `PayerProofBuilder` setters,
+   `OffersMessageFlow::with_async_payments_offers_cache`): those are thus ordinary mutating
+   methods which return nothing (or raise) and cannot be chained, a failing call leaving the
+   object unchanged, and this rule only applies to consuming builder-style methods LDK does
+   not give that treatment. The update happens
    under the object's write lock. For `Clone` native types it is made on a copy which is
    stored back only on success, so a failing call raises and leaves the object exactly as it
    was. Non-`Clone` types (held in an `Option`, see the consuming methods below) have their
@@ -315,8 +320,12 @@ optionally with the channel signers themselves implemented in the foreign langua
    implementations of the **message-handler traits** (`BaseMessageHandler`,
    `ChannelMessageHandler`, `RoutingMessageHandler`, `OnionMessageHandler`,
    `SendOnlyMessageHandler`, `CustomMessageHandler`) thus control the `ErrorAction` taken
-   against a peer, and custom message readers report the exact `DecodeError`. Note that the
-   built-in stack (`PeerManager` et al) still instantiates the concrete native handlers.
+   against a peer, and custom message readers report the exact `DecodeError`. Note that every
+   trait slot of the built-in stack (`PeerManager` et al) is filled by the trait's adapter, and
+   that uniffi lowers any trait object handed back to native code as a foreign implementation:
+   a native object passed as `x.as_<trait>()` is therefore called through the foreign language
+   (native -> foreign -> native, converting arguments both ways) on every call. Only the scorer
+   slot avoids this, through its dispatch enum (see below).
    There is **no bindings-level error type**: every raised error is the native one (or the
    generated mirror of a well-known external one), and the few native error types which fit
    neither are handled as follows.
@@ -519,14 +528,15 @@ optionally with the channel signers themselves implemented in the foreign langua
    written for that instantiation alone (`impl PayerProofBuilder<ExplicitSigningPubkey>`:
    `build`; `impl PayerProofBuilder<DerivedSigningPubkey>`: `build_and_sign`), so only the
    finishing method which exists natively can be called on each. This maps **payer proofs**:
-   `paid_bolt12_invoice_prove_payer_derived(invoice, preimage, expanded_key, payment_id)
-   .include_offer_description().build_and_sign()`. The type arguments must be concrete,
+   `builder = paid_bolt12_invoice_prove_payer_derived(invoice, preimage, expanded_key,
+   payment_id)`, `builder.include_offer_description()`, `builder.build_and_sign()`. The type arguments must be concrete,
    non-generic structs or enums of the mapped crates; they may be ones LDK does not export
    to bindings (the signing strategies are not), as they only ever appear inside the native
    type's path and are never themselves exposed. A derived name which is already taken (the
    namespace is flat) leaves that instantiation unmapped and listed in `UNMAPPED.md`.
-   Instantiation objects are value objects like any other (builder-style methods update them
-   in place; being neither `Clone` here, a failing `include_type` consumes the builder), but
+   Instantiation objects are value objects like any other (the payer proof builders are `Clone`
+   and their setters take `&mut self` in bindings builds, so a failing `include_type` leaves
+   the builder unchanged and `build`/`build_and_sign` consume a copy, leaving it usable), but
    currently carry only inherent methods: trait impls of the generic struct (serialization,
    `Display`, `as_{trait}` views) are not mapped onto them, nor are constructors from public
    fields. Generic structs with exported type aliases (`Features`) are mapped through their
