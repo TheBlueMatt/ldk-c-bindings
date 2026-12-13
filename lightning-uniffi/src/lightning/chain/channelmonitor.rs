@@ -668,8 +668,9 @@ impl ChannelMonitor {
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32ScriptBuf { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32ScriptBuf { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
 	/// Loads the funding txo and outputs to watch into the given `chain::Filter` by repeatedly
-	/// calling `chain::Filter::register_output` and `chain::Filter::register_tx` until all outputs
-	/// have been registered.
+	/// calling `chain::Filter::register_output` and `chain::Filter::register_tx` until all
+	/// registrable outputs have been registered. Watched outputs whose index cannot be
+	/// represented in an [`OutPoint`] are skipped.
 	pub fn load_outputs_to_watch(&self, filter: std::sync::Arc<dyn crate::lightning::chain::Filter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
 		let mut ret = self.inner.load_outputs_to_watch(&(crate::lightning::chain::FilterAdapter { inner: filter }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
 		ret

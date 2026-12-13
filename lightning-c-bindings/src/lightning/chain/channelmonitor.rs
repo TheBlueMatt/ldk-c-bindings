@@ -1548,8 +1548,9 @@ pub extern "C" fn ChannelMonitor_get_outputs_to_watch(this_arg: &crate::lightnin
 }
 
 /// Loads the funding txo and outputs to watch into the given `chain::Filter` by repeatedly
-/// calling `chain::Filter::register_output` and `chain::Filter::register_tx` until all outputs
-/// have been registered.
+/// calling `chain::Filter::register_output` and `chain::Filter::register_tx` until all
+/// registrable outputs have been registered. Watched outputs whose index cannot be
+/// represented in an [`OutPoint`] are skipped.
 #[no_mangle]
 pub extern "C" fn ChannelMonitor_load_outputs_to_watch(this_arg: &crate::lightning::chain::channelmonitor::ChannelMonitor, filter: &crate::lightning::chain::Filter, logger: &crate::lightning::util::logger::Logger) {
 	unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.load_outputs_to_watch(filter, logger)

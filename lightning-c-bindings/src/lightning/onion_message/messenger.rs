@@ -455,6 +455,9 @@ pub enum MessageSendInstructions {
 	/// DoS protection, forwards should never be buffered internally and instead will either be
 	/// dropped or generate an [`Event::OnionMessageIntercepted`] if the next-hop node is
 	/// disconnected.
+	///
+	/// The final hop's payload is marked with the BOLT 4 `forwarded_message` TLV, allowing us to
+	/// recognize the message should the destination path lead back to us.
 	ForwardedMessage {
 		/// The destination where we need to send the forwarded onion message.
 		destination: crate::lightning::onion_message::messenger::Destination,

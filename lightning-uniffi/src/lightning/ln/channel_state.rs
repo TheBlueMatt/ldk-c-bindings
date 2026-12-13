@@ -765,6 +765,11 @@ impl ChannelDetails {
 	///
 	/// Note that this means this value is *not* persistent - it can change once during the
 	/// lifetime of the channel.
+	///
+	/// Note that for channels established via V1 channel establishment, prior to initial
+	/// channel setup this value is chosen by our counterparty for inbound channels, and is
+	/// thus only guaranteed to be unique among the channels we have with that counterparty
+	/// which are still open.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
@@ -775,6 +780,11 @@ impl ChannelDetails {
 	///
 	/// Note that this means this value is *not* persistent - it can change once during the
 	/// lifetime of the channel.
+	///
+	/// Note that for channels established via V1 channel establishment, prior to initial
+	/// channel setup this value is chosen by our counterparty for inbound channels, and is
+	/// thus only guaranteed to be unique among the channels we have with that counterparty
+	/// which are still open.
 	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
 		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1905,7 +1915,8 @@ pub enum ChannelShutdownState {
 	/// Local node has sent a shutdown message for this channel.
 	ShutdownInitiated,
 	/// Shutdown message exchanges have concluded and the channels are in the midst of
-	/// resolving all existing open HTLCs before closing can continue.
+	/// resolving all existing open HTLCs, or waiting for any pending splice to complete,
+	/// before closing can continue.
 	ResolvingHTLCs,
 	/// All HTLCs have been resolved, nodes are currently negotiating channel close onchain fee rates.
 	NegotiatingClosingFee,

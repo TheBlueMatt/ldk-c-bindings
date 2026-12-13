@@ -107,11 +107,6 @@ pub enum PendingHTLCRouting {
 		/// Preimage for this onion payment. This preimage is provided by the sender and will be
 		/// used to settle the spontaneous payment.
 		payment_preimage: lightning_types::payment::PaymentPreimage,
-		/// Additional data which we (allegedly) instructed the sender to include in the onion.
-		///
-		///
-		/// (documentation truncated - see the rust-lightning documentation)
-		payment_metadata: Option<Vec<u8>>,
 		/// CLTV expiry of the received HTLC.
 		///
 		/// Used to track when we should expire pending HTLCs that go unclaimed.
@@ -167,10 +162,9 @@ impl PendingHTLCRouting {
 				custom_tlvs: custom_tlvs.iter().map(|inner_val| crate::tuples::TupleU64Bytes { a: *(&(inner_val).0), b: (&(inner_val).1).clone(), }).collect(),
 				requires_blinded_error: *requires_blinded_error,
 			},
-			lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { payment_data, payment_preimage, payment_metadata, incoming_cltv_expiry, custom_tlvs, requires_blinded_error, has_recipient_created_payment_secret, invoice_request, payment_context, .. } => PendingHTLCRouting::ReceiveKeysend {
+			lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend { payment_data, payment_preimage, incoming_cltv_expiry, custom_tlvs, requires_blinded_error, has_recipient_created_payment_secret, invoice_request, payment_context, .. } => PendingHTLCRouting::ReceiveKeysend {
 				payment_data: payment_data.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::FinalOnionHopData { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
 				payment_preimage: Clone::clone(payment_preimage),
-				payment_metadata: payment_metadata.as_ref().map(|inner_val| inner_val.clone()),
 				incoming_cltv_expiry: *incoming_cltv_expiry,
 				custom_tlvs: custom_tlvs.iter().map(|inner_val| crate::tuples::TupleU64Bytes { a: *(&(inner_val).0), b: (&(inner_val).1).clone(), }).collect(),
 				requires_blinded_error: *requires_blinded_error,
@@ -209,10 +203,9 @@ impl PendingHTLCRouting {
 				custom_tlvs: custom_tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect(),
 				requires_blinded_error: requires_blinded_error,
 			},
-			PendingHTLCRouting::ReceiveKeysend { payment_data, payment_preimage, payment_metadata, incoming_cltv_expiry, custom_tlvs, requires_blinded_error, has_recipient_created_payment_secret, invoice_request, payment_context, } => lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend {
+			PendingHTLCRouting::ReceiveKeysend { payment_data, payment_preimage, incoming_cltv_expiry, custom_tlvs, requires_blinded_error, has_recipient_created_payment_secret, invoice_request, payment_context, } => lightning::ln::channelmanager::PendingHTLCRouting::ReceiveKeysend {
 				payment_data: payment_data.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 				payment_preimage: payment_preimage,
-				payment_metadata: payment_metadata.map(|inner_arg| inner_arg),
 				incoming_cltv_expiry: incoming_cltv_expiry,
 				custom_tlvs: custom_tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect(),
 				requires_blinded_error: requires_blinded_error,
@@ -645,6 +638,98 @@ impl OptionalBolt11PaymentParams {
 	}
 }
 
+/// Optional arguments to [`ChannelManager::pay_for_bolt12_invoice`].
+///
+/// These fields will often not need to be set, and the provided [`Self::default`] can be used.
+#[derive(uniffi::Object)]
+pub struct OptionalBolt12PaymentParams {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::ln::channelmanager::OptionalBolt12PaymentParams>,
+}
+#[uniffi::export]
+impl OptionalBolt12PaymentParams {
+	/// Constructs a new OptionalBolt12PaymentParams given each field
+	#[uniffi::constructor]
+	pub fn new(amount_msats_arg: Option<u64>, route_params_config_arg: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, retry_strategy_arg: crate::lightning::ln::outbound_payment::Retry) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::channelmanager::OptionalBolt12PaymentParams {
+			amount_msats: amount_msats_arg.map(|inner_arg| inner_arg),
+			route_params_config: { let inner_lock = route_params_config_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			retry_strategy: retry_strategy_arg.into_native(),
+		}) }
+	}
+	/// Constructs a OptionalBolt12PaymentParams with sane defaults
+	#[uniffi::constructor]
+	pub fn default() -> Self {
+		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
+	/// If the payment being made from this node is part of a larger MPP payment from multiple
+	/// nodes (i.e. because a single payment is being made from multiple wallets), you can specify
+	/// the amount this node will contribute here.
+	///
+	/// If set, it must be non-zero and at most [`Bolt12Invoice::amount_msats`]. The onion
+	/// `total_msat` is always set to the full invoice amount so the recipient can validate the
+	/// MPP payment.
+	///
+	/// Defaults to the full [`Bolt12Invoice::amount_msats`].
+	///
+	/// Returns [`Bolt12PaymentError::InvalidAmount`] if set to zero, above the invoice amount, or
+	/// below the invoice amount when the invoice does not support MPP.
+	///
+	/// [`Bolt12Invoice::amount_msats`]: crate::offers::invoice::Bolt12Invoice::amount_msats
+	pub fn get_amount_msats(&self) -> Option<u64> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).amount_msats;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// If the payment being made from this node is part of a larger MPP payment from multiple
+	/// nodes (i.e. because a single payment is being made from multiple wallets), you can specify
+	/// the amount this node will contribute here.
+	///
+	/// If set, it must be non-zero and at most [`Bolt12Invoice::amount_msats`]. The onion
+	/// `total_msat` is always set to the full invoice amount so the recipient can validate the
+	/// MPP payment.
+	///
+	/// Defaults to the full [`Bolt12Invoice::amount_msats`].
+	///
+	/// Returns [`Bolt12PaymentError::InvalidAmount`] if set to zero, above the invoice amount, or
+	/// below the invoice amount when the invoice does not support MPP.
+	///
+	/// [`Bolt12Invoice::amount_msats`]: crate::offers::invoice::Bolt12Invoice::amount_msats
+	pub fn set_amount_msats(&self, val: Option<u64>) {
+		self.inner.write().unwrap().amount_msats = val.map(|inner_arg| inner_arg);
+	}
+	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	pub fn get_route_params_config(&self) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).route_params_config;
+		std::sync::Arc::new(crate::lightning::routing::router::RouteParametersConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	pub fn set_route_params_config(&self, val: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) {
+		self.inner.write().unwrap().route_params_config = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// The number of tries or time during which we'll retry this payment if some paths to the
+	/// recipient fail.
+	///
+	/// Once the retry limit is reached, further path failures will not be retried and the payment
+	/// will ultimately fail once all pending paths have failed (generating an
+	/// [`Event::PaymentFailed`]).
+	pub fn get_retry_strategy(&self) -> crate::lightning::ln::outbound_payment::Retry {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).retry_strategy;
+		crate::lightning::ln::outbound_payment::Retry::from_native(inner_val)
+	}
+	/// The number of tries or time during which we'll retry this payment if some paths to the
+	/// recipient fail.
+	///
+	/// Once the retry limit is reached, further path failures will not be retried and the payment
+	/// will ultimately fail once all pending paths have failed (generating an
+	/// [`Event::PaymentFailed`]).
+	pub fn set_retry_strategy(&self, val: crate::lightning::ln::outbound_payment::Retry) {
+		self.inner.write().unwrap().retry_strategy = val.into_native();
+	}
+}
+
 /// Optional arguments to [`ChannelManager::pay_for_offer`].
 ///
 /// These fields will often not need to be set, and the provided [`Self::default`] can be used.
@@ -1069,7 +1154,7 @@ impl ChannelManager {
 			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
-	/// Cancels an in-flight [`FundingContribution`].
+	/// Cancels every pending [`FundingContribution`] of ours on the channel.
 	///
 	/// This is primarily useful after receiving an [`Event::FundingTransactionReadyForSigning`] for
 	/// a [`FundingContribution`] you no longer wish to proceed with. This may be called for any
@@ -1077,15 +1162,23 @@ impl ChannelManager {
 	/// [`ChannelManager::funding_contributed`] call up until
 	/// [`ChannelManager::funding_transaction_signed`].
 	///
+	/// Each canceled contribution is reported with an [`Event::SpliceNegotiationFailed`] carrying
+	/// [`NegotiationFailureReason::LocallyCanceled`]. A round whose signatures were already sent
+	/// through [`ChannelManager::funding_transaction_signed`] can no longer be aborted; only a
+	/// contribution queued behind it is canceled.
+	///
 	/// Returns [`ChannelUnavailable`] when a channel is not found or an incorrect
-	/// `counterparty_node_id` is provided, or [`APIMisuseError`] otherwise with the error details.
-	/// As with [`ChannelManager::funding_transaction_signed`], either error may be returned simply
+	/// `counterparty_node_id` is provided, or [`APIMisuseError`] when there is no contribution of
+	/// ours to cancel, with the error details. As with
+	/// [`ChannelManager::funding_transaction_signed`], either error may be returned simply
 	/// because the funding negotiation failed while its
 	/// [`Event::FundingTransactionReadyForSigning`] was being handled.
 	///
 	/// [`Event::FundingTransactionReadyForSigning`]: events::Event::FundingTransactionReadyForSigning
+	/// [`NegotiationFailureReason::LocallyCanceled`]: events::NegotiationFailureReason::LocallyCanceled
 	/// [`ChannelUnavailable`]: APIError::ChannelUnavailable
-	/// [`APIMisuseError`]: APIError::APIMisuseError
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn cancel_funding_contributed(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), crate::lightning::util::errors::APIError> {
 		let mut ret = self.inner.cancel_funding_contributed(&*channel_id.inner.read().unwrap(), &counterparty_node_id);
 		match ret {
@@ -1116,18 +1209,16 @@ impl ChannelManager {
 	/// # Avoiding Duplicate Payments
 	///
 	/// If a pending payment is currently in-flight with the same [`PaymentId`] provided, this
-	/// method will error with [`RetryableSendFailure::DuplicatePayment`]. Note, however, that once a
-	/// payment is no longer pending (either via [`ChannelManager::abandon_payment`], or handling of
-	/// an [`Event::PaymentSent`] or [`Event::PaymentFailed`]) LDK will not stop you from sending a
-	/// second payment with the same [`PaymentId`].
+	/// method will error with [`RetryableSendFailure::DuplicatePayment`]. Once a payment is no
+	/// longer pending (either via [`ChannelManager::abandon_payment`], or handling of an
+	/// [`Event::PaymentSent`] or [`Event::PaymentFailed`]), LDK will not stop you from sending a
+	/// second payment with the same [`PaymentId`]. However, a [`PaymentId`] must only be reused to
+	/// retry the same payment after an [`Event::PaymentFailed`], never for a different payment or
+	/// after an [`Event::PaymentSent`], as LDK may otherwise pay the wrong payment.
 	///
 	/// Thus, in order to ensure duplicate payments are not sent, you should implement your own
 	/// tracking of payments, including state to indicate once a payment has completed. Because you
 	/// should also ensure that [`PaymentHash`]es are not re-used, for simplicity, you should
-	/// consider using the [`PaymentHash`] as the key for tracking payments. In that case, the
-	/// [`PaymentId`] should be a copy of the [`PaymentHash`] bytes.
-	///
-	/// Additionally, in the scenario where we begin the process of sending a payment, but crash
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn send_payment(&self, payment_hash: lightning_types::payment::PaymentHash, recipient_onion: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields>, payment_id: lightning::ln::channelmanager::PaymentId, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, retry_strategy: crate::lightning::ln::outbound_payment::Retry) -> Result<(), crate::lightning::ln::outbound_payment::RetryableSendFailure> {
@@ -1140,7 +1231,8 @@ impl ChannelManager {
 	/// Pays a [`Bolt11Invoice`] associated with the `payment_id`. See [`Self::send_payment`] for more info.
 	///
 	/// # Payment Id
-	/// The invoice's `payment_hash().0` serves as a reliable choice for the `payment_id`.
+	/// The invoice's `payment_hash().0` serves as a reliable choice for the `payment_id`. See
+	/// [Avoiding Duplicate Payments] for when a `payment_id` may be reused.
 	///
 	/// # Handling Invoice Amounts
 	/// Some invoices require a specific minimum amount (which can be fetched with
@@ -1159,11 +1251,10 @@ impl ChannelManager {
 	///
 	/// If these conditions aren’t met, the function will return [`Bolt11PaymentError::InvalidAmount`].
 	///
-	/// # Custom Routing Parameters
-	/// Users can customize routing parameters via [`RouteParametersConfig`].
-	/// To use default settings, call the function with [`RouteParametersConfig::default`].
+	/// If the invoice is for a network other than the one we are operating on, the function will
+	/// return [`Bolt11PaymentError::UnsupportedChain`].
 	///
-	/// In general, you should use the
+	/// # Custom Routing Parameters
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn pay_for_bolt11_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::Bolt11Invoice>, payment_id: lightning::ln::channelmanager::PaymentId, amount_msats: Option<u64>, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalBolt11PaymentParams>) -> Result<(), crate::lightning::ln::outbound_payment::Bolt11PaymentError> {
@@ -1195,6 +1286,35 @@ impl ChannelManager {
 	/// [timer tick]: Self::timer_tick_occurred
 	pub fn send_payment_for_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<(), crate::lightning::ln::outbound_payment::Bolt12PaymentError> {
 		let mut ret = self.inner.send_payment_for_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
+		match ret {
+			Ok(res) => Ok(()),
+			Err(e) => Err(crate::lightning::ln::outbound_payment::Bolt12PaymentError::from_native(&e)),
+		}
+	}
+	/// Pays a [`Bolt12Invoice`] without requiring it to have been requested through LDK.
+	///
+	/// Unlike [`ChannelManager::send_payment_for_bolt12_invoice`], this method does not verify
+	/// that the invoice was previously requested. The caller is responsible for invoice
+	/// verification and for providing a unique `payment_id`.
+	///
+	/// Because this method skips the internal request-tracking check, the caller must confirm the
+	/// invoice corresponds to one they requested before paying it, using
+	/// [`Bolt12Invoice::verify_using_metadata`] with the [`ExpandedKey`] used when requesting the
+	/// invoice (e.g., via [`ChannelManager::pay_for_offer`]). This method does not deduplicate by
+	/// invoice — calling it twice with different `payment_id`s for the same invoice sends two
+	/// separate payments. Callers are responsible for ensuring each invoice is paid at most once.
+	///
+	/// The amount this node contributes to the payment can be set via
+	/// [`OptionalBolt12PaymentParams::amount_msats`], which defaults to the full invoice amount.
+	///
+	/// Failed paths are retried according to [`OptionalBolt12PaymentParams::retry_strategy`]. Once
+	/// the payment has been abandoned (e.g. after the retry limit is reached and an
+	/// [`Event::PaymentFailed`] is generated), it can be retried by calling this method again with a
+	/// fresh `payment_id`; reusing the same `payment_id` while the payment is still pending returns
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn pay_for_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalBolt12PaymentParams>) -> Result<(), crate::lightning::ln::outbound_payment::Bolt12PaymentError> {
+		let mut ret = self.inner.pay_for_bolt12_invoice(&*invoice.inner.read().unwrap(), payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalBolt12PaymentParams { amount_msats: Clone::clone(&obj_lock.amount_msats), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } });
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::ln::outbound_payment::Bolt12PaymentError::from_native(&e)),
@@ -1232,9 +1352,11 @@ impl ChannelManager {
 	///
 	/// # Requested Invoices
 	///
-	/// In the case of paying a [`Bolt12Invoice`] via [`ChannelManager::pay_for_offer`], abandoning
-	/// the payment prior to receiving the invoice will result in an [`Event::PaymentFailed`] and
-	/// prevent any attempts at paying it once received.
+	/// In the case of paying a [`Bolt12Invoice`] via [`ChannelManager::pay_for_offer`] or
+	/// [`ChannelManager::create_refund_builder`], abandoning the payment prior to receiving the
+	/// invoice will result in an [`Event::PaymentFailed`]. The invoice will not be paid once
+	/// received unless the [`PaymentId`] has since been reused; see [Avoiding Duplicate Payments]
+	/// for when that is allowed.
 	///
 	/// # Restart Behavior
 	///
@@ -1242,6 +1364,7 @@ impl ChannelManager {
 	/// [`ChannelManager`], another [`Event::PaymentFailed`] may be generated.
 	///
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	/// [Avoiding Duplicate Payments]: #avoiding-duplicate-payments
 	pub fn abandon_payment(&self, payment_id: lightning::ln::channelmanager::PaymentId) {
 		let mut ret = self.inner.abandon_payment(payment_id);
 		ret
@@ -1580,6 +1703,12 @@ impl ChannelManager {
 			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
 		}
 	}
+	/// Returns whether the intercepted HTLC indicated by `intercept_id` is still held, i.e., has
+	/// neither been forwarded nor failed back yet.
+	pub fn is_intercepted_htlc_pending(&self, intercept_id: lightning::ln::channelmanager::InterceptId) -> bool {
+		let mut ret = self.inner.is_intercepted_htlc_pending(intercept_id);
+		ret
+	}
 	/// Fails the intercepted HTLC indicated by intercept_id. Should only be called in response to
 	/// an [`HTLCIntercepted`] event. See [`ChannelManager::forward_intercepted_htlc`].
 	///
@@ -1712,6 +1841,13 @@ impl ChannelManager {
 	/// and the `counterparty_node_id` parameter is the id of the peer which has requested to open
 	/// the channel.
 	///
+	/// The `inbound_channel_request_counter` parameter identifies the specific request being
+	/// accepted, and must be the value the handled [`Event::OpenChannelRequest`] was generated
+	/// with, passed back unmodified. A counterparty may withdraw a channel request and re-use its
+	/// `temporary_channel_id` for a different request while the event is still pending; accepting
+	/// with any other counter than the event's will fail, ensuring only the request the user was
+	/// actually shown can be accepted.
+	///
 	/// The `user_channel_id` parameter will be provided back in
 	/// [`Event::ChannelClosed::user_channel_id`] to allow tracking of which events correspond
 	/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer` call.
@@ -1724,10 +1860,9 @@ impl ChannelManager {
 	/// will prevent the funding transaction from being relayed on the bitcoin network and hence being
 	/// confirmed.
 	///
-	/// [`Event::OpenChannelRequest`]: events::Event::OpenChannelRequest
-	/// [`Event::ChannelClosed::user_channel_id`]: events::Event::ChannelClosed::user_channel_id
-	pub fn accept_inbound_channel(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::lightning::util::errors::APIError> {
-		let mut ret = self.inner.accept_inbound_channel(&*temporary_channel_id.inner.read().unwrap(), &counterparty_node_id, user_channel_id, config_overrides.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn accept_inbound_channel(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, inbound_channel_request_counter: u64, user_channel_id: u128, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::lightning::util::errors::APIError> {
+		let mut ret = self.inner.accept_inbound_channel(&*temporary_channel_id.inner.read().unwrap(), &counterparty_node_id, inbound_channel_request_counter, user_channel_id, config_overrides.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
@@ -1738,14 +1873,18 @@ impl ChannelManager {
 	/// zero-conf and zero-reserve features to be set for the channel, see a description of these
 	/// features in [`TrustedChannelFeatures`].
 	///
+	/// The `inbound_channel_request_counter` parameter must be the value the handled
+	/// [`Event::OpenChannelRequest`] was generated with, passed back unmodified. See
+	/// [`ChannelManager::accept_inbound_channel`] for details.
+	///
 	/// The `user_channel_id` parameter will be provided back in
 	/// [`Event::ChannelClosed::user_channel_id`] to allow tracking of which events correspond
 	/// with which `accept_inbound_channel`/`accept_inbound_channel_from_trusted_peer` call.
 	///
 	/// [`Event::OpenChannelRequest`]: events::Event::OpenChannelRequest
 	/// [`Event::ChannelClosed::user_channel_id`]: events::Event::ChannelClosed::user_channel_id
-	pub fn accept_inbound_channel_from_trusted_peer(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, user_channel_id: u128, trusted_channel_features: crate::lightning::ln::channelmanager::TrustedChannelFeatures, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::lightning::util::errors::APIError> {
-		let mut ret = self.inner.accept_inbound_channel_from_trusted_peer(&*temporary_channel_id.inner.read().unwrap(), &counterparty_node_id, user_channel_id, trusted_channel_features.into_native(), config_overrides.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+	pub fn accept_inbound_channel_from_trusted_peer(&self, temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, counterparty_node_id: bitcoin::secp256k1::PublicKey, inbound_channel_request_counter: u64, user_channel_id: u128, trusted_channel_features: crate::lightning::ln::channelmanager::TrustedChannelFeatures, config_overrides: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>>) -> Result<(), crate::lightning::util::errors::APIError> {
+		let mut ret = self.inner.accept_inbound_channel_from_trusted_peer(&*temporary_channel_id.inner.read().unwrap(), &counterparty_node_id, inbound_channel_request_counter, user_channel_id, trusted_channel_features.into_native(), config_overrides.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
@@ -1821,14 +1960,11 @@ impl ChannelManager {
 	/// invoice. If abandoned, or an invoice isn't received in a reasonable amount of time, the
 	/// payment will fail with an [`Event::PaymentFailed`].
 	///
+	/// The `payment_id` may be reused only to retry the same offer for the same amount after an
+	/// [`Event::PaymentFailed`]; otherwise the wrong invoice may be paid.
+	///
 	/// # Privacy
 	///
-	/// For payer privacy, uses a derived payer id and uses [`MessageRouter::create_blinded_paths`]
-	/// to construct a [`BlindedMessagePath`] for the reply path.
-	///
-	/// # Errors
-	///
-	/// Errors if:
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn pay_for_offer(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, amount_msats: Option<u64>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
@@ -2177,12 +2313,10 @@ impl ChannelManager {
 	/// invoice. If abandoned, or an invoice isn't received before expiration, the payment will fail
 	/// with an [`Event::PaymentFailed`].
 	///
-	/// If `max_total_routing_fee_msat` is not specified, The default from
-	/// [`RouteParameters::from_payment_params_and_value`] is applied.
+	/// The `payment_id` may be reused only to retry the same refund, for the same amount and
+	/// intended for the same recipient, after an [`Event::PaymentFailed`]; otherwise the wrong
+	/// invoice may be paid.
 	///
-	/// # Privacy
-	///
-	/// Uses [`MessageRouter`] provided at construction to construct a [`BlindedMessagePath`] for
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	///
@@ -2804,9 +2938,10 @@ pub enum SpliceContributionError {
 	/// No funded channel with the given `channel_id` exists with the given `counterparty_node_id`:
 	/// the channel was closed or never funded, or the ids are wrong. Nothing remains to splice.
 	ChannelUnavailable,
-	/// A contribution of ours is already queued or under negotiation on the channel. Wait for that
-	/// attempt to resolve, or cancel it with [`ChannelManager::cancel_funding_contributed`], before
-	/// obtaining a fresh [`FundingTemplate`].
+	/// A contribution of ours is already queued or under negotiation on the channel, whether we or
+	/// the counterparty initiated the round negotiating it. Wait for that attempt to resolve, or
+	/// cancel it with [`ChannelManager::cancel_funding_contributed`], before obtaining a fresh
+	/// [`FundingTemplate`].
 	ContributionPending,
 	/// The channel refused the contribution, ending the splice attempt before negotiation began.
 	/// The reason takes the place of the [`Event::SpliceNegotiationFailed`] emitted for attempts

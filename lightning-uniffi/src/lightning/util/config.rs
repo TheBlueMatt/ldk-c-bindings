@@ -863,7 +863,7 @@ impl core::cmp::PartialEq for ChannelConfig {
 impl ChannelConfig {
 	/// Constructs a new ChannelConfig given each field
 	#[uniffi::constructor]
-	pub fn new(forwarding_fee_proportional_millionths_arg: u32, forwarding_fee_base_msat_arg: u32, cltv_expiry_delta_arg: u16, max_dust_htlc_exposure_arg: crate::lightning::util::config::MaxDustHTLCExposure, force_close_avoidance_max_fee_satoshis_arg: u64, accept_underpaying_htlcs_arg: bool) -> Self {
+	pub fn new(forwarding_fee_proportional_millionths_arg: u32, forwarding_fee_base_msat_arg: u32, cltv_expiry_delta_arg: u16, max_dust_htlc_exposure_arg: crate::lightning::util::config::MaxDustHTLCExposure, force_close_avoidance_max_fee_satoshis_arg: u64, accept_underpaying_htlcs_arg: bool, inbound_splice_min_depth_arg: u32, outbound_splice_min_depth_arg: u32) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::config::ChannelConfig {
 			forwarding_fee_proportional_millionths: forwarding_fee_proportional_millionths_arg,
 			forwarding_fee_base_msat: forwarding_fee_base_msat_arg,
@@ -871,6 +871,8 @@ impl ChannelConfig {
 			max_dust_htlc_exposure: max_dust_htlc_exposure_arg.into_native(),
 			force_close_avoidance_max_fee_satoshis: force_close_avoidance_max_fee_satoshis_arg,
 			accept_underpaying_htlcs: accept_underpaying_htlcs_arg,
+			inbound_splice_min_depth: inbound_splice_min_depth_arg,
+			outbound_splice_min_depth: outbound_splice_min_depth_arg,
 		}) }
 	}
 	/// Constructs a ChannelConfig with sane defaults
@@ -1112,6 +1114,50 @@ impl ChannelConfig {
 	pub fn set_accept_underpaying_htlcs(&self, val: bool) {
 		self.inner.write().unwrap().accept_underpaying_htlcs = val;
 	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we do not contribute any inputs or outputs to.
+	///
+	/// Note that setting this to zero means the splice can be considered locked in before its
+	/// funding transaction confirms, so RBFing splices will not be possible.
+	///
+	/// Default value: `6`
+	pub fn get_inbound_splice_min_depth(&self) -> u32 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).inbound_splice_min_depth;
+		*inner_val
+	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we do not contribute any inputs or outputs to.
+	///
+	/// Note that setting this to zero means the splice can be considered locked in before its
+	/// funding transaction confirms, so RBFing splices will not be possible.
+	///
+	/// Default value: `6`
+	pub fn set_inbound_splice_min_depth(&self, val: u32) {
+		self.inner.write().unwrap().inbound_splice_min_depth = val;
+	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we contribute inputs or outputs to.
+	///
+	/// Note that setting this to zero means the splice can be considered locked in before its
+	/// funding transaction confirms, so RBFing splices will not be possible.
+	///
+	/// Default value: `6`
+	pub fn get_outbound_splice_min_depth(&self) -> u32 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).outbound_splice_min_depth;
+		*inner_val
+	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we contribute inputs or outputs to.
+	///
+	/// Note that setting this to zero means the splice can be considered locked in before its
+	/// funding transaction confirms, so RBFing splices will not be possible.
+	///
+	/// Default value: `6`
+	pub fn set_outbound_splice_min_depth(&self, val: u32) {
+		self.inner.write().unwrap().outbound_splice_min_depth = val;
+	}
 	/// Applies the given [`ChannelConfigUpdate`] as a partial update to the [`ChannelConfig`].
 	pub fn apply(&self, update: std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>) {
 		let mut this_lock = self.inner.write().unwrap();
@@ -1130,7 +1176,7 @@ pub struct ChannelConfigUpdate {
 impl ChannelConfigUpdate {
 	/// Constructs a new ChannelConfigUpdate given each field
 	#[uniffi::constructor]
-	pub fn new(forwarding_fee_proportional_millionths_arg: Option<u32>, forwarding_fee_base_msat_arg: Option<u32>, cltv_expiry_delta_arg: Option<u16>, max_dust_htlc_exposure_msat_arg: Option<crate::lightning::util::config::MaxDustHTLCExposure>, force_close_avoidance_max_fee_satoshis_arg: Option<u64>, accept_underpaying_htlcs_arg: Option<bool>) -> Self {
+	pub fn new(forwarding_fee_proportional_millionths_arg: Option<u32>, forwarding_fee_base_msat_arg: Option<u32>, cltv_expiry_delta_arg: Option<u16>, max_dust_htlc_exposure_msat_arg: Option<crate::lightning::util::config::MaxDustHTLCExposure>, force_close_avoidance_max_fee_satoshis_arg: Option<u64>, accept_underpaying_htlcs_arg: Option<bool>, inbound_splice_min_depth_arg: Option<u32>, outbound_splice_min_depth_arg: Option<u32>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::config::ChannelConfigUpdate {
 			forwarding_fee_proportional_millionths: forwarding_fee_proportional_millionths_arg.map(|inner_arg| inner_arg),
 			forwarding_fee_base_msat: forwarding_fee_base_msat_arg.map(|inner_arg| inner_arg),
@@ -1138,6 +1184,8 @@ impl ChannelConfigUpdate {
 			max_dust_htlc_exposure_msat: max_dust_htlc_exposure_msat_arg.map(|inner_arg| inner_arg.into_native()),
 			force_close_avoidance_max_fee_satoshis: force_close_avoidance_max_fee_satoshis_arg.map(|inner_arg| inner_arg),
 			accept_underpaying_htlcs: accept_underpaying_htlcs_arg.map(|inner_arg| inner_arg),
+			inbound_splice_min_depth: inbound_splice_min_depth_arg.map(|inner_arg| inner_arg),
+			outbound_splice_min_depth: outbound_splice_min_depth_arg.map(|inner_arg| inner_arg),
 		}) }
 	}
 	/// Constructs a ChannelConfigUpdate with sane defaults
@@ -1219,6 +1267,34 @@ impl ChannelConfigUpdate {
 	/// [`ChannelConfig::accept_underpaying_htlcs`].
 	pub fn set_accept_underpaying_htlcs(&self, val: Option<bool>) {
 		self.inner.write().unwrap().accept_underpaying_htlcs = val.map(|inner_arg| inner_arg);
+	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we do not contribute any inputs or outputs to. See
+	/// [`ChannelConfig::inbound_splice_min_depth`].
+	pub fn get_inbound_splice_min_depth(&self) -> Option<u32> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).inbound_splice_min_depth;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we do not contribute any inputs or outputs to. See
+	/// [`ChannelConfig::inbound_splice_min_depth`].
+	pub fn set_inbound_splice_min_depth(&self, val: Option<u32>) {
+		self.inner.write().unwrap().inbound_splice_min_depth = val.map(|inner_arg| inner_arg);
+	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we contribute inputs or outputs to. See
+	/// [`ChannelConfig::outbound_splice_min_depth`].
+	pub fn get_outbound_splice_min_depth(&self) -> Option<u32> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).outbound_splice_min_depth;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+	/// splice which we contribute inputs or outputs to. See
+	/// [`ChannelConfig::outbound_splice_min_depth`].
+	pub fn set_outbound_splice_min_depth(&self, val: Option<u32>) {
+		self.inner.write().unwrap().outbound_splice_min_depth = val.map(|inner_arg| inner_arg);
 	}
 }
 
@@ -1397,7 +1473,7 @@ impl core::fmt::Debug for UserConfig {
 impl UserConfig {
 	/// Constructs a new UserConfig given each field
 	#[uniffi::constructor]
-	pub fn new(channel_handshake_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig>, channel_handshake_limits_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits>, channel_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelConfig>, accept_forwards_to_priv_channels_arg: bool, accept_inbound_channels_arg: bool, htlc_interception_flags_arg: u8, manually_handle_bolt12_invoices_arg: bool, enable_dual_funded_channels_arg: bool, enable_htlc_hold_arg: bool, hold_outbound_htlcs_at_next_hop_arg: bool, reject_inbound_splices_arg: bool) -> Self {
+	pub fn new(channel_handshake_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig>, channel_handshake_limits_arg: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits>, channel_config_arg: std::sync::Arc<crate::lightning::util::config::ChannelConfig>, accept_forwards_to_priv_channels_arg: bool, accept_inbound_channels_arg: bool, htlc_interception_flags_arg: u8, manually_handle_bolt12_invoices_arg: bool, enable_htlc_hold_arg: bool, hold_outbound_htlcs_at_next_hop_arg: bool, reject_inbound_splices_arg: bool) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::config::UserConfig {
 			channel_handshake_config: { let inner_lock = channel_handshake_config_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			channel_handshake_limits: { let inner_lock = channel_handshake_limits_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
@@ -1406,7 +1482,6 @@ impl UserConfig {
 			accept_inbound_channels: accept_inbound_channels_arg,
 			htlc_interception_flags: htlc_interception_flags_arg,
 			manually_handle_bolt12_invoices: manually_handle_bolt12_invoices_arg,
-			enable_dual_funded_channels: enable_dual_funded_channels_arg,
 			enable_htlc_hold: enable_htlc_hold_arg,
 			hold_outbound_htlcs_at_next_hop: hold_outbound_htlcs_at_next_hop_arg,
 			reject_inbound_splices: reject_inbound_splices_arg,
@@ -1568,20 +1643,6 @@ impl UserConfig {
 	/// [`ChannelManager::abandon_payment`]: crate::ln::channelmanager::ChannelManager::abandon_payment
 	pub fn set_manually_handle_bolt12_invoices(&self, val: bool) {
 		self.inner.write().unwrap().manually_handle_bolt12_invoices = val;
-	}
-	/// If this is set to `true`, dual-funded channels will be enabled.
-	///
-	/// Default value: `false`
-	pub fn get_enable_dual_funded_channels(&self) -> bool {
-		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).enable_dual_funded_channels;
-		*inner_val
-	}
-	/// If this is set to `true`, dual-funded channels will be enabled.
-	///
-	/// Default value: `false`
-	pub fn set_enable_dual_funded_channels(&self, val: bool) {
-		self.inner.write().unwrap().enable_dual_funded_channels = val;
 	}
 	/// LDK supports a feature for always-online nodes such that these nodes can hold onto an HTLC
 	/// from an often-offline channel peer until the often-offline payment recipient sends an onion

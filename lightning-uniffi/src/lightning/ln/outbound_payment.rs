@@ -141,6 +141,8 @@ pub enum Bolt11PaymentError {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	InvalidAmount,
+	/// The invoice is for a network other than the one we are operating on.
+	UnsupportedChain,
 	/// The invoice was valid for the corresponding [`PaymentId`], but sending the payment failed.
 	SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure),
 }
@@ -149,6 +151,7 @@ impl Bolt11PaymentError {
 	pub(crate) fn from_native(native: &lightning::ln::outbound_payment::Bolt11PaymentError) -> Self {
 		match native {
 			lightning::ln::outbound_payment::Bolt11PaymentError::InvalidAmount => Bolt11PaymentError::InvalidAmount,
+			lightning::ln::outbound_payment::Bolt11PaymentError::UnsupportedChain => Bolt11PaymentError::UnsupportedChain,
 			lightning::ln::outbound_payment::Bolt11PaymentError::SendingFailed(orig_a, ..) => Bolt11PaymentError::SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of Bolt11PaymentError are mapped"),
@@ -158,6 +161,7 @@ impl Bolt11PaymentError {
 	pub(crate) fn into_native(self) -> lightning::ln::outbound_payment::Bolt11PaymentError {
 		match self {
 			Bolt11PaymentError::InvalidAmount => lightning::ln::outbound_payment::Bolt11PaymentError::InvalidAmount,
+			Bolt11PaymentError::UnsupportedChain => lightning::ln::outbound_payment::Bolt11PaymentError::UnsupportedChain,
 			Bolt11PaymentError::SendingFailed(orig_a) => lightning::ln::outbound_payment::Bolt11PaymentError::SendingFailed(orig_a.into_native()),
 		}
 	}
@@ -166,6 +170,7 @@ impl core::fmt::Display for Bolt11PaymentError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
 			Bolt11PaymentError::InvalidAmount { .. } => "InvalidAmount",
+			Bolt11PaymentError::UnsupportedChain { .. } => "UnsupportedChain",
 			Bolt11PaymentError::SendingFailed { .. } => "SendingFailed",
 		})
 	}
@@ -185,7 +190,21 @@ pub enum Bolt12PaymentError {
 	/// Payment for an invoice with the corresponding [`PaymentId`] was already initiated.
 	DuplicateInvoice,
 	/// The invoice was valid for the corresponding [`PaymentId`], but required unknown features.
+	///
+	/// Also returned when the invoice contains TLV records with a type above the experimental
+	/// invoice range, which are valid per the spec but unknown to this version of LDK, and are
+	/// refused for payment.
 	UnknownRequiredFeatures,
+	/// Incorrect amount was provided to [`ChannelManager::pay_for_bolt12_invoice`].
+	///
+	/// This occurs when `amount_msats` is zero, exceeds the invoice amount, or is below the
+	/// invoice amount on an invoice that does not advertise [`Bolt12InvoiceFeatures`] support
+	/// for basic MPP.
+	///
+	/// [`ChannelManager::pay_for_bolt12_invoice`]: crate::ln::channelmanager::ChannelManager::pay_for_bolt12_invoice
+	InvalidAmount,
+	/// The invoice is for a chain other than the one we are operating on.
+	UnsupportedChain,
 	/// The invoice was valid for the corresponding [`PaymentId`], but sending the payment failed.
 	SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure),
 	/// Failed to create a blinded path back to ourselves.
@@ -204,6 +223,8 @@ impl Bolt12PaymentError {
 			lightning::ln::outbound_payment::Bolt12PaymentError::UnexpectedInvoice => Bolt12PaymentError::UnexpectedInvoice,
 			lightning::ln::outbound_payment::Bolt12PaymentError::DuplicateInvoice => Bolt12PaymentError::DuplicateInvoice,
 			lightning::ln::outbound_payment::Bolt12PaymentError::UnknownRequiredFeatures => Bolt12PaymentError::UnknownRequiredFeatures,
+			lightning::ln::outbound_payment::Bolt12PaymentError::InvalidAmount => Bolt12PaymentError::InvalidAmount,
+			lightning::ln::outbound_payment::Bolt12PaymentError::UnsupportedChain => Bolt12PaymentError::UnsupportedChain,
 			lightning::ln::outbound_payment::Bolt12PaymentError::SendingFailed(orig_a, ..) => Bolt12PaymentError::SendingFailed(crate::lightning::ln::outbound_payment::RetryableSendFailure::from_native(orig_a)),
 			lightning::ln::outbound_payment::Bolt12PaymentError::BlindedPathCreationFailed => Bolt12PaymentError::BlindedPathCreationFailed,
 			#[allow(unreachable_patterns)]
@@ -216,6 +237,8 @@ impl Bolt12PaymentError {
 			Bolt12PaymentError::UnexpectedInvoice => lightning::ln::outbound_payment::Bolt12PaymentError::UnexpectedInvoice,
 			Bolt12PaymentError::DuplicateInvoice => lightning::ln::outbound_payment::Bolt12PaymentError::DuplicateInvoice,
 			Bolt12PaymentError::UnknownRequiredFeatures => lightning::ln::outbound_payment::Bolt12PaymentError::UnknownRequiredFeatures,
+			Bolt12PaymentError::InvalidAmount => lightning::ln::outbound_payment::Bolt12PaymentError::InvalidAmount,
+			Bolt12PaymentError::UnsupportedChain => lightning::ln::outbound_payment::Bolt12PaymentError::UnsupportedChain,
 			Bolt12PaymentError::SendingFailed(orig_a) => lightning::ln::outbound_payment::Bolt12PaymentError::SendingFailed(orig_a.into_native()),
 			Bolt12PaymentError::BlindedPathCreationFailed => lightning::ln::outbound_payment::Bolt12PaymentError::BlindedPathCreationFailed,
 		}
@@ -227,6 +250,8 @@ impl core::fmt::Display for Bolt12PaymentError {
 			Bolt12PaymentError::UnexpectedInvoice { .. } => "UnexpectedInvoice",
 			Bolt12PaymentError::DuplicateInvoice { .. } => "DuplicateInvoice",
 			Bolt12PaymentError::UnknownRequiredFeatures { .. } => "UnknownRequiredFeatures",
+			Bolt12PaymentError::InvalidAmount { .. } => "InvalidAmount",
+			Bolt12PaymentError::UnsupportedChain { .. } => "UnsupportedChain",
 			Bolt12PaymentError::SendingFailed { .. } => "SendingFailed",
 			Bolt12PaymentError::BlindedPathCreationFailed { .. } => "BlindedPathCreationFailed",
 		})

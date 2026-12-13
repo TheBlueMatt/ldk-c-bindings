@@ -441,6 +441,15 @@ impl Bolt11Invoice {
 		let mut ret = this_lock.currency();
 		crate::lightning_invoice::Currency::from_native(&ret)
 	}
+	/// Returns whether the invoice is for the given network.
+	///
+	/// Unlike comparing against [`Self::network`], this correctly handles networks which share a
+	/// [`Currency`], such as [`Network::Testnet`] and [`Network::Testnet4`].
+	pub fn is_valid_for_network(&self, network: bitcoin::network::Network) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.is_valid_for_network(network);
+		ret
+	}
 	/// Returns the amount if specified in the invoice as millisatoshis.
 	pub fn amount_milli_satoshis(&self) -> Option<u64> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -1362,7 +1371,8 @@ pub enum Bolt11SemanticError {
 	InvalidFeatures,
 	/// The invoice's signature is invalid
 	InvalidSignature,
-	/// The invoice's amount was not a whole number of millisatoshis
+	/// The invoice's amount was not a whole number of millisatoshis or is too large to be
+	/// represented.
 	ImpreciseAmount,
 }
 impl Bolt11SemanticError {

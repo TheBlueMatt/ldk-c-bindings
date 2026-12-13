@@ -664,10 +664,8 @@ pub fn read_channel_monitors(kv_store: std::sync::Arc<dyn crate::lightning::util
 ///
 /// # Reading channel state from storage
 ///
-/// Channel state can be reconstructed by calling
-/// [`MonitorUpdatingPersister::read_all_channel_monitors_with_updates`]. Alternatively, users can
-/// list channel monitors themselves and load channels individually using
-/// [`MonitorUpdatingPersister::read_channel_monitor_with_updates`].
+/// Channel state is reconstructed by loading all stored monitors, along with any stored
+/// updates for them, using [`MonitorUpdatingPersister::read_all_channel_monitors_with_updates`].
 ///
 /// # Pruning stale channel updates
 ///
@@ -676,6 +674,8 @@ pub fn read_channel_monitors(kv_store: std::sync::Arc<dyn crate::lightning::util
 /// are deleted.
 /// The `lazy` flag is used on the [`KVStoreSync::remove`] method, so there are no guarantees that the deletions
 /// will complete. However, stale updates are not a problem for data integrity, since updates are
+/// only read that are higher than the stored [`ChannelMonitor`]'s `update_id`.
+///
 ///
 /// (documentation truncated - see the rust-lightning documentation)
 #[derive(uniffi::Object)]

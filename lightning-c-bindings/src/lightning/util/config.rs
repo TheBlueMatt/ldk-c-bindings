@@ -1579,10 +1579,56 @@ pub extern "C" fn ChannelConfig_get_accept_underpaying_htlcs(this_ptr: &ChannelC
 pub extern "C" fn ChannelConfig_set_accept_underpaying_htlcs(this_ptr: &mut ChannelConfig, mut val: bool) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.accept_underpaying_htlcs = val;
 }
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we do not contribute any inputs or outputs to.
+///
+/// Note that setting this to zero means the splice can be considered locked in before its
+/// funding transaction confirms, so RBFing splices will not be possible.
+///
+/// Default value: `6`
+#[no_mangle]
+pub extern "C" fn ChannelConfig_get_inbound_splice_min_depth(this_ptr: &ChannelConfig) -> u32 {
+	let mut inner_val = &mut ChannelConfig::get_native_mut_ref(this_ptr).inbound_splice_min_depth;
+	*inner_val
+}
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we do not contribute any inputs or outputs to.
+///
+/// Note that setting this to zero means the splice can be considered locked in before its
+/// funding transaction confirms, so RBFing splices will not be possible.
+///
+/// Default value: `6`
+#[no_mangle]
+pub extern "C" fn ChannelConfig_set_inbound_splice_min_depth(this_ptr: &mut ChannelConfig, mut val: u32) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.inbound_splice_min_depth = val;
+}
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we contribute inputs or outputs to.
+///
+/// Note that setting this to zero means the splice can be considered locked in before its
+/// funding transaction confirms, so RBFing splices will not be possible.
+///
+/// Default value: `6`
+#[no_mangle]
+pub extern "C" fn ChannelConfig_get_outbound_splice_min_depth(this_ptr: &ChannelConfig) -> u32 {
+	let mut inner_val = &mut ChannelConfig::get_native_mut_ref(this_ptr).outbound_splice_min_depth;
+	*inner_val
+}
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we contribute inputs or outputs to.
+///
+/// Note that setting this to zero means the splice can be considered locked in before its
+/// funding transaction confirms, so RBFing splices will not be possible.
+///
+/// Default value: `6`
+#[no_mangle]
+pub extern "C" fn ChannelConfig_set_outbound_splice_min_depth(this_ptr: &mut ChannelConfig, mut val: u32) {
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.outbound_splice_min_depth = val;
+}
 /// Constructs a new ChannelConfig given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelConfig_new(mut forwarding_fee_proportional_millionths_arg: u32, mut forwarding_fee_base_msat_arg: u32, mut cltv_expiry_delta_arg: u16, mut max_dust_htlc_exposure_arg: crate::lightning::util::config::MaxDustHTLCExposure, mut force_close_avoidance_max_fee_satoshis_arg: u64, mut accept_underpaying_htlcs_arg: bool) -> ChannelConfig {
+pub extern "C" fn ChannelConfig_new(mut forwarding_fee_proportional_millionths_arg: u32, mut forwarding_fee_base_msat_arg: u32, mut cltv_expiry_delta_arg: u16, mut max_dust_htlc_exposure_arg: crate::lightning::util::config::MaxDustHTLCExposure, mut force_close_avoidance_max_fee_satoshis_arg: u64, mut accept_underpaying_htlcs_arg: bool, mut inbound_splice_min_depth_arg: u32, mut outbound_splice_min_depth_arg: u32) -> ChannelConfig {
 	ChannelConfig { inner: ObjOps::heap_alloc(nativeChannelConfig {
 		forwarding_fee_proportional_millionths: forwarding_fee_proportional_millionths_arg,
 		forwarding_fee_base_msat: forwarding_fee_base_msat_arg,
@@ -1590,6 +1636,8 @@ pub extern "C" fn ChannelConfig_new(mut forwarding_fee_proportional_millionths_a
 		max_dust_htlc_exposure: max_dust_htlc_exposure_arg.into_native(),
 		force_close_avoidance_max_fee_satoshis: force_close_avoidance_max_fee_satoshis_arg,
 		accept_underpaying_htlcs: accept_underpaying_htlcs_arg,
+		inbound_splice_min_depth: inbound_splice_min_depth_arg,
+		outbound_splice_min_depth: outbound_splice_min_depth_arg,
 	}), is_owned: true }
 }
 impl Clone for ChannelConfig {
@@ -1801,16 +1849,52 @@ pub extern "C" fn ChannelConfigUpdate_set_accept_underpaying_htlcs(this_ptr: &mu
 	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.accept_underpaying_htlcs = local_val;
 }
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we do not contribute any inputs or outputs to. See
+/// [`ChannelConfig::inbound_splice_min_depth`].
+#[no_mangle]
+pub extern "C" fn ChannelConfigUpdate_get_inbound_splice_min_depth(this_ptr: &ChannelConfigUpdate) -> crate::c_types::derived::COption_u32Z {
+	let mut inner_val = &mut ChannelConfigUpdate::get_native_mut_ref(this_ptr).inbound_splice_min_depth;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_u32Z::None } else { crate::c_types::derived::COption_u32Z::Some( { inner_val.unwrap() }) };
+	local_inner_val
+}
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we do not contribute any inputs or outputs to. See
+/// [`ChannelConfig::inbound_splice_min_depth`].
+#[no_mangle]
+pub extern "C" fn ChannelConfigUpdate_set_inbound_splice_min_depth(this_ptr: &mut ChannelConfigUpdate, mut val: crate::c_types::derived::COption_u32Z) {
+	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.inbound_splice_min_depth = local_val;
+}
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we contribute inputs or outputs to. See
+/// [`ChannelConfig::outbound_splice_min_depth`].
+#[no_mangle]
+pub extern "C" fn ChannelConfigUpdate_get_outbound_splice_min_depth(this_ptr: &ChannelConfigUpdate) -> crate::c_types::derived::COption_u32Z {
+	let mut inner_val = &mut ChannelConfigUpdate::get_native_mut_ref(this_ptr).outbound_splice_min_depth;
+	let mut local_inner_val = if inner_val.is_none() { crate::c_types::derived::COption_u32Z::None } else { crate::c_types::derived::COption_u32Z::Some( { inner_val.unwrap() }) };
+	local_inner_val
+}
+/// The minimum number of confirmations we will wait for before sending `splice_locked` for a
+/// splice which we contribute inputs or outputs to. See
+/// [`ChannelConfig::outbound_splice_min_depth`].
+#[no_mangle]
+pub extern "C" fn ChannelConfigUpdate_set_outbound_splice_min_depth(this_ptr: &mut ChannelConfigUpdate, mut val: crate::c_types::derived::COption_u32Z) {
+	let mut local_val = if val.is_some() { Some( { val.take() }) } else { None };
+	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.outbound_splice_min_depth = local_val;
+}
 /// Constructs a new ChannelConfigUpdate given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn ChannelConfigUpdate_new(mut forwarding_fee_proportional_millionths_arg: crate::c_types::derived::COption_u32Z, mut forwarding_fee_base_msat_arg: crate::c_types::derived::COption_u32Z, mut cltv_expiry_delta_arg: crate::c_types::derived::COption_u16Z, mut max_dust_htlc_exposure_msat_arg: crate::c_types::derived::COption_MaxDustHTLCExposureZ, mut force_close_avoidance_max_fee_satoshis_arg: crate::c_types::derived::COption_u64Z, mut accept_underpaying_htlcs_arg: crate::c_types::derived::COption_boolZ) -> ChannelConfigUpdate {
+pub extern "C" fn ChannelConfigUpdate_new(mut forwarding_fee_proportional_millionths_arg: crate::c_types::derived::COption_u32Z, mut forwarding_fee_base_msat_arg: crate::c_types::derived::COption_u32Z, mut cltv_expiry_delta_arg: crate::c_types::derived::COption_u16Z, mut max_dust_htlc_exposure_msat_arg: crate::c_types::derived::COption_MaxDustHTLCExposureZ, mut force_close_avoidance_max_fee_satoshis_arg: crate::c_types::derived::COption_u64Z, mut accept_underpaying_htlcs_arg: crate::c_types::derived::COption_boolZ, mut inbound_splice_min_depth_arg: crate::c_types::derived::COption_u32Z, mut outbound_splice_min_depth_arg: crate::c_types::derived::COption_u32Z) -> ChannelConfigUpdate {
 	let mut local_forwarding_fee_proportional_millionths_arg = if forwarding_fee_proportional_millionths_arg.is_some() { Some( { forwarding_fee_proportional_millionths_arg.take() }) } else { None };
 	let mut local_forwarding_fee_base_msat_arg = if forwarding_fee_base_msat_arg.is_some() { Some( { forwarding_fee_base_msat_arg.take() }) } else { None };
 	let mut local_cltv_expiry_delta_arg = if cltv_expiry_delta_arg.is_some() { Some( { cltv_expiry_delta_arg.take() }) } else { None };
 	let mut local_max_dust_htlc_exposure_msat_arg = { /*max_dust_htlc_exposure_msat_arg*/ let max_dust_htlc_exposure_msat_arg_opt = max_dust_htlc_exposure_msat_arg; if max_dust_htlc_exposure_msat_arg_opt.is_none() { None } else { Some({ { { max_dust_htlc_exposure_msat_arg_opt.take() }.into_native() }})} };
 	let mut local_force_close_avoidance_max_fee_satoshis_arg = if force_close_avoidance_max_fee_satoshis_arg.is_some() { Some( { force_close_avoidance_max_fee_satoshis_arg.take() }) } else { None };
 	let mut local_accept_underpaying_htlcs_arg = if accept_underpaying_htlcs_arg.is_some() { Some( { accept_underpaying_htlcs_arg.take() }) } else { None };
+	let mut local_inbound_splice_min_depth_arg = if inbound_splice_min_depth_arg.is_some() { Some( { inbound_splice_min_depth_arg.take() }) } else { None };
+	let mut local_outbound_splice_min_depth_arg = if outbound_splice_min_depth_arg.is_some() { Some( { outbound_splice_min_depth_arg.take() }) } else { None };
 	ChannelConfigUpdate { inner: ObjOps::heap_alloc(nativeChannelConfigUpdate {
 		forwarding_fee_proportional_millionths: local_forwarding_fee_proportional_millionths_arg,
 		forwarding_fee_base_msat: local_forwarding_fee_base_msat_arg,
@@ -1818,6 +1902,8 @@ pub extern "C" fn ChannelConfigUpdate_new(mut forwarding_fee_proportional_millio
 		max_dust_htlc_exposure_msat: local_max_dust_htlc_exposure_msat_arg,
 		force_close_avoidance_max_fee_satoshis: local_force_close_avoidance_max_fee_satoshis_arg,
 		accept_underpaying_htlcs: local_accept_underpaying_htlcs_arg,
+		inbound_splice_min_depth: local_inbound_splice_min_depth_arg,
+		outbound_splice_min_depth: local_outbound_splice_min_depth_arg,
 	}), is_owned: true }
 }
 impl Clone for ChannelConfigUpdate {
@@ -2351,21 +2437,6 @@ pub extern "C" fn UserConfig_get_manually_handle_bolt12_invoices(this_ptr: &User
 pub extern "C" fn UserConfig_set_manually_handle_bolt12_invoices(this_ptr: &mut UserConfig, mut val: bool) {
 	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.manually_handle_bolt12_invoices = val;
 }
-/// If this is set to `true`, dual-funded channels will be enabled.
-///
-/// Default value: `false`
-#[no_mangle]
-pub extern "C" fn UserConfig_get_enable_dual_funded_channels(this_ptr: &UserConfig) -> bool {
-	let mut inner_val = &mut UserConfig::get_native_mut_ref(this_ptr).enable_dual_funded_channels;
-	*inner_val
-}
-/// If this is set to `true`, dual-funded channels will be enabled.
-///
-/// Default value: `false`
-#[no_mangle]
-pub extern "C" fn UserConfig_set_enable_dual_funded_channels(this_ptr: &mut UserConfig, mut val: bool) {
-	unsafe { &mut *ObjOps::untweak_ptr(this_ptr.inner) }.enable_dual_funded_channels = val;
-}
 /// LDK supports a feature for always-online nodes such that these nodes can hold onto an HTLC
 /// from an often-offline channel peer until the often-offline payment recipient sends an onion
 /// message telling the always-online node to release the HTLC. If this is set to `true`, our node
@@ -2464,7 +2535,7 @@ pub extern "C" fn UserConfig_set_reject_inbound_splices(this_ptr: &mut UserConfi
 /// Constructs a new UserConfig given each field
 #[must_use]
 #[no_mangle]
-pub extern "C" fn UserConfig_new(mut channel_handshake_config_arg: crate::lightning::util::config::ChannelHandshakeConfig, mut channel_handshake_limits_arg: crate::lightning::util::config::ChannelHandshakeLimits, mut channel_config_arg: crate::lightning::util::config::ChannelConfig, mut accept_forwards_to_priv_channels_arg: bool, mut accept_inbound_channels_arg: bool, mut htlc_interception_flags_arg: u8, mut manually_handle_bolt12_invoices_arg: bool, mut enable_dual_funded_channels_arg: bool, mut enable_htlc_hold_arg: bool, mut hold_outbound_htlcs_at_next_hop_arg: bool, mut reject_inbound_splices_arg: bool) -> UserConfig {
+pub extern "C" fn UserConfig_new(mut channel_handshake_config_arg: crate::lightning::util::config::ChannelHandshakeConfig, mut channel_handshake_limits_arg: crate::lightning::util::config::ChannelHandshakeLimits, mut channel_config_arg: crate::lightning::util::config::ChannelConfig, mut accept_forwards_to_priv_channels_arg: bool, mut accept_inbound_channels_arg: bool, mut htlc_interception_flags_arg: u8, mut manually_handle_bolt12_invoices_arg: bool, mut enable_htlc_hold_arg: bool, mut hold_outbound_htlcs_at_next_hop_arg: bool, mut reject_inbound_splices_arg: bool) -> UserConfig {
 	UserConfig { inner: ObjOps::heap_alloc(nativeUserConfig {
 		channel_handshake_config: *unsafe { Box::from_raw(channel_handshake_config_arg.take_inner()) },
 		channel_handshake_limits: *unsafe { Box::from_raw(channel_handshake_limits_arg.take_inner()) },
@@ -2473,7 +2544,6 @@ pub extern "C" fn UserConfig_new(mut channel_handshake_config_arg: crate::lightn
 		accept_inbound_channels: accept_inbound_channels_arg,
 		htlc_interception_flags: htlc_interception_flags_arg,
 		manually_handle_bolt12_invoices: manually_handle_bolt12_invoices_arg,
-		enable_dual_funded_channels: enable_dual_funded_channels_arg,
 		enable_htlc_hold: enable_htlc_hold_arg,
 		hold_outbound_htlcs_at_next_hop: hold_outbound_htlcs_at_next_hop_arg,
 		reject_inbound_splices: reject_inbound_splices_arg,

@@ -309,15 +309,6 @@ impl HtlcKey {
 	}
 }
 
-/// Adds a tweak to a public key to derive a new public key.
-///
-/// May panic if `tweak` is not the output of a SHA-256 hash.
-#[uniffi::export]
-pub fn add_public_key_tweak(base_point: bitcoin::secp256k1::PublicKey, tweak: bitcoin::hashes::sha256::Hash) -> bitcoin::secp256k1::PublicKey {
-	let mut ret = lightning::ln::channel_keys::add_public_key_tweak(&bitcoin::secp256k1::global::SECP256K1, &base_point, &tweak);
-	ret
-}
-
 /// Master key used in conjunction with per_commitment_point to generate [htlcpubkey](https://github.com/lightning/bolts/blob/master/03-transactions.md#key-derivation) for the latest state of a channel.
 /// A watcher can be given a [RevocationBasepoint] to generate per commitment [RevocationKey] to create justice transactions.
 #[derive(uniffi::Object)]

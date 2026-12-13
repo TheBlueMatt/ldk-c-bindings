@@ -303,6 +303,8 @@ pub enum Bolt11PaymentError {
 	/// [`Bolt11Invoice`]: lightning_invoice::Bolt11Invoice
 	/// [`ChannelManager::pay_for_bolt11_invoice`]: crate::ln::channelmanager::ChannelManager::pay_for_bolt11_invoice
 	InvalidAmount,
+	/// The invoice is for a network other than the one we are operating on.
+	UnsupportedChain,
 	/// The invoice was valid for the corresponding [`PaymentId`], but sending the payment failed.
 	SendingFailed(
 		crate::lightning::ln::outbound_payment::RetryableSendFailure),
@@ -315,6 +317,7 @@ impl Bolt11PaymentError {
 	pub(crate) fn to_native(&self) -> nativeBolt11PaymentError {
 		match self {
 			Bolt11PaymentError::InvalidAmount => nativeBolt11PaymentError::InvalidAmount,
+			Bolt11PaymentError::UnsupportedChain => nativeBolt11PaymentError::UnsupportedChain,
 			Bolt11PaymentError::SendingFailed (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				nativeBolt11PaymentError::SendingFailed (
@@ -327,6 +330,7 @@ impl Bolt11PaymentError {
 	pub(crate) fn into_native(self) -> nativeBolt11PaymentError {
 		match self {
 			Bolt11PaymentError::InvalidAmount => nativeBolt11PaymentError::InvalidAmount,
+			Bolt11PaymentError::UnsupportedChain => nativeBolt11PaymentError::UnsupportedChain,
 			Bolt11PaymentError::SendingFailed (mut a, ) => {
 				nativeBolt11PaymentError::SendingFailed (
 					a.into_native(),
@@ -339,6 +343,7 @@ impl Bolt11PaymentError {
 		let native = unsafe { &*(native as *const _ as *const c_void as *const nativeBolt11PaymentError) };
 		match native {
 			nativeBolt11PaymentError::InvalidAmount => Bolt11PaymentError::InvalidAmount,
+			nativeBolt11PaymentError::UnsupportedChain => Bolt11PaymentError::UnsupportedChain,
 			nativeBolt11PaymentError::SendingFailed (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				Bolt11PaymentError::SendingFailed (
@@ -351,6 +356,7 @@ impl Bolt11PaymentError {
 	pub(crate) fn native_into(native: nativeBolt11PaymentError) -> Self {
 		match native {
 			nativeBolt11PaymentError::InvalidAmount => Bolt11PaymentError::InvalidAmount,
+			nativeBolt11PaymentError::UnsupportedChain => Bolt11PaymentError::UnsupportedChain,
 			nativeBolt11PaymentError::SendingFailed (mut a, ) => {
 				Bolt11PaymentError::SendingFailed (
 					crate::lightning::ln::outbound_payment::RetryableSendFailure::native_into(a),
@@ -382,6 +388,10 @@ pub(crate) extern "C" fn Bolt11PaymentError_free_void(this_ptr: *mut c_void) {
 pub extern "C" fn Bolt11PaymentError_invalid_amount() -> Bolt11PaymentError {
 	Bolt11PaymentError::InvalidAmount}
 #[no_mangle]
+/// Utility method to constructs a new UnsupportedChain-variant Bolt11PaymentError
+pub extern "C" fn Bolt11PaymentError_unsupported_chain() -> Bolt11PaymentError {
+	Bolt11PaymentError::UnsupportedChain}
+#[no_mangle]
 /// Utility method to constructs a new SendingFailed-variant Bolt11PaymentError
 pub extern "C" fn Bolt11PaymentError_sending_failed(a: crate::lightning::ln::outbound_payment::RetryableSendFailure) -> Bolt11PaymentError {
 	Bolt11PaymentError::SendingFailed(a, )
@@ -399,7 +409,21 @@ pub enum Bolt12PaymentError {
 	/// Payment for an invoice with the corresponding [`PaymentId`] was already initiated.
 	DuplicateInvoice,
 	/// The invoice was valid for the corresponding [`PaymentId`], but required unknown features.
+	///
+	/// Also returned when the invoice contains TLV records with a type above the experimental
+	/// invoice range, which are valid per the spec but unknown to this version of LDK, and are
+	/// refused for payment.
 	UnknownRequiredFeatures,
+	/// Incorrect amount was provided to [`ChannelManager::pay_for_bolt12_invoice`].
+	///
+	/// This occurs when `amount_msats` is zero, exceeds the invoice amount, or is below the
+	/// invoice amount on an invoice that does not advertise [`Bolt12InvoiceFeatures`] support
+	/// for basic MPP.
+	///
+	/// [`ChannelManager::pay_for_bolt12_invoice`]: crate::ln::channelmanager::ChannelManager::pay_for_bolt12_invoice
+	InvalidAmount,
+	/// The invoice is for a chain other than the one we are operating on.
+	UnsupportedChain,
 	/// The invoice was valid for the corresponding [`PaymentId`], but sending the payment failed.
 	SendingFailed(
 		crate::lightning::ln::outbound_payment::RetryableSendFailure),
@@ -422,6 +446,8 @@ impl Bolt12PaymentError {
 			Bolt12PaymentError::UnexpectedInvoice => nativeBolt12PaymentError::UnexpectedInvoice,
 			Bolt12PaymentError::DuplicateInvoice => nativeBolt12PaymentError::DuplicateInvoice,
 			Bolt12PaymentError::UnknownRequiredFeatures => nativeBolt12PaymentError::UnknownRequiredFeatures,
+			Bolt12PaymentError::InvalidAmount => nativeBolt12PaymentError::InvalidAmount,
+			Bolt12PaymentError::UnsupportedChain => nativeBolt12PaymentError::UnsupportedChain,
 			Bolt12PaymentError::SendingFailed (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				nativeBolt12PaymentError::SendingFailed (
@@ -437,6 +463,8 @@ impl Bolt12PaymentError {
 			Bolt12PaymentError::UnexpectedInvoice => nativeBolt12PaymentError::UnexpectedInvoice,
 			Bolt12PaymentError::DuplicateInvoice => nativeBolt12PaymentError::DuplicateInvoice,
 			Bolt12PaymentError::UnknownRequiredFeatures => nativeBolt12PaymentError::UnknownRequiredFeatures,
+			Bolt12PaymentError::InvalidAmount => nativeBolt12PaymentError::InvalidAmount,
+			Bolt12PaymentError::UnsupportedChain => nativeBolt12PaymentError::UnsupportedChain,
 			Bolt12PaymentError::SendingFailed (mut a, ) => {
 				nativeBolt12PaymentError::SendingFailed (
 					a.into_native(),
@@ -452,6 +480,8 @@ impl Bolt12PaymentError {
 			nativeBolt12PaymentError::UnexpectedInvoice => Bolt12PaymentError::UnexpectedInvoice,
 			nativeBolt12PaymentError::DuplicateInvoice => Bolt12PaymentError::DuplicateInvoice,
 			nativeBolt12PaymentError::UnknownRequiredFeatures => Bolt12PaymentError::UnknownRequiredFeatures,
+			nativeBolt12PaymentError::InvalidAmount => Bolt12PaymentError::InvalidAmount,
+			nativeBolt12PaymentError::UnsupportedChain => Bolt12PaymentError::UnsupportedChain,
 			nativeBolt12PaymentError::SendingFailed (ref a, ) => {
 				let mut a_nonref = Clone::clone(a);
 				Bolt12PaymentError::SendingFailed (
@@ -467,6 +497,8 @@ impl Bolt12PaymentError {
 			nativeBolt12PaymentError::UnexpectedInvoice => Bolt12PaymentError::UnexpectedInvoice,
 			nativeBolt12PaymentError::DuplicateInvoice => Bolt12PaymentError::DuplicateInvoice,
 			nativeBolt12PaymentError::UnknownRequiredFeatures => Bolt12PaymentError::UnknownRequiredFeatures,
+			nativeBolt12PaymentError::InvalidAmount => Bolt12PaymentError::InvalidAmount,
+			nativeBolt12PaymentError::UnsupportedChain => Bolt12PaymentError::UnsupportedChain,
 			nativeBolt12PaymentError::SendingFailed (mut a, ) => {
 				Bolt12PaymentError::SendingFailed (
 					crate::lightning::ln::outbound_payment::RetryableSendFailure::native_into(a),
@@ -506,6 +538,14 @@ pub extern "C" fn Bolt12PaymentError_duplicate_invoice() -> Bolt12PaymentError {
 /// Utility method to constructs a new UnknownRequiredFeatures-variant Bolt12PaymentError
 pub extern "C" fn Bolt12PaymentError_unknown_required_features() -> Bolt12PaymentError {
 	Bolt12PaymentError::UnknownRequiredFeatures}
+#[no_mangle]
+/// Utility method to constructs a new InvalidAmount-variant Bolt12PaymentError
+pub extern "C" fn Bolt12PaymentError_invalid_amount() -> Bolt12PaymentError {
+	Bolt12PaymentError::InvalidAmount}
+#[no_mangle]
+/// Utility method to constructs a new UnsupportedChain-variant Bolt12PaymentError
+pub extern "C" fn Bolt12PaymentError_unsupported_chain() -> Bolt12PaymentError {
+	Bolt12PaymentError::UnsupportedChain}
 #[no_mangle]
 /// Utility method to constructs a new SendingFailed-variant Bolt12PaymentError
 pub extern "C" fn Bolt12PaymentError_sending_failed(a: crate::lightning::ln::outbound_payment::RetryableSendFailure) -> Bolt12PaymentError {

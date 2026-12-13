@@ -97,6 +97,8 @@ impl OffersMessageFlow {
 	/// - If no context is provided, the invoice must correspond to a [`Refund`] without blinded
 	///   paths.
 	/// - If neither condition is met, verification fails.
+	///
+	/// Verification also fails if the invoice is for a chain other than the one we operate on.
 	pub fn verify_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<lightning::ln::channelmanager::PaymentId, crate::UnitError> {
 		let mut ret = self.inner.verify_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
 		match ret {

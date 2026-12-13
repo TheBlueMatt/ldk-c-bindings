@@ -1329,6 +1329,18 @@ pub extern "C" fn Bolt12Invoice_signature(this_arg: &crate::lightning::offers::i
 	crate::c_types::SchnorrSignature::from_rust(&ret)
 }
 
+/// Whether the invoice contains any TLV record with a type at or above the experimental
+/// invoice range, i.e., a type of 4,000,000,000 or above.
+///
+/// Such records are valid per the spec, but unknown to this version of LDK, so invoices
+/// containing them should generally not be paid.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Bolt12Invoice_has_records_above_experimental_range(this_arg: &crate::lightning::offers::invoice::Bolt12Invoice) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.has_records_above_experimental_range();
+	ret
+}
+
 /// Hash that was used for signing the invoice.
 #[must_use]
 #[no_mangle]

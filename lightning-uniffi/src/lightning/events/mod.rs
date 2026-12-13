@@ -1054,6 +1054,10 @@ pub enum PaymentFailureReason {
 	/// your router.
 	UnexpectedError,
 	/// An invoice was received that required unknown features.
+	///
+	/// Also used when an invoice contains TLV records with a type above the experimental invoice
+	/// range, which are valid per the spec but unknown to this version of LDK, and are refused
+	/// for payment.
 	UnknownRequiredFeatures,
 	/// A [`Bolt12Invoice`] was not received in a reasonable amount of time.
 	InvoiceRequestExpired,
@@ -1607,6 +1611,7 @@ pub enum Event {
 	OpenChannelRequest {
 		temporary_channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>,
 		counterparty_node_id: bitcoin::secp256k1::PublicKey,
+		inbound_channel_request_counter: u64,
 		funding_satoshis: u64,
 		channel_negotiation_type: crate::lightning::events::InboundChannelFunds,
 		channel_type: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>,
@@ -1823,9 +1828,10 @@ impl Event {
 				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
 				funding_info: crate::lightning::events::FundingInfo::from_native(funding_info),
 			},
-			lightning::events::Event::OpenChannelRequest { temporary_channel_id, counterparty_node_id, funding_satoshis, channel_negotiation_type, channel_type, is_announced, params, .. } => Event::OpenChannelRequest {
+			lightning::events::Event::OpenChannelRequest { temporary_channel_id, counterparty_node_id, inbound_channel_request_counter, funding_satoshis, channel_negotiation_type, channel_type, is_announced, params, .. } => Event::OpenChannelRequest {
 				temporary_channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(temporary_channel_id)) }),
 				counterparty_node_id: Clone::clone(counterparty_node_id),
+				inbound_channel_request_counter: *inbound_channel_request_counter,
 				funding_satoshis: *funding_satoshis,
 				channel_negotiation_type: crate::lightning::events::InboundChannelFunds::from_native(channel_negotiation_type),
 				channel_type: std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(Clone::clone(channel_type)) }),
@@ -2021,9 +2027,10 @@ impl Event {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				funding_info: funding_info.into_native(),
 			},
-			Event::OpenChannelRequest { temporary_channel_id, counterparty_node_id, funding_satoshis, channel_negotiation_type, channel_type, is_announced, params, } => lightning::events::Event::OpenChannelRequest {
+			Event::OpenChannelRequest { temporary_channel_id, counterparty_node_id, inbound_channel_request_counter, funding_satoshis, channel_negotiation_type, channel_type, is_announced, params, } => lightning::events::Event::OpenChannelRequest {
 				temporary_channel_id: { let inner_lock = temporary_channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				counterparty_node_id: counterparty_node_id,
+				inbound_channel_request_counter: inbound_channel_request_counter,
 				funding_satoshis: funding_satoshis,
 				channel_negotiation_type: channel_negotiation_type.into_native(),
 				channel_type: { let inner_lock = channel_type.inner.read().unwrap(); Clone::clone(&*inner_lock) },
@@ -2095,6 +2102,11 @@ pub fn event_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::Event
 ///
 /// When using this trait, [`process_pending_events`] will call [`handle_event`] for each pending
 /// event since the last invocation.
+///
+/// We guarantee that all [`Event`]s that existed at the start of a successful
+/// [`process_pending_events`] call will have been processed once all concurrent
+/// [`process_pending_events`] calls complete, however we do not guarantee that a concurrent call
+/// will complete all pending events before it returns.
 ///
 /// In order to ensure no [`Event`]s are lost, implementors of this trait will persist [`Event`]s
 /// and replay any unhandled events on startup. An [`Event`] is considered handled when

@@ -377,6 +377,9 @@ pub enum MessageSendInstructions {
 	/// DoS protection, forwards should never be buffered internally and instead will either be
 	/// dropped or generate an [`Event::OnionMessageIntercepted`] if the next-hop node is
 	/// disconnected.
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
 	ForwardedMessage {
 		/// The destination where we need to send the forwarded onion message.
 		destination: crate::lightning::onion_message::messenger::Destination,

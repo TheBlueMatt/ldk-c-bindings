@@ -1337,6 +1337,12 @@ pub extern "C" fn Currency_hash(o: &Currency) -> u64 {
 pub extern "C" fn Currency_eq(a: &Currency, b: &Currency) -> bool {
 	if &a.to_native() == &b.to_native() { true } else { false }
 }
+#[no_mangle]
+/// Build a Currency from a Network
+pub extern "C" fn Currency_from_Network(f: crate::bitcoin::network::Network) -> crate::lightning_invoice::Currency {
+	let from_obj = f.into_bitcoin();
+	crate::lightning_invoice::Currency::native_into((lightning_invoice::Currency::from(from_obj)))
+}
 
 use lightning_invoice::Sha256 as nativeSha256Import;
 pub(crate) type nativeSha256 = nativeSha256Import;
@@ -2747,6 +2753,17 @@ pub extern "C" fn Bolt11Invoice_currency(this_arg: &crate::lightning_invoice::Bo
 	crate::lightning_invoice::Currency::native_into(ret)
 }
 
+/// Returns whether the invoice is for the given network.
+///
+/// Unlike comparing against [`Self::network`], this correctly handles networks which share a
+/// [`Currency`], such as [`Network::Testnet`] and [`Network::Testnet4`].
+#[must_use]
+#[no_mangle]
+pub extern "C" fn Bolt11Invoice_is_valid_for_network(this_arg: &crate::lightning_invoice::Bolt11Invoice, mut network: crate::bitcoin::network::Network) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.is_valid_for_network(network.into_bitcoin());
+	ret
+}
+
 /// Returns the amount if specified in the invoice as millisatoshis.
 #[must_use]
 #[no_mangle]
@@ -3002,7 +3019,8 @@ pub enum Bolt11SemanticError {
 	InvalidFeatures,
 	/// The invoice's signature is invalid
 	InvalidSignature,
-	/// The invoice's amount was not a whole number of millisatoshis
+	/// The invoice's amount was not a whole number of millisatoshis or is too large to be
+	/// represented.
 	ImpreciseAmount,
 }
 use lightning_invoice::Bolt11SemanticError as Bolt11SemanticErrorImport;

@@ -215,6 +215,16 @@ impl StaticInvoice {
 		let mut ret = this_lock.signature();
 		ret
 	}
+	/// Whether the invoice contains any TLV record with a type at or above the experimental
+	/// invoice range, i.e., a type of 4,000,000,000 or above.
+	///
+	/// Such records are valid per the spec, but unknown to this version of LDK, so invoices
+	/// containing them should generally not be paid.
+	pub fn has_records_above_experimental_range(&self) -> bool {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.has_records_above_experimental_range();
+		ret
+	}
 	/// Whether the [`Offer`] that this invoice is based on is expired.
 	pub fn is_offer_expired(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();

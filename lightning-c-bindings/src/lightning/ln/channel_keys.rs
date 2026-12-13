@@ -650,15 +650,6 @@ pub extern "C" fn HtlcKey_read(ser: crate::c_types::u8slice) -> crate::c_types::
 	let mut local_res = match res { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::channel_keys::HtlcKey { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::msgs::DecodeError::native_into(e) }).into() };
 	local_res
 }
-/// Adds a tweak to a public key to derive a new public key.
-///
-/// May panic if `tweak` is not the output of a SHA-256 hash.
-#[no_mangle]
-pub extern "C" fn add_public_key_tweak(mut base_point: crate::c_types::PublicKey, tweak: *const [u8; 32]) -> crate::c_types::PublicKey {
-	let mut ret = lightning::ln::channel_keys::add_public_key_tweak(secp256k1::global::SECP256K1, &base_point.into_rust(), &::bitcoin::hashes::sha256::Hash::from_slice(&unsafe { &*tweak }[..]).unwrap());
-	crate::c_types::PublicKey::from_rust(&ret)
-}
-
 
 use lightning::ln::channel_keys::RevocationBasepoint as nativeRevocationBasepointImport;
 pub(crate) type nativeRevocationBasepoint = nativeRevocationBasepointImport;

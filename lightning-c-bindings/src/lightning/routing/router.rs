@@ -618,10 +618,13 @@ pub extern "C" fn RouteHop_set_cltv_expiry_delta(this_ptr: &mut RouteHop, mut va
 }
 /// Indicates whether this hop is possibly announced in the public network graph.
 ///
-/// Will be `true` if there is a possibility that the channel is publicly known, i.e., if we
-/// either know for sure it's announced in the public graph, or if any public channels exist
-/// for which the given `short_channel_id` could be an alias for. Will be `false` if we believe
-/// the channel to be unannounced.
+/// Will be `true` if the channel was sourced from the public network graph or is one of our
+/// announced channels. Will be `false` for route hint hops whose `short_channel_id` did not
+/// resolve to a known public channel towards the hop's target, e.g., because it is an alias
+/// which isn't trusted to refer to a public channel.
+///
+/// If this is `false`, a failure at this hop will never cause the channel with the given
+/// `short_channel_id` to be removed from the network graph.
 ///
 /// Will be `true` for objects serialized with LDK version 0.0.116 and before.
 #[no_mangle]
@@ -631,10 +634,13 @@ pub extern "C" fn RouteHop_get_maybe_announced_channel(this_ptr: &RouteHop) -> b
 }
 /// Indicates whether this hop is possibly announced in the public network graph.
 ///
-/// Will be `true` if there is a possibility that the channel is publicly known, i.e., if we
-/// either know for sure it's announced in the public graph, or if any public channels exist
-/// for which the given `short_channel_id` could be an alias for. Will be `false` if we believe
-/// the channel to be unannounced.
+/// Will be `true` if the channel was sourced from the public network graph or is one of our
+/// announced channels. Will be `false` for route hint hops whose `short_channel_id` did not
+/// resolve to a known public channel towards the hop's target, e.g., because it is an alias
+/// which isn't trusted to refer to a public channel.
+///
+/// If this is `false`, a failure at this hop will never cause the channel with the given
+/// `short_channel_id` to be removed from the network graph.
 ///
 /// Will be `true` for objects serialized with LDK version 0.0.116 and before.
 #[no_mangle]
@@ -2953,8 +2959,9 @@ pub enum CandidateRouteHop {
 	/// returning `None` from [`CandidateRouteHop::target`]), in this case we do actually know the
 	/// payee's identity - it's the introduction point!
 	///
-	/// [`BlindedPayInfo`] provided for 1-hop blinded paths is ignored because it is meant to apply
-	/// to the hops *between* the introduction node and the destination.
+	/// The fees in the [`BlindedPayInfo`] provided for 1-hop blinded paths are ignored because they
+	/// are meant to apply to the hops *between* the introduction node and the destination. The CLTV
+	/// expiry delta is used, since the recipient folds its `min_final_cltv_expiry_delta` into it.
 	///
 	/// This primarily exists to track that we need to included a blinded path at the end of our
 	/// [`Route`], even though it doesn't actually add an additional hop in the payment.

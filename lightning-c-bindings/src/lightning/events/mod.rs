@@ -2215,6 +2215,10 @@ pub enum PaymentFailureReason {
 	/// your router.
 	UnexpectedError,
 	/// An invoice was received that required unknown features.
+	///
+	/// Also used when an invoice contains TLV records with a type above the experimental invoice
+	/// range, which are valid per the spec but unknown to this version of LDK, and are refused
+	/// for payment.
 	UnknownRequiredFeatures,
 	/// A [`Bolt12Invoice`] was not received in a reasonable amount of time.
 	InvoiceRequestExpired,
@@ -3133,8 +3137,8 @@ pub enum Event {
 	/// Indicates a [`Bolt12Invoice`] in response to an [`InvoiceRequest`] or a [`Refund`] was
 	/// received.
 	///
-	/// This event will only be generated if [`UserConfig::manually_handle_bolt12_invoices`] is set.
-	/// Use [`ChannelManager::send_payment_for_bolt12_invoice`] to pay the invoice or
+	/// This event will only be generated if [`UserConfig::manually_handle_bolt12_invoices`] is set
+	/// (deprecated). Use [`ChannelManager::send_payment_for_bolt12_invoice`] to pay the invoice or
 	/// [`ChannelManager::abandon_payment`] to abandon the associated payment. See those docs for
 	/// further details.
 	///
@@ -3794,6 +3798,18 @@ pub enum Event {
 		/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
 		/// [`ChannelManager::force_close_broadcasting_latest_txn`]: crate::ln::channelmanager::ChannelManager::force_close_broadcasting_latest_txn
 		counterparty_node_id: crate::c_types::PublicKey,
+		/// A counter that identifies this specific inbound channel request.
+		///
+		/// A counterparty may withdraw a channel request (e.g. by sending an `error` message for
+		/// it) and re-use its `temporary_channel_id` for a different request while the
+		/// [`Event::OpenChannelRequest`] for the withdrawn request is still pending. The counter
+		/// ties a response to the exact request this event was generated for: when responding to
+		/// the request, the `inbound_channel_request_counter` must be passed back to the
+		/// `ChannelManager` through [`ChannelManager::accept_inbound_channel`] verbatim,
+		/// unmodified. Accepting with any other value will fail.
+		///
+		/// [`ChannelManager::accept_inbound_channel`]: crate::ln::channelmanager::ChannelManager::accept_inbound_channel
+		inbound_channel_request_counter: u64,
 		/// The channel value of the requested channel.
 		funding_satoshis: u64,
 		/// If `channel_negotiation_type` is `InboundChannelFunds::DualFunded`, this indicates that the peer wishes to
@@ -4410,9 +4426,10 @@ impl Event {
 					funding_info: funding_info_nonref.into_native(),
 				}
 			},
-			Event::OpenChannelRequest {ref temporary_channel_id, ref counterparty_node_id, ref funding_satoshis, ref channel_negotiation_type, ref channel_type, ref is_announced, ref params, } => {
+			Event::OpenChannelRequest {ref temporary_channel_id, ref counterparty_node_id, ref inbound_channel_request_counter, ref funding_satoshis, ref channel_negotiation_type, ref channel_type, ref is_announced, ref params, } => {
 				let mut temporary_channel_id_nonref = Clone::clone(temporary_channel_id);
 				let mut counterparty_node_id_nonref = Clone::clone(counterparty_node_id);
+				let mut inbound_channel_request_counter_nonref = Clone::clone(inbound_channel_request_counter);
 				let mut funding_satoshis_nonref = Clone::clone(funding_satoshis);
 				let mut channel_negotiation_type_nonref = Clone::clone(channel_negotiation_type);
 				let mut channel_type_nonref = Clone::clone(channel_type);
@@ -4421,6 +4438,7 @@ impl Event {
 				nativeEvent::OpenChannelRequest {
 					temporary_channel_id: *unsafe { Box::from_raw(temporary_channel_id_nonref.take_inner()) },
 					counterparty_node_id: counterparty_node_id_nonref.into_rust(),
+					inbound_channel_request_counter: inbound_channel_request_counter_nonref,
 					funding_satoshis: funding_satoshis_nonref,
 					channel_negotiation_type: channel_negotiation_type_nonref.into_native(),
 					channel_type: *unsafe { Box::from_raw(channel_type_nonref.take_inner()) },
@@ -4741,10 +4759,11 @@ impl Event {
 					funding_info: funding_info.into_native(),
 				}
 			},
-			Event::OpenChannelRequest {mut temporary_channel_id, mut counterparty_node_id, mut funding_satoshis, mut channel_negotiation_type, mut channel_type, mut is_announced, mut params, } => {
+			Event::OpenChannelRequest {mut temporary_channel_id, mut counterparty_node_id, mut inbound_channel_request_counter, mut funding_satoshis, mut channel_negotiation_type, mut channel_type, mut is_announced, mut params, } => {
 				nativeEvent::OpenChannelRequest {
 					temporary_channel_id: *unsafe { Box::from_raw(temporary_channel_id.take_inner()) },
 					counterparty_node_id: counterparty_node_id.into_rust(),
+					inbound_channel_request_counter: inbound_channel_request_counter,
 					funding_satoshis: funding_satoshis,
 					channel_negotiation_type: channel_negotiation_type.into_native(),
 					channel_type: *unsafe { Box::from_raw(channel_type.take_inner()) },
@@ -5152,9 +5171,10 @@ impl Event {
 					funding_info: crate::lightning::events::FundingInfo::native_into(funding_info_nonref),
 				}
 			},
-			nativeEvent::OpenChannelRequest {ref temporary_channel_id, ref counterparty_node_id, ref funding_satoshis, ref channel_negotiation_type, ref channel_type, ref is_announced, ref params, } => {
+			nativeEvent::OpenChannelRequest {ref temporary_channel_id, ref counterparty_node_id, ref inbound_channel_request_counter, ref funding_satoshis, ref channel_negotiation_type, ref channel_type, ref is_announced, ref params, } => {
 				let mut temporary_channel_id_nonref = Clone::clone(temporary_channel_id);
 				let mut counterparty_node_id_nonref = Clone::clone(counterparty_node_id);
+				let mut inbound_channel_request_counter_nonref = Clone::clone(inbound_channel_request_counter);
 				let mut funding_satoshis_nonref = Clone::clone(funding_satoshis);
 				let mut channel_negotiation_type_nonref = Clone::clone(channel_negotiation_type);
 				let mut channel_type_nonref = Clone::clone(channel_type);
@@ -5163,6 +5183,7 @@ impl Event {
 				Event::OpenChannelRequest {
 					temporary_channel_id: crate::lightning::ln::types::ChannelId { inner: ObjOps::heap_alloc(temporary_channel_id_nonref), is_owned: true },
 					counterparty_node_id: crate::c_types::PublicKey::from_rust(&counterparty_node_id_nonref),
+					inbound_channel_request_counter: inbound_channel_request_counter_nonref,
 					funding_satoshis: funding_satoshis_nonref,
 					channel_negotiation_type: crate::lightning::events::InboundChannelFunds::native_into(channel_negotiation_type_nonref),
 					channel_type: crate::lightning_types::features::ChannelTypeFeatures { inner: ObjOps::heap_alloc(channel_type_nonref), is_owned: true },
@@ -5483,10 +5504,11 @@ impl Event {
 					funding_info: crate::lightning::events::FundingInfo::native_into(funding_info),
 				}
 			},
-			nativeEvent::OpenChannelRequest {mut temporary_channel_id, mut counterparty_node_id, mut funding_satoshis, mut channel_negotiation_type, mut channel_type, mut is_announced, mut params, } => {
+			nativeEvent::OpenChannelRequest {mut temporary_channel_id, mut counterparty_node_id, mut inbound_channel_request_counter, mut funding_satoshis, mut channel_negotiation_type, mut channel_type, mut is_announced, mut params, } => {
 				Event::OpenChannelRequest {
 					temporary_channel_id: crate::lightning::ln::types::ChannelId { inner: ObjOps::heap_alloc(temporary_channel_id), is_owned: true },
 					counterparty_node_id: crate::c_types::PublicKey::from_rust(&counterparty_node_id),
+					inbound_channel_request_counter: inbound_channel_request_counter,
 					funding_satoshis: funding_satoshis,
 					channel_negotiation_type: crate::lightning::events::InboundChannelFunds::native_into(channel_negotiation_type),
 					channel_type: crate::lightning_types::features::ChannelTypeFeatures { inner: ObjOps::heap_alloc(channel_type), is_owned: true },
@@ -5804,10 +5826,11 @@ pub extern "C" fn Event_discard_funding(channel_id: crate::lightning::ln::types:
 }
 #[no_mangle]
 /// Utility method to constructs a new OpenChannelRequest-variant Event
-pub extern "C" fn Event_open_channel_request(temporary_channel_id: crate::lightning::ln::types::ChannelId, counterparty_node_id: crate::c_types::PublicKey, funding_satoshis: u64, channel_negotiation_type: crate::lightning::events::InboundChannelFunds, channel_type: crate::lightning_types::features::ChannelTypeFeatures, is_announced: bool, params: crate::lightning::ln::msgs::ChannelParameters) -> Event {
+pub extern "C" fn Event_open_channel_request(temporary_channel_id: crate::lightning::ln::types::ChannelId, counterparty_node_id: crate::c_types::PublicKey, inbound_channel_request_counter: u64, funding_satoshis: u64, channel_negotiation_type: crate::lightning::events::InboundChannelFunds, channel_type: crate::lightning_types::features::ChannelTypeFeatures, is_announced: bool, params: crate::lightning::ln::msgs::ChannelParameters) -> Event {
 	Event::OpenChannelRequest {
 		temporary_channel_id,
 		counterparty_node_id,
+		inbound_channel_request_counter,
 		funding_satoshis,
 		channel_negotiation_type,
 		channel_type,
@@ -5913,6 +5936,11 @@ pub extern "C" fn Event_read(ser: crate::c_types::u8slice) -> crate::c_types::de
 ///
 /// When using this trait, [`process_pending_events`] will call [`handle_event`] for each pending
 /// event since the last invocation.
+///
+/// We guarantee that all [`Event`]s that existed at the start of a successful
+/// [`process_pending_events`] call will have been processed once all concurrent
+/// [`process_pending_events`] calls complete, however we do not guarantee that a concurrent call
+/// will complete all pending events before it returns.
 ///
 /// In order to ensure no [`Event`]s are lost, implementors of this trait will persist [`Event`]s
 /// and replay any unhandled events on startup. An [`Event`] is considered handled when

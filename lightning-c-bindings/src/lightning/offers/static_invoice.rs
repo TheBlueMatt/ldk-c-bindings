@@ -679,6 +679,18 @@ pub extern "C" fn StaticInvoice_signature(this_arg: &crate::lightning::offers::s
 	crate::c_types::SchnorrSignature::from_rust(&ret)
 }
 
+/// Whether the invoice contains any TLV record with a type at or above the experimental
+/// invoice range, i.e., a type of 4,000,000,000 or above.
+///
+/// Such records are valid per the spec, but unknown to this version of LDK, so invoices
+/// containing them should generally not be paid.
+#[must_use]
+#[no_mangle]
+pub extern "C" fn StaticInvoice_has_records_above_experimental_range(this_arg: &crate::lightning::offers::static_invoice::StaticInvoice) -> bool {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.has_records_above_experimental_range();
+	ret
+}
+
 /// Whether the [`Offer`] that this invoice is based on is expired.
 #[must_use]
 #[no_mangle]

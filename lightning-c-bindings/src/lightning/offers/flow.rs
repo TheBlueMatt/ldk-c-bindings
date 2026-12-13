@@ -411,6 +411,8 @@ pub extern "C" fn OffersMessageFlow_verify_invoice_request(this_arg: &crate::lig
 /// - If no context is provided, the invoice must correspond to a [`Refund`] without blinded
 ///   paths.
 /// - If neither condition is met, verification fails.
+///
+/// Verification also fails if the invoice is for a chain other than the one we operate on.
 #[must_use]
 #[no_mangle]
 pub extern "C" fn OffersMessageFlow_verify_bolt12_invoice(this_arg: &crate::lightning::offers::flow::OffersMessageFlow, invoice: &crate::lightning::offers::invoice::Bolt12Invoice, mut context: crate::c_types::derived::COption_OffersContextZ) -> crate::c_types::derived::CResult_ThirtyTwoBytesNoneZ {
