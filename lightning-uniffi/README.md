@@ -447,6 +447,9 @@ Smaller shape rules worth knowing when reading the generated API:
    rather than discarding the mutation (`destination_resolve(destination, network_graph)`).
  * Unit-typed variant fields take no constructor argument
    (`MonitorEvent.commitment_tx_confirmed()`).
+ * Fields which are fixed-size arrays of mappable elements other than primitives (whose
+   arrays are length-checked custom types) have a getter returning the elements as a list,
+   and no setter (`block_locator.get_previous_blocks()`, twelve optional block hashes).
  * In-out buffers - `&mut [u8]` and `Option<&mut [u8]>` arguments, which the native function
    modifies in place - are taken as bytes by value and handed back, as the native function
    left them, after the function's own return value in a tuple Record (or on their own, if

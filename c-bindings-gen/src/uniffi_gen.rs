@@ -5255,9 +5255,22 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 	let mut write_getter = |getter_name: &str, accessor: &str, field: &syn::Field| {
 		if let syn::Visibility::Public(_) = field.vis {} else { return; }
 		if export_status(&field.attrs) != ExportStatus::Export { return; }
-		let field_conv = map_field_ty(&field.ty, resolver, crate_types, uniffi, true);
+		let mut field_conv = map_field_ty(&field.ty, resolver, crate_types, uniffi, true);
 		// (Fields typed as a parameter instantiated at the unit type carry nothing to read)
 		if matches!(&field_conv, Some(FieldConv::ParamObj(subst)) if subst.is_unit()) { return; }
+		// Fixed-size arrays of mappable elements which are not mapped as a whole (as arrays of
+		// primitives are, see FieldConv::PrimArr) are readable as lists of their elements (eg
+		// BlockLocator's previous_blocks). There is no setter: a list need not be of the
+		// array's length.
+		let mut read_only = false;
+		if field_conv.is_none() {
+			if let syn::Type::Array(arr) = &field.ty {
+				if let Some(elem_conv) = map_field_ty(&arr.elem, resolver, crate_types, uniffi, true) {
+					field_conv = Some(FieldConv::List(Box::new(elem_conv)));
+					read_only = true;
+				}
+			}
+		}
 		if field_conv.is_none() {
 			let (type_module, type_ident) = split_type_path(native_path);
 			note_unmapped(type_module, format!("{}.{}", type_ident, accessor), format!("field type `{}` has no mapping", src_str(&field.ty)));
@@ -5277,7 +5290,7 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 			}
 			// Value objects (held behind a lock) also get setters (for types mappable in both
 			// directions)
-			if !shared && !conv.ret_only() && !used_names.contains(&format!("set_{}", getter_name)) {
+			if !shared && !read_only && !conv.ret_only() && !used_names.contains(&format!("set_{}", getter_name)) {
 				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
 				writeln!(methods, "\tpub fn set_{}(&self, val: {}) {{", getter_name, conv.uniffi_ty()).unwrap();
 				writeln!(methods, "\t\t{}.{} = {};", write_target, accessor, conv.from_conv_expr("val")).unwrap();
