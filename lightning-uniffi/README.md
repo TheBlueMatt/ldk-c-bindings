@@ -977,10 +977,42 @@ became mapped or unmapped). In summary, as of LDK 0.3:
    `LiquidityManagerSync::lsps0_service_handler`, which returns a reference to a non-`Clone`
    object with no public API of its own (the LSPS0 service answers requests by itself).
 
+## Names
+
+uniffi exports every item under one name for all target languages, which their bindings only
+re-case (`InvoiceRequest`, `INVOICE_REQUEST`, `invoiceRequest`; `list_channels`,
+`listChannels`). Items are exported under their native names, except where a name cannot work
+in some target language. Those exceptions are mechanical - a rule per kind of collision, applied
+wherever it occurs and nowhere else - and the documentation of every renamed item gives its
+native name. As there is only the one name, a rename made for one language shows in all of
+them.
+
+ * **Enum variants which would hide a type are suffixed `Variant`.** In Kotlin the variants of
+   an enum with fields (and of every error) are classes nested in the enum's class, and uniffi
+   spells the types of the fields unqualified. A variant named like a type which *any* field of
+   *any* variant of the same enum uses thus hides that type from the whole enum (the field `v1:
+   InvoiceRequest` of `OffersMessage::InvoiceRequest(InvoiceRequest)` would be of the variant's
+   own type, which does not compile), as does a variant named like its enum (which would be its
+   own supertype). Such variants - compared as Kotlin spells them, so `DNSSECQuery` and
+   `DnssecQuery` are the same name while `Fallback::PubKeyHash(PubkeyHash)` is no collision -
+   have `Variant` appended (repeatedly, should the result collide again or equal another
+   variant): `OffersMessage.InvoiceRequestVariant(request)` /
+   `OffersMessage.INVOICE_REQUEST_VARIANT(request)` in Python, next to the unchanged
+   `OffersMessage.Invoice(invoice)`; `SocketAddress.HostnameVariant { hostname, port }`;
+   `FundingInfo.OutPointVariant { outpoint }`; `SignOrCreationError.CreationErrorVariant(e)`.
+   A variant named like one of the three things uniffi itself puts into such a class
+   (`Companion`, `ErrorHandler`, `Disposable`) is renamed the same way, as is a variant named
+   `List` or `Map` in an enum with a list or map field (uniffi's unqualified Kotlin names for
+   those). Enums without fields which are not errors are not affected (their variants are
+   plain constants everywhere), nor are enums mapped as objects (whose variants only appear
+   in method names).
+
 ## What the generator knows about the mapped code
 
 The generator is driven by the AST of the mapped crates: structs, enums, traits, impl blocks,
-generics and type aliases are mapped by their shape, not by name. The knowledge it does hold of
+generics and type aliases are mapped by their shape, not by name. What it knows of the target
+languages is likewise confined to a table of names next to those described here (see "Names"
+above): no renaming rule is tied to a specific item. The knowledge it does hold of
 specific types is confined to one tabulated section at the top of `uniffi_gen.rs`: the
 "custom type" table (the FFI encodings of well-known rust-bitcoin/secp256k1 types, of
 dnssec-prover's DNS name and of the not-exported rust-lightning byte newtypes), the borrowed

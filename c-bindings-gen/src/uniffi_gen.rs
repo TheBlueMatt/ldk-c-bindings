@@ -869,6 +869,125 @@ const PRELUDE_TRAIT_METHODS: &[&str] = &[
 	"eq", "ne", "partial_cmp", "lt", "le", "gt", "ge", "cmp", "max", "min", "clamp", "into_iter",
 ];
 
+// *** Names. uniffi exports every item under one name for all target languages (converting
+// *** only its case per language), so items keep their native names except where a name
+// *** cannot work in some target language. What the generator knows of the target languages'
+// *** constraints is tabulated here; the renaming rules themselves are mechanical.
+
+/// What is appended to the name of an enum variant which would otherwise hide a type (see
+/// exported_variant_names), as often as it takes.
+const RENAMED_VARIANT_SUFFIX: &str = "Variant";
+
+/// uniffi built-in types which uniffi's Kotlin bindings name unqualified wherever they are
+/// used (all others are spelled with their package, or have no name at all), with that name:
+/// a variant of that name hides them just as it would hide a generated type.
+const TARGET_BUILTIN_TYPE_NAMES: &[(&str, &str)] = &[("Vec", "List"), ("HashMap", "Map")];
+
+/// The names of what uniffi's Kotlin bindings declare or use inside the class of every enum
+/// with fields (and of every error) besides its variants and its fields' types.
+const TARGET_ENUM_SCOPE_NAMES: &[&str] = &["Companion", "ErrorHandler", "Disposable"];
+
+/// Converts an identifier to UpperCamelCase exactly as uniffi's bindings generators (which use
+/// the `heck` crate) do for the type and variant names of the languages which spell those so
+/// (lowerCamelCase method names differ in their first word's case only): words end at
+/// non-alphanumerics, before a capital following a non-capital, and before the last capital of
+/// a run followed by a lowercase letter (`HTLCEvent` -> `HtlcEvent`, `DNSSECQuery` ->
+/// `DnssecQuery`, `notify_all` -> `NotifyAll`). Two names which are equal here are the same
+/// name to (some) target language.
+fn target_camel_case(ident: &str) -> String {
+	let mut res = String::new();
+	for part in ident.split(|c: char| !c.is_alphanumeric()) {
+		let chars: Vec<char> = part.chars().collect();
+		let mut push_word = |word: &[char]| {
+			for (idx, c) in word.iter().enumerate() {
+				if idx == 0 { res.extend(c.to_uppercase()); } else { res.extend(c.to_lowercase()); }
+			}
+		};
+		// Where the current word starts, and whether it is (so far) in lowercase (1), in
+		// uppercase (2) or neither (0)
+		let (mut init, mut mode) = (0, 0);
+		for (idx, c) in chars.iter().enumerate() {
+			if let Some(next) = chars.get(idx + 1) {
+				let next_mode = if c.is_lowercase() { 1 } else if c.is_uppercase() { 2 } else { mode };
+				if next_mode == 1 && next.is_uppercase() {
+					push_word(&chars[init..idx + 1]);
+					init = idx + 1;
+					mode = 0;
+				} else if mode == 2 && c.is_uppercase() && next.is_lowercase() {
+					push_word(&chars[init..idx]);
+					init = idx;
+					mode = 0;
+				} else {
+					mode = next_mode;
+				}
+			} else {
+				push_word(&chars[init..]);
+			}
+		}
+	}
+	res
+}
+
+/// The names (as target languages spell them, see target_camel_case) of the types which the
+/// given uniffi type (as FieldConv::uniffi_ty prints it) refers to by name in the target
+/// languages: the generated types (which all live in this crate and are exported under the last
+/// segment of their path), the custom types (exported under their tabulated names), and the
+/// built-ins of TARGET_BUILTIN_TYPE_NAMES.
+fn target_type_names(uniffi_ty: &str) -> Vec<String> {
+	let mut names = Vec::new();
+	for path in uniffi_ty.split(|c: char| !c.is_alphanumeric() && c != '_' && c != ':') {
+		let last_segment = path.rsplit("::").next().unwrap_or("");
+		if path.starts_with("crate::") {
+			names.push(target_camel_case(last_segment));
+		} else if let Some((_, custom_name)) = well_known_custom_type(path) {
+			names.push(target_camel_case(custom_name));
+		} else if let Some((_, target_name)) = TARGET_BUILTIN_TYPE_NAMES.iter().find(|(builtin, _)| *builtin == last_segment) {
+			names.push((*target_name).to_owned());
+		}
+	}
+	names
+}
+
+/// Returns the names under which the variants of a uniffi enum are exported, given each
+/// variant's native name and the uniffi types of its fields.
+///
+/// Where the variants are types of their own nested in the enum's (in Kotlin, for every enum
+/// with fields and for every error, which is what `nested` says this enum is), a variant named
+/// like the enum, like a type any of the enum's fields uses, or like something else uniffi
+/// puts in that scope hides that from all of the enum's variants: uniffi spells type names
+/// unqualified, so a field `v1: InvoiceRequest` of an enum with an `InvoiceRequest` variant
+/// would be of the variant's type, and an error with a variant of its own name would be its own
+/// supertype. Such variants - and only those - are exported with RENAMED_VARIANT_SUFFIX
+/// appended, as often as it takes for the name to be free.
+fn exported_variant_names(enum_name: &str, variants: &[(String, Vec<String>)], nested: bool) -> Vec<String> {
+	if !nested { return variants.iter().map(|(name, _)| name.clone()).collect(); }
+	let mut hidden: HashSet<String> = TARGET_ENUM_SCOPE_NAMES.iter().map(|name| (*name).to_owned()).collect();
+	hidden.insert(target_camel_case(enum_name));
+	for (_, field_tys) in variants.iter() {
+		for field_ty in field_tys.iter() {
+			hidden.extend(target_type_names(field_ty));
+		}
+	}
+	let mut taken: HashSet<String> = variants.iter().map(|(name, _)| target_camel_case(name)).collect();
+	variants.iter().map(|(native_name, _)| {
+		let mut name = native_name.clone();
+		while hidden.contains(&target_camel_case(&name)) || (name != *native_name && taken.contains(&target_camel_case(&name))) {
+			name.push_str(RENAMED_VARIANT_SUFFIX);
+		}
+		taken.insert(target_camel_case(&name));
+		name
+	}).collect()
+}
+
+/// Writes the note added to the docs of a variant exported under another name than its native
+/// one (see exported_variant_names).
+fn writeln_renamed_variant_docs<W: Write>(w: &mut W, native_name: &str, name: &str) {
+	if native_name == name { return; }
+	writeln!(w, "\t///").unwrap();
+	writeln!(w, "\t/// (Natively the `{}` variant: exported as `{}`, as a variant named like its enum or", native_name, name).unwrap();
+	writeln!(w, "\t/// like a type used by the enum's fields hides that type from them in some languages.)").unwrap();
+}
+
 /// Well-known reader traits (bounding `R: Read`-style generic parameters, whose `&mut R`
 /// arguments are drained into a byte Vec), with the expression draining the reader `{r}`
 /// into `buf`. Local traits with such a supertrait (eg LengthLimitedRead: Read) qualify too,
@@ -10678,20 +10797,25 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 	writeln_docs_capped(w, &e.attrs, "", 3000);
 	// Enums which native functions or trait methods fail with are uniffi Errors (raisable and
 	// catchable in foreign languages), which remain usable as plain values
-	let uniffi_derive = if uniffi.error_types.contains(&native_path) { "uniffi::Error" } else { "uniffi::Enum" };
+	let is_error = uniffi.error_types.contains(&native_path);
+	let uniffi_derive = if is_error { "uniffi::Error" } else { "uniffi::Enum" };
+	// (Only errors nest their variants, see exported_variant_names)
+	let native_names: Vec<(String, Vec<String>)> = e.variants.iter().map(|var| (format!("{}", var.ident), Vec::new())).collect();
+	let var_names = exported_variant_names(&format!("{}", e.ident), &native_names, is_error);
 	writeln!(w, "#[derive(Clone, Copy, Debug, PartialEq, Eq, {})]", uniffi_derive).unwrap();
 	writeln!(w, "pub enum {} {{", e.ident).unwrap();
-	for var in e.variants.iter() {
+	for (var, var_name) in e.variants.iter().zip(var_names.iter()) {
 		writeln_docs_capped(w, &var.attrs, "\t", 600);
-		writeln!(w, "\t{},", var.ident).unwrap();
+		writeln_renamed_variant_docs(w, &format!("{}", var.ident), var_name);
+		writeln!(w, "\t{},", var_name).unwrap();
 	}
 	writeln!(w, "}}").unwrap();
 	writeln!(w, "impl {} {{", e.ident).unwrap();
 	writeln!(w, "\t#[allow(unused)]").unwrap();
 	writeln!(w, "\tpub(crate) fn from_native(native: &{}) -> Self {{", native_path).unwrap();
 	writeln!(w, "\t\tmatch native {{").unwrap();
-	for var in e.variants.iter() {
-		writeln!(w, "\t\t\t{}::{} => {}::{},", native_path, var.ident, e.ident, var.ident).unwrap();
+	for (var, var_name) in e.variants.iter().zip(var_names.iter()) {
+		writeln!(w, "\t\t\t{}::{} => {}::{},", native_path, var.ident, e.ident, var_name).unwrap();
 	}
 	// The native enum may be marked non_exhaustive, in which case we are required to have a
 	// wildcard match arm (which we never expect to hit as we mirror all variants).
@@ -10702,14 +10826,15 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 	writeln!(w, "\t#[allow(unused)]").unwrap();
 	writeln!(w, "\tpub(crate) fn into_native(&self) -> {} {{", native_path).unwrap();
 	writeln!(w, "\t\tmatch self {{").unwrap();
-	for var in e.variants.iter() {
-		writeln!(w, "\t\t\t{}::{} => {}::{},", e.ident, var.ident, native_path, var.ident).unwrap();
+	for (var, var_name) in e.variants.iter().zip(var_names.iter()) {
+		writeln!(w, "\t\t\t{}::{} => {}::{},", e.ident, var_name, native_path, var.ident).unwrap();
 	}
 	writeln!(w, "\t\t}}").unwrap();
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
-	if uniffi.error_types.contains(&native_path) {
-		write_error_fmt_impls(w, &format!("{}", e.ident), &native_path, Some(&e.variants), &["Display"], uniffi);
+	if is_error {
+		let fmt_names: Vec<(String, String)> = native_names.into_iter().map(|(native_name, _)| native_name).zip(var_names.into_iter()).collect();
+		write_error_fmt_impls(w, &format!("{}", e.ident), &native_path, Some(&fmt_names), &["Display"], uniffi);
 	}
 	write_enum_free_fns(w, e, &native_path, impl_methods, claimed_fn_names, resolver, crate_types, uniffi);
 }
@@ -10718,7 +10843,7 @@ fn writeln_uniffi_unit_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &str
 /// error type (uniffi requires both of raised types), delegating to the native type's impl
 /// where it has one (and the mirror converts back to it infallibly), else writing the variant
 /// (or type) name. Also marks the type as a std Error.
-fn write_error_fmt_impls<W: Write>(w: &mut W, ident: &str, native_path: &str, variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, traits: &[&str], uniffi: &UniffiTypes) {
+fn write_error_fmt_impls<W: Write>(w: &mut W, ident: &str, native_path: &str, variants: Option<&[(String, String)]>, traits: &[&str], uniffi: &UniffiTypes) {
 	let native_impls = uniffi.std_impls.get(native_path);
 	for trait_name in traits.iter() {
 		writeln!(w, "impl core::fmt::{} for {} {{", trait_name, ident).unwrap();
@@ -10727,10 +10852,10 @@ fn write_error_fmt_impls<W: Write>(w: &mut W, ident: &str, native_path: &str, va
 			writeln!(w, "\t\tcore::fmt::{}::fmt(&Clone::clone(self).into_native(), f)", trait_name).unwrap();
 		} else if let Some(variants) = variants {
 			writeln!(w, "\t\tf.write_str(match self {{").unwrap();
-			for var in variants.iter() {
+			for (native_name, var_name) in variants.iter() {
 				// (A braced `..` pattern matches variants of any kind, including those the
 				// mirror turns into unit variants, see writeln_uniffi_mirror_enum)
-				writeln!(w, "\t\t\t{}::{} {{ .. }} => \"{}\",", ident, var.ident, var.ident).unwrap();
+				writeln!(w, "\t\t\t{}::{} {{ .. }} => \"{}\",", ident, var_name, native_name).unwrap();
 			}
 			writeln!(w, "\t\t}})").unwrap();
 		} else {
@@ -10771,6 +10896,22 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	let kept_named = named_filter(|fields| fields.named.iter().filter(|f| !is_unit_field(f)).collect());
 	let kept_unnamed = unnamed_filter(|fields| fields.unnamed.iter().enumerate().filter(|(_, f)| !is_unit_field(f)).collect());
 
+	// Enums which native functions or trait methods fail with are uniffi Errors (raisable and
+	// catchable in foreign languages), which remain usable as plain values.
+	// (Reference-holding enums cannot be converted back to native values, so are never raised)
+	let is_error = uniffi.error_types.contains(&native_path) && !uniffi.borrowing_enums.contains(&native_path);
+	// Variants which would hide a type the enum's fields use are exported under another name
+	// (see exported_variant_names)
+	let native_names: Vec<(String, Vec<String>)> = e.variants.iter().map(|var| (format!("{}", var.ident), match &var.fields {
+		syn::Fields::Named(fields) => kept_named(fields).into_iter().map(|field| field_conv(field).uniffi_ty()).collect(),
+		syn::Fields::Unnamed(fields) => kept_unnamed(fields).into_iter().map(|(_, field)| field_conv(field).uniffi_ty()).collect(),
+		syn::Fields::Unit => Vec::new(),
+	})).collect();
+	let has_fields = native_names.iter().any(|(_, field_tys)| !field_tys.is_empty());
+	let var_names: HashMap<String, String> = native_names.iter().map(|(native_name, _)| native_name.clone())
+		.zip(exported_variant_names(&format!("{}", e.ident), &native_names, is_error || has_fields).into_iter()).collect();
+	let exported = |var: &syn::Variant| &var_names[&format!("{}", var.ident)];
+
 	// uniffi metadata buffers are 16KB per item and include every variant/field name and
 	// docstring of the whole enum, so scale the docstring caps down for huge enums (eg Event)
 	let members: usize = e.variants.len() +
@@ -10785,21 +10926,18 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &e.attrs, "", enum_cap);
 	// Note that we cannot derive Debug/PartialEq as mapped object fields do not implement them.
-	// Enums which native functions or trait methods fail with are uniffi Errors (raisable and
-	// catchable in foreign languages), which remain usable as plain values.
-	// (Reference-holding enums cannot be converted back to native values, so are never raised)
-	let is_error = uniffi.error_types.contains(&native_path) && !uniffi.borrowing_enums.contains(&native_path);
 	let uniffi_derive = if is_error { "uniffi::Error" } else { "uniffi::Enum" };
 	writeln!(w, "#[derive(Clone, {})]", uniffi_derive).unwrap();
 	writeln!(w, "pub enum {} {{", e.ident).unwrap();
 	for var in e.variants.iter() {
 		writeln_docs_capped(w, &var.attrs, "\t", variant_cap);
+		writeln_renamed_variant_docs(w, &format!("{}", var.ident), exported(var));
 		match &var.fields {
-			syn::Fields::Unit => writeln!(w, "\t{},", var.ident).unwrap(),
-			syn::Fields::Named(fields) if kept_named(fields).is_empty() => writeln!(w, "\t{},", var.ident).unwrap(),
-			syn::Fields::Unnamed(fields) if kept_unnamed(fields).is_empty() => writeln!(w, "\t{},", var.ident).unwrap(),
+			syn::Fields::Unit => writeln!(w, "\t{},", exported(var)).unwrap(),
+			syn::Fields::Named(fields) if kept_named(fields).is_empty() => writeln!(w, "\t{},", exported(var)).unwrap(),
+			syn::Fields::Unnamed(fields) if kept_unnamed(fields).is_empty() => writeln!(w, "\t{},", exported(var)).unwrap(),
 			syn::Fields::Named(fields) => {
-				writeln!(w, "\t{} {{", var.ident).unwrap();
+				writeln!(w, "\t{} {{", exported(var)).unwrap();
 				for field in kept_named(fields) {
 					if field_cap > 0 {
 						writeln_docs_capped(w, &field.attrs, "\t\t", field_cap);
@@ -10809,7 +10947,7 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 				writeln!(w, "\t}},").unwrap();
 			},
 			syn::Fields::Unnamed(fields) => {
-				write!(w, "\t{}(", var.ident).unwrap();
+				write!(w, "\t{}(", exported(var)).unwrap();
 				for (idx, (_, field)) in kept_unnamed(fields).iter().enumerate() {
 					if idx != 0 { write!(w, ", ").unwrap(); }
 					write!(w, "{}", field_conv(field).uniffi_ty()).unwrap();
@@ -10827,7 +10965,7 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	for var in e.variants.iter() {
 		match &var.fields {
 			syn::Fields::Unit => {
-				writeln!(w, "\t\t\t{}::{} => {}::{},", native_path, var.ident, e.ident, var.ident).unwrap();
+				writeln!(w, "\t\t\t{}::{} => {}::{},", native_path, var.ident, e.ident, exported(var)).unwrap();
 			},
 			syn::Fields::Named(fields) => {
 				// The native enum (or variant) may be marked non_exhaustive, so include a `..`
@@ -10838,10 +10976,10 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 					write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
 				}
 				if kept.is_empty() {
-					writeln!(w, ".. }} => {}::{},", e.ident, var.ident).unwrap();
+					writeln!(w, ".. }} => {}::{},", e.ident, exported(var)).unwrap();
 					continue;
 				}
-				writeln!(w, ".. }} => {}::{} {{", e.ident, var.ident).unwrap();
+				writeln!(w, ".. }} => {}::{} {{", e.ident, exported(var)).unwrap();
 				for field in kept.iter() {
 					let ident = field.ident.as_ref().unwrap();
 					writeln!(w, "\t\t\t\t{}: {},", ident, field_conv(field).conv_expr(&format!("{}", ident))).unwrap();
@@ -10859,10 +10997,10 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 					}
 				}
 				if kept.is_empty() {
-					writeln!(w, "..) => {}::{},", e.ident, var.ident).unwrap();
+					writeln!(w, "..) => {}::{},", e.ident, exported(var)).unwrap();
 					continue;
 				}
-				write!(w, "..) => {}::{}(", e.ident, var.ident).unwrap();
+				write!(w, "..) => {}::{}(", e.ident, exported(var)).unwrap();
 				for (pos, (idx, field)) in kept.iter().enumerate() {
 					if pos != 0 { write!(w, ", ").unwrap(); }
 					write!(w, "{}", field_conv(field).conv_expr(&format!("orig_{}", ('a' as u8 + *idx as u8) as char))).unwrap();
@@ -10893,14 +11031,14 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	for var in e.variants.iter() {
 		match &var.fields {
 			syn::Fields::Unit => {
-				writeln!(w, "\t\t\t{}::{} => {}{}::{}{},", e.ident, var.ident, ok_pfx, target_path, var.ident, ok_sfx).unwrap();
+				writeln!(w, "\t\t\t{}::{} => {}{}::{}{},", e.ident, exported(var), ok_pfx, target_path, var.ident, ok_sfx).unwrap();
 			},
 			syn::Fields::Named(fields) => {
 				let kept = kept_named(fields);
 				if kept.is_empty() {
-					write!(w, "\t\t\t{}::{} => {}{}::{} {{ ", e.ident, var.ident, ok_pfx, target_path, var.ident).unwrap();
+					write!(w, "\t\t\t{}::{} => {}{}::{} {{ ", e.ident, exported(var), ok_pfx, target_path, var.ident).unwrap();
 				} else {
-					write!(w, "\t\t\t{}::{} {{ ", e.ident, var.ident).unwrap();
+					write!(w, "\t\t\t{}::{} {{ ", e.ident, exported(var)).unwrap();
 					for field in kept.iter() {
 						write!(w, "{}, ", field.ident.as_ref().unwrap()).unwrap();
 					}
@@ -10915,7 +11053,7 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 			},
 			syn::Fields::Unnamed(fields) => {
 				let kept = kept_unnamed(fields);
-				write!(w, "\t\t\t{}::{}", e.ident, var.ident).unwrap();
+				write!(w, "\t\t\t{}::{}", e.ident, exported(var)).unwrap();
 				if !kept.is_empty() {
 					write!(w, "(").unwrap();
 					for (pos, (idx, _)) in kept.iter().enumerate() {
@@ -11016,7 +11154,8 @@ fn writeln_uniffi_mirror_enum<W: Write>(w: &mut W, e: &syn::ItemEnum, module: &s
 	}
 
 	if is_error {
-		write_error_fmt_impls(w, &format!("{}", e.ident), &native_path, Some(&e.variants), &["Display", "Debug"], uniffi);
+		let fmt_names: Vec<(String, String)> = native_names.iter().map(|(native_name, _)| (native_name.clone(), var_names[native_name].clone())).collect();
+		write_error_fmt_impls(w, &format!("{}", e.ident), &native_path, Some(&fmt_names), &["Display", "Debug"], uniffi);
 	}
 	write_enum_free_fns(w, e, &native_path, impl_methods, claimed_fn_names, resolver, crate_types, uniffi);
 	uniffi.current_param_substs.borrow_mut().clear();
