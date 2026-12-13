@@ -451,6 +451,10 @@ Smaller shape rules worth knowing when reading the generated API:
    rather than discarding the mutation (`destination_resolve(destination, network_graph)`).
  * Unit-typed variant fields take no constructor argument
    (`MonitorEvent.commitment_tx_confirmed()`).
+ * Generic parameters bounded by `AsRef` of the borrowed form of a tabulated owned type
+   (`str`, `Script`, `PushBytes`) take the owned type:
+   `ShutdownScript.new_op_return(data)` (natively `T: AsRef<PushBytes>`) takes a
+   `PushBytesBuf`, a custom type passed as the bytes to push.
  * Fields which are fixed-size arrays of mappable elements other than primitives (whose
    arrays are length-checked custom types) have a getter returning the elements as a list,
    and no setter (`block_locator.get_previous_blocks()`, twelve optional block hashes).
@@ -478,9 +482,9 @@ became mapped or unmapped). In summary, as of LDK 0.3:
    and most of `CombinedScorer`.
  * Payer proofs (`PayerProofBuilder` is generic over strategy types LDK does not export to
    bindings), and stand-alone `OfferWithExplicitMetadataBuilder`s.
- * Method generics bounded by `AsRef` (`ShutdownScript::new_op_return`) or `IntoIterator`
-   (`Sleeper::from_futures`, which is `Sleeper::new`), and `NodeId::from_str` (see the typed
-   errors above).
+ * Method generics bounded by `IntoIterator` (`Sleeper::from_futures`, which is
+   `Sleeper::new`) or by `AsRef` of a type without a tabulated owned form (`sign_message`,
+   over `T: AsRef<TaggedHash>`), and `NodeId::from_str` (see the typed errors above).
  * `async` API. Every such API has a synchronous twin which is mapped.
 
 ## What the generator knows about the mapped code
@@ -489,9 +493,10 @@ The generator is driven by the AST of the mapped crates: structs, enums, traits,
 generics and type aliases are mapped by their shape, not by name. The knowledge it does hold of
 specific types is confined to one tabulated section at the top of `uniffi_gen.rs`: the
 "custom type" table (the FFI encodings of well-known rust-bitcoin/secp256k1 types, of
-dnssec-prover's DNS name and of the not-exported rust-lightning byte newtypes), the borrowed forms of owned types (`str`/`String`,
-`Script`/`ScriptBuf`), the reader traits (`io::Read`) whose generic readers are drained into
-byte vectors, the `io::Error`/`io::ErrorKind` and `secp256k1::Error` mirrors
+dnssec-prover's DNS name and of the not-exported rust-lightning byte newtypes), the borrowed
+forms of owned types (`str`/`String`, `Script`/`ScriptBuf`, `PushBytes`/`PushBytesBuf`), the
+reader traits (`io::Read`) whose generic readers are drained into byte vectors, the
+`io::Error`/`io::ErrorKind` and `secp256k1::Error` mirrors
 (`IoError`/`IoErrorKind`/`Secp256k1Error`, defined in the generated `lib.rs`, as are the
 `StrError`/`UnitError` mirrors of string and unit errors), the serialization trait paths (and `DecodeError` as what
 deserialization fails with), the lock guard types (which make a lifetime-bound struct a

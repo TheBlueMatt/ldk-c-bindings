@@ -429,6 +429,8 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::key::TweakedPublicKey", "TweakedPublicKey")),
 		"core::num::NonZeroU64"|"std::num::NonZeroU64" =>
 			Some(("core::num::NonZeroU64", "NonZeroU64")),
+		"bitcoin::script::PushBytesBuf"|"bitcoin::blockdata::script::PushBytesBuf" =>
+			Some(("bitcoin::script::PushBytesBuf", "PushBytesBuf")),
 		// Named DnsName, as it sits in uniffi's flat namespace next to every other name
 		"dnssec_prover::rr::Name" =>
 			Some(("crate::custom_types::DnsName", "DnsName")),
@@ -458,7 +460,7 @@ fn well_known_custom_type_names() -> &'static [&'static str] {
 	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
 	  "RecoverableSignature", "Address", "Witness", "Sequence", "Message", "PubkeyHash", "WPubkeyHash",
 	  "ScriptHash", "WScriptHash", "WitnessProgram", "WitnessVersion", "SignedAmount", "Keypair",
-	  "TweakedPublicKey", "NonZeroU64", "DnsName"]
+	  "TweakedPublicKey", "NonZeroU64", "DnsName", "PushBytesBuf"]
 }
 
 // ***********************************************************************************
@@ -487,13 +489,16 @@ fn is_secp_ctx_bound(resolved_path: &str) -> bool {
 }
 
 /// The borrowed (unsized) forms of well-known owned types, mapped to the owned type's path:
-/// `&Borrowed` arguments are taken as the owned type (which deref-coerces), and `&Borrowed`
-/// returns are converted via ToOwned.
+/// `&Borrowed` arguments are taken as the owned type (which deref-coerces), `&Borrowed`
+/// returns are converted via ToOwned, and generic parameters bounded by `AsRef<Borrowed>` are
+/// instantiated at the owned type (see ParamSubst::OwnedForm).
 fn well_known_borrowed_form(resolved_path: &str) -> Option<&'static str> {
 	match resolved_path {
 		"str" => Some("String"),
 		"bitcoin::Script"|"bitcoin::script::Script"|"bitcoin::blockdata::script::Script" =>
 			Some("bitcoin::script::ScriptBuf"),
+		"bitcoin::script::PushBytes"|"bitcoin::blockdata::script::PushBytes" =>
+			Some("bitcoin::script::PushBytesBuf"),
 		_ => None,
 	}
 }
@@ -902,6 +907,18 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 		let mut subst = None;
 		for bound in type_param.bounds.iter() {
 			let trait_bound = if let syn::TypeParamBound::Trait(t) = bound { t } else { continue; };
+			// P: AsRef<Borrowed>, with Borrowed the borrowed form of a well-known owned type (eg
+			// new_op_return's T: AsRef<PushBytes>): anything referring to a Borrowed will do, and
+			// the owned type is what foreign code can pass. (AsRef is a prelude name, which the
+			// resolver may not know, so it is matched as written.)
+			if format!("{}", trait_bound.path.segments.last().unwrap().ident) == "AsRef" {
+				if let Some(syn::Type::Path(borrowed_p)) = first_type_arg(&trait_bound.path) {
+					if let Some(owned) = resolver.maybe_resolve_path(&borrowed_p.path, None).and_then(|borrowed| well_known_borrowed_form(&borrowed)) {
+						subst = Some(ParamSubst::OwnedForm(owned.to_owned()));
+					}
+				}
+				continue;
+			}
 			if format!("{}", trait_bound.path.segments.last().unwrap().ident) != "Deref" {
 				if let Some(resolved) = resolver.maybe_resolve_path(&trait_bound.path, None) {
 					if let Some(mt) = uniffi.traits.get(&resolved).filter(|mt| mt.has_adapter) {
@@ -3208,6 +3225,11 @@ pub enum ParamSubst {
 	/// `S = ()`), at which the type is instantiated: fields of the parameter's type carry
 	/// nothing and are dropped from mirrors (see writeln_uniffi_mirror_enum).
 	Unit,
+	/// The parameter is bounded by `AsRef` of the borrowed form of a well-known owned type (eg
+	/// ShutdownScript::new_op_return's `T: AsRef<PushBytes>`), at which it is instantiated:
+	/// the owned type is what refers to its borrowed form. Contains the owned type's path (see
+	/// well_known_borrowed_form).
+	OwnedForm(String),
 }
 
 impl ParamSubst {
@@ -3225,6 +3247,7 @@ impl ParamSubst {
 				format!("std::sync::Arc<{}>", instantiation),
 			ParamSubst::EmptyArc(path, _) => format!("std::sync::Arc<{}>", path),
 			ParamSubst::Unit => "()".to_owned(),
+			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).native_ty(),
 		}
 	}
 	/// Whether the parameter is the unit type (whose fields are dropped from mirrors)
@@ -3308,6 +3331,7 @@ impl ParamSubst {
 			ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
 				format!("std::sync::Arc<crate::{}>", path),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
+			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).uniffi_ty(),
 		}
 	}
 	/// An expression converting a reference to a native value of this parameter type (`expr`)
@@ -3322,6 +3346,7 @@ impl ParamSubst {
 			ParamSubst::EmptyArc(path, suffix) =>
 				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
+			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).conv_expr(expr),
 		}
 	}
 	/// Like field_ref_conv, for an owned native value
@@ -3333,6 +3358,7 @@ impl ParamSubst {
 			ParamSubst::EmptyArc(path, suffix) =>
 				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
+			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).to_owned_expr(expr),
 		}
 	}
 	/// A short type-derived token naming this parameter type (see FieldConv::name_token)
@@ -3342,6 +3368,7 @@ impl ParamSubst {
 			ParamSubst::DirectAdapterOrEmpty(path, _, _)|ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
 				path.rsplitn(2, "::").next().unwrap().to_owned(),
 			ParamSubst::Unit => "Unit".to_owned(),
+			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).name_token(),
 		}
 	}
 	/// An expression converting the owned uniffi argument `arg` into the native parameter type
@@ -3361,6 +3388,7 @@ impl ParamSubst {
 			ParamSubst::EmptyArc(path, suffix) =>
 				format!("{{ let _ = {}; std::sync::Arc::new({}{}) }}", arg, path, suffix),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
+			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).from_conv_expr(arg),
 		}
 	}
 }
@@ -8317,6 +8345,16 @@ uniffi::custom_type!(ScriptBuf, Vec<u8>, {{
 	remote,
 	lower: |script| script.into_bytes(),
 	try_lift: |v| Ok(bitcoin::script::ScriptBuf::from_bytes(v)),
+}});
+
+/// The bytes of a single script push (eg the data of an OP_RETURN output), passed across the
+/// FFI as the bytes themselves. More bytes than a script can push at once (4GB) are rejected.
+pub use bitcoin::script::PushBytesBuf;
+uniffi::custom_type!(PushBytesBuf, Vec<u8>, {{
+	remote,
+	lower: |bytes| bytes.as_bytes().to_vec(),
+	try_lift: |v| bitcoin::script::PushBytesBuf::try_from(v)
+		.map_err(|_| uniffi::deps::anyhow::anyhow!("Too many bytes for a single script push")),
 }});
 
 /// A bitcoin transaction, passed across the FFI in its consensus encoding.
