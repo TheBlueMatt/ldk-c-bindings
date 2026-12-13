@@ -24,6 +24,8 @@ class CyclicRouter(private val inner: Router) : Router {
         cm?.getOurNodeId()
         return inner.findRoute(payer, routeParams, firstHops, inflightHtlcs)
     }
+    override fun findRouteWithId(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs, paymentHash: PaymentHash, paymentId: PaymentId): Route =
+        routerFindRouteWithIdDefault(this, payer, routeParams, firstHops, inflightHtlcs, paymentHash, paymentId)
     override fun createBlindedPaymentPaths(recipient: PublicKey, localNodeReceiveKey: ReceiveAuthKey, firstHops: List<ChannelDetails>, tlvs: ReceiveTlvs, amountMsats: ULong?): List<BlindedPaymentPath> =
         inner.createBlindedPaymentPaths(recipient, localNodeReceiveKey, firstHops, tlvs, amountMsats)
 }
@@ -57,10 +59,11 @@ class MonitorKeepingPersister(private val inner: Persist, val kept: ConcurrentLi
     override fun persistNewChannel(monitorName: MonitorName, monitor: ChannelMonitor): ChannelMonitorUpdateStatus { kept.add(monitor); return inner.persistNewChannel(monitorName, monitor) }
     override fun updatePersistedChannel(monitorName: MonitorName, monitorUpdate: ChannelMonitorUpdate?, monitor: ChannelMonitor): ChannelMonitorUpdateStatus { kept.add(monitor); return inner.updatePersistedChannel(monitorName, monitorUpdate, monitor) }
     override fun archivePersistedChannel(monitorName: MonitorName) = inner.archivePersistedChannel(monitorName)
+    override fun getAndClearCompletedUpdates(): List<TupleChannelIdU64> = inner.getAndClearCompletedUpdates()
 }
 
 /** A Router which builds its answer by hand instead of passing on an object it got from native code. */
-class HandBuildingRouter(private val inner: Router, private val built: AtomicInteger) : Router {
+class HandBuildingRouter(private val inner: Router, private val built: AtomicInteger, val viaDefault: AtomicInteger = AtomicInteger()) : Router {
     override fun findRoute(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs): Route {
         val found = inner.findRoute(payer, routeParams, firstHops, inflightHtlcs)
         // Copy it field by field into fresh objects nothing else references.
@@ -73,12 +76,17 @@ class HandBuildingRouter(private val inner: Router, private val built: AtomicInt
         built.incrementAndGet()
         return Route(paths, RouteParameters.read(routeParams.write()))
     }
+    // LDK's default body (which calls our findRoute above), run against this Kotlin object.
+    override fun findRouteWithId(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs, paymentHash: PaymentHash, paymentId: PaymentId): Route {
+        viaDefault.incrementAndGet()
+        return routerFindRouteWithIdDefault(this, payer, routeParams, firstHops, inflightHtlcs, paymentHash, paymentId)
+    }
     override fun createBlindedPaymentPaths(recipient: PublicKey, localNodeReceiveKey: ReceiveAuthKey, firstHops: List<ChannelDetails>, tlvs: ReceiveTlvs, amountMsats: ULong?): List<BlindedPaymentPath> =
         inner.createBlindedPaymentPaths(recipient, localNodeReceiveKey, firstHops, tlvs, amountMsats)
 }
 
 private fun nativeOnlyNode(tracker: Tracker) = TestNode(7,
-    NodeConfig(keys = KeysMode.WRAPPED, useFilter = true, foreignRouter = true, foreignMessageRouter = true, dropRefs = true), newChain(), tracker = tracker)
+    NodeConfig(keys = KeysMode.WRAPPED, useFilter = true, foreignRouter = true, foreignMessageRouter = true, kotlinScorer = true, dropRefs = true), newChain(), tracker = tracker)
 
 private fun exerciseNativeOnlyNode(holder: Array<TestNode?>) {
     val node = holder[0]!!
@@ -122,7 +130,7 @@ fun registerGcTests() = Registry.group("gc") {
         val tracker = Tracker()
         val holder = arrayOf<TestNode?>(nativeOnlyNode(tracker))
         val expected = listOf("Logger", "FeeEstimator", "Broadcaster", "WrappedEntropySource", "WrappedNodeSigner", "WrappedSignerProvider",
-            "Filter", "Persister", "ForeignRouter", "FailingMessageRouter", "UtxoLookup", "CustomMessageHandler").map { "node7.$it" }
+            "Filter", "Persister", "ForeignRouter", "FailingMessageRouter", "KotlinScore", "UtxoLookup", "CustomMessageHandler").map { "node7.$it" }
         checkEq(tracker.entries.map { it.name }.sorted(), expected.sorted(), "tracked implementations")
         repeat(10) { Gc.collect(); checkEq(tracker.cleared(), emptyList<String>(), "implementations collected while native code still holds them") }
         exerciseNativeOnlyNode(holder)
@@ -238,7 +246,7 @@ fun registerGcTests() = Registry.group("gc") {
         val chainHash = graph.getChainHash()
         val bytes = graph.write()
         graph.destroy()
-        expectThrows<IllegalStateException>("destroyed graph") { Churn.graphChannels(graph) }
+        expectThrows<IllegalStateException>("destroyed graph") { graph.readOnly().listChannels() }
         // The scorer and the gossip sync share the native graph and are unaffected: the latter
         // still tells a channel it knows (bad signature) from one it does not.
         scorer.debugLogLiquidityStats()
@@ -248,7 +256,7 @@ fun registerGcTests() = Registry.group("gc") {
         val known = expectThrows<LightningException.LightningException>("badly signed update for a known channel") { gossip.asRoutingMessageHandler().handleChannelUpdate(null, update(77uL)) }
         check(unknown.err.contains("Couldn't find channel")) { "unknown channel: ${unknown.err}" }
         check(!known.err.contains("Couldn't find channel")) { "known channel: ${known.err}" }
-        checkEq(Churn.graphChannels(NetworkGraph.read(bytes, TestLogger("g", logs))), listOf(77uL), "graph serialized before destroy")
+        checkEq(NetworkGraph.read(bytes, TestLogger("g", logs)).readOnly().listChannels(), listOf(77uL), "graph serialized before destroy")
     }
 
     Registry.test("destroy-during-a-call-on-another-thread") {
@@ -299,7 +307,7 @@ fun registerGcTests() = Registry.group("gc") {
                 checkEq(a.cm.listChannels()[0].getCounterparty().getNodeId(), b.nodeId, "counterparty of a temporary ChannelDetails")
                 checkEq(a.cm.listChannels()[0].getFundingTxo()!!.getTxid(), txid, "funding outpoint of a temporary ChannelDetails")
                 checkEq(a.chainMonitor!!.getMonitor(s.channelId).getFundingTxo().getIndex(), 0.toUShort(), "outpoint of a temporary monitor from the ChainMonitor")
-                val nodeOne = Churn.graphChannel(a.p.graph, scid)!!.getNodeOne().asSlice()
+                val nodeOne = a.p.graph.readOnly().channel(scid)!!.getNodeOne().asSlice()
                 check(nodeOne.contentEquals(a.nodeId) || nodeOne.contentEquals(b.nodeId)) { "interior NodeId of a temporary ChannelInfo: ${nodeOne.hex()}" }
                 checkEq(ChannelId.v1FromFundingOutpoint(OutPoint(txid, 0u)).getA(), txid, "temporary as an argument")
                 checkEq(a.cm.getCurrentConfig().getChannelHandshakeConfig().getAnnounceForForwarding(), true, "nested config getters")
@@ -401,8 +409,9 @@ fun registerGcTests() = Registry.group("gc") {
             for (i in 0 until 5) {
                 val inbound = b.cm.createInboundPayment(null, 3600u, null, null)
                 val params = RouteParameters.fromPaymentParamsAndValue(PaymentParameters.fromNodeId(b.nodeId, 42u), 5_000uL)
-                // Custom TLVs for the recipient, attached with the builder-style method. CHURN(3).
-                val onion = Churn.withCustomTlvs(RecipientOnionFields.secretOnly(inbound.b, 5_000uL), RecipientCustomTlvs(listOf(TupleU64Bytes(65537uL, byteArrayOf(i.toByte(), 2, 3)))))
+                // Custom TLVs for the recipient, attached with the builder-style method (which updates the object in place).
+                val onion = RecipientOnionFields.secretOnly(inbound.b, 5_000uL)
+                onion.withCustomTlvs(RecipientCustomTlvs(listOf(TupleU64Bytes(65537uL, byteArrayOf(i.toByte(), 2, 3)))))
                 a.cm.sendPayment(inbound.a, onion, ByteArray(32) { i.toByte() }, params, Retry.Attempts(0u))
                 val claimable = s.expectEvent<Event.PaymentClaimable>(b)
                 val tlvs = claimable.onionFields!!.customTlvs()

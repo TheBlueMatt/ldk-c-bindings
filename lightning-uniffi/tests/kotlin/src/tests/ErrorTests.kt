@@ -53,6 +53,8 @@ class FailingRouter(private val mode: String) : Router {
         if (mode == "str") throw StrException.Str("computer says no")
         throw UnsupportedOperationException("not a router at all")
     }
+    override fun findRouteWithId(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs, paymentHash: PaymentHash, paymentId: PaymentId): Route =
+        routerFindRouteWithIdDefault(this, payer, routeParams, firstHops, inflightHtlcs, paymentHash, paymentId)
     override fun createBlindedPaymentPaths(recipient: PublicKey, localNodeReceiveKey: ReceiveAuthKey, firstHops: List<ChannelDetails>, tlvs: ReceiveTlvs, amountMsats: ULong?): List<BlindedPaymentPath> = emptyList()
 }
 
@@ -228,7 +230,7 @@ fun registerErrorTests() = Registry.group("errors") {
             keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
         val graph = NetworkGraph(NETWORK, logger)
         val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
-        val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer, ProbabilisticScoringFeeParameters.default())
+        val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default())
         val cm = ChannelManager(fee, chainMonitor.asWatch(), broadcaster, router.asRouter(), DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(),
             logger, keys.asEntropySource(), keys.asNodeSigner(), keys.asSignerProvider(), UserConfig.default(), ChainParameters(NETWORK, BlockLocator.fromNetwork(NETWORK)), 42u)
         val peer = TestNode(6, NodeConfig(announceChannels = false), chain)
@@ -309,7 +311,7 @@ fun bareManager(seed: Int, fee: FeeEstimator, logs: AtomicLong, signerProvider: 
         keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
     val graph = NetworkGraph(NETWORK, logger)
     val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
-    val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer, ProbabilisticScoringFeeParameters.default())
+    val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default())
     val cm = ChannelManager(fee, chainMonitor.asWatch(), broadcaster, router.asRouter(), DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(),
         logger, keys.asEntropySource(), keys.asNodeSigner(), signers, UserConfig.default(), ChainParameters(NETWORK, BlockLocator.fromNetwork(NETWORK)), 42u)
     return Pair(cm, keys)

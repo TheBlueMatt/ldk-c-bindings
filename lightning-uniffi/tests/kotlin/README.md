@@ -53,7 +53,7 @@ and `kotlin-stdlib` comes with the compiler.
 
 ## The generated Kotlin does not compile or load as generated
 
-At this API size (5231 FFI functions, 3689 checksummed items, a 240k-line / 9.7MB `ldk.kt`)
+At this API size (5999 FFI functions, 4199 checksummed items, a 277k-line / 11.2MB `ldk.kt`)
 uniffi 0.29.5's Kotlin output has six problems. `tools/FixupBindings.kt` repairs them on the
 generated text; it works from the shape of the generated code only (no type names), reports what it
 changed, and does nothing to output which does not have a given problem.
@@ -79,8 +79,8 @@ changed, and does nothing to output which does not have a given problem.
    every method up in its static initializer, which again exceeds 64KB
    (`IllegalArgumentException: Code length 77571 is outside the allowed range in <clinit>()void` on
    the first call into the library). uniffi already splits the checksum functions off into a
-   second interface for this reason; here both halves are too big. Split into 4 + 9 further
-   interfaces.
+   second interface for this reason; here both halves are too big. Split into 5 + 11 further
+   interfaces (4 + 9 before lightning-liquidity was mapped: the tool sizes them by itself).
 
 Compiling the fixed-up file with kotlinc 2.5.0 takes about 23 s of wall time on a 32-core machine
 (130 s of CPU time) and is not memory-hungry: peak RSS was 1.9GB with a 4g heap limit, 1.6GB with
@@ -101,7 +101,6 @@ src/harness/Node.kt         TestNode: a complete node from the bindings, every c
 src/harness/ForeignImpls.kt the Kotlin trait implementations a node may use
 src/harness/Net.kt          in-memory peer connections through Kotlin SocketDescriptors
 src/harness/TcpNet.kt       peer connections over localhost TCP (the old NioPeerHandler, raw API)
-src/harness/Churn.kt        every use of API which is about to change shape
 src/tests/Lifecycle.kt      HumanObjectPeerTest: the full lifecycle and its configuration matrix
 src/tests/MessageTests.kt   PeerTest, ManualMsgHandlingPeerTest, the TypeScript and C# node tests
 src/tests/GcTests.kt        lifetimes, cycles, use after destroy
@@ -109,6 +108,8 @@ src/tests/ErrorTests.kt     typed errors; exceptions thrown from Kotlin trait im
 src/tests/ValueTests.kt     value conversions, serialization, stand-alone BOLT 11/12 tests
 src/tests/BackgroundTests.kt  BackgroundProcessor, restart from persisted state (ChannelManagerConstructor)
 src/tests/NetTests.kt       real sockets; many threads on the same objects
+src/tests/NewApiTests.kt    view objects, provided trait methods and their defaults, in-place builders,
+                            consumed objects, Kotlin scorers, lightning-liquidity
 ```
 
 ## What is ported from where
@@ -124,14 +125,14 @@ forcing garbage collections throughout, as the original did.
 | `use_km_wrapper` | `lifecycle/kotlin-key-wrappers` (Kotlin `EntropySource`/`NodeSigner`/`SignerProvider`) |
 | `use_full_km_wrapper` | `lifecycle/kotlin-channel-signer*` (Kotlin `EcdsaChannelSigner`) |
 | `use_manual_watch` | `lifecycle/kotlin-watch*` (Kotlin `chain::Watch` holding the monitors) |
-| (Kotlin `Persist` in every `ChainMonitor` run; async completion is new) | `lifecycle/async-persist*` |
+| (Kotlin `Persist` in every `ChainMonitor` run; async completion is new) | `lifecycle/async-persist*` (completion by `channelMonitorUpdated`, or by the Kotlin `Persist`'s own `getAndClearCompletedUpdates`) |
 | `reload_peers`, `break_cross_peer_refs` | `lifecycle/reload`, `lifecycle/reload-sharing-monitor-objects`, `lifecycle/reload-*` |
 | `use_filter` | `lifecycle/kotlin-filter`, `gc/option-of-trait-argument-stays-alive` |
 | `use_ignore_handler` | `lifecycle/ignoring-routing-handler` |
 | `use_chan_manager_constructor` | `background/*` (BackgroundProcessor with Kotlin KVStore/EventHandler, restart, duplicate monitors) |
 | `use_invoice_payer` | `lifecycle/pay-via-invoice-api` |
 | `nio_peer_handler` | `tcp/lifecycle*` and the rest of `tcp/` |
-| Kotlin `Router` calling `find_route` with a Java `ScoreLookUp` | `lifecycle/kotlin-router` delegates to `DefaultRouter` instead: `find_route` and `ScoreLookUp` are unmapped (UNMAPPED.md) |
+| Kotlin `Router` calling `find_route` with a Java `ScoreLookUp` | `lifecycle/kotlin-router-calling-find-route-with-a-kotlin-scorer*` (a Kotlin `Score` behind a `MultiThreadedLockableScore`, the penalty a byte of the candidate's source node as in the old test); `lifecycle/kotlin-scorer-in-the-default-router`; `lifecycle/kotlin-router` (a Kotlin router delegating to `DefaultRouter`); `scorer/*` |
 | Kotlin `MessageRouter` | `lifecycle/kotlin-message-router` |
 | Kotlin `CustomMessageHandler` | every lifecycle run; `lifecycle/ignoring-custom-message-handler` for the default |
 | GC thread, `must_free_objs` | `lifecycle/matrix/*`, the leak check at the end of every lifecycle run, `gc/*` |
@@ -150,6 +151,10 @@ forcing garbage collections throughout, as the original did.
 | `tests.cs` `Bolt12RespondTest` | `values/bolt12-invoice-request-and-unsigned-invoice-step-by-step-under-gc`; the recipient half is `XFAIL values/bolt12-recipient-side-by-hand` |
 | `tests.cs` `SimpleAddressTest` | not expressible as such: `Address` is a string and no API takes one; addresses coming out are checked in the BOLT 12 test |
 | `node-net/test/test.mts` | `tcp/bare-peer-managers-connect-and-disconnect` (address parsing: `values/enums`) |
+
+New with the API as of `fe04d5d`: `views/*` (view objects kept past their parents, mutated parents, `free()`), `defaults/*`
+(provided trait methods in Kotlin and the `...Default` functions), `builders/*`, `consumed/*`, `scorer/*`,
+`liquidity/*` (an LSPS0 + LSPS2 round trip through `LiquidityManagerSync`, also inside the BackgroundProcessor).
 
 Beyond the old suites, from their bug history: `values/*` (strings, unsigned maxima, u128, empty
 and optional values, enums), `errors/*`, `gc/*`, `threads/*`, `tcp/partial-writes-*`,
@@ -170,7 +175,8 @@ and optional values, enums), `errors/*`, `gc/*`, `threads/*`, `tcp/partial-write
 * `XFAIL values/bolt12-invoice-request-for-an-offer-on-another-chain`, `XFAIL
   values/bolt12-recipient-side-by-hand` - gaps in the collapsed BOLT 12 builders.
 * Not failures, but behaviour the tests document: a Kotlin object which references the native
-  object holding it is never collected (`gc/cycle-*`, `gc/connected-socket-descriptors-*`);
+  object holding it is never collected (`gc/cycle-*`, `gc/connected-socket-descriptors-*`,
+  `scorer/kotlin-score-holding-its-own-handle-is-a-cycle`, `liquidity/liquidity-manager-referenced-*`);
   `destroy()` while a call is in flight is deferred and the object stays usable meanwhile
   (`gc/destroy-during-a-call-on-another-thread`); monitors obtained from `getMonitor`/`Persist`
   are snapshots (`gc/objects-received-in-callbacks-*`); a panic inside a `ChannelManager` call
@@ -188,24 +194,21 @@ Two things the harness does which an application will want to do as well:
   components connected this way therefore travel native -> Kotlin -> native. It works (the whole
   suite runs that way) but costs two FFI crossings and an argument round trip per call.
 
-## API churn
+## Notes on the API as the tests use it
 
-Uses of API known to be changing are confined to `src/harness/Churn.kt` (calls) and marked
-`CHURN(n)` where they are implementations:
+The suite was first written against `0df0ae2` and funnelled everything that was about to change
+through one file. With the API of `fe04d5d` that indirection is gone; the tests call it directly:
 
-1. Methods hoisted from lifetime-bound guards (to move onto `readOnly()`/`trust()`/
-   `asHolderBroadcastable()` views): `Churn.graphChannels/graphChannel/graphNodes/graphNode`
-   (`NetworkGraph.listChannels/channel/listNodes/node`), `Churn.commitmentTxid`,
-   `Churn.commitmentBuiltTransaction` (`CommitmentTransaction.txid/builtTransaction`),
-   `Churn.holderBroadcastableContestDelay`, `Churn.counterpartyBroadcastableContestDelay`.
-   Used by `ForeignRouter` and `WrappedChannelSigner` (ForeignImpls.kt) and by tests in
-   MessageTests.kt, GcTests.kt, BackgroundTests.kt and NetTests.kt.
-2. Hidden provided trait methods becoming required: the Kotlin `Router`s (`ForeignRouter`,
-   `OneHopRouter`, `CyclicRouter`, `HandBuildingRouter`, `FailingRouter`: `findRouteWithId`) and
-   `Persist`s (`TestPersister`, `MonitorKeepingPersister`: `getAndClearCompletedUpdates`).
-   Native-side, `Churn.listenBlockConnected` stands in for `Listen.blockConnected` (it calls
-   `filteredBlockConnected`).
-3. Builder-style methods returning a new object: `Churn.withCustomTlvs`
-   (`RecipientOnionFields.withCustomTlvs`), used in `gc/objects-built-inside-callbacks-under-gc`.
-   (The splicing `FundingBuilder` family is not used.)
-4. `Churn.startBackgroundProcessor` (`BackgroundProcessor.start`), used by `TestNode.startBackground`.
+* Guards are view objects: `graph.readOnly().listChannels()`, `commitmentTx.trust().txid()`,
+  `commitmentTx.verify(params.asCounterpartyBroadcastable())`, `channelInfo.asDirectedTo(node)`
+  (`ForeignRouter`, `WrappedChannelSigner`, `views/*`).
+* Provided trait methods are required of Kotlin implementations. `ForeignImpls.kt` and the tests
+  show the three ways of meeting that: own logic (`ForeignRouter.findRouteWithId`,
+  `TestPersister.getAndClearCompletedUpdates` in its `viaCompletedUpdates` mode), the generated
+  default function (`routerFindRouteWithIdDefault`, `persistGetAndClearCompletedUpdatesDefault`,
+  `listenBlockConnectedDefault`, `dnsResolverMessageHandler...Default`), or delegation to a native
+  implementation (`OneHopRouter`, `MonitorKeepingPersister`).
+* Builder-style methods update in place and return nothing in Kotlin (`onion.withCustomTlvs(tlvs)`).
+* Scorers reach routers and the BackgroundProcessor as a `MultiThreadedLockableScore` handle
+  (`TestNode`'s `Parts.scorerHandle`); `BackgroundProcessor.start` takes the node's
+  `LiquidityManagerSync` when it has one (`TestNode.startBackground`).

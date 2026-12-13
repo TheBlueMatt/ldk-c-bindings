@@ -24,7 +24,8 @@ data class LifecycleOpts(
     fun label(): String = listOf(
         if (niceClose) "coop-close" else "force-close",
         "keys=" + cfg.keys.name.lowercase(),
-        "watch=" + (if (cfg.watch == WatchMode.MANUAL) "kotlin" else if (cfg.asyncPersist) "chainmonitor-async" else "chainmonitor"),
+        "watch=" + (if (cfg.watch == WatchMode.MANUAL) "kotlin" else if (cfg.asyncPersist) (if (cfg.completeViaPersist) "chainmonitor-async-via-persist" else "chainmonitor-async") else "chainmonitor"),
+        if (cfg.kotlinScorer) "scorer=kotlin" else null,
         if (cfg.foreignRouter) "router=kotlin" else "router=native",
         if (cfg.foreignMessageRouter) "msgrouter=kotlin" else null,
         if (cfg.useFilter) "filter" else null,
@@ -380,6 +381,13 @@ class Scenario(val opts: LifecycleOpts, seedA: Int = 1, seedB: Int = 2,
         // (After a reload `a` is a new node which has not had to route anything.)
         if (opts.cfg.foreignRouter && !opts.reload) check(a.routerCalls.get() > 0) { "Kotlin router was not used" }
         if (opts.cfg.watch == WatchMode.CHAIN_MONITOR) check(a.monitorStore.newCalls.get() + a.monitorStore.updateCalls.get() > 0) { "Kotlin persister was not used" }
+        if (opts.cfg.watch == WatchMode.CHAIN_MONITOR && opts.cfg.asyncPersist && opts.cfg.completeViaPersist)
+            check(a.monitorStore.completedPolls.get() > 0) { "the Kotlin Persist's getAndClearCompletedUpdates was never called" }
+        if (opts.cfg.kotlinScorer) {
+            // (After a reload `a` is a new node which has not had to route anything.)
+            if (!opts.reload) check(a.kotlinScore.lookups.get() > 0) { "the Kotlin scorer was not consulted" }
+            checkEq(a.kotlinScore.problems.toList() + b.kotlinScore.problems.toList(), emptyList<String>(), "problems seen by the Kotlin scorers")
+        }
         check(a.logCount.get() > 0) { "Kotlin logger was not used" }
     }
 
@@ -460,7 +468,13 @@ fun registerLifecycleTests() = Registry.group("lifecycle") {
     Registry.test("kotlin-watch-force-close") { runLifecycle(LifecycleOpts(d.copy(watch = WatchMode.MANUAL), niceClose = false)) }
     Registry.test("async-persist") { runLifecycle(LifecycleOpts(d.copy(asyncPersist = true))) }
     Registry.test("async-persist-force-close") { runLifecycle(LifecycleOpts(d.copy(asyncPersist = true), niceClose = false)) }
+    Registry.test("async-persist-completing-through-the-kotlin-persist") { runLifecycle(LifecycleOpts(d.copy(asyncPersist = true, completeViaPersist = true))) }
+    Registry.test("async-persist-completing-through-the-kotlin-persist-force-close") { runLifecycle(LifecycleOpts(d.copy(asyncPersist = true, completeViaPersist = true), niceClose = false, reload = true)) }
     Registry.test("kotlin-router") { runLifecycle(LifecycleOpts(d.copy(foreignRouter = true))) }
+    Registry.test("kotlin-scorer-in-the-default-router") { runLifecycle(LifecycleOpts(d.copy(kotlinScorer = true))) }
+    // The old test's router to the letter: a router in Kotlin calling find_route with a scorer in Kotlin.
+    Registry.test("kotlin-router-calling-find-route-with-a-kotlin-scorer") { runLifecycle(LifecycleOpts(d.copy(foreignRouter = true, kotlinScorer = true))) }
+    Registry.test("kotlin-router-calling-find-route-with-a-kotlin-scorer-force-close-reload") { runLifecycle(LifecycleOpts(d.copy(foreignRouter = true, kotlinScorer = true, dropRefs = true), niceClose = false, reload = true, payViaInvoiceApi = true)) }
     Registry.test("kotlin-message-router") { runLifecycle(LifecycleOpts(d.copy(foreignMessageRouter = true))) }
     Registry.test("kotlin-filter") { runLifecycle(LifecycleOpts(d.copy(useFilter = true), niceClose = false)) }
     Registry.test("ignoring-routing-handler") { runLifecycle(LifecycleOpts(d.copy(p2pGossip = false))) }
@@ -489,6 +503,8 @@ fun registerLifecycleTests() = Registry.group("lifecycle") {
                 keys = keys,
                 watch = if (watch == 2) WatchMode.MANUAL else WatchMode.CHAIN_MONITOR,
                 asyncPersist = watch == 1,
+                completeViaPersist = watch == 1 && h and 512 != 0,
+                kotlinScorer = h and 256 != 0,
                 foreignRouter = h and 1 != 0,
                 foreignMessageRouter = h and 2 != 0,
                 useFilter = h and 4 != 0,

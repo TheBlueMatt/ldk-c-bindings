@@ -164,7 +164,7 @@ fun registerNetTests() {
                                 0 -> for (c in a.cm.listChannels()) { checkEq(c.getChannelId(), s.channelId, "channel id"); c.getOutboundCapacityMsat(); checkEq(c.getCounterparty().getNodeId(), b.nodeId, "counterparty") }
                                 1 -> checkEq(b.cm.getOurNodeId(), b.nodeId, "node id")
                                 2 -> a.chainMonitor!!.getClaimableBalances(emptyList()).forEach { balanceClaimableAmountSatoshis(it) }
-                                3 -> checkEq(Churn.graphChannels(a.p.graph).size, 1, "graph channels")
+                                3 -> checkEq(a.p.graph.readOnly().listChannels().size, 1, "graph channels")
                                 4 -> check(b.cm.createInboundPayment(null, 3600u, null, null).a.size == 32)
                                 5 -> checkEq(Bolt11Invoice.fromStr(invoiceStr).recoverPayeePubKey(), b.nodeId, "payee")
                                 6 -> { a.cm.computeInflightHtlcs(); a.cm.listRecentPayments() }

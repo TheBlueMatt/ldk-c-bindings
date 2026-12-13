@@ -11,13 +11,14 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * A Router and MessageRouter written in Kotlin, like the C# test's `TestRouter`: routes come from
  * LDK's routers, blinded paths are built here as one-hop paths to ourselves.
- * CHURN(2): will have to implement `Router.findRouteWithId`.
  */
 class OneHopRouter(private val inner: Router?, private val innerMsg: MessageRouter?, private val entropy: EntropySource) : Router, MessageRouter {
     val paymentPathCalls = AtomicInteger()
     val messagePathCalls = AtomicInteger()
     override fun findRoute(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs): Route =
         inner!!.findRoute(payer, routeParams, firstHops, inflightHtlcs)
+    override fun findRouteWithId(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs, paymentHash: PaymentHash, paymentId: PaymentId): Route =
+        inner!!.findRouteWithId(payer, routeParams, firstHops, inflightHtlcs, paymentHash, paymentId)
     override fun createBlindedPaymentPaths(recipient: PublicKey, localNodeReceiveKey: ReceiveAuthKey, firstHops: List<ChannelDetails>, tlvs: ReceiveTlvs, amountMsats: ULong?): List<BlindedPaymentPath> {
         paymentPathCalls.incrementAndGet()
         return listOf(BlindedPaymentPath.oneHop(recipient, localNodeReceiveKey, tlvs, 40u, entropy))
@@ -314,6 +315,26 @@ fun registerMessageTests() = Registry.group("messages") {
         checkEq(bolt12.amountMsats(), 42_000uL, "invoice amount")
         checkEq(bolt12.paymentHash(), paymentSent.paymentHash, "invoice payment hash")
         check(paid is PaidBolt12Invoice.Bolt12Invoice && paid.v1 == bolt12) { "variant field of a variant named like its type" }
+
+        // And prove it: a payer proof, built with an in-place builder. (The builder is `Clone` natively, so
+        // its finisher works on a copy and leaves it usable - whatever the bindings' README says of it.)
+        val builder = paidBolt12InvoiceProvePayerDerived(paid, paymentSent.paymentPreimage, a.p.nodeSigner.getExpandedKey(), paymentId)
+        builder.includeInvoiceAmount()
+        builder.withProofNote("paid in a Kotlin test")
+        val proof = builder.buildAndSign()
+        checkEq(proof.paymentHash(), paymentSent.paymentHash, "payment hash in the proof")
+        checkEq(proof.paymentPreimage(), paymentSent.paymentPreimage, "preimage in the proof")
+        checkEq(proof.proofNote(), "paid in a Kotlin test", "proof note")
+        checkEq(proof.invoiceAmountMsats(), 42_000uL, "disclosed invoice amount")
+        checkEq(proof.offerDescription(), null, "undisclosed offer description")
+        checkEq(proof.issuerSigningPubkey(), offer.issuerSigningPubkey(), "issuer key in the proof")
+        checkEq(PayerProof.fromStr(proof.toString()).merkleRoot(), proof.merkleRoot(), "proof string round trip")
+        checkEq(proof.invoiceCreatedAt(), null, "undisclosed creation time")
+        expectThrows<PayerProofException>("including a TLV type which may not be disclosed") { builder.includeType(0uL) }
+        builder.includeInvoiceCreatedAt()
+        val proof2 = builder.buildAndSign()
+        check(proof2.invoiceCreatedAt() != null && proof2.proofNote() == "paid in a Kotlin test" && proof2.invoiceAmountMsats() == 42_000uL) { "a second proof from the same builder, after a refused and an accepted change" }
+        expectThrows<PayerProofException>("a proof with the wrong preimage") { paidBolt12InvoiceProvePayer(paid, ByteArray(32) { 1 }) }
     }
 
     // PeerTest: a payment over an explicitly computed route, with features built by hand.
@@ -477,7 +498,7 @@ fun registerMessageTests() = Registry.group("messages") {
     Registry.test("network-graph-read-write-interleaving") {
         val logs = java.util.concurrent.atomic.AtomicLong()
         val graph = NetworkGraph(NETWORK, TestLogger("graph", logs))
-        checkEq(Churn.graphChannels(graph).size, 0, "channels in an empty graph")
+        checkEq(graph.readOnly().listChannels().size, 0, "channels in an empty graph")
         val n1 = NodeId.fromSlice(ByteArray(33) { if (it == 0) 2 else 1 })
         val n2 = NodeId.fromSlice(ByteArray(33) { if (it == 0) 2 else 3 })
         val errors = ConcurrentLinkedQueue<Throwable>()
@@ -487,18 +508,18 @@ fun registerMessageTests() = Registry.group("messages") {
                     for (i in 0 until 200) {
                         val scid = (t * 1000 + i + 1).toULong()
                         graph.addChannelFromPartialAnnouncement(scid, 1000uL, 42uL, ChannelFeatures.empty(), n1, n2)
-                        val info = Churn.graphChannel(graph, scid) ?: throw CheckFailed("channel $scid missing right after adding it")
+                        val info = graph.readOnly().channel(scid) ?: throw CheckFailed("channel $scid missing right after adding it")
                         checkEq(info.getNodeOne(), n1, "node one")
-                        check(Churn.graphChannels(graph).contains(scid))
-                        check(Churn.graphNodes(graph).size == 2)
+                        check(graph.readOnly().listChannels().contains(scid))
+                        check(graph.readOnly().listNodes().size == 2)
                     }
                 } catch (e: Throwable) { errors.add(e) }
             }.apply { start() }
         }
         threads.forEach { it.join(30_000); check(!it.isAlive) { "deadlock between graph readers and writers" } }
         errors.poll()?.let { throw it }
-        checkEq(Churn.graphChannels(graph).size, 800, "channels added")
-        checkEq(Churn.graphNode(graph, n1)!!.getChannels().size, 800, "channels of node one")
-        checkEq(Churn.graphChannels(NetworkGraph.read(graph.write(), TestLogger("graph", logs))).size, 800, "channels after a serialization round trip")
+        checkEq(graph.readOnly().listChannels().size, 800, "channels added")
+        checkEq(graph.readOnly().node(n1)!!.getChannels().size, 800, "channels of node one")
+        checkEq(NetworkGraph.read(graph.write(), TestLogger("graph", logs)).readOnly().listChannels().size, 800, "channels after a serialization round trip")
     }
 }

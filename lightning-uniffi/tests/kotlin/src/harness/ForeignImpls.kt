@@ -3,10 +3,9 @@
 // objects (`Broadcasts`, `MonitorStore`, ...) so that a test can keep the state while dropping
 // every reference to the implementation itself, leaving native code its only owner.
 //
-// API churn (2): traits with hidden provided methods (`Router.findRouteWithId`,
-// `Persist.getAndClearCompletedUpdates`, `Listen.blockConnected`, ...) will require these
-// classes to implement them (by calling the generated `..._default` function for the native
-// default). The affected classes are marked "CHURN(2)".
+// Provided trait methods (those with a default body natively) are required of Kotlin
+// implementations like any other; the ones here show the three ways of meeting that: their own
+// logic, the generated `{trait}{Method}Default` function, or delegation to a native implementation.
 package ldktest
 
 import uniffi.ldk.*
@@ -71,6 +70,7 @@ class MonitorStore {
     val newCalls = AtomicLong()
     val updateCalls = AtomicLong()
     val archived = ConcurrentLinkedQueue<String>()
+    val completedPolls = AtomicLong()
 }
 
 /**
@@ -78,7 +78,9 @@ class MonitorStore {
  * deserializes what it just wrote and checks the copy - an object graph created and used entirely
  * inside a callback from native code.
  *
- * CHURN(2): will have to implement `getAndClearCompletedUpdates`.
+ * In async mode it either leaves completion to the node (which calls `channelMonitorUpdated`), or
+ * reports it through its own `getAndClearCompletedUpdates` - a provided trait method written in
+ * Kotlin; otherwise that method is LDK's default, called through the generated function.
  */
 class TestPersister(
     private val store: MonitorStore,
@@ -87,7 +89,15 @@ class TestPersister(
     private val signerProvider: SignerProvider,
     /** Insist on persist_new_channel coming first (not the case for monitors loaded as already persisted). */
     private val strict: Boolean = true,
+    private val viaCompletedUpdates: Boolean = false,
 ) : Persist {
+    override fun getAndClearCompletedUpdates(): List<TupleChannelIdU64> {
+        if (!viaCompletedUpdates) return persistGetAndClearCompletedUpdatesDefault(this)
+        store.completedPolls.incrementAndGet()
+        val out = ArrayList<TupleChannelIdU64>()
+        while (true) { val p = store.pending.poll() ?: break; out.add(TupleChannelIdU64(p.channelId, p.updateId)) }
+        return out
+    }
     private fun persist(monitorName: MonitorName, monitor: ChannelMonitor): ChannelMonitorUpdateStatus {
         val name = monitorNameToStr(monitorName)
         val ser = monitor.write()
@@ -205,13 +215,19 @@ class WrappedChannelSigner(private val inner: EcdsaChannelSigner, private val ca
     override fun newFundingPubkey(spliceParentFundingTxid: Txid) = c { inner.newFundingPubkey(spliceParentFundingTxid) }
     override fun channelKeysId() = c { inner.channelKeysId() }
     override fun signCounterpartyCommitment(channelParameters: ChannelTransactionParameters, commitmentTx: CommitmentTransaction, inboundHtlcPreimages: List<PaymentPreimage>, outboundHtlcPreimages: List<PaymentPreimage>): TupleEcdsaSignatureVecEcdsaSignature {
-        // A signer looks at what it signs: the (lifetime-bound, natively) trusted view of the
-        // commitment transaction and the directed view of the channel parameters. CHURN(1).
-        val txid = Churn.commitmentTxid(commitmentTx)
-        checkEq(Churn.commitmentBuiltTransaction(commitmentTx).getTxid(), txid, "txid of the built commitment transaction")
-        checkEq(sha256d(Tx.parse(Churn.commitmentBuiltTransaction(commitmentTx).getTransaction()).serializeNoWitness()), txid, "txid recomputed from the transaction")
-        check(Churn.holderBroadcastableContestDelay(channelParameters) > 0u && Churn.counterpartyBroadcastableContestDelay(channelParameters) > 0u) { "contest delays" }
-        checkEq(channelParameters.getChannelValueSatoshis(), 100_000uL, "channel value in the parameters handed to the signer")
+        // A signer looks at what it signs, through the views of the objects it is handed: the
+        // trusted view of the commitment transaction, the directed views of the channel parameters.
+        val trusted = commitmentTx.trust()
+        val txid = trusted.txid()
+        checkEq(trusted.builtTransaction().getTxid(), txid, "txid of the built commitment transaction")
+        checkEq(sha256d(Tx.parse(trusted.builtTransaction().getTransaction()).serializeNoWitness()), txid, "txid recomputed from the transaction")
+        // (It is the counterparty's transaction, so it verifies against the counterparty-broadcastable view only.)
+        val counterparty = channelParameters.asCounterpartyBroadcastable()
+        checkEq(commitmentTx.verify(counterparty).txid(), txid, "txid of the verified commitment transaction")
+        check(counterparty.contestDelay() > 0u && channelParameters.asHolderBroadcastable().contestDelay() > 0u) { "contest delays" }
+        check(channelParameters.asHolderBroadcastable().isOutbound() != counterparty.isOutbound()) { "directions of the two views" }
+        checkEq(counterparty.channelValueSatoshis(), 100_000uL, "channel value in the parameters handed to the signer")
+        trusted.free(); counterparty.free()
         return c { inner.signCounterpartyCommitment(channelParameters, commitmentTx, inboundHtlcPreimages, outboundHtlcPreimages) }
     }
     override fun signHolderCommitment(channelParameters: ChannelTransactionParameters, commitmentTx: HolderCommitmentTransaction) = c { inner.signHolderCommitment(channelParameters, commitmentTx) }
@@ -232,9 +248,8 @@ class WrappedChannelSigner(private val inner: EcdsaChannelSigner, private val ca
  * A `Router` written in Kotlin which inspects the network graph (like the old test's router) and
  * then asks LDK's `DefaultRouter`. (The old test called the free-standing `find_route` with a
  * Java `ScoreLookUp`; neither is mapped - see UNMAPPED.md `lightning::routing::router::find_route`
- * and `lightning::routing::scoring::ScoreLookUp`.)
- *
- * CHURN(2): will have to implement `findRouteWithId`.
+ * and `lightning::routing::scoring::ScoreLookUp`.) With `free` set it is that old router to the
+ * letter: it calls the free-standing `findRoute` itself, with a scorer handle of its choosing.
  */
 class ForeignRouter(
     private val inner: Router,
@@ -242,18 +257,26 @@ class ForeignRouter(
     private val ourNodeId: ByteArray,
     private val expectGraphChannel: Boolean,
     private val calls: AtomicLong,
+    private val free: FreeFindRoute? = null,
 ) : Router {
+    class FreeFindRoute(val scorer: MultiThreadedLockableScore, val logger: Logger)
+    // Like the old test's router: the id-taking variant just routes.
+    override fun findRouteWithId(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs, paymentHash: PaymentHash, paymentId: PaymentId): Route {
+        check(paymentHash.size == 32 && paymentId.size == 32)
+        return findRoute(payer, routeParams, firstHops, inflightHtlcs)
+    }
     override fun findRoute(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs): Route {
         calls.incrementAndGet()
-        check(Churn.graphChannel(graph, 424242uL) == null) { "unknown channel should be null" }
+        check(graph.readOnly().channel(424242uL) == null) { "unknown channel should be null" }
         if (expectGraphChannel) {
-            val channels = Churn.graphChannels(graph)
+            val channels = graph.readOnly().listChannels()
             checkEq(channels.size, 1, "channels in the network graph")
-            val chan = Churn.graphChannel(graph, channels[0])!!
+            val chan = graph.readOnly().channel(channels[0])!!
             // Interior references used to come back shifted by a byte from the old bindings.
             checkEq(chan.getNodeOne().asSlice(), chan.getNodeOne().write(), "NodeId slice vs serialization")
             check(chan.getNodeOne().asSlice().contentEquals(ourNodeId) || chan.getNodeTwo().asSlice().contentEquals(ourNodeId)) { "we are not a party of the graph's only channel" }
         }
+        if (free != null) return uniffi.ldk.findRoute(payer, routeParams, graph, firstHops, free.logger, free.scorer, ProbabilisticScoringFeeParameters.default(), ByteArray(32))
         return inner.findRoute(payer, routeParams, firstHops, inflightHtlcs)
     }
     override fun createBlindedPaymentPaths(recipient: PublicKey, localNodeReceiveKey: ReceiveAuthKey, firstHops: List<ChannelDetails>, tlvs: ReceiveTlvs, amountMsats: ULong?): List<BlindedPaymentPath> {
@@ -349,4 +372,40 @@ class CollectingEventHandler(private val out: MutableList<Event>, private var re
         if (replays > 0) { replays--; throw ReplayEvent.ReplayEvent() }
         synchronized(out) { out.add(event) }
     }
+}
+
+/** What a Kotlin scorer saw. */
+class KotlinScoreState {
+    val lookups = AtomicLong()
+    val successes = AtomicLong()
+    val failures = AtomicLong()
+    val timePassed = AtomicLong()
+    val writes = AtomicLong()
+    val problems = ConcurrentLinkedQueue<String>()
+    val scids: MutableSet<ULong> = ConcurrentHashMap.newKeySet()
+}
+
+/**
+ * A `Score` written in Kotlin: the old test's Java scorer (the penalty is a byte of the
+ * candidate's source node id), which also records the payment results it is told of. Native code
+ * calls it with the scorer handle's lock held, so it needs no locking of its own.
+ */
+class KotlinScore(private val state: KotlinScoreState) : Score {
+    override fun channelPenaltyMsat(candidate: CandidateRouteHop, usage: ChannelUsage, scoreParams: ProbabilisticScoringFeeParameters): ULong {
+        state.lookups.incrementAndGet()
+        candidate.globallyUniqueShortChannelId?.let { state.scids.add(it) }
+        val source = candidate.source.asSlice()
+        if (source.size != 33) state.problems.add("candidate source of ${source.size} bytes")
+        if (usage.getAmountMsat() == 0uL) state.problems.add("zero-amount usage")
+        return (source[1].toInt() and 0xff).toULong()
+    }
+    override fun paymentPathFailed(path: Path, shortChannelId: ULong, durationSinceEpoch: java.time.Duration) { state.failures.incrementAndGet() }
+    override fun paymentPathSuccessful(path: Path, durationSinceEpoch: java.time.Duration) {
+        if (path.getHops().isEmpty()) state.problems.add("successful path without hops")
+        state.successes.incrementAndGet()
+    }
+    override fun probeFailed(path: Path, shortChannelId: ULong, durationSinceEpoch: java.time.Duration) {}
+    override fun probeSuccessful(path: Path, durationSinceEpoch: java.time.Duration) {}
+    override fun timePassed(durationSinceEpoch: java.time.Duration) { state.timePassed.incrementAndGet() }
+    override fun write(): ByteArray { state.writes.incrementAndGet(); return byteArrayOf(0x4b, 0x53) }
 }

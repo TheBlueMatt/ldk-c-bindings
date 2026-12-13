@@ -169,7 +169,10 @@ fun registerValueTests() = Registry.group("values") {
         checkEq(ev.completedMonitorUpdateId(), 77uL, "variant field accessor")
         checkEq(ev.holderForceClosedA(), null, "accessor of another variant")
         checkEq(ev.completedFundingTxo()!!.getIndex(), 2.toUShort(), "object inside an opaque enum")
-        check(ev.write().isNotEmpty())
+        // (MaybeReadable objects are read by a free function returning an optional.)
+        val evBack = monitorEventRead(ev.write()) ?: throw CheckFailed("monitor event read back as nothing")
+        check(evBack.variantName() == "Completed" && evBack.completedMonitorUpdateId() == 77uL && evBack.completedFundingTxo() == ev.completedFundingTxo()) { "opaque enum round trip" }
+        expectThrows<DecodeException>("truncated monitor event") { monitorEventRead(ev.write().copyOf(5)) }
         checkEq(MonitorEvent.commitmentTxConfirmed().variantName(), "CommitmentTxConfirmed", "unit-field variant")
     }
 

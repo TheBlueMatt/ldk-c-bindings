@@ -97,6 +97,8 @@ class Tx(val version: Long, val inputs: List<TxIn>, val outputs: List<TxOutput>,
 
 class Block(val header: ByteArray, val height: Int, val txs: List<ByteArray>) {
     val hash: ByteArray get() = sha256d(header)
+    /** The block in consensus encoding (what the `Block` custom type carries). */
+    fun serialize(): ByteArray = ByteWriter().bytes(header).varint(txs.size.toLong()).also { w -> txs.forEach { w.bytes(it) } }.done()
 }
 
 /** A linear fake chain. Shared by all nodes of a test, which each track how far they have synced. */

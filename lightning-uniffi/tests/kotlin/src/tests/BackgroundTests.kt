@@ -61,7 +61,7 @@ fun registerBackgroundTests() = Registry.group("background") {
             Restore(store.data[MANAGER_KEY]!!, old.monitorStore.bytes.values.toList(), graphBytes = store.data[GRAPH_KEY], scorerBytes = store.data[SCORER_KEY]),
             tracker = s.tracker, utxos = old.utxos)
         s.a = restore(oldA, stores[0]); s.b = restore(oldB, stores[1])
-        checkEq(Churn.graphChannels(s.a.p.graph).size, 1, "channels in the restored network graph")
+        checkEq(s.a.p.graph.readOnly().listChannels().size, 1, "channels in the restored network graph")
         checkEq(s.a.cm.listChannels().size, 1, "channels of the restored manager")
         bpA = s.a.startBackground(stores[0]); bpB = s.b.startBackground(stores[1])
         s.connect()
@@ -189,7 +189,7 @@ fun registerBackgroundTests() = Registry.group("background") {
             val graph = NetworkGraph(NETWORK, logger)
             val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
             return channelManagerRead(manager, keys.asEntropySource(), keys.asNodeSigner(), keys.asSignerProvider(), fee, chainMonitor.asWatch(), broadcaster,
-                DefaultRouter(graph, logger, keys.asEntropySource(), scorer, ProbabilisticScoringFeeParameters.default()).asRouter(),
+                DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default()).asRouter(),
                 DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(), logger, UserConfig.default(), monitors)
         }
         fun monitor(bytes: ByteArray) = channelMonitorRead(bytes, keys.asEntropySource(), keys.asSignerProvider()).b
@@ -239,7 +239,7 @@ fun registerBackgroundTests() = Registry.group("background") {
         val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
         val mon = channelMonitorRead(snap.monitorBytes[0], keys.asEntropySource(), keys.asSignerProvider()).b
         val cm = channelManagerRead(snap.managerBytes, keys.asEntropySource(), keys.asNodeSigner(), keys.asSignerProvider(), fee, chainMonitor.asWatch(), broadcaster,
-            DefaultRouter(graph, logger, keys.asEntropySource(), scorer, ProbabilisticScoringFeeParameters.default()).asRouter(),
+            DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default()).asRouter(),
             DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(), logger, UserConfig.default(), listOf(mon)).b
         // `load_existing_monitor`: registers a monitor known to be persisted already, without a persist call.
         checkEq(chainMonitor.loadExistingMonitor(mon.channelId(), mon), ChannelMonitorUpdateStatus.COMPLETED, "load_existing_monitor")

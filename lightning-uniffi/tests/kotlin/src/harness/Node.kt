@@ -20,6 +20,13 @@ data class NodeConfig(
     val watch: WatchMode = WatchMode.CHAIN_MONITOR,
     /** The Kotlin `Persist` returns `IN_PROGRESS` and completes monitor updates later. */
     val asyncPersist: Boolean = false,
+    /**
+     * How an async `Persist` reports completion: through its own `getAndClearCompletedUpdates` (the
+     * provided trait method, implemented in Kotlin), or by the node calling `channelMonitorUpdated`.
+     */
+    val completeViaPersist: Boolean = false,
+    /** Score routes with a `Score` written in Kotlin (in the `DefaultRouter`, and in a Kotlin router's `findRoute` call). */
+    val kotlinScorer: Boolean = false,
     /** A `Router` written in Kotlin (delegating to `DefaultRouter`) rather than the native one directly. */
     val foreignRouter: Boolean = false,
     /** A Kotlin `MessageRouter` which fails everything (as in the old test) rather than `DefaultMessageRouter`. */
@@ -68,6 +75,8 @@ class Parts(
     val logger: Logger, val feeEstimator: FeeEstimator, val broadcaster: BroadcasterInterface,
     val keysManager: KeysManager, val entropy: EntropySource, val nodeSigner: NodeSigner, val signerProvider: SignerProvider,
     val persister: Persist?, val filter: Filter?, val graph: NetworkGraph, val scorer: ProbabilisticScorer,
+    /** What routers and the background processor score with: the native scorer's handle, or one wrapping a Kotlin `Score`. */
+    val scorerHandle: MultiThreadedLockableScore,
     val defaultRouter: DefaultRouter, val router: Router, val messageRouter: MessageRouter, val userConfig: UserConfig,
     val gossip: P2pGossipSync?, val onionMessenger: OnionMessenger, val customHandler: CustomMessageHandler?,
 )
@@ -82,9 +91,15 @@ class TestNode(
     /** Lets a test replace or wrap components before the node is assembled. */
     customize: Customize = Customize(),
 ) : NetPeer {
+    class Liquidity(val service: LiquidityServiceConfig?, val client: LiquidityClientConfig?, val store: KvStoreSync, val timeProvider: TimeProvider? = null)
     class Customize(
         val router: ((Router, NetworkGraph, EntropySource) -> Router)? = null,
         val persister: ((MonitorStore, EntropySource, SignerProvider) -> Persist)? = null,
+        /** Replaces the scorer handle the routers use (given the native scorer's own handle). */
+        val scorerHandle: ((MultiThreadedLockableScore) -> MultiThreadedLockableScore)? = null,
+        /** Gives the node a `LiquidityManagerSync` (which then is its custom message handler). */
+        val liquidity: Liquidity? = null,
+        val dnsResolver: DnsResolverMessageHandler? = null,
         val logger: ((Logger) -> Logger)? = null,
         val messageRouter: ((MessageRouter, EntropySource) -> MessageRouter)? = null,
         val customOnionHandler: CustomOnionMessageHandler? = null,
@@ -106,6 +121,7 @@ class TestNode(
     val signerProviderCalls = AtomicLong()
     val channelSignerCalls = AtomicLong()
     val routerCalls = AtomicLong()
+    val kotlinScore = KotlinScoreState()
     val messageRouterCalls = AtomicLong()
     var syncedHeight = 0
 
@@ -114,6 +130,7 @@ class TestNode(
     override val pm: PeerManager
     val chainMonitor: ChainMonitor?
     val manualWatch: ManualWatch?
+    val liquidity: LiquidityManagerSync?
     override val nodeId: ByteArray
     /** The tip the manager was at when restored (null for a fresh node). */
     val restoredTip: BlockLocator?
@@ -149,7 +166,7 @@ class TestNode(
         val watch: Watch
         if (cfg.watch == WatchMode.CHAIN_MONITOR) {
             persister = customize.persister?.invoke(monitorStore, entropy, signerProvider)
-                ?: tracker.track("$name.Persister", TestPersister(monitorStore, cfg.asyncPersist, entropy, signerProvider))
+                ?: tracker.track("$name.Persister", TestPersister(monitorStore, cfg.asyncPersist, entropy, signerProvider, viaCompletedUpdates = cfg.completeViaPersist))
             chainMonitor = ChainMonitor(filter, broadcaster, logger, feeEstimator, persister, entropy, nodeSigner.getPeerStorageKey(), false)
             manualWatch = null
             watch = chainMonitor.asWatch()
@@ -163,12 +180,17 @@ class TestNode(
         val graph = if (restore?.graphBytes != null) NetworkGraph.read(restore.graphBytes, logger) else NetworkGraph(NETWORK, logger)
         val decay = ProbabilisticScoringDecayParameters.default()
         val scorer = if (restore?.scorerBytes != null) ProbabilisticScorer.read(restore.scorerBytes, decay, graph, logger) else ProbabilisticScorer(decay, graph, logger)
-        val defaultRouter = DefaultRouter(graph, logger, entropy, scorer, ProbabilisticScoringFeeParameters.default())
+        // Scorers reach routers as a handle: the built-in scorer's own, or one wrapping a Kotlin `Score`.
+        var scorerHandle = if (cfg.kotlinScorer) MultiThreadedLockableScore(tracker.track("$name.KotlinScore", KotlinScore(kotlinScore)))
+        else scorer.asMultiThreadedLockableScore()
+        customize.scorerHandle?.let { scorerHandle = it(scorerHandle) }
+        val defaultRouter = DefaultRouter(graph, logger, entropy, scorerHandle, ProbabilisticScoringFeeParameters.default())
         // (The Kotlin router is told the node id rather than handed the ChannelManager: holding
         // the manager would make a reference cycle through native code - see GcTests.)
         val ourNodeId = nodeSigner.getNodeId(Recipient.NODE)
         var router: Router = if (cfg.foreignRouter)
-            tracker.track("$name.ForeignRouter", ForeignRouter(defaultRouter.asRouter(), graph, ourNodeId, cfg.p2pGossip && cfg.announceChannels, routerCalls))
+            tracker.track("$name.ForeignRouter", ForeignRouter(defaultRouter.asRouter(), graph, ourNodeId, cfg.p2pGossip && cfg.announceChannels, routerCalls,
+                if (cfg.kotlinScorer) ForeignRouter.FreeFindRoute(scorerHandle, logger) else null))
         else defaultRouter.asRouter()
         customize.router?.let { router = it(router, graph, entropy) }
         var messageRouter: MessageRouter = if (cfg.foreignMessageRouter) tracker.track("$name.FailingMessageRouter", FailingMessageRouter(messageRouterCalls))
@@ -204,8 +226,12 @@ class TestNode(
         val gossip = if (cfg.p2pGossip) P2pGossipSync(graph, tracker.track("$name.UtxoLookup", TestUtxoLookup(utxos)), logger) else null
         val onionMessenger = OnionMessenger(entropy, nodeSigner, logger, cm.asNodeIdLookUp(), messageRouter,
             customize.offersHandler?.invoke(cm.asOffersMessageHandler()) ?: cm.asOffersMessageHandler(),
-            cm.asAsyncPaymentsMessageHandler(), null, customize.customOnionHandler)
-        val customHandler = if (cfg.customMessages) tracker.track("$name.CustomMessageHandler", TestCustomMessageHandler(custom)) else null
+            cm.asAsyncPaymentsMessageHandler(), customize.dnsResolver, customize.customOnionHandler)
+        liquidity = customize.liquidity?.let {
+            LiquidityManagerSync.newWithCustomTimeProvider(entropy, nodeSigner, cm, it.store, broadcaster, it.service, it.client, it.timeProvider)
+        }
+        val customHandler = liquidity?.asCustomMessageHandler()
+            ?: if (cfg.customMessages) tracker.track("$name.CustomMessageHandler", TestCustomMessageHandler(custom)) else null
         val ignoring = IgnoringMessageHandler()
         val messageHandler = MessageHandler(
             cm.asChannelMessageHandler(),
@@ -217,7 +243,7 @@ class TestNode(
         pm = PeerManager(messageHandler, (now / 1000).toUInt(), entropy.getSecureRandomBytes(), logger, nodeSigner)
 
         parts = if (cfg.dropRefs) null else Parts(logger, feeEstimator, broadcaster, keysManager, entropy, nodeSigner, signerProvider,
-            persister, filter, graph, scorer, defaultRouter, router, messageRouter, userConfig, gossip, onionMessenger, customHandler)
+            persister, filter, graph, scorer, scorerHandle, defaultRouter, router, messageRouter, userConfig, gossip, onionMessenger, customHandler)
     }
 
     // --- Chain
@@ -237,8 +263,9 @@ class TestNode(
         val txdata = block.txs.mapIndexed { i, tx -> TupleU64Transaction(i.toULong(), tx) }
         val height = block.height.toUInt()
         if (chainMonitor != null && cfg.chainSync == ChainSyncMode.LISTEN) {
-            Churn.listenBlockConnected(cm.asListen(), block)
-            Churn.listenBlockConnected(chainMonitor.asListen(), block)
+            // The whole block, as the old test fed it (`Listen::block_connected`).
+            cm.asListen().blockConnected(block.serialize(), height)
+            chainMonitor.asListen().blockConnected(block.serialize(), height)
             return emptyList()
         }
         cm.asConfirm().transactionsConfirmed(block.header, txdata, height)
@@ -269,8 +296,8 @@ class TestNode(
         val queue = java.util.concurrent.ConcurrentLinkedQueue<Event>()
         backgroundEvents = queue
         val gossip = p.gossip
-        return Churn.startBackgroundProcessor(store, handler(queue), chainMonitor!!, cm, p.onionMessenger,
-            if (gossip != null) GossipSync.P2p(gossip) else GossipSync.None, pm, null, p.logger, p.scorer)
+        return BackgroundProcessor.start(store, handler(queue), chainMonitor!!, cm, p.onionMessenger,
+            if (gossip != null) GossipSync.P2p(gossip) else GossipSync.None, pm, liquidity, null, p.logger, p.scorerHandle)
     }
 
     /** Hands the manager's pending events to a fresh Kotlin `EventHandler` (or takes what the background handler collected). */
@@ -304,7 +331,7 @@ class TestNode(
 
     /** One round of what a background processor would do. Returns whether anything might have happened. */
     override fun tick(): Boolean {
-        val busy = completePendingPersists() > 0
+        val busy = !cfg.completeViaPersist && completePendingPersists() > 0
         // (Not "busy": this stays true for as long as a payment may still be retried, and whatever
         // the forwarding produces shows up as messages on the next round anyway.)
         if (cm.needsPendingHtlcProcessing()) cm.processPendingHtlcForwards()
@@ -316,7 +343,7 @@ class TestNode(
 
     /** Serializes the node the way a persisting application would have it on disk. */
     fun snapshot(viaObjects: Boolean = false): Restore {
-        completePendingPersists()
+        if (!cfg.completeViaPersist) completePendingPersists()
         val mons = monitors()
         return Restore(cm.write(), mons.map { it.write() },
             monitorObjects = if (viaObjects) (if (chainMonitor != null) ArrayList(monitorStore.roundTripped.values) else mons) else null,
