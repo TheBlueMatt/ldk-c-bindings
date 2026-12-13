@@ -1301,8 +1301,14 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 									writeln!(w, "#[must_use]").unwrap();
 								}
 								write!(w, "extern \"C\" fn {}_{}_{}(", ident, $trait.ident, $m.sig.ident).unwrap();
-								let mut meth_gen_types = gen_types.push_ctx();
-								assert!(meth_gen_types.learn_generics(&$m.sig.generics, $types));
+								let mut impl_meth_gen_types = gen_types.push_ctx();
+								assert!(impl_meth_gen_types.learn_generics(&$m.sig.generics, $types));
+								// (We write the trait's declaration of the method, whose generic
+								// parameters the impl is free to name differently, eg
+								// LiquidityManager's `read<RD: LengthLimitedRead>` for
+								// CustomMessageReader's `read<R: LengthLimitedRead>`)
+								let mut meth_gen_types = impl_meth_gen_types.push_ctx();
+								assert!(meth_gen_types.learn_generics(&$trait_meth.sig.generics, &trait_resolver));
 								let mut uncallable_function = false;
 								for inp in $m.sig.inputs.iter() {
 									match inp {
