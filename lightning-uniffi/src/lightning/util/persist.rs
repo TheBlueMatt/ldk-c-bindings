@@ -161,20 +161,24 @@ impl lightning::util::persist::KVStoreSync for KVStoreSyncAdapter {
 #[derive(uniffi::Object)]
 pub struct KVStoreSyncWrapper {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::util::persist::KVStoreSyncWrapper<crate::lightning::util::persist::KVStoreSyncAdapter>>,
+	pub(crate) inner: std::sync::RwLock<lightning::util::persist::KVStoreSyncWrapper<crate::lightning::util::persist::KVStoreSyncAdapter>>,
 }
 #[uniffi::export]
 impl KVStoreSyncWrapper {
 	/// Constructs a new KVStoreSyncWrapper given each field
 	#[uniffi::constructor]
 	pub fn new(a_arg: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>) -> Self {
-		Self { inner: std::sync::Arc::new(lightning::util::persist::KVStoreSyncWrapper(
+		Self { inner: std::sync::RwLock::new(lightning::util::persist::KVStoreSyncWrapper(
 			crate::lightning::util::persist::KVStoreSyncAdapter { inner: a_arg },
 		)) }
 	}
 	pub fn get_a(&self) -> std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync> {
-		let inner_val = &self.inner.0;
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).0;
 		std::sync::Arc::clone(&inner_val.inner)
+	}
+	pub fn set_a(&self, val: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>) {
+		self.inner.write().unwrap().0 = crate::lightning::util::persist::KVStoreSyncAdapter { inner: val };
 	}
 }
 

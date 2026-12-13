@@ -422,6 +422,13 @@ impl UnsignedStaticInvoice {
 		let mut ret = this_lock.issuer_signing_pubkey();
 		ret.map(|inner_ret| inner_ret)
 	}
+	/// The `TaggedHash` which this UnsignedStaticInvoice can be borrowed as (the native type's
+	/// `AsRef<TaggedHash>` implementation), returned as a copy.
+	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::offers::static_invoice::UnsignedStaticInvoice as core::convert::AsRef<lightning::offers::merkle::TaggedHash>>::as_ref(&*this_guard);
+		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
 }
 
 /// A function for signing an [`UnsignedStaticInvoice`].

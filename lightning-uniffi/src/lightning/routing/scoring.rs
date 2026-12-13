@@ -1038,12 +1038,57 @@ impl ProbabilisticScoringDecayParameters {
 #[derive(uniffi::Object)]
 pub struct CombinedScorer {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>,
+	pub(crate) inner: std::sync::RwLock<lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>,
 }
 #[uniffi::export]
 impl CombinedScorer {
 	/// Serialize the CombinedScorer object into a byte array which can be read by CombinedScorer::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner)
+		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+	}
+	/// Merge external channel liquidity information into the scorer.
+	pub fn merge(&self, external_scores: std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities>, duration_since_epoch: std::time::Duration) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.merge({ let inner_lock = external_scores.inner.read().unwrap(); Clone::clone(&*inner_lock) }, duration_since_epoch);
+		ret
+	}
+	/// Overwrite the scorer state with the given external scores.
+	pub fn set_scores(&self, external_scores: std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities>) {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.set_scores({ let inner_lock = external_scores.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret
+	}
+}
+
+// (Reached by foreign code through the as_score_update view below)
+impl crate::lightning::routing::scoring::ScoreUpdate for CombinedScorer {
+	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn payment_path_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), duration_since_epoch);
+		ret
+	}
+	fn probe_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn probe_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), duration_since_epoch);
+		ret
+	}
+	fn time_passed(&self, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(&mut *self.inner.write().unwrap(), duration_since_epoch);
+		ret
+	}
+}
+
+#[uniffi::export]
+impl CombinedScorer {
+	/// This CombinedScorer as an implementation of ScoreUpdate (its native implementation of the trait),
+	/// usable wherever one is expected. The view's methods are the trait's.
+	pub fn as_score_update(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::routing::scoring::ScoreUpdate> {
+		self
 	}
 }

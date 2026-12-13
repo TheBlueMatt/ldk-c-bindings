@@ -79,6 +79,35 @@ pub fn paid_bolt12_invoice_static_invoice(this: crate::lightning::offers::payer_
 	ret.map(|inner_val| std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 }
 
+/// Creates a [`PayerProofBuilder`] for this paid invoice.
+#[uniffi::export]
+pub fn paid_bolt12_invoice_prove_payer(this: crate::lightning::offers::payer_proof::PaidBolt12Invoice, payment_preimage: lightning_types::payment::PaymentPreimage) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey>, crate::lightning::offers::payer_proof::PayerProofError> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::payer_proof::PaidBolt12Invoice::prove_payer(&this_native, payment_preimage);
+	match ret {
+		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey { inner: std::sync::RwLock::new(Some(res)) })),
+		Err(e) => Err(crate::lightning::offers::payer_proof::PayerProofError::from_native(&e)),
+	}
+}
+
+/// Creates a [`PayerProofBuilder`] with a pre-derived signing keypair.
+///
+/// The payer signing key is re-derived from the invoice's own payer metadata, failing early
+/// if derivation fails. The supplied `payment_id` (e.g. from [`Event::PaymentSent`]) is
+/// checked against the payment id recovered from that metadata to guard against a mismatched
+/// invoice or key.
+///
+/// [`Event::PaymentSent`]: crate::events::Event::PaymentSent
+#[uniffi::export]
+pub fn paid_bolt12_invoice_prove_payer_derived(this: crate::lightning::offers::payer_proof::PaidBolt12Invoice, payment_preimage: lightning_types::payment::PaymentPreimage, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey>, crate::lightning::offers::payer_proof::PayerProofError> {
+	let this_native = this.into_native();
+	let mut ret = lightning::offers::payer_proof::PaidBolt12Invoice::prove_payer_derived(&this_native, payment_preimage, &*expanded_key.inner.read().unwrap(), payment_id, &bitcoin::secp256k1::global::SECP256K1);
+	match ret {
+		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey { inner: std::sync::RwLock::new(Some(res)) })),
+		Err(e) => Err(crate::lightning::offers::payer_proof::PayerProofError::from_native(&e)),
+	}
+}
+
 /// Error when building or verifying a payer proof.
 #[derive(Clone, uniffi::Error)]
 pub enum PayerProofError {
@@ -280,6 +309,291 @@ impl PayerProof {
 		let mut ret = this_lock.bytes();
 		ret.iter().map(|inner_val| *inner_val).collect()
 	}
+	/// The `[u8]` which this PayerProof can be borrowed as (the native type's
+	/// `AsRef<[u8]>` implementation), returned as a copy.
+	pub fn as_bytes(&self) -> Vec<u8> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::offers::payer_proof::PayerProof as core::convert::AsRef<[u8]>>::as_ref(&*this_guard);
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+}
+
+/// Builds a [`PayerProof`] from a paid invoice and its preimage.
+///
+/// By default, only the required fields are included ([`payer_signing_pubkey`],
+/// [`payment_hash`], [`issuer_signing_pubkey`]). Additional fields can be included for
+/// selective disclosure using the `include_*` methods.
+///
+/// [`payer_signing_pubkey`]: PayerProof::payer_signing_pubkey
+/// [`payment_hash`]: PayerProof::payment_hash
+/// [`issuer_signing_pubkey`]: PayerProof::issuer_signing_pubkey
+///
+/// (This is the native `PayerProofBuilder<DerivedSigningPubkey>`: each instantiation of the generic
+/// `PayerProofBuilder` in use is mapped as an object of its own.)
+#[derive(uniffi::Object)]
+pub struct PayerProofBuilderDerivedSigningPubkey {
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::offers::payer_proof::PayerProofBuilder<lightning::offers::invoice::DerivedSigningPubkey>>>,
+}
+#[uniffi::export]
+impl PayerProofBuilderDerivedSigningPubkey {
+	/// Builds and signs a [`PayerProof`] using the keypair derived at construction time.
+	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProof>, crate::lightning::offers::payer_proof::PayerProofError> {
+		let mut this = self.inner.write().unwrap().take().expect("PayerProofBuilderDerivedSigningPubkey was consumed by an earlier call and can no longer be used");
+		let mut ret = this.build_and_sign();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::payer_proof::PayerProof { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::payer_proof::PayerProofError::from_native(&e)),
+		}
+	}
+	/// Include a specific TLV type in the proof.
+	///
+	/// Returns an error if the type is not allowed: `PAYER_METADATA_TYPE`, TLVs in
+	/// `SIGNATURE_TYPES`, or TLVs in `PAYER_PROOF_DATA_TYPES`.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails the native object has been consumed, and this object can
+	/// no longer be used.)
+	pub fn include_type(self: std::sync::Arc<Self>, tlv_type: u64) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey>, crate::lightning::offers::payer_proof::PayerProofError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderDerivedSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_type(tlv_type);
+			match ret {
+				Ok(res) => { *this_guard = Some(res); },
+				Err(e) => return Err(crate::lightning::offers::payer_proof::PayerProofError::from_native(&e)),
+			}
+		}
+		Ok(self)
+	}
+	/// Include the offer description in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_offer_description(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderDerivedSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_offer_description();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Include the offer issuer in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_offer_issuer(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderDerivedSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_offer_issuer();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Include the invoice amount in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_invoice_amount(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderDerivedSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_invoice_amount();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Include the invoice creation timestamp in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_invoice_created_at(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderDerivedSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_invoice_created_at();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Attach a `proof_note` to this proof. The note is scoped to the proof and
+	/// is committed to by the `proof_signature` alongside the invoice's merkle
+	/// root. It is independent of any [`InvoiceRequest::payer_note`] set during
+	/// the payment flow.
+	///
+	/// [`InvoiceRequest::payer_note`]: crate::offers::invoice_request::InvoiceRequest::payer_note
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_proof_note(self: std::sync::Arc<Self>, note: String) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderDerivedSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderDerivedSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.with_proof_note(note);
+			*this_guard = Some(ret);
+		}
+		self
+	}
+}
+
+/// Builds a [`PayerProof`] from a paid invoice and its preimage.
+///
+/// By default, only the required fields are included ([`payer_signing_pubkey`],
+/// [`payment_hash`], [`issuer_signing_pubkey`]). Additional fields can be included for
+/// selective disclosure using the `include_*` methods.
+///
+/// [`payer_signing_pubkey`]: PayerProof::payer_signing_pubkey
+/// [`payment_hash`]: PayerProof::payment_hash
+/// [`issuer_signing_pubkey`]: PayerProof::issuer_signing_pubkey
+///
+/// (This is the native `PayerProofBuilder<ExplicitSigningPubkey>`: each instantiation of the generic
+/// `PayerProofBuilder` in use is mapped as an object of its own.)
+#[derive(uniffi::Object)]
+pub struct PayerProofBuilderExplicitSigningPubkey {
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::offers::payer_proof::PayerProofBuilder<lightning::offers::invoice::ExplicitSigningPubkey>>>,
+}
+#[uniffi::export]
+impl PayerProofBuilderExplicitSigningPubkey {
+	/// Builds an [`UnsignedPayerProof`] that can be signed with [`UnsignedPayerProof::sign`].
+	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::UnsignedPayerProof>, crate::lightning::offers::payer_proof::PayerProofError> {
+		let mut this = self.inner.write().unwrap().take().expect("PayerProofBuilderExplicitSigningPubkey was consumed by an earlier call and can no longer be used");
+		let mut ret = this.build();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::payer_proof::UnsignedPayerProof { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::payer_proof::PayerProofError::from_native(&e)),
+		}
+	}
+	/// Include a specific TLV type in the proof.
+	///
+	/// Returns an error if the type is not allowed: `PAYER_METADATA_TYPE`, TLVs in
+	/// `SIGNATURE_TYPES`, or TLVs in `PAYER_PROOF_DATA_TYPES`.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails the native object has been consumed, and this object can
+	/// no longer be used.)
+	pub fn include_type(self: std::sync::Arc<Self>, tlv_type: u64) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey>, crate::lightning::offers::payer_proof::PayerProofError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderExplicitSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_type(tlv_type);
+			match ret {
+				Ok(res) => { *this_guard = Some(res); },
+				Err(e) => return Err(crate::lightning::offers::payer_proof::PayerProofError::from_native(&e)),
+			}
+		}
+		Ok(self)
+	}
+	/// Include the offer description in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_offer_description(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderExplicitSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_offer_description();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Include the offer issuer in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_offer_issuer(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderExplicitSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_offer_issuer();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Include the invoice amount in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_invoice_amount(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderExplicitSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_invoice_amount();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Include the invoice creation timestamp in the proof.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn include_invoice_created_at(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderExplicitSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.include_invoice_created_at();
+			*this_guard = Some(ret);
+		}
+		self
+	}
+	/// Attach a `proof_note` to this proof. The note is scoped to the proof and
+	/// is committed to by the `proof_signature` alongside the invoice's merkle
+	/// root. It is independent of any [`InvoiceRequest::payer_note`] set during
+	/// the payment flow.
+	///
+	/// [`InvoiceRequest::payer_note`]: crate::offers::invoice_request::InvoiceRequest::payer_note
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_proof_note(self: std::sync::Arc<Self>, note: String) -> std::sync::Arc<crate::lightning::offers::payer_proof::PayerProofBuilderExplicitSigningPubkey> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("PayerProofBuilderExplicitSigningPubkey was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.with_proof_note(note);
+			*this_guard = Some(ret);
+		}
+		self
+	}
 }
 
 /// An unsigned [`PayerProof`] ready for signing.
@@ -304,6 +618,13 @@ impl UnsignedPayerProof {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::payer_proof::PayerProof { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::lightning::offers::merkle::SignError::from_native(&e)),
 		}
+	}
+	/// The `TaggedHash` which this UnsignedPayerProof can be borrowed as (the native type's
+	/// `AsRef<TaggedHash>` implementation), returned as a copy.
+	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::offers::payer_proof::UnsignedPayerProof as core::convert::AsRef<lightning::offers::merkle::TaggedHash>>::as_ref(&*this_guard);
+		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 }
 

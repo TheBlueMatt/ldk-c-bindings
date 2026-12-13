@@ -426,6 +426,13 @@ impl Offer {
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
+	/// The `[u8]` which this Offer can be borrowed as (the native type's
+	/// `AsRef<[u8]>` implementation), returned as a copy.
+	pub fn as_bytes(&self) -> Vec<u8> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::offers::offer::Offer as core::convert::AsRef<[u8]>>::as_ref(&*this_guard);
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
 }
 
 /// The minimum amount required for an item in an [`Offer`], denominated in either bitcoin or

@@ -511,10 +511,17 @@ impl RecipientOnionFields {
 	/// Creates a new [`RecipientOnionFields`] from an existing one, adding validated custom TLVs.
 	///
 	/// See [`Self::custom_tlvs`] for more info.
-	pub fn with_custom_tlvs(&self, custom_tlvs: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs>) -> std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.with_custom_tlvs({ let inner_lock = custom_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: std::sync::RwLock::new(ret) })
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_custom_tlvs(self: std::sync::Arc<Self>, custom_tlvs: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs>) -> std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientOnionFields> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_custom_tlvs({ let inner_lock = custom_tlvs.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+			*this_guard = ret;
+		}
+		self
 	}
 	/// Gets the custom TLVs that will be sent or have been received.
 	///

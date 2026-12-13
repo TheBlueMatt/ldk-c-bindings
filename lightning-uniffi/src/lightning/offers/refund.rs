@@ -229,4 +229,11 @@ impl Refund {
 		let mut ret = this_lock.payer_note();
 		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
+	/// The `[u8]` which this Refund can be borrowed as (the native type's
+	/// `AsRef<[u8]>` implementation), returned as a copy.
+	pub fn as_bytes(&self) -> Vec<u8> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::offers::refund::Refund as core::convert::AsRef<[u8]>>::as_ref(&*this_guard);
+		ret.iter().map(|inner_val| *inner_val).collect()
+	}
 }

@@ -242,6 +242,13 @@ impl UnsignedInvoiceRequest {
 		let mut ret = this_lock.offer_from_hrn();
 		ret.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The `TaggedHash` which this UnsignedInvoiceRequest can be borrowed as (the native type's
+	/// `AsRef<TaggedHash>` implementation), returned as a copy.
+	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::offers::invoice_request::UnsignedInvoiceRequest as core::convert::AsRef<lightning::offers::merkle::TaggedHash>>::as_ref(&*this_guard);
+		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
 }
 
 /// A function for signing an [`UnsignedInvoiceRequest`].

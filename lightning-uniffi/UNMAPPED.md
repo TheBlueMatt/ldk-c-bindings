@@ -1,11 +1,14 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (45 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (41 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
-Not listed: API which LDK itself marks as not exported to bindings, and trait implementations.
+Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
+than `AsRef` implementations, which map as accessor methods, where one could not be mapped).
 Lifetime-bound builders do not appear as types of their own where their methods are folded into
 the methods returning them (only those of their methods which could not be are listed).
+The methods of generic structs which are mapped as one object per concrete instantiation are listed
+under those objects' names (the struct's name followed by those of the type arguments).
 
 ## `lightning::blinded_path::payment`
 
@@ -31,23 +34,15 @@ the methods returning them (only those of their methods which could not be are l
 - `FundingTemplate::rbf_prior_contribution`: is `async` (or `unsafe`, `extern` or variadic)
 - `FundingTemplate::splice_in`: is `async` (or `unsafe`, `extern` or variadic)
 
-## `lightning::offers::flow`
-
-- `OffersMessageFlow::with_async_payments_offers_cache`: consumes `self`, which cannot be taken out of its wrapper
-
 ## `lightning::offers::merkle`
 
+- `TaggedHash as AsRef<TaggedHash>`: the impl is reflexive: the accessor would return a copy of the object itself
 - `sign_message`: its generic parameters `F, T` cannot be resolved
 
 ## `lightning::offers::offer`
 
+- `CurrencyCode as AsRef<[u8]>`: its accessor would be named `as_bytes`, which another method of the object is already named
 - `OfferWithExplicitMetadataBuilder`: it borrows from another object through its field `secp_ctx: Option<&'a Secp256k1<secp256k1::All>>`, which is neither a plain reference nor a lock guard
-
-## `lightning::offers::payer_proof`
-
-- `PaidBolt12Invoice::prove_payer`: return type `Result<PayerProofBuilder<ExplicitSigningPubkey>, PayerProofError>` has no mapping
-- `PaidBolt12Invoice::prove_payer_derived`: return type `Result<PayerProofBuilder<DerivedSigningPubkey>, PayerProofError>` has no mapping
-- `PayerProofBuilder`: its generic parameters cannot all be resolved to mapped types
 
 ## `lightning::onion_message::messenger`
 
@@ -67,10 +62,8 @@ the methods returning them (only those of their methods which could not be are l
 ## `lightning::routing::scoring`
 
 - `CombinedScorer::local_only_scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
-- `CombinedScorer::merge`: takes `&mut self` on an object which is only held behind an `Arc`
 - `CombinedScorer::new`: argument `local_scorer: ProbabilisticScorer<G, L>` has no mapping
 - `CombinedScorer::scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
-- `CombinedScorer::set_scores`: takes `&mut self` on an object which is only held behind an `Arc`
 - `LockableScore`: it is generic, or another type of the same name is already mapped
 - `MultiThreadedLockableScore`: its generic parameters cannot all be resolved to mapped types
 - `MultiThreadedScoreLockRead`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover

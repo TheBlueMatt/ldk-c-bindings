@@ -459,7 +459,7 @@ impl FundingBuilder {
 	pub fn with_coin_selection_source_sync(&self, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.with_coin_selection_source_sync(crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter { inner: wallet });
-		std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(ret) })
+		std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Adds a manually selected input to the request.
 	///
@@ -475,13 +475,20 @@ impl FundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 	/// coin-selected value request.
-	pub fn add_input(&self, input: std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.add_input({ let inner_lock = input.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn add_input(self: std::sync::Arc<Self>, input: std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.add_input({ let inner_lock = input.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(e) => return Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+			}
 		}
+		Ok(self)
 	}
 	/// Adds manually selected inputs to the request.
 	///
@@ -497,54 +504,89 @@ impl FundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 	/// coin-selected value request.
-	pub fn add_inputs(&self, inputs: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.add_inputs(inputs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn add_inputs(self: std::sync::Arc<Self>, inputs: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.add_inputs(inputs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(e) => return Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+			}
 		}
+		Ok(self)
 	}
 	/// Removes all manually selected inputs whose outpoint matches `outpoint`.
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 	/// coin-selected value request.
-	pub fn remove_input(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.remove_input(&outpoint);
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn remove_input(self: std::sync::Arc<Self>, outpoint: bitcoin::transaction::OutPoint) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.remove_input(&outpoint);
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(e) => return Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+			}
 		}
+		Ok(self)
 	}
 	/// Adds a withdrawal output to the request.
 	///
 	/// `output` is appended to the current set of explicit outputs. If the builder was seeded from
 	/// a prior contribution, this adds an additional withdrawal on top of the prior outputs. This
 	/// does not affect any change output derived when the contribution is built.
-	pub fn add_output(&self, output: bitcoin::transaction::TxOut) -> std::sync::Arc<crate::lightning::ln::funding::FundingBuilder> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.add_output(output);
-		std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(ret) })
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn add_output(self: std::sync::Arc<Self>, output: bitcoin::transaction::TxOut) -> std::sync::Arc<crate::lightning::ln::funding::FundingBuilder> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.add_output(output);
+			*this_guard = ret;
+		}
+		self
 	}
 	/// Adds withdrawal outputs to the request.
 	///
 	/// `outputs` are appended to the current set of explicit outputs. If the builder was seeded
 	/// from a prior contribution, this adds additional withdrawals on top of the prior outputs.
 	/// This does not affect any change output derived when the contribution is built.
-	pub fn add_outputs(&self, outputs: Vec<bitcoin::transaction::TxOut>) -> std::sync::Arc<crate::lightning::ln::funding::FundingBuilder> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.add_outputs(outputs.into_iter().map(|inner_arg| inner_arg).collect());
-		std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(ret) })
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn add_outputs(self: std::sync::Arc<Self>, outputs: Vec<bitcoin::transaction::TxOut>) -> std::sync::Arc<crate::lightning::ln::funding::FundingBuilder> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.add_outputs(outputs.into_iter().map(|inner_arg| inner_arg).collect());
+			*this_guard = ret;
+		}
+		self
 	}
 	/// Removes all explicit withdrawal outputs whose script pubkey matches `script_pubkey`.
 	///
 	/// This only affects outputs returned by [`FundingContribution::outputs`]; it never removes the
 	/// change output returned by [`FundingContribution::change_output`].
-	pub fn remove_outputs(&self, script_pubkey: bitcoin::script::ScriptBuf) -> std::sync::Arc<crate::lightning::ln::funding::FundingBuilder> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.remove_outputs(&script_pubkey);
-		std::sync::Arc::new(crate::lightning::ln::funding::FundingBuilder { inner: std::sync::RwLock::new(ret) })
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn remove_outputs(self: std::sync::Arc<Self>, script_pubkey: bitcoin::script::ScriptBuf) -> std::sync::Arc<crate::lightning::ln::funding::FundingBuilder> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.remove_outputs(&script_pubkey);
+			*this_guard = ret;
+		}
+		self
 	}
 	/// Builds a [`FundingContribution`] without coin selection.
 	///
@@ -573,7 +615,7 @@ impl FundingBuilder {
 #[derive(uniffi::Object)]
 pub struct SyncFundingBuilder {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::ln::funding::SyncFundingBuilder<crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter>>,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::funding::SyncFundingBuilder<crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter>>,
 }
 #[uniffi::export]
 impl SyncFundingBuilder {
@@ -582,29 +624,50 @@ impl SyncFundingBuilder {
 	/// `output` is appended to the current set of explicit outputs. If the builder was seeded from
 	/// a prior contribution, this adds an additional withdrawal on top of the prior outputs. This
 	/// does not affect any change output derived when the contribution is built.
-	pub fn add_output(&self, output: bitcoin::transaction::TxOut) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
-		let mut this = Clone::clone(&*self.inner);
-		let mut ret = this.add_output(output);
-		std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(ret) })
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn add_output(self: std::sync::Arc<Self>, output: bitcoin::transaction::TxOut) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.add_output(output);
+			*this_guard = ret;
+		}
+		self
 	}
 	/// Adds withdrawal outputs to the request.
 	///
 	/// `outputs` are appended to the current set of explicit outputs. If the builder was seeded
 	/// from a prior contribution, this adds additional withdrawals on top of the prior outputs.
 	/// This does not affect any change output derived when the contribution is built.
-	pub fn add_outputs(&self, outputs: Vec<bitcoin::transaction::TxOut>) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
-		let mut this = Clone::clone(&*self.inner);
-		let mut ret = this.add_outputs(outputs.into_iter().map(|inner_arg| inner_arg).collect());
-		std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(ret) })
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn add_outputs(self: std::sync::Arc<Self>, outputs: Vec<bitcoin::transaction::TxOut>) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.add_outputs(outputs.into_iter().map(|inner_arg| inner_arg).collect());
+			*this_guard = ret;
+		}
+		self
 	}
 	/// Removes all explicit withdrawal outputs whose script pubkey matches `script_pubkey`.
 	///
 	/// This only affects outputs returned by [`FundingContribution::outputs`]; it never removes the
 	/// change output returned by [`FundingContribution::change_output`].
-	pub fn remove_outputs(&self, script_pubkey: bitcoin::script::ScriptBuf) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
-		let mut this = Clone::clone(&*self.inner);
-		let mut ret = this.remove_outputs(&script_pubkey);
-		std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(ret) })
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn remove_outputs(self: std::sync::Arc<Self>, script_pubkey: bitcoin::script::ScriptBuf) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.remove_outputs(&script_pubkey);
+			*this_guard = ret;
+		}
+		self
 	}
 	/// Increases the requested amount to add to the channel.
 	///
@@ -615,13 +678,20 @@ impl SyncFundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
 	/// selected inputs.
-	pub fn add_value(&self, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
-		let mut this = Clone::clone(&*self.inner);
-		let mut ret = this.add_value(value);
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(res) })),
-			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn add_value(self: std::sync::Arc<Self>, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.add_value(value);
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(e) => return Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+			}
 		}
+		Ok(self)
 	}
 	/// Decreases the requested amount to add to the channel.
 	///
@@ -633,13 +703,20 @@ impl SyncFundingBuilder {
 	///
 	/// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
 	/// selected inputs.
-	pub fn remove_value(&self, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
-		let mut this = Clone::clone(&*self.inner);
-		let mut ret = this.remove_value(value);
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::Arc::new(res) })),
-			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn remove_value(self: std::sync::Arc<Self>, value: crate::custom_types::SatAmount) -> Result<std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder>, crate::lightning::ln::funding::FundingContributionError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.remove_value(value);
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(e) => return Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
+			}
 		}
+		Ok(self)
 	}
 	/// Builds a [`FundingContribution`], using the attached synchronous wallet only when needed.
 	///
@@ -647,7 +724,7 @@ impl SyncFundingBuilder {
 	/// a pure splice-out directly, or by using only manually selected inputs, the attached wallet is
 	/// ignored.
 	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
-		let mut this = Clone::clone(&*self.inner);
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),

@@ -385,6 +385,13 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.amount_msats();
 		ret
 	}
+	/// The `TaggedHash` which this UnsignedBolt12Invoice can be borrowed as (the native type's
+	/// `AsRef<TaggedHash>` implementation), returned as a copy.
+	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::offers::invoice::UnsignedBolt12Invoice as core::convert::AsRef<lightning::offers::merkle::TaggedHash>>::as_ref(&*this_guard);
+		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
 }
 
 /// A function for signing an [`UnsignedBolt12Invoice`].

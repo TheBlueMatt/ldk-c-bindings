@@ -16,8 +16,9 @@
 /// for finding message paths when initiating and retrying onion messages.
 #[derive(uniffi::Object)]
 pub struct OffersMessageFlow {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>,
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>>,
 }
 #[uniffi::export]
 impl OffersMessageFlow {
@@ -25,7 +26,28 @@ impl OffersMessageFlow {
 	#[uniffi::constructor]
 	pub fn new(chain_hash: bitcoin::constants::ChainHash, best_block: std::sync::Arc<crate::lightning::chain::BlockLocator>, our_network_pubkey: bitcoin::secp256k1::PublicKey, current_timestamp: u32, inbound_payment_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, receive_auth_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, message_router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
 		let mut ret = <lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::new(chain_hash, { let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, our_network_pubkey, current_timestamp, { let inner_lock = inbound_payment_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = receive_auth_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&**bitcoin::secp256k1::global::SECP256K1), crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: message_router }, crate::lightning::util::logger::LoggerAdapter { inner: logger });
-		Self { inner: std::sync::Arc::new(ret) }
+		Self { inner: std::sync::RwLock::new(Some(ret)) }
+	}
+	/// If we are an async recipient, on startup we'll interactively build offers and static invoices
+	/// with an always-online node that will serve static invoices on our behalf. Once the offer is
+	/// built and the static invoice is confirmed as persisted by the server, the underlying
+	/// [`AsyncReceiveOfferCache`] should be persisted using
+	/// [`Self::writeable_async_receive_offer_cache`] so we remember the offers we've built.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_async_payments_offers_cache(self: std::sync::Arc<Self>, async_receive_offer_cache: std::sync::Arc<crate::lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>) -> std::sync::Arc<crate::lightning::offers::flow::OffersMessageFlow> {
+		let moved_async_receive_offer_cache: lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache = async_receive_offer_cache.inner.write().unwrap().take().expect("AsyncReceiveOfferCache was consumed by an earlier call and can no longer be used");
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = match this_guard.take() {
+				Some(this) => this,
+				None => { drop(this_guard); panic!("OffersMessageFlow was consumed by an earlier call and can no longer be used") },
+			};
+			let mut ret = this.with_async_payments_offers_cache(moved_async_receive_offer_cache);
+			*this_guard = Some(ret);
+		}
+		self
 	}
 	/// Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build
 	/// [`Offer`]s with a static invoice server, so the server can serve [`StaticInvoice`]s to payers
@@ -37,7 +59,9 @@ impl OffersMessageFlow {
 	/// This method only needs to be called once when the server first takes on the recipient as a
 	/// client, or when the paths change, e.g. if the paths are set to expire at a particular time.
 	pub fn set_paths_to_static_invoice_server(&self, paths_to_static_invoice_server: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::UnitError> {
-		let mut ret = self.inner.set_paths_to_static_invoice_server(paths_to_static_invoice_server.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.set_paths_to_static_invoice_server(paths_to_static_invoice_server.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -51,7 +75,9 @@ impl OffersMessageFlow {
 	/// Must be called whenever a new chain tip becomes available. May be skipped
 	/// for intermediary blocks.
 	pub fn best_block_updated(&self, header: bitcoin::block::Header, height: u32) {
-		let mut ret = self.inner.best_block_updated(&header, height);
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.best_block_updated(&header, height);
 		ret
 	}
 	/// [`BlindedMessagePath`]s for an async recipient to communicate with this node and interactively
@@ -64,7 +90,9 @@ impl OffersMessageFlow {
 	///
 	/// Errors if blinded path creation fails or the provided `recipient_id` is larger than 1KiB.
 	pub fn blinded_paths_for_async_recipient(&self, recipient_id: Vec<u8>, relative_expiry: Option<std::time::Duration>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, crate::UnitError> {
-		let mut ret = self.inner.blinded_paths_for_async_recipient(recipient_id, relative_expiry.map(|inner_arg| inner_arg), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.blinded_paths_for_async_recipient(recipient_id, relative_expiry.map(|inner_arg| inner_arg), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(inner_ret) })).collect()),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -82,7 +110,9 @@ impl OffersMessageFlow {
 	/// - Both [`OffersContext`] and [`InvoiceRequest`] metadata are absent or invalid.
 	/// - The verification process (via recipient context data or metadata) fails.
 	pub fn verify_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<crate::lightning::offers::flow::InvreqResponseInstructions, crate::UnitError> {
-		let mut ret = self.inner.verify_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.map(|inner_arg| inner_arg.into_native()));
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.verify_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.map(|inner_arg| inner_arg.into_native()));
 		match ret {
 			Ok(res) => Ok(crate::lightning::offers::flow::InvreqResponseInstructions::from_native(&res)),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -100,7 +130,9 @@ impl OffersMessageFlow {
 	///
 	/// Verification also fails if the invoice is for a chain other than the one we operate on.
 	pub fn verify_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<lightning::ln::channelmanager::PaymentId, crate::UnitError> {
-		let mut ret = self.inner.verify_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.verify_bolt12_invoice(&*invoice.inner.read().unwrap(), context.map(|inner_arg| inner_arg.into_native()).as_ref());
 		match ret {
 			Ok(res) => Ok(res),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -116,7 +148,9 @@ impl OffersMessageFlow {
 	/// Returns `Err(())` if:
 	/// - The inbound payment context has expired.
 	pub fn verify_inbound_async_payment_context(&self, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Result<(), crate::UnitError> {
-		let mut ret = self.inner.verify_inbound_async_payment_context(context.into_native());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.verify_inbound_async_payment_context(context.into_native());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -142,7 +176,9 @@ impl OffersMessageFlow {
 	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
 	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 	pub fn enqueue_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, payment_id: lightning::ln::channelmanager::PaymentId, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.enqueue_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_id, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.enqueue_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_id, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -160,7 +196,9 @@ impl OffersMessageFlow {
 	/// [`InvoiceError`]: crate::offers::invoice_error::InvoiceError
 	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 	pub fn enqueue_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, refund: std::sync::Arc<crate::lightning::offers::refund::Refund>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.enqueue_invoice({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*refund.inner.read().unwrap(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.enqueue_invoice({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*refund.inner.read().unwrap(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -170,7 +208,9 @@ impl OffersMessageFlow {
 	/// [`InvoiceRequest`] that we as a static invoice server received on behalf of an often-offline
 	/// recipient.
 	pub fn enqueue_static_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.enqueue_static_invoice({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.enqueue_static_invoice({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -186,7 +226,9 @@ impl OffersMessageFlow {
 	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
 	/// [`Responder`]: crate::onion_message::messenger::Responder
 	pub fn enqueue_invoice_request_to_forward(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, destination: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>, reply_path: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) {
-		let mut ret = self.inner.enqueue_invoice_request_to_forward({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = destination.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = reply_path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.enqueue_invoice_request_to_forward({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = destination.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = reply_path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}
 	/// Enqueues `held_htlc_available` onion messages to be sent to the payee via the reply paths
@@ -195,7 +237,9 @@ impl OffersMessageFlow {
 	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
 	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 	pub fn enqueue_held_htlc_available(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, reply_path_params: crate::lightning::offers::flow::HeldHtlcReplyPath) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.enqueue_held_htlc_available(&*invoice.inner.read().unwrap(), reply_path_params.into_native());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.enqueue_held_htlc_available(&*invoice.inner.read().unwrap(), reply_path_params.into_native());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -208,17 +252,23 @@ impl OffersMessageFlow {
 	///
 	/// [`ReleaseHeldHtlc`]: crate::onion_message::async_payments::ReleaseHeldHtlc
 	pub fn path_for_release_held_htlc(&self, intercept_id: lightning::ln::channelmanager::InterceptId, prev_outbound_scid_alias: u64, htlc_id: u64, entropy: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath> {
-		let mut ret = self.inner.path_for_release_held_htlc(intercept_id, prev_outbound_scid_alias, htlc_id, crate::lightning::sign::EntropySourceAdapter { inner: entropy });
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.path_for_release_held_htlc(intercept_id, prev_outbound_scid_alias, htlc_id, crate::lightning::sign::EntropySourceAdapter { inner: entropy });
 		std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Gets the enqueued [`OffersMessage`] with their corresponding [`MessageSendInstructions`].
 	pub fn release_pending_offers_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions> {
-		let mut ret = self.inner.release_pending_offers_messages();
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.release_pending_offers_messages();
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOffersMessageMessageSendInstructions { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 	}
 	/// Gets the enqueued [`AsyncPaymentsMessage`] with their corresponding [`MessageSendInstructions`].
 	pub fn release_pending_async_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions> {
-		let mut ret = self.inner.release_pending_async_messages();
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.release_pending_async_messages();
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions { a: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 	}
 	/// Retrieve an [`Offer`] for receiving async payments as an often-offline recipient. Will only
@@ -228,7 +278,9 @@ impl OffersMessageFlow {
 	/// Returns the requested offer as well as a bool indicating whether the cache needs to be
 	/// persisted using [`Self::writeable_async_receive_offer_cache`].
 	pub fn get_async_receive_offer(&self) -> Result<crate::tuples::TupleOfferBool, crate::UnitError> {
-		let mut ret = self.inner.get_async_receive_offer();
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.get_async_receive_offer();
 		match ret {
 			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleOfferBool { a: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -246,7 +298,9 @@ impl OffersMessageFlow {
 	///
 	/// Errors if we failed to create blinded reply paths when sending an [`OfferPathsRequest`] message.
 	pub fn check_refresh_async_receive_offer_cache(&self, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>, timer_tick_occurred: bool) -> Result<(), crate::UnitError> {
-		let mut ret = self.inner.check_refresh_async_receive_offer_cache(peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), crate::lightning::routing::router::RouterAdapter { inner: router }, timer_tick_occurred);
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.check_refresh_async_receive_offer_cache(peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), crate::lightning::routing::router::RouterAdapter { inner: router }, timer_tick_occurred);
 		match ret {
 			Ok(res) => Ok(()),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -256,7 +310,9 @@ impl OffersMessageFlow {
 	/// wants us (the static invoice server) to serve [`StaticInvoice`]s to payers on their behalf.
 	/// Sends out [`OfferPaths`] onion messages in response.
 	pub fn handle_offer_paths_request(&self, request: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPathsRequest>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Option<crate::tuples::TupleOfferPathsMessageContext> {
-		let mut ret = self.inner.handle_offer_paths_request(&*request.inner.read().unwrap(), context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.handle_offer_paths_request(&*request.inner.read().unwrap(), context.into_native(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOfferPathsMessageContext { a: std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(orig_a) }), b: crate::lightning::blinded_path::message::MessageContext::from_native(&orig_b), } })
 	}
 	/// Handles an incoming [`OfferPaths`] message from the static invoice server, sending out
@@ -266,7 +322,9 @@ impl OffersMessageFlow {
 	/// Returns `None` if we have enough offers cached already, verification of `message` fails, or we
 	/// fail to create blinded paths.
 	pub fn handle_offer_paths(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, entropy: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, router: std::sync::Arc<dyn crate::lightning::routing::router::Router>) -> Option<crate::tuples::TupleServeStaticInvoiceMessageContext> {
-		let mut ret = self.inner.handle_offer_paths({ let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) }, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), crate::lightning::sign::EntropySourceAdapter { inner: entropy }, crate::lightning::routing::router::RouterAdapter { inner: router });
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.handle_offer_paths({ let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) }, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), crate::lightning::sign::EntropySourceAdapter { inner: entropy }, crate::lightning::routing::router::RouterAdapter { inner: router });
 		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleServeStaticInvoiceMessageContext { a: std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(orig_a) }), b: crate::lightning::blinded_path::message::MessageContext::from_native(&orig_b), } })
 	}
 	/// Verifies an incoming [`ServeStaticInvoice`] onion message from an often-offline recipient who
@@ -281,7 +339,9 @@ impl OffersMessageFlow {
 	///
 	/// [`ServeStaticInvoice::invoice`]: crate::onion_message::async_payments::ServeStaticInvoice::invoice
 	pub fn verify_serve_static_invoice_message(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> Result<crate::tuples::TupleBytesU16, crate::UnitError> {
-		let mut ret = self.inner.verify_serve_static_invoice_message(&*message.inner.read().unwrap(), context.into_native());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.verify_serve_static_invoice_message(&*message.inner.read().unwrap(), context.into_native());
 		match ret {
 			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBytesU16 { a: orig_a, b: orig_b, } }),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -292,7 +352,9 @@ impl OffersMessageFlow {
 	/// a [`StaticInvoice`] to confirm to the recipient that their corresponding [`Offer`] is ready to
 	/// receive async payments.
 	pub fn static_invoice_persisted(&self, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) {
-		let mut ret = self.inner.static_invoice_persisted({ let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.static_invoice_persisted({ let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}
 	/// Handles an incoming [`StaticInvoicePersisted`] onion message from the static invoice server.
@@ -301,12 +363,16 @@ impl OffersMessageFlow {
 	///
 	/// [`StaticInvoicePersisted`]: crate::onion_message::async_payments::StaticInvoicePersisted
 	pub fn handle_static_invoice_persisted(&self, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) -> bool {
-		let mut ret = self.inner.handle_static_invoice_persisted(context.into_native());
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.handle_static_invoice_persisted(context.into_native());
 		ret
 	}
 	/// Get the encoded [`AsyncReceiveOfferCache`] for persistence.
 	pub fn writeable_async_receive_offer_cache(&self) -> Vec<u8> {
-		let mut ret = self.inner.writeable_async_receive_offer_cache();
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("OffersMessageFlow was consumed by an earlier call and can no longer be used");
+		let mut ret = this_lock.writeable_async_receive_offer_cache();
 		ret
 	}
 }
