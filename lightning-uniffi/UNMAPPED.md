@@ -1,6 +1,6 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (47 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (37 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
@@ -9,6 +9,8 @@ Lifetime-bound builders do not appear as types of their own where their methods 
 the methods returning them (only those of their methods which could not be are listed).
 The methods of generic structs which are mapped as one object per concrete instantiation are listed
 under those objects' names (the struct's name followed by those of the type arguments).
+`MultiThreadedLockableScore`'s lock is internal as well: its object fills every parameter bounded by `LockableScore`/`WriteableScore`, and its guards (`MultiThreadedScoreLockRead`/`MultiThreadedScoreLockWrite`) are
+taken and released within each call.
 
 ## `lightning::blinded_path::payment`
 
@@ -51,26 +53,16 @@ under those objects' names (the struct's name followed by those of the type argu
 ## `lightning::routing::router`
 
 - `BlindedPathCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
-- `CandidateRouteHop`: it borrows from other objects (it has lifetime parameters), and its variants' fields cannot all be mirrored
 - `FirstHopCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `OneHopBlindedPathCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `PrivateHopCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `PublicHopCandidate`: it borrows from another object through its field `info: DirectedChannelInfo<'a>`, which is neither a plain reference nor a lock guard
 - `ScorerAccountingForInFlightHtlcs`: it borrows from another object, and has no `&self` methods for a view of it to offer
-- `find_route`: its generic parameters `L: Logger, GL: Logger, S: ScoreLookUp` cannot be resolved
 
 ## `lightning::routing::scoring`
 
 - `CombinedScorer::local_only_scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
-- `CombinedScorer::new`: argument `local_scorer: ProbabilisticScorer<G, L>` has no mapping
 - `CombinedScorer::scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
-- `LockableScore`: it is generic, or another type of the same name is already mapped
-- `MultiThreadedLockableScore`: its generic parameters cannot all be resolved to mapped types
-- `MultiThreadedScoreLockRead`: it borrows from another object, and has no `&self` methods for a view of it to offer
-- `MultiThreadedScoreLockWrite`: it borrows from another object, and has no `&self` methods for a view of it to offer
-- `Score`: its method `channel_penalty_msat` cannot be mapped: `fn channel_penalty_msat (&self, candidate: &CandidateRouteHop, usage: ChannelUsage, score_params: &ProbabilisticScoringFeeParameters) -> u64`
-- `ScoreLookUp`: its method `channel_penalty_msat` cannot be mapped: `fn channel_penalty_msat (&self, candidate: &CandidateRouteHop, usage: ChannelUsage, score_params: &ProbabilisticScoringFeeParameters) -> u64`
-- `WriteableScore`: it is generic, or another type of the same name is already mapped
 
 ## `lightning::util::persist`
 

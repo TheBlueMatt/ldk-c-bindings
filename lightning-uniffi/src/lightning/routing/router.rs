@@ -19,14 +19,14 @@
 #[derive(uniffi::Object)]
 pub struct DefaultRouter {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::routing::router::DefaultRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>>>>,
+	pub(crate) inner: std::sync::Arc<lightning::routing::router::DefaultRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>>>,
 }
 #[uniffi::export]
 impl DefaultRouter {
 	/// Creates a new router.
 	#[uniffi::constructor]
-	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, scorer: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScorer>, score_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> Self {
-		let mut ret = <lightning::routing::router::DefaultRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>>>>::new(std::sync::Arc::clone(&network_graph.inner), crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, std::sync::Arc::clone(&scorer.inner), { let inner_lock = score_params.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, scorer: std::sync::Arc<crate::lightning::routing::scoring::MultiThreadedLockableScore>, score_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> Self {
+		let mut ret = <lightning::routing::router::DefaultRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::EntropySourceAdapter, std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>>>::new(std::sync::Arc::clone(&network_graph.inner), crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, std::sync::Arc::clone(&scorer.inner), { let inner_lock = score_params.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 }
@@ -1337,6 +1337,97 @@ impl Payee {
 				final_cltv_expiry_delta: final_cltv_expiry_delta,
 			},
 		}
+	}
+}
+
+/// A wrapper around the various hop representations.
+///
+/// Can be used to examine the properties of a hop,
+/// potentially to decide whether to include it in a route.
+///
+/// The native CandidateRouteHop borrows from values which only live for the duration of the call it is
+/// passed in, so implementations receive this copy of what its accessors return instead (taken
+/// when the call is made). It is never passed the other way.
+#[derive(uniffi::Record)]
+pub struct CandidateRouteHop {
+	/// Returns the globally unique short channel ID for this hop, if one is known.
+	///
+	/// This only returns `Some` if the channel is public (either our own, or one we've learned
+	/// from the public network graph), and thus the short channel ID we have for this channel is
+	/// globally unique and identifies this channel in a global namespace.
+	pub globally_unique_short_channel_id: Option<u64>,
+	/// Returns the required difference in HTLC CLTV expiry between the [`Self::source`] and the
+	/// next-hop for an HTLC taking this hop.
+	///
+	/// This is the time that the node(s) in this hop have to claim the HTLC on-chain if the
+	/// next-hop goes on chain with a payment preimage.
+	pub cltv_expiry_delta: u32,
+	/// Returns the minimum amount that can be sent over this hop, in millisatoshis.
+	pub htlc_minimum_msat: u64,
+	/// Returns the fees that must be paid to route an HTLC over this channel.
+	pub fees: std::sync::Arc<crate::lightning_types::routing::RoutingFees>,
+	/// Returns the source node id of current hop.
+	///
+	/// Source node id refers to the node forwarding the HTLC through this hop.
+	///
+	/// For [`Self::FirstHop`] we return payer's node id.
+	pub source: std::sync::Arc<crate::lightning::routing::gossip::NodeId>,
+	/// Returns the target node id of this hop, if known.
+	///
+	/// Target node id refers to the node receiving the HTLC after this hop.
+	///
+	/// For [`Self::Blinded`] we return `None` because the ultimate destination after the blinded
+	/// path is unknown.
+	///
+	/// For [`Self::OneHopBlinded`] we return `None` because the target is the same as the source,
+	/// and such a return value would be somewhat nonsensical.
+	pub target: Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>>,
+}
+impl CandidateRouteHop {
+	/// Copies what the native value's accessors return
+	pub(crate) fn from_native(native: &lightning::routing::router::CandidateRouteHop) -> Self {
+		Self {
+			globally_unique_short_channel_id: { let mut ret = native.globally_unique_short_channel_id(); ret.map(|inner_ret| inner_ret) },
+			cltv_expiry_delta: { let mut ret = native.cltv_expiry_delta(); ret },
+			htlc_minimum_msat: { let mut ret = native.htlc_minimum_msat(); ret },
+			fees: { let mut ret = native.fees(); std::sync::Arc::new(crate::lightning_types::routing::RoutingFees { inner: std::sync::RwLock::new(ret) }) },
+			source: { let mut ret = native.source(); std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(ret) }) },
+			target: { let mut ret = native.target(); ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(inner_ret) })) },
+		}
+	}
+}
+
+/// Finds a route from us (payer) to the given target node (payee).
+///
+/// If the payee provided features in their invoice, they should be provided via the `payee` field
+/// in the given [`RouteParameters::payment_params`].
+/// Without this, MPP will only be used if the payee's features are available in the network graph.
+///
+/// Private routing paths between a public node and the target may be included in the `payee` field
+/// of [`RouteParameters::payment_params`].
+///
+/// If some channels aren't announced, it may be useful to fill in `first_hops` with the results
+/// from [`ChannelManager::list_usable_channels`]. If it is filled in, the view of these channels
+/// from `network_graph` will be ignored, and only those in `first_hops` will be used.
+///
+/// The fees on channels from us to the next hop are ignored as they are assumed to all be equal.
+/// However, the enabled/disabled bit on such channels as well as the `htlc_minimum_msat` /
+/// `htlc_maximum_msat` *are* checked as they may change based on the receiving node.
+///
+/// # Panics
+///
+/// Panics if first_hops contains channels without `short_channel_id`s;
+/// [`ChannelManager::list_usable_channels`] will never include such channels.
+///
+/// [`ChannelManager::list_usable_channels`]: crate::ln::channelmanager::ChannelManager::list_usable_channels
+/// [`Event::PaymentPathFailed`]: crate::events::Event::PaymentPathFailed
+/// [`NetworkGraph`]: crate::routing::gossip::NetworkGraph
+#[uniffi::export]
+pub fn find_route(our_node_pubkey: bitcoin::secp256k1::PublicKey, route_params: std::sync::Arc<crate::lightning::routing::router::RouteParameters>, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, first_hops: Option<Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, scorer: std::sync::Arc<crate::lightning::routing::scoring::MultiThreadedLockableScore>, score_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>, random_seed_bytes: crate::custom_types::Bytes32) -> Result<std::sync::Arc<crate::lightning::routing::router::Route>, crate::StrError> {
+	let mut ret = lightning::routing::router::find_route(&our_node_pubkey, &*route_params.inner.read().unwrap(), &*network_graph.inner, first_hops.map(|v| v.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect::<Vec<_>>()).as_ref().map(|v| v.iter().collect::<Vec<_>>()).as_ref().map(|v| &v[..]), crate::lightning::util::logger::LoggerAdapter { inner: logger }, &*lightning::routing::scoring::LockableScore::read_lock(&*scorer.inner), &*score_params.inner.read().unwrap(), &(random_seed_bytes.0));
+	match ret {
+		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::routing::router::Route { inner: std::sync::RwLock::new(res) })),
+		Err(e) => Err(crate::StrError::Str { msg: e.to_owned() }),
 	}
 }
 

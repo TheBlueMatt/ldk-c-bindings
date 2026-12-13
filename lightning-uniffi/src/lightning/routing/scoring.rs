@@ -50,6 +50,58 @@
 //!
 //! [`find_route`]: crate::routing::router::find_route
 
+/// An interface used to score payment channels for path finding.
+///
+/// `ScoreLookUp` is used to determine the penalty for a given channel.
+///
+/// Scoring is in terms of fees willing to be paid in order to avoid routing through a channel.
+#[uniffi::export(with_foreign)]
+pub trait ScoreLookUp: Send + Sync {
+	/// Returns the fee in msats willing to be paid to avoid routing `send_amt_msat` through the
+	/// given channel in the direction from `source` to `target`.
+	///
+	/// The channel's capacity (less any other MPP parts that are also being considered for use in
+	/// the same payment) is given by `capacity_msat`. It may be determined from various sources
+	/// such as a chain data, network gossip, or invoice hints. For invoice hints, a capacity near
+	/// [`u64::max_value`] is given to indicate sufficient capacity for the invoice's full amount.
+	/// Thus, implementations should be overflow-safe.
+	fn channel_penalty_msat(&self, candidate: crate::lightning::routing::router::CandidateRouteHop, usage: std::sync::Arc<crate::lightning::routing::scoring::ChannelUsage>, score_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> u64;
+}
+
+/// A holder for a (possibly foreign-language) implementation of ScoreLookUp,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct ScoreLookUpAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn ScoreLookUp>,
+}
+/// Transparent view through which [`ScoreLookUpAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct ScoreLookUpAdapterRef(ScoreLookUpAdapter);
+impl core::ops::Deref for ScoreLookUpAdapter {
+	type Target = ScoreLookUpAdapterRef;
+	fn deref(&self) -> &ScoreLookUpAdapterRef {
+		// SAFETY: ScoreLookUpAdapterRef is a repr(transparent) wrapper around ScoreLookUpAdapter
+		unsafe { &*(self as *const ScoreLookUpAdapter as *const ScoreLookUpAdapterRef) }
+	}
+}
+impl Clone for ScoreLookUpAdapterRef {
+	fn clone(&self) -> Self { ScoreLookUpAdapterRef(self.0.clone()) }
+}
+impl lightning::routing::scoring::ScoreLookUp for ScoreLookUpAdapterRef {
+	fn channel_penalty_msat(&self, candidate: &lightning::routing::router::CandidateRouteHop, usage: lightning::routing::scoring::ChannelUsage, score_params: &lightning::routing::scoring::ProbabilisticScoringFeeParameters) -> u64 {
+		let mut ret = self.0.inner.channel_penalty_msat(crate::lightning::routing::router::CandidateRouteHop::from_native(candidate), std::sync::Arc::new(crate::lightning::routing::scoring::ChannelUsage { inner: std::sync::RwLock::new(usage) }), std::sync::Arc::new(crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters { inner: std::sync::RwLock::new(Clone::clone(score_params)) }));
+		ret
+	}
+}
+impl lightning::routing::scoring::ScoreLookUp for ScoreLookUpAdapter {
+	fn channel_penalty_msat(&self, candidate: &lightning::routing::router::CandidateRouteHop, usage: lightning::routing::scoring::ChannelUsage, score_params: &lightning::routing::scoring::ProbabilisticScoringFeeParameters) -> u64 {
+		let mut ret = self.inner.channel_penalty_msat(crate::lightning::routing::router::CandidateRouteHop::from_native(candidate), std::sync::Arc::new(crate::lightning::routing::scoring::ChannelUsage { inner: std::sync::RwLock::new(usage) }), std::sync::Arc::new(crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters { inner: std::sync::RwLock::new(Clone::clone(score_params)) }));
+		ret
+	}
+}
+
 /// `ScoreUpdate` is used to update the scorer's internal state after a payment attempt.
 #[uniffi::export(with_foreign)]
 pub trait ScoreUpdate: Send + Sync {
@@ -134,6 +186,329 @@ impl lightning::routing::scoring::ScoreUpdate for ScoreUpdateAdapter {
 	}
 }
 
+/// A trait which can both lookup and update routing channel penalty scores.
+///
+/// This is used in places where both bounds are required and implemented for all types which
+/// implement [`ScoreLookUp`] and [`ScoreUpdate`].
+///
+/// Bindings users may need to manually implement this for their custom scoring implementations.
+#[uniffi::export(with_foreign)]
+pub trait Score: Send + Sync {
+	/// Returns the fee in msats willing to be paid to avoid routing `send_amt_msat` through the
+	/// given channel in the direction from `source` to `target`.
+	///
+	/// The channel's capacity (less any other MPP parts that are also being considered for use in
+	/// the same payment) is given by `capacity_msat`. It may be determined from various sources
+	/// such as a chain data, network gossip, or invoice hints. For invoice hints, a capacity near
+	/// [`u64::max_value`] is given to indicate sufficient capacity for the invoice's full amount.
+	/// Thus, implementations should be overflow-safe.
+	fn channel_penalty_msat(&self, candidate: crate::lightning::routing::router::CandidateRouteHop, usage: std::sync::Arc<crate::lightning::routing::scoring::ChannelUsage>, score_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> u64;
+	/// Handles updating channel penalties after failing to route through a channel.
+	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration);
+	/// Handles updating channel penalties after successfully routing along a path.
+	fn payment_path_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration);
+	/// Handles updating channel penalties after a probe over the given path failed.
+	fn probe_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration);
+	/// Handles updating channel penalties after a probe over the given path succeeded.
+	fn probe_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration);
+	/// Scorers may wish to reduce their certainty of channel liquidity information over time.
+	/// Thus, this method is provided to allow scorers to observe the passage of time - the holder
+	/// of this object should call this method regularly (generally via the
+	/// `lightning-background-processor` crate).
+	fn time_passed(&self, duration_since_epoch: std::time::Duration);
+	/// Serialize the object into a byte array (its native serialized form)
+	fn write(&self) -> Vec<u8>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of Score,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct ScoreAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn Score>,
+}
+/// Transparent view through which [`ScoreAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct ScoreAdapterRef(ScoreAdapter);
+impl core::ops::Deref for ScoreAdapter {
+	type Target = ScoreAdapterRef;
+	fn deref(&self) -> &ScoreAdapterRef {
+		// SAFETY: ScoreAdapterRef is a repr(transparent) wrapper around ScoreAdapter
+		unsafe { &*(self as *const ScoreAdapter as *const ScoreAdapterRef) }
+	}
+}
+impl Clone for ScoreAdapterRef {
+	fn clone(&self) -> Self { ScoreAdapterRef(self.0.clone()) }
+}
+impl lightning::routing::scoring::ScoreLookUp for ScoreAdapterRef {
+	fn channel_penalty_msat(&self, candidate: &lightning::routing::router::CandidateRouteHop, usage: lightning::routing::scoring::ChannelUsage, score_params: &lightning::routing::scoring::ProbabilisticScoringFeeParameters) -> u64 {
+		let mut ret = self.0.inner.channel_penalty_msat(crate::lightning::routing::router::CandidateRouteHop::from_native(candidate), std::sync::Arc::new(crate::lightning::routing::scoring::ChannelUsage { inner: std::sync::RwLock::new(usage) }), std::sync::Arc::new(crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters { inner: std::sync::RwLock::new(Clone::clone(score_params)) }));
+		ret
+	}
+}
+impl lightning::routing::scoring::ScoreUpdate for ScoreAdapterRef {
+	fn payment_path_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.payment_path_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn payment_path_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.payment_path_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn probe_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.probe_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn probe_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.probe_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn time_passed(&mut self, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.0.inner.time_passed(duration_since_epoch);
+		ret
+	}
+}
+impl lightning::routing::scoring::Score for ScoreAdapterRef {
+}
+impl lightning::util::ser::Writeable for ScoreAdapterRef {
+	fn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {
+		w.write_all(&self.0.inner.write())
+	}
+}
+impl lightning::routing::scoring::ScoreLookUp for ScoreAdapter {
+	fn channel_penalty_msat(&self, candidate: &lightning::routing::router::CandidateRouteHop, usage: lightning::routing::scoring::ChannelUsage, score_params: &lightning::routing::scoring::ProbabilisticScoringFeeParameters) -> u64 {
+		let mut ret = self.inner.channel_penalty_msat(crate::lightning::routing::router::CandidateRouteHop::from_native(candidate), std::sync::Arc::new(crate::lightning::routing::scoring::ChannelUsage { inner: std::sync::RwLock::new(usage) }), std::sync::Arc::new(crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters { inner: std::sync::RwLock::new(Clone::clone(score_params)) }));
+		ret
+	}
+}
+impl lightning::routing::scoring::ScoreUpdate for ScoreAdapter {
+	fn payment_path_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.payment_path_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn payment_path_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.payment_path_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn probe_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.probe_failed(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn probe_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.probe_successful(std::sync::Arc::new(crate::lightning::routing::router::Path { inner: std::sync::RwLock::new(Clone::clone(path)) }), duration_since_epoch);
+		ret
+	}
+	fn time_passed(&mut self, duration_since_epoch: std::time::Duration) {
+		let mut ret = self.inner.time_passed(duration_since_epoch);
+		ret
+	}
+}
+impl lightning::routing::scoring::Score for ScoreAdapter {
+}
+impl lightning::util::ser::Writeable for ScoreAdapter {
+	fn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {
+		w.write_all(&self.inner.write())
+	}
+}
+
+/// A concrete implementation of [`LockableScore`] which supports multi-threading.
+///
+/// In these bindings this holds any implementation of [`Score`], and is what the APIs taking one
+/// are given. rust-lightning's own implementations live inside one from the start: get it from
+/// their `as_multi_threaded_lockable_score` method ([`FixedPenaltyScorer`], [`ProbabilisticScorer`], [`CombinedScorer`]), after which
+/// the two objects share the one implementation. An implementation of the [`Score`] trait (eg one
+/// written in a foreign language) is wrapped by the `new` constructor. It is always called with this
+/// object's lock held - exclusively, in the methods which natively take `&mut self` - and must not
+/// use this object (or anything which does) from within those methods, which would deadlock.
+#[derive(uniffi::Object)]
+pub struct MultiThreadedLockableScore {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>,
+}
+#[uniffi::export]
+impl MultiThreadedLockableScore {
+	/// Serialize the MultiThreadedLockableScore object into a byte array which can be read by MultiThreadedLockableScore::read
+	pub fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&*self.inner)
+	}
+	/// Creates a new [`MultiThreadedLockableScore`] given an underlying [`Score`].
+	#[uniffi::constructor]
+	pub fn new(score: std::sync::Arc<dyn crate::lightning::routing::scoring::Score>) -> Self {
+		let mut ret = <lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>::new(crate::lightning::routing::scoring::ScoreImpl::Foreign(crate::lightning::routing::scoring::ScoreAdapter { inner: score }));
+		Self { inner: std::sync::Arc::new(ret) }
+	}
+}
+
+// (Reached by foreign code through the as_score_update view below)
+impl crate::lightning::routing::scoring::ScoreUpdate for MultiThreadedLockableScore {
+	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn payment_path_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), duration_since_epoch);
+		ret
+	}
+	fn probe_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		ret
+	}
+	fn probe_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), duration_since_epoch);
+		ret
+	}
+	fn time_passed(&self, duration_since_epoch: std::time::Duration) {
+		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), duration_since_epoch);
+		ret
+	}
+}
+
+#[uniffi::export]
+impl MultiThreadedLockableScore {
+	/// The implementation this MultiThreadedLockableScore holds, as an implementation of ScoreUpdate: each call takes the
+	/// lock for its duration (the write lock, for the methods which natively take `&mut self`)
+	/// and is passed on to the implementation. The view's methods are the trait's.
+	pub fn as_score_update(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::routing::scoring::ScoreUpdate> {
+		self
+	}
+}
+
+/// The implementation of [`Score`] a [`MultiThreadedLockableScore`] holds: one of rust-lightning's own,
+/// held by value and called directly (a `match` away), or a (possibly foreign-language)
+/// implementation of the mapped trait, called through its adapter.
+/// This is what native code generic over a [`Score`] is instantiated with; it is not exposed to
+/// foreign languages, which hold the [`MultiThreadedLockableScore`] and the objects of the implementations in it.
+pub enum ScoreImpl {
+	/// The native value of a [`crate::lightning::routing::scoring::FixedPenaltyScorer`]
+	FixedPenaltyScorer(lightning::routing::scoring::FixedPenaltyScorer),
+	/// The native value of a [`crate::lightning::routing::scoring::ProbabilisticScorer`]
+	ProbabilisticScorer(lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>),
+	/// The native value of a [`crate::lightning::routing::scoring::CombinedScorer`]
+	CombinedScorer(lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>),
+	/// A (possibly foreign-language) implementation of [`crate::lightning::routing::scoring::Score`]
+	Foreign(crate::lightning::routing::scoring::ScoreAdapter),
+	/// The native value was moved out, into a native function taking it by value
+	Consumed,
+}
+#[allow(unreachable_patterns)]
+impl ScoreImpl {
+	/// The native value of the [`crate::lightning::routing::scoring::FixedPenaltyScorer`] which holds this (which thus is of that variant,
+	/// unless the value was moved out)
+	pub(crate) fn as_fixed_penalty_scorer(&self) -> &lightning::routing::scoring::FixedPenaltyScorer {
+		match self { ScoreImpl::FixedPenaltyScorer(native) => native, _ => panic!("FixedPenaltyScorer was consumed by an earlier call and can no longer be used") }
+	}
+	/// The native value of the [`crate::lightning::routing::scoring::FixedPenaltyScorer`] which holds this, mutably
+	pub(crate) fn as_fixed_penalty_scorer_mut(&mut self) -> &mut lightning::routing::scoring::FixedPenaltyScorer {
+		match self { ScoreImpl::FixedPenaltyScorer(native) => native, _ => panic!("FixedPenaltyScorer was consumed by an earlier call and can no longer be used") }
+	}
+	/// The native value of the [`crate::lightning::routing::scoring::ProbabilisticScorer`] which holds this (which thus is of that variant,
+	/// unless the value was moved out)
+	pub(crate) fn as_probabilistic_scorer(&self) -> &lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> {
+		match self { ScoreImpl::ProbabilisticScorer(native) => native, _ => panic!("ProbabilisticScorer was consumed by an earlier call and can no longer be used") }
+	}
+	/// The native value of the [`crate::lightning::routing::scoring::ProbabilisticScorer`] which holds this, mutably
+	pub(crate) fn as_probabilistic_scorer_mut(&mut self) -> &mut lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> {
+		match self { ScoreImpl::ProbabilisticScorer(native) => native, _ => panic!("ProbabilisticScorer was consumed by an earlier call and can no longer be used") }
+	}
+	/// Moves the native value of the [`crate::lightning::routing::scoring::ProbabilisticScorer`] which holds this out
+	pub(crate) fn take_probabilistic_scorer(&mut self) -> lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> {
+		if let ScoreImpl::ProbabilisticScorer(_) = self {} else { panic!("ProbabilisticScorer was consumed by an earlier call and can no longer be used"); }
+		match core::mem::replace(self, ScoreImpl::Consumed) { ScoreImpl::ProbabilisticScorer(native) => native, _ => unreachable!() }
+	}
+	/// The native value of the [`crate::lightning::routing::scoring::CombinedScorer`] which holds this (which thus is of that variant,
+	/// unless the value was moved out)
+	pub(crate) fn as_combined_scorer(&self) -> &lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> {
+		match self { ScoreImpl::CombinedScorer(native) => native, _ => panic!("CombinedScorer was consumed by an earlier call and can no longer be used") }
+	}
+	/// The native value of the [`crate::lightning::routing::scoring::CombinedScorer`] which holds this, mutably
+	pub(crate) fn as_combined_scorer_mut(&mut self) -> &mut lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> {
+		match self { ScoreImpl::CombinedScorer(native) => native, _ => panic!("CombinedScorer was consumed by an earlier call and can no longer be used") }
+	}
+	/// Moves the native value of the [`crate::lightning::routing::scoring::CombinedScorer`] which holds this out
+	pub(crate) fn take_combined_scorer(&mut self) -> lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> {
+		if let ScoreImpl::CombinedScorer(_) = self {} else { panic!("CombinedScorer was consumed by an earlier call and can no longer be used"); }
+		match core::mem::replace(self, ScoreImpl::Consumed) { ScoreImpl::CombinedScorer(native) => native, _ => unreachable!() }
+	}
+}
+impl lightning::routing::scoring::ScoreLookUp for ScoreImpl {
+	#[inline]
+	fn channel_penalty_msat(&self, candidate: &lightning::routing::router::CandidateRouteHop, usage: lightning::routing::scoring::ChannelUsage, score_params: &lightning::routing::scoring::ProbabilisticScoringFeeParameters) -> u64 {
+		match self {
+			ScoreImpl::FixedPenaltyScorer(inner) => lightning::routing::scoring::ScoreLookUp::channel_penalty_msat(inner, candidate, usage, score_params),
+			ScoreImpl::ProbabilisticScorer(inner) => lightning::routing::scoring::ScoreLookUp::channel_penalty_msat(inner, candidate, usage, score_params),
+			ScoreImpl::CombinedScorer(inner) => lightning::routing::scoring::ScoreLookUp::channel_penalty_msat(inner, candidate, usage, score_params),
+			ScoreImpl::Foreign(inner) => lightning::routing::scoring::ScoreLookUp::channel_penalty_msat(inner, candidate, usage, score_params),
+			ScoreImpl::Consumed => panic!("The Score was consumed by an earlier call and can no longer be used"),
+		}
+	}
+}
+impl lightning::routing::scoring::ScoreUpdate for ScoreImpl {
+	#[inline]
+	fn payment_path_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		match self {
+			ScoreImpl::FixedPenaltyScorer(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::ProbabilisticScorer(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::CombinedScorer(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::Foreign(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::Consumed => panic!("The Score was consumed by an earlier call and can no longer be used"),
+		}
+	}
+	#[inline]
+	fn payment_path_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		match self {
+			ScoreImpl::FixedPenaltyScorer(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_successful(inner, path, duration_since_epoch),
+			ScoreImpl::ProbabilisticScorer(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_successful(inner, path, duration_since_epoch),
+			ScoreImpl::CombinedScorer(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_successful(inner, path, duration_since_epoch),
+			ScoreImpl::Foreign(inner) => lightning::routing::scoring::ScoreUpdate::payment_path_successful(inner, path, duration_since_epoch),
+			ScoreImpl::Consumed => panic!("The Score was consumed by an earlier call and can no longer be used"),
+		}
+	}
+	#[inline]
+	fn probe_failed(&mut self, path: &lightning::routing::router::Path, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
+		match self {
+			ScoreImpl::FixedPenaltyScorer(inner) => lightning::routing::scoring::ScoreUpdate::probe_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::ProbabilisticScorer(inner) => lightning::routing::scoring::ScoreUpdate::probe_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::CombinedScorer(inner) => lightning::routing::scoring::ScoreUpdate::probe_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::Foreign(inner) => lightning::routing::scoring::ScoreUpdate::probe_failed(inner, path, short_channel_id, duration_since_epoch),
+			ScoreImpl::Consumed => panic!("The Score was consumed by an earlier call and can no longer be used"),
+		}
+	}
+	#[inline]
+	fn probe_successful(&mut self, path: &lightning::routing::router::Path, duration_since_epoch: std::time::Duration) {
+		match self {
+			ScoreImpl::FixedPenaltyScorer(inner) => lightning::routing::scoring::ScoreUpdate::probe_successful(inner, path, duration_since_epoch),
+			ScoreImpl::ProbabilisticScorer(inner) => lightning::routing::scoring::ScoreUpdate::probe_successful(inner, path, duration_since_epoch),
+			ScoreImpl::CombinedScorer(inner) => lightning::routing::scoring::ScoreUpdate::probe_successful(inner, path, duration_since_epoch),
+			ScoreImpl::Foreign(inner) => lightning::routing::scoring::ScoreUpdate::probe_successful(inner, path, duration_since_epoch),
+			ScoreImpl::Consumed => panic!("The Score was consumed by an earlier call and can no longer be used"),
+		}
+	}
+	#[inline]
+	fn time_passed(&mut self, duration_since_epoch: std::time::Duration) {
+		match self {
+			ScoreImpl::FixedPenaltyScorer(inner) => lightning::routing::scoring::ScoreUpdate::time_passed(inner, duration_since_epoch),
+			ScoreImpl::ProbabilisticScorer(inner) => lightning::routing::scoring::ScoreUpdate::time_passed(inner, duration_since_epoch),
+			ScoreImpl::CombinedScorer(inner) => lightning::routing::scoring::ScoreUpdate::time_passed(inner, duration_since_epoch),
+			ScoreImpl::Foreign(inner) => lightning::routing::scoring::ScoreUpdate::time_passed(inner, duration_since_epoch),
+			ScoreImpl::Consumed => panic!("The Score was consumed by an earlier call and can no longer be used"),
+		}
+	}
+}
+impl lightning::routing::scoring::Score for ScoreImpl {
+}
+impl lightning::util::ser::Writeable for ScoreImpl {
+	fn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {
+		match self {
+			ScoreImpl::FixedPenaltyScorer(inner) => lightning::util::ser::Writeable::write(inner, w),
+			ScoreImpl::ProbabilisticScorer(inner) => lightning::util::ser::Writeable::write(inner, w),
+			ScoreImpl::CombinedScorer(inner) => lightning::util::ser::Writeable::write(inner, w),
+			ScoreImpl::Foreign(inner) => lightning::util::ser::Writeable::write(inner, w),
+			ScoreImpl::Consumed => panic!("The Score was consumed by an earlier call and can no longer be used"),
+		}
+	}
+}
+
 /// Proposed use of a channel passed as a parameter to [`ScoreLookUp::channel_penalty_msat`].
 #[derive(uniffi::Object)]
 #[uniffi::export(Debug, Eq)]
@@ -200,14 +575,23 @@ impl ChannelUsage {
 /// [`ScoreLookUp`] implementation that uses a fixed penalty.
 #[derive(uniffi::Object)]
 pub struct FixedPenaltyScorer {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::routing::scoring::FixedPenaltyScorer>,
+	/// The MultiThreadedLockableScore holding the underlying native Rust object (as its variant of the
+	/// wrapped dispatch enum), shared with the MultiThreadedLockableScore object [`Self::as_multi_threaded_lockable_score`] returns
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>,
 }
 #[uniffi::export]
 impl FixedPenaltyScorer {
+	/// The [`MultiThreadedLockableScore`] this FixedPenaltyScorer lives in, which is what the APIs taking "some
+	/// implementation" of what this is one of take (rust-lightning's own implementations are thus
+	/// called directly by native code, never through a foreign-language trait object). The two
+	/// objects share one native value and one lock: whatever goes through the returned object
+	/// is visible through this one, and vice versa.
+	pub fn as_multi_threaded_lockable_score(&self) -> std::sync::Arc<crate::lightning::routing::scoring::MultiThreadedLockableScore> {
+		std::sync::Arc::new(crate::lightning::routing::scoring::MultiThreadedLockableScore { inner: std::sync::Arc::clone(&self.inner) })
+	}
 	/// Serialize the FixedPenaltyScorer object into a byte array which can be read by FixedPenaltyScorer::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+		lightning::util::ser::Writeable::encode(crate::lightning::routing::scoring::ScoreImpl::as_fixed_penalty_scorer(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)))
 	}
 	/// Read a FixedPenaltyScorer from a byte array, created by FixedPenaltyScorer::write, given the
 	/// additional arguments its deserialization requires.
@@ -215,7 +599,7 @@ impl FixedPenaltyScorer {
 	pub fn read(ser: Vec<u8>, arg_a: u64) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		let args = arg_a;
 		match <lightning::routing::scoring::FixedPenaltyScorer as lightning::util::ser::ReadableArgs<u64>>::read(&mut &ser[..], args) {
-			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Ok(res) => Ok(Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(crate::lightning::routing::scoring::ScoreImpl::FixedPenaltyScorer(res))) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
@@ -223,30 +607,30 @@ impl FixedPenaltyScorer {
 	#[uniffi::constructor]
 	pub fn with_penalty(penalty_msat: u64) -> Self {
 		let mut ret = <lightning::routing::scoring::FixedPenaltyScorer>::with_penalty(penalty_msat);
-		Self { inner: std::sync::RwLock::new(ret) }
+		Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(crate::lightning::routing::scoring::ScoreImpl::FixedPenaltyScorer(ret))) }
 	}
 }
 
 // (Reached by foreign code through the as_score_update view below)
 impl crate::lightning::routing::scoring::ScoreUpdate for FixedPenaltyScorer {
 	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(crate::lightning::routing::scoring::ScoreImpl::as_fixed_penalty_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
 	}
 	fn payment_path_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(crate::lightning::routing::scoring::ScoreImpl::as_fixed_penalty_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), duration_since_epoch);
 		ret
 	}
 	fn probe_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(crate::lightning::routing::scoring::ScoreImpl::as_fixed_penalty_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
 	}
 	fn probe_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(crate::lightning::routing::scoring::ScoreImpl::as_fixed_penalty_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), duration_since_epoch);
 		ret
 	}
 	fn time_passed(&self, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(&mut *self.inner.write().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(crate::lightning::routing::scoring::ScoreImpl::as_fixed_penalty_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), duration_since_epoch);
 		ret
 	}
 }
@@ -293,14 +677,24 @@ impl FixedPenaltyScorer {
 /// [`historical_liquidity_penalty_amount_multiplier_msat`]: ProbabilisticScoringFeeParameters::historical_liquidity_penalty_amount_multiplier_msat
 #[derive(uniffi::Object)]
 pub struct ProbabilisticScorer {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>>,
+	/// The MultiThreadedLockableScore holding the underlying native Rust object (as its variant of the
+	/// wrapped dispatch enum), shared with the MultiThreadedLockableScore object [`Self::as_multi_threaded_lockable_score`] returns
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>,
 }
 #[uniffi::export]
 impl ProbabilisticScorer {
+	/// The [`MultiThreadedLockableScore`] this ProbabilisticScorer lives in, which is what the APIs taking "some
+	/// implementation" of what this is one of take (rust-lightning's own implementations are thus
+	/// called directly by native code, never through a foreign-language trait object). The two
+	/// objects share one native value and one lock: whatever goes through the returned object
+	/// is visible through this one, and vice versa.
+	pub fn as_multi_threaded_lockable_score(&self) -> std::sync::Arc<crate::lightning::routing::scoring::MultiThreadedLockableScore> {
+		let _ = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner));
+		std::sync::Arc::new(crate::lightning::routing::scoring::MultiThreadedLockableScore { inner: std::sync::Arc::clone(&self.inner) })
+	}
 	/// Serialize the ProbabilisticScorer object into a byte array which can be read by ProbabilisticScorer::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner))
+		lightning::util::ser::Writeable::encode(crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)))
 	}
 	/// Read a ProbabilisticScorer from a byte array, created by ProbabilisticScorer::write, given the
 	/// additional arguments its deserialization requires.
@@ -308,7 +702,7 @@ impl ProbabilisticScorer {
 	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, arg_b: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, arg_c: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		let args = ({ let inner_lock = arg_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&arg_b.inner), crate::lightning::util::logger::LoggerAdapter { inner: arg_c });
 		match <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter> as lightning::util::ser::ReadableArgs<(lightning::routing::scoring::ProbabilisticScoringDecayParameters, std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter)>>::read(&mut &ser[..], args) {
-			Ok(res) => Ok(Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(res)) }),
+			Ok(res) => Ok(Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(crate::lightning::routing::scoring::ScoreImpl::ProbabilisticScorer(res))) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
@@ -317,21 +711,23 @@ impl ProbabilisticScorer {
 	#[uniffi::constructor]
 	pub fn new(decay_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
 		let mut ret = <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>::new({ let inner_lock = decay_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&network_graph.inner), crate::lightning::util::logger::LoggerAdapter { inner: logger });
-		Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(ret)) }
+		Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(crate::lightning::routing::scoring::ScoreImpl::ProbabilisticScorer(ret))) }
 	}
 	/// Dump the contents of this scorer into the configured logger.
 	///
 	/// Note that this writes roughly one line per channel for which we have a liquidity estimate,
 	/// which may be a substantial amount of log output.
 	pub fn debug_log_liquidity_stats(&self) {
-		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let this_guard = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*this_guard);
 		let mut ret = this_lock.debug_log_liquidity_stats();
 		ret
 	}
 	/// Query the estimated minimum and maximum liquidity available for sending a payment over the
 	/// channel with `scid` towards the given `target` node.
 	pub fn estimated_channel_liquidity_range(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleU64U64> {
-		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let this_guard = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*this_guard);
 		let mut ret = this_lock.estimated_channel_liquidity_range(scid, &*target.inner.read().unwrap());
 		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU64U64 { a: orig_a, b: orig_b, } })
 	}
@@ -359,7 +755,8 @@ impl ProbabilisticScorer {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn historical_estimated_channel_liquidity_probabilities(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleU16Array32U16Array32> {
-		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let this_guard = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*this_guard);
 		let mut ret = this_lock.historical_estimated_channel_liquidity_probabilities(scid, &*target.inner.read().unwrap());
 		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU16Array32U16Array32 { a: crate::custom_types::U16Array32(orig_a), b: crate::custom_types::U16Array32(orig_b), } })
 	}
@@ -380,7 +777,8 @@ impl ProbabilisticScorer {
 	/// [`Self::historical_estimated_channel_liquidity_probabilities`] (but not those returned by
 	/// [`Self::estimated_channel_liquidity_range`]).
 	pub fn historical_estimated_payment_success_probability(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, amount_msat: u64, params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>, allow_fallback_estimation: bool) -> Option<f64> {
-		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let this_guard = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*this_guard);
 		let mut ret = this_lock.historical_estimated_payment_success_probability(scid, &*target.inner.read().unwrap(), amount_msat, &*params.inner.read().unwrap(), allow_fallback_estimation);
 		ret.map(|inner_ret| inner_ret)
 	}
@@ -393,19 +791,22 @@ impl ProbabilisticScorer {
 	/// This will return `Some` for any channel which is present in the [`NetworkGraph`], including
 	/// if we have no bound information beside the channel's capacity.
 	pub fn live_estimated_payment_success_probability(&self, scid: u64, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>, amount_msat: u64, params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> Option<f64> {
-		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let this_guard = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*this_guard);
 		let mut ret = this_lock.live_estimated_payment_success_probability(scid, &*target.inner.read().unwrap(), amount_msat, &*params.inner.read().unwrap());
 		ret.map(|inner_ret| inner_ret)
 	}
 	/// Overwrite the scorer state with the given external scores.
 	pub fn set_scores(&self, external_scores: std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities>) {
-		let mut this_lock = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);
+		let mut this_guard = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer_mut(&mut *this_guard);
 		let mut ret = this_lock.set_scores({ let inner_lock = external_scores.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}
 	/// Returns the current scores.
 	pub fn scores(&self) -> std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities> {
-		let mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let this_guard = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*this_guard);
 		let mut ret = this_lock.scores();
 		std::sync::Arc::new(crate::lightning::routing::scoring::ChannelLiquidities { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
@@ -414,23 +815,23 @@ impl ProbabilisticScorer {
 // (Reached by foreign code through the as_score_update view below)
 impl crate::lightning::routing::scoring::ScoreUpdate for ProbabilisticScorer {
 	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
 	}
 	fn payment_path_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), duration_since_epoch);
 		ret
 	}
 	fn probe_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
 	}
 	fn probe_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), &*path.inner.read().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), duration_since_epoch);
 		ret
 	}
 	fn time_passed(&self, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), duration_since_epoch);
 		ret
 	}
 }
@@ -1037,24 +1438,42 @@ impl ProbabilisticScoringDecayParameters {
 /// resupplied.
 #[derive(uniffi::Object)]
 pub struct CombinedScorer {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>,
+	/// The MultiThreadedLockableScore holding the underlying native Rust object (as its variant of the
+	/// wrapped dispatch enum), shared with the MultiThreadedLockableScore object [`Self::as_multi_threaded_lockable_score`] returns
+	pub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>,
 }
 #[uniffi::export]
 impl CombinedScorer {
+	/// The [`MultiThreadedLockableScore`] this CombinedScorer lives in, which is what the APIs taking "some
+	/// implementation" of what this is one of take (rust-lightning's own implementations are thus
+	/// called directly by native code, never through a foreign-language trait object). The two
+	/// objects share one native value and one lock: whatever goes through the returned object
+	/// is visible through this one, and vice versa.
+	pub fn as_multi_threaded_lockable_score(&self) -> std::sync::Arc<crate::lightning::routing::scoring::MultiThreadedLockableScore> {
+		let _ = crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner));
+		std::sync::Arc::new(crate::lightning::routing::scoring::MultiThreadedLockableScore { inner: std::sync::Arc::clone(&self.inner) })
+	}
 	/// Serialize the CombinedScorer object into a byte array which can be read by CombinedScorer::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+		lightning::util::ser::Writeable::encode(crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)))
+	}
+	/// Create a new combined scorer with the given local scorer.
+	#[uniffi::constructor]
+	pub fn new(local_scorer: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScorer>) -> Self {
+		let mut ret = <lightning::routing::scoring::CombinedScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::logger::LoggerAdapter>>::new({ assert!(std::sync::Arc::strong_count(&local_scorer.inner) == 1, "ProbabilisticScorer cannot be moved while it is shared (with a MultiThreadedLockableScore it was turned into, or whatever that was handed to)"); crate::lightning::routing::scoring::ScoreImpl::take_probabilistic_scorer(&mut *lightning::routing::scoring::LockableScore::write_lock(&*local_scorer.inner)) });
+		Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(crate::lightning::routing::scoring::ScoreImpl::CombinedScorer(ret))) }
 	}
 	/// Merge external channel liquidity information into the scorer.
 	pub fn merge(&self, external_scores: std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities>, duration_since_epoch: std::time::Duration) {
-		let mut this_lock = self.inner.write().unwrap();
+		let mut this_guard = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer_mut(&mut *this_guard);
 		let mut ret = this_lock.merge({ let inner_lock = external_scores.inner.read().unwrap(); Clone::clone(&*inner_lock) }, duration_since_epoch);
 		ret
 	}
 	/// Overwrite the scorer state with the given external scores.
 	pub fn set_scores(&self, external_scores: std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities>) {
-		let mut this_lock = self.inner.write().unwrap();
+		let mut this_guard = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);
+		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer_mut(&mut *this_guard);
 		let mut ret = this_lock.set_scores({ let inner_lock = external_scores.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}
@@ -1063,23 +1482,23 @@ impl CombinedScorer {
 // (Reached by foreign code through the as_score_update view below)
 impl crate::lightning::routing::scoring::ScoreUpdate for CombinedScorer {
 	fn payment_path_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_failed(crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
 	}
 	fn payment_path_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::payment_path_successful(crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), duration_since_epoch);
 		ret
 	}
 	fn probe_failed(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, short_channel_id: u64, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_failed(crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), short_channel_id, duration_since_epoch);
 		ret
 	}
 	fn probe_successful(&self, path: std::sync::Arc<crate::lightning::routing::router::Path>, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(&mut *self.inner.write().unwrap(), &*path.inner.read().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::probe_successful(crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), &*path.inner.read().unwrap(), duration_since_epoch);
 		ret
 	}
 	fn time_passed(&self, duration_since_epoch: std::time::Duration) {
-		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(&mut *self.inner.write().unwrap(), duration_since_epoch);
+		let mut ret = lightning::routing::scoring::ScoreUpdate::time_passed(crate::lightning::routing::scoring::ScoreImpl::as_combined_scorer_mut(&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)), duration_since_epoch);
 		ret
 	}
 }
