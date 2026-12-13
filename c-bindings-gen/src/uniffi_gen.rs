@@ -1452,7 +1452,46 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// the native value in an Option so such methods can take it (see UniffiTypes::option_held).
 	// Structs rebuilt field-by-field when passed by value (see UniffiTypes::value_fields) keep
 	// that mapping instead.
+	// The same goes for those which some exported function or method takes by value, alone or
+	// in a Vec or an Option (eg the Futures of Sleeper::new): passing the object moves the
+	// native value out of its wrapper, as the native call moves it out of the caller's hands.
+	let mut taken_by_value = Vec::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		// (A generic parameter may share its name with a type, eg process_events_async's Sleeper)
+		let type_params = |generics: &syn::Generics| generics.params.iter().filter_map(|param|
+			if let syn::GenericParam::Type(tp) = param { Some(format!("{}", tp.ident)) } else { None }).collect::<Vec<_>>();
+		let mut scan_sig = |vis: &syn::Visibility, attrs: &[syn::Attribute], sig: &syn::Signature, mut params: Vec<String>| {
+			if !matches!(vis, syn::Visibility::Public(_)) || export_status(attrs) != ExportStatus::Export { return; }
+			params.extend(type_params(&sig.generics));
+			for inp in sig.inputs.iter() {
+				if receiver_of(inp).is_some() { continue; }
+				if let syn::FnArg::Typed(arg) = inp { collect_owned_ty_paths(&arg.ty, &resolver, &params, &mut taken_by_value); }
+			}
+		};
+		for item in astmod.items.iter() {
+			match item {
+				syn::Item::Fn(f) => scan_sig(&f.vis, &f.attrs, &f.sig, Vec::new()),
+				syn::Item::Impl(i) if i.trait_.is_none() => {
+					for ii in i.items.iter() {
+						if let syn::ImplItem::Method(m) = ii { scan_sig(&m.vis, &m.attrs, &m.sig, type_params(&i.generics)); }
+					}
+				},
+				_ => {},
+			}
+		}
+	}
 	let mut option_held = HashSet::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		for item in astmod.items.iter() {
+			let st = if let syn::Item::Struct(st) = item { st } else { continue; };
+			let path = format!("{}::{}", module, st.ident);
+			if !taken_by_value.contains(&path) || !matches!(uniffi.objects.get(&path), Some((None, _))) { continue; }
+			if uniffi.value_fields.contains_key(&path) || crate_types.is_clonable(&format!("crate::{}", path)) { continue; }
+			option_held.insert(path);
+		}
+	}
 	for (module, astmod) in ast_storage.modules.iter() {
 		let orig_crate = module.splitn(2, "::").next().unwrap();
 		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
@@ -1844,6 +1883,28 @@ fn absolute_ty(ty: &syn::Type, resolver: &ImportResolver) -> Option<syn::Type> {
 	}
 	let mut ty = ty.clone();
 	if walk(&mut ty, resolver) { Some(ty) } else { None }
+}
+
+/// Collects the (resolved) paths of the types which passing a value of the given type hands
+/// over by value in a way arguments are mapped: the type itself, and what a Vec, an Option or
+/// a tuple of it holds (nothing behind a reference). `type_params` are the names of the generic
+/// type parameters in scope, which are not types of their own.
+fn collect_owned_ty_paths(ty: &syn::Type, resolver: &ImportResolver, type_params: &[String], found: &mut Vec<String>) {
+	match ty {
+		syn::Type::Path(p) if p.qself.is_none() => {
+			if p.path.get_ident().map(|ident| type_params.contains(&format!("{}", ident))).unwrap_or(false) { return; }
+			let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(resolved) => resolved, None => return };
+			if resolved == "Vec" || resolved == "Option" {
+				if let Some(inner) = first_type_arg(&p.path) { collect_owned_ty_paths(inner, resolver, type_params, found); }
+			} else {
+				found.push(resolved);
+			}
+		},
+		syn::Type::Tuple(t) => {
+			for elem in t.elems.iter() { collect_owned_ty_paths(elem, resolver, type_params, found); }
+		},
+		_ => {},
+	}
 }
 
 /// Returns true if the given type mentions a lifetime anywhere, ie it is or contains a
@@ -3580,7 +3641,18 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 			// By-value arguments of non-Clone value objects (eg pay_for_offer's
 			// OptionalOfferPaymentParams) are rebuilt field-by-field from the wrapper, which
 			// works whenever all the struct's fields are public; option-held objects are
-			// moved out of their wrappers instead
+			// moved out of their wrappers instead, as are those in a Vec or an Option (eg
+			// Sleeper::new's Futures)
+			fn moves_only(conv: &FieldConv) -> bool {
+				match conv {
+					FieldConv::TakeableObj(_) => true,
+					FieldConv::List(inner)|FieldConv::Opt(inner) => moves_only(inner),
+					_ => false,
+				}
+			}
+			if let Some(conv) = map_field_ty(ty, resolver, crate_types, uniffi, false).filter(|conv| moves_only(conv)) {
+				return Some(ArgConv::Owned(conv));
+			}
 			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
 				if uniffi.option_held.contains(&resolved) {
 					return Some(ArgConv::Owned(FieldConv::TakeableObj(resolved)));

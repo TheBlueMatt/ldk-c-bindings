@@ -309,7 +309,11 @@ optionally with the channel signers themselves implemented in the foreign langua
    value in an `Option` which such methods take: like the C bindings' moved objects, any later
    use of the wrapper panics (an `InternalError`). Dropping an un-stopped
    `BackgroundProcessor` still stops and joins it, as natively. (Consuming methods on `Clone`
-   types consume a clone, leaving the wrapper usable.)
+   types consume a clone, leaving the wrapper usable.) Non-`Clone` value objects which some
+   function takes by value are held the same way, and passing one - alone, or in a list or
+   an `Option` - moves it out of its wrapper: `Sleeper(futures)` consumes each `Future` it
+   is given (while `Sleeper.from_single_future(future)` and friends, which take references
+   natively, leave theirs usable).
  * A `Psbt` custom type (BIP 174 binary encoding) maps `WalletSourceSync` and
    `CoinSelectionSourceSync`, and with them **`BumpTransactionEventHandlerSync`** - anchor
    channels' fee-bumping (`Event::BumpTransaction`) runs against a foreign wallet.
@@ -461,8 +465,9 @@ became mapped or unmapped). In summary, as of LDK 0.3:
  * Payer proofs (`PayerProofBuilder` is generic over strategy types LDK does not export to
    bindings), and stand-alone `OfferWithExplicitMetadataBuilder`s.
  * In-out `&mut [u8]` arguments (`ChannelManager::get_payment_preimage_decrypt_metadata`),
-   by-value collections of non-`Clone` objects (`Sleeper::new`), method generics bounded by
-   `AsRef` (`ShutdownScript::new_op_return`), and `NodeId::from_str` (see the typed errors above).
+   method generics bounded by `AsRef` (`ShutdownScript::new_op_return`) or `IntoIterator`
+   (`Sleeper::from_futures`, which is `Sleeper::new`), and `NodeId::from_str` (see the typed
+   errors above).
  * `async` API. Every such API has a synchronous twin which is mapped.
 
 ## What the generator knows about the mapped code
