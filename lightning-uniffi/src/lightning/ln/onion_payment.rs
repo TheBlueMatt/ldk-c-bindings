@@ -42,6 +42,15 @@ impl core::hash::Hash for InboundHTLCErr {
 }
 #[uniffi::export]
 impl InboundHTLCErr {
+	/// Constructs a new InboundHTLCErr given each field
+	#[uniffi::constructor]
+	pub fn new(reason_arg: crate::lightning::ln::onion_utils::LocalHTLCFailureReason, err_data_arg: Vec<u8>, msg_arg: String) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::onion_payment::InboundHTLCErr {
+			reason: reason_arg.into_native(),
+			err_data: err_data_arg,
+			msg: crate::intern_static_str(msg_arg),
+		}) }
+	}
 	/// BOLT 4 error code.
 	pub fn get_reason(&self) -> crate::lightning::ln::onion_utils::LocalHTLCFailureReason {
 		let inner_lock = self.inner.read().unwrap();
@@ -67,6 +76,10 @@ impl InboundHTLCErr {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).msg;
 		(*inner_val).to_owned()
+	}
+	/// Error message text.
+	pub fn set_msg(&self, val: String) {
+		self.inner.write().unwrap().msg = crate::intern_static_str(val);
 	}
 }
 

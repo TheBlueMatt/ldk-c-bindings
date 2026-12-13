@@ -189,6 +189,40 @@ pub fn dns_resolver_message_is_known_type(tlv_type: u64) -> bool {
 	ret
 }
 
+/// Read a DNSResolverMessage from a byte array, created by dns_resolver_message_write, given the additional arguments its
+/// deserialization requires.
+#[uniffi::export]
+pub fn dns_resolver_message_read(ser: Vec<u8>, arg_a: u64) -> Result<crate::lightning::onion_message::dns_resolution::DNSResolverMessage, crate::lightning::ln::msgs::DecodeError> {
+	let args = arg_a;
+	let res: Result<lightning::onion_message::dns_resolution::DNSResolverMessage, _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
+	match res {
+		Ok(res) => Ok(crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&res)),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
+	}
+}
+
+// (Reached by foreign code through the as_onion_message_contents view below)
+impl crate::lightning::onion_message::packet::OnionMessageContents for DNSResolverMessage {
+	fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&Clone::clone(self).into_native())
+	}
+	fn tlv_type(&self) -> u64 {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&Clone::clone(self).into_native());
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&Clone::clone(self).into_native());
+		ret
+	}
+}
+
+/// The given DNSResolverMessage as an implementation of OnionMessageContents (its native implementation of the trait),
+/// usable wherever one is expected. The view's methods are the trait's.
+#[uniffi::export]
+pub fn dns_resolver_message_as_onion_message_contents(this: crate::lightning::onion_message::dns_resolution::DNSResolverMessage) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
+	std::sync::Arc::new(this)
+}
+
 /// A message which is sent to a DNSSEC prover requesting a DNSSEC proof for the given name.
 #[derive(uniffi::Object)]
 #[uniffi::export(Debug, Eq, Hash)]
@@ -210,6 +244,24 @@ impl core::cmp::PartialEq for DNSSECQuery {
 impl core::hash::Hash for DNSSECQuery {
 	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
 		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
+}
+#[uniffi::export]
+impl DNSSECQuery {
+	/// Constructs a new DNSSECQuery given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: crate::custom_types::DnsName) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::dns_resolution::DNSSECQuery(
+			a_arg,
+		)) }
+	}
+	pub fn get_a(&self) -> crate::custom_types::DnsName {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).0;
+		Clone::clone(inner_val)
+	}
+	pub fn set_a(&self, val: crate::custom_types::DnsName) {
+		self.inner.write().unwrap().0 = val;
 	}
 }
 
@@ -238,6 +290,26 @@ impl core::hash::Hash for DNSSECProof {
 }
 #[uniffi::export]
 impl DNSSECProof {
+	/// Constructs a new DNSSECProof given each field
+	#[uniffi::constructor]
+	pub fn new(name_arg: crate::custom_types::DnsName, proof_arg: Vec<u8>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::onion_message::dns_resolution::DNSSECProof {
+			name: name_arg,
+			proof: proof_arg,
+		}) }
+	}
+	/// The name which the query was for. The proof may not contain a DNS RR for exactly this name
+	/// if it contains a wildcard RR which contains this name instead.
+	pub fn get_name(&self) -> crate::custom_types::DnsName {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).name;
+		Clone::clone(inner_val)
+	}
+	/// The name which the query was for. The proof may not contain a DNS RR for exactly this name
+	/// if it contains a wildcard RR which contains this name instead.
+	pub fn set_name(&self, val: crate::custom_types::DnsName) {
+		self.inner.write().unwrap().name = val;
+	}
 	/// An [RFC 9102 DNSSEC AuthenticationChain] providing a DNSSEC proof.
 	///
 	/// [RFC 9102 DNSSEC AuthenticationChain]: https://www.rfc-editor.org/rfc/rfc9102.html#name-dnssec-authentication-chain

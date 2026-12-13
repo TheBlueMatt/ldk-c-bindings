@@ -44,6 +44,11 @@ impl core::cmp::PartialEq for Bolt11ParseError {
 }
 #[uniffi::export]
 impl Bolt11ParseError {
+	/// Constructs a Bolt11ParseError from a Secp256k1Error
+	#[uniffi::constructor]
+	pub fn from_secp256k1_error(value: crate::Secp256k1Error) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::from(<bitcoin::secp256k1::Error>::from(value.into_native()))) }
+	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -154,6 +159,15 @@ impl Bolt11ParseError {
 	pub fn invalid_script_hash_length() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidScriptHashLength) }
 	}
+	/// Constructs a new InvalidSliceLength-variant Bolt11ParseError
+	#[uniffi::constructor]
+	pub fn invalid_slice_length(a_arg: u64, b_arg: u64, c_arg: String) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidSliceLength(
+			a_arg as usize,
+			b_arg as usize,
+			crate::intern_static_str(c_arg),
+		)) }
+	}
 	/// Constructs a new Skip-variant Bolt11ParseError
 	#[uniffi::constructor]
 	pub fn skip() -> Self {
@@ -200,6 +214,18 @@ impl core::fmt::Debug for ParseOrSemanticError {
 	}
 }
 impl std::error::Error for ParseOrSemanticError {}
+
+/// Constructs a ParseOrSemanticError from a Bolt11ParseError
+#[uniffi::export]
+pub fn parse_or_semantic_error_from_bolt11_parse_error(value: std::sync::Arc<crate::lightning_invoice::Bolt11ParseError>) -> crate::lightning_invoice::ParseOrSemanticError {
+	crate::lightning_invoice::ParseOrSemanticError::from_native(&lightning_invoice::ParseOrSemanticError::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }))
+}
+
+/// Constructs a ParseOrSemanticError from a Bolt11SemanticError
+#[uniffi::export]
+pub fn parse_or_semantic_error_from_bolt11_semantic_error(value: crate::lightning_invoice::Bolt11SemanticError) -> crate::lightning_invoice::ParseOrSemanticError {
+	crate::lightning_invoice::ParseOrSemanticError::from_native(&lightning_invoice::ParseOrSemanticError::from(value.into_native()))
+}
 
 /// Get the string representation of a ParseOrSemanticError
 #[uniffi::export]

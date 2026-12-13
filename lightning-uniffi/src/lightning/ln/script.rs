@@ -54,6 +54,24 @@ impl ShutdownScript {
 		let mut ret = <lightning::ln::script::ShutdownScript>::new_p2wsh(&script_hash);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Generates an `OP_RETURN` script pubkey from the given `data` bytes.
+	///
+	/// This is only needed and valid for channels supporting `option_simple_close`. Please refer
+	/// to [BOLT-2] for more information.
+	///
+	/// # Errors
+	///
+	/// This function may return an error if `data` is not [BOLT-2] compliant.
+	///
+	/// [BOLT-2]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md#closing-negotiation-closing_complete-and-closing_sig
+	#[uniffi::constructor]
+	pub fn new_op_return(data: bitcoin::script::PushBytesBuf) -> Result<Self, std::sync::Arc<crate::lightning::ln::script::InvalidShutdownScript>> {
+		let mut ret = <lightning::ln::script::ShutdownScript>::new_op_return(data);
+		match ret {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::ln::script::InvalidShutdownScript { inner: std::sync::RwLock::new(e) })),
+		}
+	}
 	/// Generates a witness script pubkey from the given segwit version and program.
 	///
 	/// Note for version-zero witness scripts you must use [`ShutdownScript::new_p2wpkh`] or

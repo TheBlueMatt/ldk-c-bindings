@@ -421,16 +421,16 @@ impl core::fmt::Display for IoError {
 }
 impl std::error::Error for IoError {}
 
-/// Interns the error messages returned by foreign implementations of trait methods whose
-/// native signature returns a `&'static str` (Router::find_route), so that repeated errors
-/// do not leak: each distinct message is leaked once, up to a cap after which a fixed
-/// message is returned instead.
+/// Interns the strings foreign code provides where the native API requires a `&'static str`
+/// (the error messages returned by foreign implementations of Router::find_route, values of
+/// fields like Record::file), so that repeated strings do not leak: each distinct string is
+/// leaked once, up to a cap after which a fixed string is returned instead.
 pub(crate) fn intern_static_str(msg: String) -> &'static str {
 	static INTERNED: std::sync::Mutex<Option<std::collections::HashSet<&'static str>>> = std::sync::Mutex::new(None);
 	let mut interned = INTERNED.lock().unwrap();
 	let interned = interned.get_or_insert_with(std::collections::HashSet::new);
 	if let Some(existing) = interned.get(&msg[..]) { return existing; }
-	if interned.len() >= 1024 { return "error (too many distinct error messages to retain)"; }
+	if interned.len() >= 1024 { return "(too many distinct static strings to retain)"; }
 	let leaked: &'static str = Box::leak(msg.into_boxed_str());
 	interned.insert(leaked);
 	leaked

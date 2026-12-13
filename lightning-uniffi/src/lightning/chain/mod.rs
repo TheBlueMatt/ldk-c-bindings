@@ -70,6 +70,16 @@ impl BlockLocator {
 	pub fn set_height(&self, val: u32) {
 		self.inner.write().unwrap().height = val;
 	}
+	/// Ancestor block hashes immediately before [`Self::block_hash`], in reverse chronological
+	/// order.
+	///
+	/// These ensure we can find the fork point of a reorg if our block source no longer has the
+	/// previous tip after a restart.
+	pub fn get_previous_blocks(&self) -> Vec<Option<bitcoin::hash_types::BlockHash>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).previous_blocks;
+		inner_val.iter().map(|inner_val| inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))).collect()
+	}
 	/// Constructs a `BlockLocator` that represents the genesis block at height 0 of the given
 	/// network.
 	#[uniffi::constructor]

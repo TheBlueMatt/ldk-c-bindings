@@ -780,6 +780,84 @@ impl MessageHandler {
 			send_only_message_handler: crate::lightning::ln::msgs::SendOnlyMessageHandlerAdapter { inner: send_only_message_handler },
 		})) }
 	}
+	/// A message handler which handles messages specific to channels. Usually this is just a
+	/// [`ChannelManager`] object or an [`ErroringMessageHandler`].
+	///
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	pub fn get_chan_handler(&self) -> std::sync::Arc<dyn crate::lightning::ln::msgs::ChannelMessageHandler> {
+		let inner_lock = self.inner.lock().unwrap();
+		let inner_val = &inner_lock.as_ref().expect("MessageHandler was already moved into a consumer").chan_handler;
+		std::sync::Arc::clone(&inner_val.inner)
+	}
+	/// A message handler which handles messages specific to channels. Usually this is just a
+	/// [`ChannelManager`] object or an [`ErroringMessageHandler`].
+	///
+	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	pub fn set_chan_handler(&self, val: std::sync::Arc<dyn crate::lightning::ln::msgs::ChannelMessageHandler>) {
+		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").chan_handler = crate::lightning::ln::msgs::ChannelMessageHandlerAdapter { inner: val };
+	}
+	/// A message handler which handles messages updating our knowledge of the network channel
+	/// graph. Usually this is just a [`P2PGossipSync`] object or an [`IgnoringMessageHandler`].
+	///
+	/// [`P2PGossipSync`]: crate::routing::gossip::P2PGossipSync
+	pub fn get_route_handler(&self) -> std::sync::Arc<dyn crate::lightning::ln::msgs::RoutingMessageHandler> {
+		let inner_lock = self.inner.lock().unwrap();
+		let inner_val = &inner_lock.as_ref().expect("MessageHandler was already moved into a consumer").route_handler;
+		std::sync::Arc::clone(&inner_val.inner)
+	}
+	/// A message handler which handles messages updating our knowledge of the network channel
+	/// graph. Usually this is just a [`P2PGossipSync`] object or an [`IgnoringMessageHandler`].
+	///
+	/// [`P2PGossipSync`]: crate::routing::gossip::P2PGossipSync
+	pub fn set_route_handler(&self, val: std::sync::Arc<dyn crate::lightning::ln::msgs::RoutingMessageHandler>) {
+		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").route_handler = crate::lightning::ln::msgs::RoutingMessageHandlerAdapter { inner: val };
+	}
+	/// A message handler which handles onion messages. This should generally be an
+	/// [`OnionMessenger`], but can also be an [`IgnoringMessageHandler`].
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	pub fn get_onion_message_handler(&self) -> std::sync::Arc<dyn crate::lightning::ln::msgs::OnionMessageHandler> {
+		let inner_lock = self.inner.lock().unwrap();
+		let inner_val = &inner_lock.as_ref().expect("MessageHandler was already moved into a consumer").onion_message_handler;
+		std::sync::Arc::clone(&inner_val.inner)
+	}
+	/// A message handler which handles onion messages. This should generally be an
+	/// [`OnionMessenger`], but can also be an [`IgnoringMessageHandler`].
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	pub fn set_onion_message_handler(&self, val: std::sync::Arc<dyn crate::lightning::ln::msgs::OnionMessageHandler>) {
+		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").onion_message_handler = crate::lightning::ln::msgs::OnionMessageHandlerAdapter { inner: val };
+	}
+	/// A message handler which handles custom messages. The only LDK-provided implementation is
+	/// [`IgnoringMessageHandler`].
+	pub fn get_custom_message_handler(&self) -> Option<std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler>> {
+		let inner_lock = self.inner.lock().unwrap();
+		let inner_val = &inner_lock.as_ref().expect("MessageHandler was already moved into a consumer").custom_message_handler;
+		Some(std::sync::Arc::clone(&inner_val.inner))
+	}
+	/// A message handler which handles custom messages. The only LDK-provided implementation is
+	/// [`IgnoringMessageHandler`].
+	pub fn set_custom_message_handler(&self, val: Option<std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler>>) {
+		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").custom_message_handler = crate::lightning::ln::peer_handler::CustomMessageHandlerAdapter { inner: val.unwrap_or_else(|| std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) }) as std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler>) };
+	}
+	/// A message handler which can be used to send messages.
+	///
+	/// This should generally be a [`ChainMonitor`].
+	///
+	/// [`ChainMonitor`]: crate::chain::chainmonitor::ChainMonitor
+	pub fn get_send_only_message_handler(&self) -> std::sync::Arc<dyn crate::lightning::ln::msgs::SendOnlyMessageHandler> {
+		let inner_lock = self.inner.lock().unwrap();
+		let inner_val = &inner_lock.as_ref().expect("MessageHandler was already moved into a consumer").send_only_message_handler;
+		std::sync::Arc::clone(&inner_val.inner)
+	}
+	/// A message handler which can be used to send messages.
+	///
+	/// This should generally be a [`ChainMonitor`].
+	///
+	/// [`ChainMonitor`]: crate::chain::chainmonitor::ChainMonitor
+	pub fn set_send_only_message_handler(&self, val: std::sync::Arc<dyn crate::lightning::ln::msgs::SendOnlyMessageHandler>) {
+		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").send_only_message_handler = crate::lightning::ln::msgs::SendOnlyMessageHandlerAdapter { inner: val };
+	}
 }
 
 /// Provides an object which can be used to send data to and which uniquely identifies a connection

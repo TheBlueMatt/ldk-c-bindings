@@ -236,6 +236,16 @@ impl MonitorEvent {
 	}
 }
 
+/// Read a MonitorEvent from a byte array, created by MonitorEvent::write. Returns None if the bytes
+/// decode to a value which this version does not understand (but may skip).
+#[uniffi::export]
+pub fn monitor_event_read(ser: Vec<u8>) -> Result<Option<std::sync::Arc<crate::lightning::chain::channelmonitor::MonitorEvent>>, crate::lightning::ln::msgs::DecodeError> {
+	match <lightning::chain::channelmonitor::MonitorEvent as lightning::util::ser::MaybeReadable>::read(&mut &ser[..]) {
+		Ok(res) => Ok(res.map(|res| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(res) }))),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
+	}
+}
+
 /// Simple structure sent back by `chain::Watch` when an HTLC from a forward channel is detected on
 /// chain. Used to update the corresponding HTLC in the backward channel. Failing to pass the
 /// preimage claim backward will lead to loss of funds.

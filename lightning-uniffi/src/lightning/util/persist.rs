@@ -163,6 +163,20 @@ pub struct KVStoreSyncWrapper {
 	/// The underlying native Rust object
 	pub(crate) inner: std::sync::Arc<lightning::util::persist::KVStoreSyncWrapper<crate::lightning::util::persist::KVStoreSyncAdapter>>,
 }
+#[uniffi::export]
+impl KVStoreSyncWrapper {
+	/// Constructs a new KVStoreSyncWrapper given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>) -> Self {
+		Self { inner: std::sync::Arc::new(lightning::util::persist::KVStoreSyncWrapper(
+			crate::lightning::util::persist::KVStoreSyncAdapter { inner: a_arg },
+		)) }
+	}
+	pub fn get_a(&self) -> std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync> {
+		let inner_val = &self.inner.0;
+		std::sync::Arc::clone(&inner_val.inner)
+	}
+}
 
 /// An opaque token used for paginated listing operations.
 ///

@@ -117,6 +117,16 @@ uniffi::custom_type!(ScriptBuf, Vec<u8>, {
 	try_lift: |v| Ok(bitcoin::script::ScriptBuf::from_bytes(v)),
 });
 
+/// The bytes of a single script push (eg the data of an OP_RETURN output), passed across the
+/// FFI as the bytes themselves. More bytes than a script can push at once (4GB) are rejected.
+pub use bitcoin::script::PushBytesBuf;
+uniffi::custom_type!(PushBytesBuf, Vec<u8>, {
+	remote,
+	lower: |bytes| bytes.as_bytes().to_vec(),
+	try_lift: |v| bitcoin::script::PushBytesBuf::try_from(v)
+		.map_err(|_| uniffi::deps::anyhow::anyhow!("Too many bytes for a single script push")),
+});
+
 /// A bitcoin transaction, passed across the FFI in its consensus encoding.
 pub use bitcoin::transaction::Transaction;
 uniffi::custom_type!(Transaction, Vec<u8>, {
@@ -214,6 +224,17 @@ uniffi::custom_type!(NonZeroU64, u64, {
 	remote,
 	lower: |v| v.get(),
 	try_lift: |v| core::num::NonZeroU64::new(v).ok_or_else(|| uniffi::deps::anyhow::anyhow!("Value must be non-zero")),
+});
+
+/// A DNS name (as used in DNSSEC proofs), passed across the FFI as its string form: labels of
+/// ASCII letters, digits, `-`, `_` and `*`, each followed by a dot (eg
+/// `matt.user._bitcoin-payment.mattcorallo.com.`), at most 63 bytes per label and 255 in
+/// all. Anything else is rejected; names are lower-cased.
+pub use dnssec_prover::rr::Name as DnsName;
+uniffi::custom_type!(DnsName, String, {
+	remote,
+	lower: |name| name.as_str().to_owned(),
+	try_lift: |v| DnsName::try_from(v).map_err(|()| uniffi::deps::anyhow::anyhow!("Not a valid DNS name")),
 });
 
 /// A bitcoin transaction weight, passed across the FFI as a count of weight units.

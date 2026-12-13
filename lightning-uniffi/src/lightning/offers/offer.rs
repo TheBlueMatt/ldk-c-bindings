@@ -601,3 +601,11 @@ impl core::cmp::PartialEq for CurrencyCodeError {
 		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
 	}
 }
+#[uniffi::export]
+impl CurrencyCodeError {
+	/// Constructs a new CurrencyCodeError given each field
+	#[uniffi::constructor]
+	pub fn new() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::offer::CurrencyCodeError) }
+	}
+}

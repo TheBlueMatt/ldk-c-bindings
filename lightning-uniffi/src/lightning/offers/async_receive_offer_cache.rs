@@ -45,20 +45,21 @@
 /// [`OffersMessageFlow`]: crate::offers::flow::OffersMessageFlow
 #[derive(uniffi::Object)]
 pub struct AsyncReceiveOfferCache {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>,
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>>,
 }
 #[uniffi::export]
 impl AsyncReceiveOfferCache {
 	/// Serialize the AsyncReceiveOfferCache object into a byte array which can be read by AsyncReceiveOfferCache::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+		lightning::util::ser::Writeable::encode(self.inner.read().unwrap().as_ref().expect("AsyncReceiveOfferCache was consumed by an earlier call and can no longer be used"))
 	}
 	/// Read a AsyncReceiveOfferCache from a byte array, created by AsyncReceiveOfferCache::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(Some(res)) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
@@ -68,6 +69,6 @@ impl AsyncReceiveOfferCache {
 	#[uniffi::constructor]
 	pub fn new() -> Self {
 		let mut ret = <lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>::new();
-		Self { inner: std::sync::RwLock::new(ret) }
+		Self { inner: std::sync::RwLock::new(Some(ret)) }
 	}
 }

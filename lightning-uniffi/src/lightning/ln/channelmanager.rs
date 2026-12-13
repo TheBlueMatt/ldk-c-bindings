@@ -2103,6 +2103,18 @@ impl ChannelManager {
 			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
+	/// Gets an LDK-generated payment preimage from a payment hash and secret and decrypts the
+	/// metadata (if any) that were previously returned from [`create_inbound_payment`].
+	///
+	/// [`create_inbound_payment`]: Self::create_inbound_payment
+	pub fn get_payment_preimage_decrypt_metadata(&self, payment_hash: lightning_types::payment::PaymentHash, payment_secret: lightning_types::payment::PaymentSecret, payment_metadata: Option<Vec<u8>>) -> Result<crate::tuples::TuplePaymentPreimageOptionBytes, crate::lightning::util::errors::APIError> {
+		let mut inout_payment_metadata = payment_metadata;
+		let mut ret = self.inner.get_payment_preimage_decrypt_metadata(payment_hash, payment_secret, inout_payment_metadata.as_deref_mut());
+		match ret {
+			Ok(res) => Ok(crate::tuples::TuplePaymentPreimageOptionBytes { a: res, b: inout_payment_metadata }),
+			Err(e) => Err(crate::lightning::util::errors::APIError::from_native(&e)),
+		}
+	}
 	/// [`BlindedMessagePath`]s for an async recipient to communicate with this node and interactively
 	/// build [`Offer`]s and [`StaticInvoice`]s for receiving async payments.
 	///
@@ -2171,7 +2183,7 @@ impl ChannelManager {
 	/// [`ChannelManager`] and should instead register actions to be taken later.
 	pub fn get_event_or_persistence_needed_future(&self) -> std::sync::Arc<crate::lightning::util::wakers::Future> {
 		let mut ret = self.inner.get_event_or_persistence_needed_future();
-		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(ret) })
+		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(Some(ret)) })
 	}
 	/// Returns true if this [`ChannelManager`] needs to be persisted.
 	///

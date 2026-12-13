@@ -173,7 +173,7 @@ impl OnionMessenger {
 	/// [`EventsProvider::process_pending_events`]: crate::events::EventsProvider::process_pending_events
 	pub fn get_update_future(&self) -> std::sync::Arc<crate::lightning::util::wakers::Future> {
 		let mut ret = self.inner.get_update_future();
-		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(ret) })
+		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(Some(ret)) })
 	}
 }
 

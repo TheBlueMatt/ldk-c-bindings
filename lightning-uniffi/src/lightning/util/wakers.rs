@@ -47,7 +47,7 @@ impl Notifier {
 	pub fn get_future(&self) -> std::sync::Arc<crate::lightning::util::wakers::Future> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.get_future();
-		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(ret) })
+		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(Some(ret)) })
 	}
 }
 
@@ -101,8 +101,9 @@ impl lightning::util::wakers::FutureCallback for FutureCallbackAdapter {
 /// A simple future which can complete once, and calls some callback(s) when it does so.
 #[derive(uniffi::Object)]
 pub struct Future {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::util::wakers::Future>,
+	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
+	/// which any use of this object panics
+	pub(crate) inner: std::sync::RwLock<Option<lightning::util::wakers::Future>>,
 }
 #[uniffi::export]
 impl Future {
@@ -111,13 +112,15 @@ impl Future {
 	///
 	/// Note that callbacks *must not* reenter this [`Future`] or the corresponding [`Notifier`].
 	pub fn register_callback_fn(&self, callback: std::sync::Arc<dyn crate::lightning::util::wakers::FutureCallback>) {
-		let mut this_lock = self.inner.read().unwrap();
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("Future was consumed by an earlier call and can no longer be used");
 		let mut ret = this_lock.register_callback_fn(crate::lightning::util::wakers::FutureCallbackAdapter { inner: callback });
 		ret
 	}
 	/// Waits until this [`Future`] completes.
 	pub fn wait(&self) {
-		let mut this_lock = self.inner.read().unwrap();
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("Future was consumed by an earlier call and can no longer be used");
 		let mut ret = this_lock.wait();
 		ret
 	}
@@ -125,7 +128,8 @@ impl Future {
 	///
 	/// Returns true if the [`Future`] completed, false if the time elapsed.
 	pub fn wait_timeout(&self, max_wait: std::time::Duration) -> bool {
-		let mut this_lock = self.inner.read().unwrap();
+		let this_guard = self.inner.read().unwrap();
+		let mut this_lock = this_guard.as_ref().expect("Future was consumed by an earlier call and can no longer be used");
 		let mut ret = this_lock.wait_timeout(max_wait);
 		ret
 	}
@@ -143,7 +147,13 @@ impl Sleeper {
 	/// Constructs a new sleeper from one future, allowing blocking on it.
 	#[uniffi::constructor]
 	pub fn from_single_future(future: std::sync::Arc<crate::lightning::util::wakers::Future>) -> Self {
-		let mut ret = <lightning::util::wakers::Sleeper>::from_single_future(&*future.inner.read().unwrap());
+		let mut ret = <lightning::util::wakers::Sleeper>::from_single_future(future.inner.read().unwrap().as_ref().expect("Future was consumed by an earlier call and can no longer be used"));
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
+	/// Constructs a new sleeper on many futures, allowing blocking on all at once.
+	#[uniffi::constructor]
+	pub fn new(futures: Vec<std::sync::Arc<crate::lightning::util::wakers::Future>>) -> Self {
+		let mut ret = <lightning::util::wakers::Sleeper>::new(futures.into_iter().map(|inner_arg| inner_arg.inner.write().unwrap().take().expect("Future was consumed by an earlier call and can no longer be used")).collect());
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Wait until one of the [`Future`]s registered with this [`Sleeper`] has completed.

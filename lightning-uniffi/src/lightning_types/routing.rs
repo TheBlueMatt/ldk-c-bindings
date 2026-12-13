@@ -110,6 +110,11 @@ impl RouteHint {
 			a_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
 		)) }
 	}
+	/// Constructs a RouteHint from a PrivateRoute
+	#[uniffi::constructor]
+	pub fn from_private_route(value: std::sync::Arc<crate::lightning_invoice::PrivateRoute>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_types::routing::RouteHint::from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) })) }
+	}
 	/// Serialize the RouteHint object into a byte array which can be read by RouteHint::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())

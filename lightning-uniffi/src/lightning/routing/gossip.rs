@@ -494,7 +494,7 @@ impl P2PGossipSync {
 	/// [`UtxoResult::Async`]: crate::routing::utxo::UtxoResult::Async
 	pub fn validation_completion_future(&self) -> std::sync::Arc<crate::lightning::util::wakers::Future> {
 		let mut ret = self.inner.validation_completion_future();
-		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(ret) })
+		std::sync::Arc::new(crate::lightning::util::wakers::Future { inner: std::sync::RwLock::new(Some(ret)) })
 	}
 }
 

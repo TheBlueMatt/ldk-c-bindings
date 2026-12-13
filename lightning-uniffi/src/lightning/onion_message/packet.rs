@@ -140,6 +140,28 @@ pub fn parsed_onion_message_contents_write(obj: crate::lightning::onion_message:
 	lightning::util::ser::Writeable::encode(&obj.into_native())
 }
 
+// (Reached by foreign code through the as_onion_message_contents view below)
+impl crate::lightning::onion_message::packet::OnionMessageContents for ParsedOnionMessageContents {
+	fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&Clone::clone(self).into_native())
+	}
+	fn tlv_type(&self) -> u64 {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&Clone::clone(self).into_native());
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&Clone::clone(self).into_native());
+		ret
+	}
+}
+
+/// The given ParsedOnionMessageContents as an implementation of OnionMessageContents (its native implementation of the trait),
+/// usable wherever one is expected. The view's methods are the trait's.
+#[uniffi::export]
+pub fn parsed_onion_message_contents_as_onion_message_contents(this: crate::lightning::onion_message::packet::ParsedOnionMessageContents) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
+	std::sync::Arc::new(this)
+}
+
 /// The contents of an onion message.
 #[uniffi::export(with_foreign)]
 pub trait OnionMessageContents: Send + Sync {

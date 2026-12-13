@@ -88,6 +88,21 @@ impl core::fmt::Display for Record {
 }
 #[uniffi::export]
 impl Record {
+	/// Constructs a new Record given each field
+	#[uniffi::constructor]
+	pub fn new(level_arg: crate::lightning::util::logger::Level, peer_id_arg: Option<bitcoin::secp256k1::PublicKey>, channel_id_arg: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>, args_arg: String, module_path_arg: String, file_arg: String, line_arg: u32, payment_hash_arg: Option<lightning_types::payment::PaymentHash>, payment_id_arg: Option<lightning::ln::channelmanager::PaymentId>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::util::logger::Record {
+			level: level_arg.into_native(),
+			peer_id: peer_id_arg.map(|inner_arg| inner_arg),
+			channel_id: channel_id_arg.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			args: args_arg,
+			module_path: crate::intern_static_str(module_path_arg),
+			file: crate::intern_static_str(file_arg),
+			line: line_arg,
+			payment_hash: payment_hash_arg.map(|inner_arg| inner_arg),
+			payment_id: payment_id_arg.map(|inner_arg| inner_arg),
+		}) }
+	}
 	/// The verbosity level of the message.
 	pub fn get_level(&self) -> crate::lightning::util::logger::Level {
 		let inner_lock = self.inner.read().unwrap();
@@ -148,11 +163,19 @@ impl Record {
 		let inner_val = &(&*inner_lock).module_path;
 		(*inner_val).to_owned()
 	}
+	/// The module path of the message.
+	pub fn set_module_path(&self, val: String) {
+		self.inner.write().unwrap().module_path = crate::intern_static_str(val);
+	}
 	/// The source file containing the message.
 	pub fn get_file(&self) -> String {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).file;
 		(*inner_val).to_owned()
+	}
+	/// The source file containing the message.
+	pub fn set_file(&self, val: String) {
+		self.inner.write().unwrap().file = crate::intern_static_str(val);
 	}
 	/// The line containing the message.
 	pub fn get_line(&self) -> u32 {

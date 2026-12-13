@@ -215,6 +215,40 @@ pub fn async_payments_message_is_known_type(tlv_type: u64) -> bool {
 	ret
 }
 
+/// Read a AsyncPaymentsMessage from a byte array, created by async_payments_message_write, given the additional arguments its
+/// deserialization requires.
+#[uniffi::export]
+pub fn async_payments_message_read(ser: Vec<u8>, arg_a: u64) -> Result<crate::lightning::onion_message::async_payments::AsyncPaymentsMessage, crate::lightning::ln::msgs::DecodeError> {
+	let args = arg_a;
+	let res: Result<lightning::onion_message::async_payments::AsyncPaymentsMessage, _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
+	match res {
+		Ok(res) => Ok(crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(&res)),
+		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
+	}
+}
+
+// (Reached by foreign code through the as_onion_message_contents view below)
+impl crate::lightning::onion_message::packet::OnionMessageContents for AsyncPaymentsMessage {
+	fn write(&self) -> Vec<u8> {
+		lightning::util::ser::Writeable::encode(&Clone::clone(self).into_native())
+	}
+	fn tlv_type(&self) -> u64 {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&Clone::clone(self).into_native());
+		ret
+	}
+	fn msg_type(&self) -> String {
+		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&Clone::clone(self).into_native());
+		ret
+	}
+}
+
+/// The given AsyncPaymentsMessage as an implementation of OnionMessageContents (its native implementation of the trait),
+/// usable wherever one is expected. The view's methods are the trait's.
+#[uniffi::export]
+pub fn async_payments_message_as_onion_message_contents(this: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
+	std::sync::Arc::new(this)
+}
+
 /// A request from an async recipient for [`BlindedMessagePath`]s from a static invoice server.
 /// These paths will be used in the async recipient's [`Offer::paths`], so payers can request
 /// [`StaticInvoice`]s from the static invoice server.
