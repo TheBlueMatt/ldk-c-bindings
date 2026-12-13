@@ -235,7 +235,10 @@ pub struct UniffiTypes<'a> {
 	/// name with their (ok, err) uniffi types. Filled lazily like `tuples`.
 	pub results: std::cell::RefCell<std::collections::BTreeMap<String, (String, String)>>,
 	/// `impl From<X> for Y` impls on local types, keyed by Y's path, with the impl's module and
-	/// the source type X, mapped as `from_{x}` constructors.
+	/// the source type X, mapped as `from_{x}` constructors. Where the impl lives outside Y's own
+	/// module (eg lightning-invoice's `impl From<PrivateRoute> for RouteHint`, or the impls in its
+	/// private `de` module), X is spelled with absolute paths (see absolute_ty), so that it
+	/// resolves in Y's module, where the constructor is written.
 	pub from_impls: HashMap<String, Vec<(String, syn::Type)>>,
 	/// Lifetime-bound guard structs (eg ReadOnlyNetworkGraph, TrustedCommitmentTransaction)
 	/// exported as view objects of their own, returned by the methods producing them (see
@@ -1288,10 +1291,14 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
 					let trait_name = format!("{}", trait_p.segments.last().unwrap().ident);
 					if trait_name == "From" && i.generics.params.is_empty() {
-						// `impl From<X> for Y` -> a from_x constructor (same-module impls only)
+						// `impl From<X> for Y` -> a from_x constructor
 						if let (syn::Type::Path(p), Some(src)) = (&*i.self_ty, first_type_arg(trait_p)) {
 							if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
-								uniffi.from_impls.entry(resolved).or_insert_with(Vec::new).push((module.to_owned(), src.clone()));
+								// (The constructor is written in Y's module, with its imports)
+								let src = if split_type_path(&resolved).0 == module { Some(src.clone()) } else { absolute_ty(src, resolver) };
+								if let Some(src) = src {
+									uniffi.from_impls.entry(resolved).or_insert_with(Vec::new).push((module.to_owned(), src));
+								}
 							}
 						}
 						continue;
@@ -1805,6 +1812,38 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	uniffi.error_types = error_types;
 
 	uniffi
+}
+
+/// Clones the given type with every path in it spelled absolutely (as resolved in the module the
+/// type was written in), so that it resolves identically in any other module. Returns None if
+/// some path does not resolve.
+fn absolute_ty(ty: &syn::Type, resolver: &ImportResolver) -> Option<syn::Type> {
+	fn walk(ty: &mut syn::Type, resolver: &ImportResolver) -> bool {
+		match ty {
+			syn::Type::Path(p) if p.qself.is_none() => {
+				let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(resolved) => resolved, None => return false };
+				let mut abs: syn::Path = match syn::parse_str(&resolved) { Ok(abs) => abs, Err(_) => return false };
+				let mut arguments = p.path.segments.last().unwrap().arguments.clone();
+				if let syn::PathArguments::AngleBracketed(args) = &mut arguments {
+					for arg in args.args.iter_mut() {
+						if let syn::GenericArgument::Type(t) = arg {
+							if !walk(t, resolver) { return false; }
+						}
+					}
+				}
+				abs.segments.last_mut().unwrap().arguments = arguments;
+				p.path = abs;
+				true
+			},
+			syn::Type::Reference(r) => walk(&mut r.elem, resolver),
+			syn::Type::Slice(s) => walk(&mut s.elem, resolver),
+			syn::Type::Array(a) => walk(&mut a.elem, resolver),
+			syn::Type::Tuple(t) => t.elems.iter_mut().all(|elem| walk(elem, resolver)),
+			_ => false,
+		}
+	}
+	let mut ty = ty.clone();
+	if walk(&mut ty, resolver) { Some(ty) } else { None }
 }
 
 /// Returns true if the given type mentions a lifetime anywhere, ie it is or contains a
@@ -6326,8 +6365,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// `impl From<X> for Self` impls become from_x constructors (for value objects)
 	if !shared {
 		if let Some(from_impls) = uniffi.from_impls.get(&native_path) {
-			for (impl_module, src_ty) in from_impls.iter() {
-				if impl_module != module { continue; }
+			for (_, src_ty) in from_impls.iter() {
 				let conv = match map_arg_ty(src_ty, resolver, crate_types, uniffi, &HashMap::new()) {
 					Some(conv) => conv,
 					None => continue,
@@ -7573,9 +7611,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		}
 	}
 	if let Some(from_impls) = uniffi.from_impls.get(native_path) {
-		let module = native_path.rsplitn(2, "::").nth(1).unwrap_or("");
-		for (impl_module, src_ty) in from_impls.iter() {
-			if impl_module != module { continue; }
+		for (_, src_ty) in from_impls.iter() {
 			let conv = match map_arg_ty(src_ty, resolver, crate_types, uniffi, &HashMap::new()) {
 				Some(conv) => conv,
 				None => continue,

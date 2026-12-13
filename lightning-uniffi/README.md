@@ -351,7 +351,12 @@ optionally with the channel signers themselves implemented in the foreign langua
    `MonitorEvent.completed(...)`); mirrored and unit enums get `{snake}_from_str`/`_to_str`
    free functions where native `FromStr`/`Display` impls exist (`socket_address_from_str`), plus
    associated functions (`level_max()`) and `MaybeReadable` reads (`event_read` returns an
-   `Option`). `From` impls become `from_{source}` constructors (`NodeId.from_public_key`).
+   `Option`). `From` impls become `from_{source}` constructors (`NodeId.from_public_key`;
+   `{snake}_from_{source}` free functions for mirrored enums, eg
+   `graph_sync_error_from_decode_error`), wherever the impl is written: lightning-invoice's
+   `RouteHint.from_private_route` (an impl in another crate than `RouteHint` itself) and the
+   `Bolt11ParseError.from_secp256k1_error`/`parse_or_semantic_error_from_*` conversions in
+   its private `de` module included.
  * `FromStr`/`Display` impls in private modules (`Bolt11Invoice`'s, in `lightning_invoice::de`)
    are found too, so BOLT11 invoices parse from and print to strings.
  * The **`Features` methods** (`supports_*`/`requires_*`/`set_*_optional`/`set_*_required`,
