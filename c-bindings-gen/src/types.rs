@@ -3510,11 +3510,16 @@ impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
 					// borrows, see the `_base`/ref-map handling in convert_container)
 					// (Non-exported traits with a single opaque implementor, eg AOnionMessenger,
 					// map as that implementor, see write_rust_path)
+					// (References to containers map as the owned container, eg the
+					// `Option<&Vec<u8>>` returned by `metadata` accessors. Note that which
+					// use of a container gets here depends on the module iteration order,
+					// as only the first use of each mangled container name is checked.)
 					assert!(self.crate_types.opaques.get(&resolved).is_some() ||
+							self.is_known_container(&resolved, false) ||
 							self.crate_types.traits.get(&resolved).is_some() ||
 							self.crate_types.mirrored_enums.get(&resolved).is_some() ||
 							self.is_single_implementor_trait(&resolved) ||
-							self.c_type_from_path(&resolved, true, true).is_some(), "Template generics should be opaque or have a predefined mapping");
+							self.c_type_from_path(&resolved, true, true).is_some(), "Template generics should be opaque or have a predefined mapping (got {})", resolved);
 				} else { unimplemented!(); }
 			} else if let syn::Type::Path(p_arg) = t {
 				if let Some(resolved) = self.maybe_resolve_path(&p_arg.path, generics) {
