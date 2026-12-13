@@ -6993,6 +6993,27 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "{}{}", body_indent, stmt).unwrap(); }
 	}
+	// Objects passed by moving them out of their wrappers are taken first as well: that panics
+	// if the object passed was consumed already, which must not happen with this object's lock
+	// held (it would be poisoned) or, for an option-held object updated in place, with its own
+	// native value taken out (it would be lost).
+	fn moves_obj(conv: &FieldConv) -> bool {
+		match conv {
+			FieldConv::TakeableObj(_) => true,
+			FieldConv::List(inner)|FieldConv::Opt(inner) => moves_obj(inner),
+			_ => false,
+		}
+	}
+	let moved = |conv: &ArgConv| receiver != 0 && match conv {
+		ArgConv::Owned(field_conv) => moves_obj(field_conv),
+		ArgConv::Consume(_, _, _) => true,
+		_ => false,
+	};
+	for (arg_name, conv) in args.iter() {
+		if moved(conv) {
+			writeln!(out, "{}let moved_{}: {} = {};", body_indent, arg_name, conv.owned_native_ty().expect("moved arguments are owned"), conv.conv_expr(arg_name)).unwrap();
+		}
+	}
 	// Bind the receiver (or, for consuming methods, a clone of the native object) as a named
 	// local so that returned references outlive the call statement
 	let consumed_msg = format!("{} was consumed by an earlier call and can no longer be used", path_ident(native_path));
@@ -7006,27 +7027,6 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		// UniffiTypes::cow_objects) get a new Arc of the result: a view of the previous value
 		// keeps its share of that, as with any other mutation of the object.
 		let (store_pfx, store_sfx) = if held { ("Some(", ")") } else if cow { ("std::sync::Arc::new(", ")") } else { ("", "") };
-		// Objects passed by moving them out of their wrappers are taken first: that panics if
-		// the object passed was consumed already, which must not happen with this object's
-		// write lock held (and, for an option-held object, its own native value taken out,
-		// which would be lost with it)
-		fn moves_obj(conv: &FieldConv) -> bool {
-			match conv {
-				FieldConv::TakeableObj(_) => true,
-				FieldConv::List(inner)|FieldConv::Opt(inner) => moves_obj(inner),
-				_ => false,
-			}
-		}
-		let moved = |conv: &ArgConv| match conv {
-			ArgConv::Owned(field_conv) => moves_obj(field_conv),
-			ArgConv::Consume(_, _, _) => true,
-			_ => false,
-		};
-		for (arg_name, conv) in args.iter() {
-			if moved(conv) {
-				writeln!(out, "\t\tlet moved_{}: {} = {};", arg_name, conv.owned_native_ty().expect("moved arguments are owned"), conv.conv_expr(arg_name)).unwrap();
-			}
-		}
 		writeln!(out, "\t\t{{").unwrap();
 		writeln!(out, "\t\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
 		if held {
@@ -7108,7 +7108,11 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	for (idx, (arg_name, conv)) in args.iter().enumerate() {
 		if idx != 0 { write!(out, ", ").unwrap(); }
-		write!(out, "{}", conv.conv_expr(arg_name)).unwrap();
+		if moved(conv) {
+			write!(out, "moved_{}", arg_name).unwrap();
+		} else {
+			write!(out, "{}", conv.conv_expr(arg_name)).unwrap();
+		}
 	}
 	writeln!(out, ");").unwrap();
 
