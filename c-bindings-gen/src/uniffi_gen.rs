@@ -195,11 +195,15 @@ pub struct UniffiTypes<'a> {
 	/// mapped as constructible one-shot objects which are consumed when passed to a native
 	/// function (like the C bindings' take_inner move semantics).
 	pub consumable: HashSet<String>,
-	/// Generic structs implementing ScoreUpdate (ie scorers), held via
-	/// Arc<MultiThreadedLockableScore<native>> so that they can be locked for score updates and
-	/// shared with routers requiring a LockableScore (the C bindings similarly instantiate
-	/// MultiThreadedLockableScore with their Score trait struct).
-	pub lock_shared: HashSet<String>,
+	/// The lock wrappers of the mapped crates (see LockWrapper and detect_lock_wrappers), by the
+	/// wrapper struct's path.
+	pub lock_wrappers: std::collections::BTreeMap<String, LockWrapper>,
+	/// The mapped objects whose native value lives inside a lock wrapper (as a variant of the
+	/// wrapper's dispatch enum) rather than directly in the object, with how it is reached. Such
+	/// objects hold an `Arc` of the wrapper, shared with the wrapper's own object (see
+	/// LockWrapper), which is what lets a scorer be both a `ProbabilisticScorer` object with all
+	/// its methods and the scorer of a router, with a single lock around the single state.
+	pub held_in: HashMap<String, HeldIn>,
 	/// Lifetime-bound types passed by reference into trait methods (eg the CandidateRouteHop of
 	/// ScoreLookUp::channel_penalty_msat), which foreign implementations receive as a Record of
 	/// what the type's argument-less `&self` accessors return (see snapshot_getters). Filled as
@@ -354,6 +358,117 @@ fn concrete_type_args(path: &syn::Path, resolver: &ImportResolver, type_substs: 
 		}
 	}
 	Some(res)
+}
+
+/// A "lock wrapper": a generic struct which owns a value of its single type parameter behind a
+/// lock, recognized purely by its shape (see detect_lock_wrappers) - it is constructed from the
+/// value, and lends it out through a trait's `&self` methods returning guards which `Deref`
+/// (for reading) and `DerefMut` (for writing) to it. rust-lightning's
+/// `MultiThreadedLockableScore<T: Score>` is one: what a router or background processor
+/// holds to read scores while finding routes and to update them from payment results.
+///
+/// Such a wrapper has exactly one instantiation, which must hold whichever implementation of
+/// the bounding trait is in use, so its parameter is a generated *dispatch enum* over every
+/// mapped native implementor (plus the trait's adapter for foreign implementations): native
+/// implementors stay statically dispatched - one branch per call rather than a call through
+/// the foreign language's trait object - and native code generic over the trait is
+/// instantiated with the enum. The wrapper's own mapped object is the handle generic machinery
+/// takes; each mapped implementor's object holds its native value inside a wrapper it shares
+/// with the handle its `as_{wrapper}` method returns.
+#[derive(Clone)]
+pub struct LockWrapper {
+	/// The trait bounding the wrapper's parameter (eg Score)
+	pub bound: String,
+	/// The bounding trait's flattened chain (see MappedTrait::chain), as paths: a parameter
+	/// bounded by any of them can be filled by the dispatch enum.
+	pub chain: Vec<String>,
+	/// The name of the wrapper's associated function constructing it from the wrapped value
+	pub ctor: String,
+	/// The full paths of the trait methods lending the wrapped value out for reading and for
+	/// writing (eg LockableScore::read_lock/write_lock)
+	pub read_fn: String,
+	pub write_fn: String,
+	/// The guard types those methods return, which never leave the generated code
+	pub guards: Vec<String>,
+	/// The (local) traits the wrapper implements: the one lending the value out and those built
+	/// on it. Parameters bounded by them are filled by the wrapper's object (as their one mapped
+	/// implementor, see trait_bound_subst), which is all these traits are for.
+	pub slot_traits: Vec<String>,
+	/// The structs which implement the bounding trait's interface natively, in source order
+	pub implementors: Vec<String>,
+	/// The path (within the generated crate) of the dispatch enum filling the parameter
+	pub enum_path: String,
+	/// Set once the bounding trait is mapped, from which point on the wrapper is a mapped object
+	/// and its implementors are held in it (see UniffiTypes::held_in)
+	pub active: bool,
+	/// Set if the bounding trait turned out not to be mappable: the wrapper is then just
+	/// another (unmappable) generic struct
+	pub void: bool,
+}
+
+/// How the native value of an object held inside a lock wrapper (see UniffiTypes::held_in) is
+/// reached: through the wrapper's lock, and the object's variant of the dispatch enum.
+#[derive(Clone)]
+pub struct HeldIn {
+	/// The wrapper's path
+	pub wrapper: String,
+	/// The wrapper instantiation objects hold an Arc of
+	pub inner_ty: String,
+	read_fn: String,
+	write_fn: String,
+	/// The full path of the wrapper's constructor
+	ctor: String,
+	/// The dispatch enum's path (crate::-prefixed), and the object's variant of it
+	enum_path: String,
+	variant: String,
+	/// Whether the native type is Clone (by-value uses clone it) - if not, they move it out,
+	/// leaving the object consumed
+	clonable: bool,
+}
+
+impl HeldIn {
+	/// The read guard of the wrapper held by the wrapper object `obj`
+	fn read_guard(&self, obj: &str) -> String {
+		format!("{}(&*{}.inner)", self.read_fn, obj)
+	}
+	/// The write guard of the wrapper held by the wrapper object `obj`
+	fn write_guard(&self, obj: &str) -> String {
+		format!("{}(&*{}.inner)", self.write_fn, obj)
+	}
+	/// A reference to the native value given a reference to the dispatch enum
+	fn variant_ref(&self, enum_ref: &str) -> String {
+		format!("{}::as_{}({})", self.enum_path, snake_case(&self.variant), enum_ref)
+	}
+	/// A mutable reference to the native value given a mutable reference to the dispatch enum
+	fn variant_mut(&self, enum_ref: &str) -> String {
+		format!("{}::as_{}_mut({})", self.enum_path, snake_case(&self.variant), enum_ref)
+	}
+	/// A reference to the native value of the wrapper object `obj`, borrowing from a read guard
+	/// which lives until the end of the enclosing statement
+	fn read_ref(&self, obj: &str) -> String {
+		self.variant_ref(&format!("&*{}", self.read_guard(obj)))
+	}
+	/// A mutable reference to the native value of the wrapper object `obj`, borrowing from a
+	/// write guard which lives until the end of the enclosing statement
+	fn write_ref(&self, obj: &str) -> String {
+		self.variant_mut(&format!("&mut *{}", self.write_guard(obj)))
+	}
+	/// The `inner` of a new wrapper object holding the owned native value `expr`
+	fn wrap(&self, expr: &str) -> String {
+		format!("std::sync::Arc::new({}({}::{}({})))", self.ctor, self.enum_path, self.variant, expr)
+	}
+	/// The owned native value of the wrapper object `obj`: a clone, or, for types which are
+	/// not Clone, the value itself, moved out of the object (which can no longer be used, like
+	/// the native value it was moved out of). Moving requires that nothing else shares the
+	/// value - a router still scoring with it would otherwise be left without a scorer.
+	fn owned(&self, obj: &str) -> String {
+		if self.clonable {
+			format!("Clone::clone({})", self.read_ref(obj))
+		} else {
+			format!("{{ assert!(std::sync::Arc::strong_count(&{}.inner) == 1, \"{} cannot be moved while it is shared (with a {} it was turned into, or whatever that was handed to)\"); {}::take_{}(&mut *{}) }}",
+				obj, self.variant, path_ident(&self.wrapper), self.enum_path, snake_case(&self.variant), self.write_guard(obj))
+		}
+	}
 }
 
 /// How a lifetime-bound guard struct is exported as a view object, decided purely by the
@@ -906,20 +1021,6 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 			}
 		}
 	}
-	// LockableScore/WriteableScore-bound parameters (eg DefaultRouter's scorer) are
-	// substituted with the canonical ProbabilisticScorer behind its
-	// MultiThreadedLockableScore (the C bindings similarly instantiate
-	// MultiThreadedLockableScore with their Score trait struct).
-	if trait_path == "lightning::routing::scoring::LockableScore" ||
-			trait_path == "lightning::routing::scoring::WriteableScore" {
-		let scorer = "lightning::routing::scoring::ProbabilisticScorer";
-		if pending_structs.contains(scorer) { return None; }
-		if let Some((Some(instantiation), _)) = uniffi.objects.get(scorer) {
-			return Some(ParamSubst::SharedObjParam(scorer.to_owned(),
-				format!("lightning::routing::scoring::MultiThreadedLockableScore<{}>", instantiation)));
-		}
-		return None;
-	}
 	// A trait which may still be mapped in a later decision round must not (yet) fall back to
 	// an implementor substitution, as the final mapping must be used consistently.
 	if pending_traits.contains(trait_path) { return None; }
@@ -928,16 +1029,14 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		// Defer while any implementor may still be decided in a later round, so that decisions
 		// and later re-derivations (eg when emitting impl blocks) never disagree.
 		if unique.iter().any(|imp| pending_structs.contains(*imp)) { return None; }
+		// (This is also how the traits a lock wrapper lends its value out through - eg
+		// DefaultRouter's `S::Target: LockableScore` - are filled: the wrapper's object is
+		// their one mapped implementor. An object held inside a lock wrapper, on the other
+		// hand, has no Arc of its own native type to share.)
 		let mut mapped = unique.iter().filter_map(|imp| {
 			match uniffi.objects.get(*imp) {
-				Some((Some(instantiation), _)) => {
-					let wrapped = if uniffi.lock_shared.contains(*imp) {
-						format!("lightning::routing::scoring::MultiThreadedLockableScore<{}>", instantiation)
-					} else {
-						instantiation.clone()
-					};
-					Some(((**imp).clone(), wrapped))
-				},
+				Some((Some(instantiation), _)) if !uniffi.held_in.contains_key(*imp) =>
+					Some(((**imp).clone(), instantiation.clone())),
 				_ => None,
 			}
 		});
@@ -961,6 +1060,278 @@ fn trait_bound_subst(trait_path: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		}
 	}
 	None
+}
+
+/// Finds the trait at the given (resolved) path in the AST, with the module it is defined in.
+/// (Looked up in the AST directly, as crate_types.traits only lists exported traits without
+/// lifetime parameters.)
+fn find_trait_ast<'a>(path: &str, ast_storage: &'a FullLibraryAST) -> Option<(&'a String, &'a syn::ItemTrait)> {
+	let (module, ident) = split_type_path(path);
+	let (module_key, astmod) = ast_storage.modules.get_key_value(module)?;
+	astmod.items.iter().find_map(|item| match item {
+		syn::Item::Trait(t) if t.ident == ident => Some((module_key, t)),
+		_ => None,
+	})
+}
+
+/// Finds the lock wrappers of the mapped crates (see LockWrapper), which are recognized by
+/// shape alone. A lock wrapper is an exported struct which
+///  * has a single generic parameter `T`, a type bounded by a single trait,
+///  * has a public associated function taking nothing but a `T` and returning `Self`, and
+///  * implements a trait with argument-less `&self` methods returning associated types which
+///    that trait bounds by `Deref<Target = Self::X>` (lending the value out for reading) and
+///    by `DerefMut<Target = Self::Y>` (for writing), where the impl binds `X` and `Y` to `T`.
+///
+/// The objects held inside the wrapper are the structs implementing the bounding trait's
+/// interface natively: every trait of its flattened chain which has items (a trait without any,
+/// like `Score: ScoreLookUp + ScoreUpdate + Writeable`, only names the combination of its
+/// supertraits, and is implemented by the dispatch enum itself), plus the serialization trait
+/// where that is a supertrait.
+fn detect_lock_wrappers<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>) -> std::collections::BTreeMap<String, LockWrapper> {
+	let mut res = std::collections::BTreeMap::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let s = if let syn::Item::Struct(s) = item { s } else { continue; };
+			if let syn::Visibility::Public(_) = s.vis {} else { continue; }
+			if export_status(&s.attrs) != ExportStatus::Export { continue; }
+			if s.generics.params.len() != 1 || s.generics.where_clause.is_some() { continue; }
+			let tp = if let syn::GenericParam::Type(tp) = &s.generics.params[0] { tp } else { continue; };
+			let mut trait_bounds = tp.bounds.iter().filter_map(|bound|
+				if let syn::TypeParamBound::Trait(tb) = bound { Some(tb) } else { None });
+			let bound = match (trait_bounds.next(), trait_bounds.next()) {
+				(Some(tb), None) => match resolver.maybe_resolve_path(&tb.path, None) { Some(bound) => bound, None => continue },
+				_ => continue,
+			};
+			let (bound_module, bound_t) = match find_trait_ast(&bound, ast_storage) { Some(found) => found, None => continue };
+
+			let mut ctor = None;
+			let mut read_fn = None;
+			let mut write_fn = None;
+			let mut guards = Vec::new();
+			for other in astmod.items.iter() {
+				let i = if let syn::Item::Impl(i) = other { i } else { continue; };
+				let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+				if self_p.path.segments.last().map(|seg| seg.ident != s.ident).unwrap_or(true) { continue; }
+				// The name this impl block gives the struct's parameter
+				let impl_param = match first_type_arg(&self_p.path) {
+					Some(syn::Type::Path(p)) => match p.path.get_ident() { Some(ident) => ident.clone(), None => continue },
+					_ => continue,
+				};
+				let is_param = |ty: &syn::Type| if let syn::Type::Path(p) = ty { p.qself.is_none() && p.path.is_ident(&impl_param) } else { false };
+				// `Self::X` paths
+				let self_assoc = |ty: &syn::Type| if let syn::Type::Path(p) = ty {
+					if p.qself.is_none() && p.path.segments.len() == 2 && p.path.segments[0].ident == "Self" {
+						Some(p.path.segments[1].ident.clone())
+					} else { None }
+				} else { None };
+				match &i.trait_ {
+					None => {
+						for impl_item in i.items.iter() {
+							let m = if let syn::ImplItem::Method(m) = impl_item { m } else { continue; };
+							if let syn::Visibility::Public(_) = m.vis {} else { continue; }
+							if export_status(&m.attrs) != ExportStatus::Export || !m.sig.generics.params.is_empty() { continue; }
+							let takes_value = m.sig.inputs.len() == 1 && match &m.sig.inputs[0] {
+								syn::FnArg::Typed(arg) => receiver_of(&m.sig.inputs[0]).is_none() && is_param(&arg.ty),
+								_ => false,
+							};
+							let returns_self = match &m.sig.output {
+								syn::ReturnType::Type(_, ty) => match &**ty {
+									syn::Type::Path(p) => p.qself.is_none() && p.path.segments.last().map(|seg| seg.ident == "Self" || seg.ident == s.ident).unwrap_or(false),
+									_ => false,
+								},
+								syn::ReturnType::Default => false,
+							};
+							if takes_value && returns_self && ctor.is_none() { ctor = Some(format!("{}", m.sig.ident)); }
+						}
+					},
+					Some((_, trait_p, _)) => {
+						let lend_path = match resolver.maybe_resolve_path(trait_p, None) { Some(path) => path, None => continue };
+						let lend_t = match find_trait_ast(&lend_path, ast_storage) { Some((_, t)) => t, None => continue };
+						for trait_item in lend_t.items.iter() {
+							let m = if let syn::TraitItem::Method(m) = trait_item { m } else { continue; };
+							if m.sig.inputs.len() != 1 || receiver_of(&m.sig.inputs[0]) != Some((true, false)) { continue; }
+							if m.sig.generics.params.iter().any(|param| !matches!(param, syn::GenericParam::Lifetime(_))) { continue; }
+							let guard_assoc = match &m.sig.output {
+								syn::ReturnType::Type(_, ty) => match self_assoc(ty) { Some(assoc) => assoc, None => continue },
+								syn::ReturnType::Default => continue,
+							};
+							// What the trait says the returned guard derefs to, and how
+							let mut lends = None;
+							for assoc_item in lend_t.items.iter() {
+								let at = if let syn::TraitItem::Type(at) = assoc_item { at } else { continue; };
+								if at.ident != guard_assoc { continue; }
+								for at_bound in at.bounds.iter() {
+									let tb = if let syn::TypeParamBound::Trait(tb) = at_bound { tb } else { continue; };
+									let seg = tb.path.segments.last().unwrap();
+									let mutable = if seg.ident == "DerefMut" { true } else if seg.ident == "Deref" { false } else { continue; };
+									if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+										for arg in args.args.iter() {
+											if let syn::GenericArgument::Binding(binding) = arg {
+												if binding.ident == "Target" {
+													if let Some(target_assoc) = self_assoc(&binding.ty) { lends = Some((mutable, target_assoc)); }
+												}
+											}
+										}
+									}
+								}
+							}
+							let (mutable, target_assoc) = match lends { Some(lends) => lends, None => continue };
+							// ... which this impl must bind to the struct's parameter
+							let binds_param = i.items.iter().any(|impl_item| if let syn::ImplItem::Type(it) = impl_item {
+								it.ident == target_assoc && is_param(&it.ty)
+							} else { false });
+							if !binds_param { continue; }
+							let accessor = format!("{}::{}", lend_path, m.sig.ident);
+							if mutable {
+								if write_fn.is_none() { write_fn = Some(accessor); } else { continue; }
+							} else {
+								if read_fn.is_none() { read_fn = Some(accessor); } else { continue; }
+							}
+							for impl_item in i.items.iter() {
+								if let syn::ImplItem::Type(it) = impl_item {
+									if it.ident != guard_assoc { continue; }
+									if let syn::Type::Path(guard_p) = &it.ty {
+										if let Some(guard) = resolver.maybe_resolve_path(&guard_p.path, None) { guards.push(guard); }
+									}
+								}
+							}
+						}
+					},
+				}
+			}
+			let (ctor, read_fn, write_fn) = match (ctor, read_fn, write_fn) {
+				(Some(ctor), Some(read_fn), Some(write_fn)) => (ctor, read_fn, write_fn),
+				_ => continue,
+			};
+
+			let (chain, has_debug, has_eq, has_hash, has_writeable) =
+				match resolve_trait_chain(&bound, bound_module, bound_t, ast_storage, crate_types) {
+					Some(chain_info) => chain_info,
+					None => continue,
+				};
+			if has_debug || has_eq || has_hash { continue; }
+			let mut interface: Vec<String> = chain.iter().filter(|(_, _, chain_t)| !chain_t.items.is_empty())
+				.map(|(chain_path, _, _)| chain_path.clone()).collect();
+			if has_writeable { interface.push(SER_WRITEABLE.to_owned()); }
+			if interface.is_empty() { continue; }
+
+			let wrapper_path = format!("{}::{}", module, s.ident);
+			let mut implementors = Vec::new();
+			for (imp_module, imp_astmod) in ast_storage.modules.iter() {
+				for imp_item in imp_astmod.items.iter() {
+					let imp = if let syn::Item::Struct(imp) = imp_item { imp } else { continue; };
+					if let syn::Visibility::Public(_) = imp.vis {} else { continue; }
+					if export_status(&imp.attrs) != ExportStatus::Export { continue; }
+					if imp.generics.params.iter().any(|param| !matches!(param, syn::GenericParam::Type(_))) { continue; }
+					let imp_path = format!("{}::{}", imp_module, imp.ident);
+					if imp_path == wrapper_path { continue; }
+					let impls = match crate_types.trait_impls.get(&imp_path) { Some(impls) => impls, None => continue };
+					if interface.iter().all(|required| impls.contains(required)) {
+						implementors.push(imp_path);
+					}
+				}
+			}
+			let bound_ident = path_ident(&bound).to_owned();
+			let mut slot_traits: Vec<String> = crate_types.trait_impls.get(&wrapper_path).map(|impls| impls.iter()
+				.filter(|trait_path| find_trait_ast(trait_path, ast_storage).is_some() &&
+					![SER_WRITEABLE, SER_READABLE, SER_LENGTH_READABLE, SER_MAYBE_READABLE, SER_READABLE_ARGS].contains(&&trait_path[..]))
+				.cloned().collect()).unwrap_or_default();
+			slot_traits.sort();
+			slot_traits.dedup();
+			res.insert(wrapper_path, LockWrapper {
+				chain: chain.iter().map(|(chain_path, _, _)| chain_path.clone()).collect(),
+				bound, ctor, read_fn, write_fn, guards, slot_traits, implementors,
+				enum_path: format!("{}::{}Impl", module, bound_ident),
+				active: false, void: false,
+			});
+		}
+	}
+	res
+}
+
+/// Whether a dispatch enum can implement the given mapped trait by forwarding each method of
+/// its flattened chain to whichever implementation it holds (see LockWrapper): the trait must
+/// have no generic parameters, associated types or injected `eq`/`hash`, and every method of
+/// the chain - provided ones included, as native implementors may override them - must have a
+/// mapped signature (which is what the enum's impls are printed from) that is not generic over
+/// a substituted parameter.
+fn dispatchable_trait(trait_path: &str, ast_storage: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> bool {
+	let mt = match uniffi.traits.get(trait_path) { Some(mt) => mt, None => return false };
+	if !mt.subst_tys.is_empty() || !mt.assoc_substs.is_empty() || mt.has_debug || mt.has_eq || mt.has_hash { return false; }
+	for (_, chain_module, chain_t) in mt.chain.iter() {
+		let chain_items = &ast_storage.modules.get(chain_module).unwrap().items;
+		let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+		let chain_resolver = ImportResolver::new(chain_crate, ast_storage, chain_module, chain_items);
+		for item in chain_t.items.iter() {
+			match item {
+				syn::TraitItem::Method(m) => match map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, uniffi) {
+					Some((_, _, _, false, _)) => {},
+					_ => return false,
+				},
+				_ => return false,
+			}
+		}
+	}
+	true
+}
+
+/// Looks up whether a parameter bounded directly by the given trait is filled by a lock
+/// wrapper's dispatch enum (see LockWrapper): `Ok(Some(..))` with the substitution if so,
+/// `Err` if that cannot be told yet (the wrapper's bounding trait may still be mapped in a
+/// later decision round), and `Ok(None)` if no lock wrapper is involved.
+fn dispatch_subst(trait_path: &str, uniffi: &UniffiTypes, pending_traits: &HashSet<String>) -> Result<Option<DispatchSubst>, ()> {
+	for (wrapper_path, lw) in uniffi.lock_wrappers.iter() {
+		if !lw.chain.iter().any(|member| member == trait_path) { continue; }
+		if lw.active {
+			// A value of the enum can only be made from a (possibly foreign) implementation of
+			// the wrapper's own bounding trait, through that trait's adapter
+			let foreign = if trait_path == lw.bound && uniffi.dispatch_has_foreign(lw) { Some(lw.bound.clone()) } else { None };
+			return Ok(Some(DispatchSubst {
+				enum_path: format!("crate::{}", lw.enum_path), wrapper: wrapper_path.clone(),
+				read_fn: lw.read_fn.clone(), write_fn: lw.write_fn.clone(), foreign,
+			}));
+		}
+		if !lw.void && pending_traits.contains(&lw.bound) { return Err(()); }
+	}
+	Ok(None)
+}
+
+/// Returns true if another of the generics' type parameters is bounded as a `Deref` to the
+/// given one (`S: Deref<Target = SC>`)
+fn is_deref_target_param(generics: &syn::Generics, param_name: &str) -> bool {
+	generics.params.iter().any(|param| if let syn::GenericParam::Type(tp) = param {
+		tp.bounds.iter().any(|bound| if let syn::TypeParamBound::Trait(tb) = bound {
+			let seg = tb.path.segments.last().unwrap();
+			seg.ident == "Deref" && if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+				args.args.iter().any(|arg| if let syn::GenericArgument::Binding(binding) = arg {
+					binding.ident == "Target" && if let syn::Type::Path(p) = &binding.ty { p.path.is_ident(param_name) } else { false }
+				} else { false })
+			} else { false }
+		} else { false })
+	} else { false })
+}
+
+impl<'a> UniffiTypes<'a> {
+	/// Whether the dispatch enum of the given (active) lock wrapper has a variant for foreign
+	/// implementations: the bounding trait's adapter, where it has one
+	fn dispatch_has_foreign(&self, lw: &LockWrapper) -> bool {
+		self.traits.get(&lw.bound).map(|mt| mt.foreign_implementable && mt.has_adapter).unwrap_or(false)
+	}
+	/// The variants of the given lock wrapper's dispatch enum holding native implementors, in
+	/// order: the variant's name (the implementor's), the mapped object's path, and the native
+	/// type it holds
+	fn dispatch_variants(&self, wrapper_path: &str) -> Vec<(String, String, String)> {
+		let lw = self.lock_wrappers.get(wrapper_path).expect("lock wrappers are tracked");
+		lw.implementors.iter().filter_map(|imp| {
+			if self.held_in.get(imp).map(|held_in| held_in.wrapper != wrapper_path).unwrap_or(true) { return None; }
+			match self.objects.get(imp) {
+				Some((Some(instantiation), _)) => Some((path_ident(imp).to_owned(), imp.clone(), instantiation.clone())),
+				_ => None,
+			}
+		}).collect()
+	}
 }
 
 /// Attempts to resolve each generic type parameter of a generic type (or impl block) to a
@@ -1045,6 +1416,19 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 			}
 			if format!("{}", trait_bound.path.segments.last().unwrap().ident) != "Deref" {
 				if let Some(resolved) = resolver.maybe_resolve_path(&trait_bound.path, None) {
+					// Parameters bounded by the trait a lock wrapper's parameter is bounded by
+					// (or by a trait that one flattens) are filled by the wrapper's dispatch
+					// enum, so that native code generic over them is instantiated for the
+					// statically-dispatched native implementations (see LockWrapper). Until the
+					// wrapper's own mapping is settled, so is the parameter's.
+					match dispatch_subst(&resolved, uniffi, pending_traits) {
+						Ok(Some(dispatch)) => {
+							subst = Some(ParamSubst::Dispatch(dispatch));
+							continue;
+						},
+						Ok(None) => {},
+						Err(()) => return None,
+					}
 					if let Some(mt) = uniffi.traits.get(&resolved).filter(|mt| mt.has_adapter) {
 						// Parameters directly bounded by a mapped trait (eg
 						// Descriptor: SocketDescriptor, Signer: EcdsaChannelSigner) are
@@ -1066,11 +1450,10 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 								subst = Some(ParamSubst::DirectAdapter(resolved));
 							}
 						}
-					} else if resolved == "lightning::routing::scoring::WriteableScore" ||
-							resolved == "lightning::routing::scoring::LockableScore" {
-						// Score-lock-bound params (eg BackgroundProcessor's SC) resolve like
-						// Deref targets bound by the same traits. Note that such params only
-						// appear as other parameters' Deref targets, never as arguments.
+					} else if is_deref_target_param(generics, &param_name) {
+						// A parameter which is (only) another parameter's Deref target (eg
+						// BackgroundProcessor's `S: Deref<Target = SC>, SC: WriteableScore`)
+						// resolves like a Deref target bound by the same trait.
 						subst = trait_bound_subst(&resolved, crate_types, uniffi, pending_traits, pending_structs);
 					}
 				}
@@ -1113,12 +1496,11 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 											// arguments match the instantiation we mapped it
 											// with. rust-lightning is consistent about this,
 											// and inconsistencies fail to compile.
-											let wrapped = if uniffi.lock_shared.contains(&resolved) {
-												format!("lightning::routing::scoring::MultiThreadedLockableScore<{}>", instantiation)
-											} else {
-												instantiation.clone()
-											};
-											subst = Some(ParamSubst::SharedObjParam(resolved.clone(), wrapped));
+											// (An object held inside a lock wrapper has no Arc
+											// of its own native type to share.)
+											if !uniffi.held_in.contains_key(&resolved) {
+												subst = Some(ParamSubst::SharedObjParam(resolved.clone(), instantiation.clone()));
+											}
 										}
 									}
 								}
@@ -1673,7 +2055,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), snapshots: Default::default(), snapshot_candidates: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new(), as_ref_impls: HashMap::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_wrappers: Default::default(), held_in: HashMap::new(), snapshots: Default::default(), snapshot_candidates: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new(), as_ref_impls: HashMap::new() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1934,6 +2316,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	}
 	uniffi.snapshot_candidates = snapshot_candidates.into_iter().collect();
 
+	uniffi.lock_wrappers = detect_lock_wrappers(ast_storage, crate_types);
+
 	// Finally, decide which trait candidates have fully-mappable methods and which generic
 	// structs have fully-substitutable parameters. Traits, generic structs, and generic traits
 	// may reference each other (eg ChainMonitor requires the Persist trait, which requires the
@@ -2064,8 +2448,70 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 		remaining_traits = next_traits;
 
+		// A lock wrapper (see LockWrapper) becomes a mapped object once the trait bounding its
+		// parameter is mapped: from then on parameters bounded by that trait are filled by the
+		// wrapper's dispatch enum, and the trait's native implementors are held inside the
+		// wrapper. A wrapper whose bounding trait cannot be dispatched over is just another
+		// generic struct (as are those whose trait is still unmapped when the first stage ends,
+		// see below).
+		let undecided_wrappers: Vec<String> = uniffi.lock_wrappers.iter()
+			.filter(|(_, lw)| !lw.active && !lw.void).map(|(wrapper_path, _)| wrapper_path.clone()).collect();
+		for wrapper_path in undecided_wrappers {
+			let lw = uniffi.lock_wrappers.get(&wrapper_path).unwrap().clone();
+			let candidate_pos = remaining_generics.iter().position(|(_, path, _)| *path == wrapper_path);
+			let enum_ident = path_ident(&lw.enum_path).to_owned();
+			let activate = match uniffi.traits.get(&lw.bound) {
+				Some(_) => candidate_pos.is_some() && !claimed_idents.contains(&enum_ident) &&
+					dispatchable_trait(&lw.bound, ast_storage, crate_types, &uniffi),
+				// (Still a candidate: decided in a later round)
+				None if remaining_traits.iter().any(|(_, path, _, _, _, _, _, _, _)| *path == lw.bound) => continue,
+				None => false,
+			};
+			if !activate {
+				uniffi.lock_wrappers.get_mut(&wrapper_path).unwrap().void = true;
+				progressed = true;
+				continue;
+			}
+			let (_, _, s) = remaining_generics.remove(candidate_pos.unwrap());
+			claimed_idents.insert(enum_ident);
+			let instantiation = format!("{}<crate::{}>", wrapper_path, lw.enum_path);
+			for imp in lw.implementors.iter() {
+				if uniffi.held_in.contains_key(imp) { continue; }
+				match uniffi.objects.get(imp) {
+					// A value object moves into the wrapper: it is held like a generic object
+					// instantiated as itself. (Not objects which are held in some special way
+					// already: taken by consuming methods, or built from nothing.)
+					Some((None, ident)) => {
+						if uniffi.option_held.contains(imp) || uniffi.unit_structs.contains_key(imp) { continue; }
+						let ident = *ident;
+						uniffi.objects.insert(imp.clone(), (Some(imp.clone()), ident));
+					},
+					Some((Some(_), _)) => unreachable!("implementors of an undecided lock wrapper's interface are not decided"),
+					// (Generic implementors are decided below, and those which are not mapped at
+					// all never look themselves up)
+					None => {},
+				}
+				uniffi.held_in.insert(imp.clone(), HeldIn {
+					wrapper: wrapper_path.clone(), inner_ty: instantiation.clone(),
+					read_fn: lw.read_fn.clone(), write_fn: lw.write_fn.clone(),
+					ctor: format!("{}::{}", wrapper_path, lw.ctor),
+					enum_path: format!("crate::{}", lw.enum_path), variant: path_ident(imp).to_owned(),
+					clonable: crate_types.is_clonable(&format!("crate::{}", imp)),
+				});
+			}
+			uniffi.objects.insert(wrapper_path.clone(), (Some(instantiation), &s.ident));
+			uniffi.lock_wrappers.get_mut(&wrapper_path).unwrap().active = true;
+			progressed = true;
+		}
+
 		let mut next_generics = Vec::new();
 		for (module, path, s) in remaining_generics {
+			// (The native implementors of a lock wrapper's interface are held inside the wrapper,
+			// if it is mapped, which must be settled first)
+			if uniffi.lock_wrappers.values().any(|lw| !lw.active && !lw.void && lw.implementors.contains(&path)) {
+				next_generics.push((module, path, s));
+				continue;
+			}
 			let items = &ast_storage.modules.get(&module).unwrap().items;
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, ast_storage, &module, items);
@@ -2078,17 +2524,13 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						instantiation.push_str(&subst.native_ty());
 					}
 					instantiation.push_str(">");
-					// Scorers are held behind the (lockable) MultiThreadedLockableScore
-					if crate_types.trait_impls.get(&path).map(|traits|
-							traits.iter().any(|t| t == "lightning::routing::scoring::Score")).unwrap_or(false) {
-						uniffi.lock_shared.insert(path.clone());
-					}
 					// Structs which are pure aggregations of their parameters (eg
 					// MessageHandler) are mapped as constructible one-shot objects, consumed
 					// when passed to a native function.
 					if let syn::Fields::Named(fields) = &s.fields {
 						let param_names: HashSet<String> = substs.iter().map(|(name, _)| name.clone()).collect();
-						let mut aggregate = !fields.named.is_empty();
+						let mut aggregate = !fields.named.is_empty() && substs.iter().all(|(_, subst)| subst.by_value_arg()) &&
+							!uniffi.held_in.contains_key(&path);
 						for field in fields.named.iter() {
 							if let syn::Visibility::Public(_) = field.vis {} else { aggregate = false; break; }
 							match &field.ty {
@@ -2153,12 +2595,19 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 
 		if !progressed {
 			if stage < 2 {
+				// (A lock wrapper whose bounding trait the first stage did not map is not
+				// dispatched over: later stages decide everything for good)
+				for lw in uniffi.lock_wrappers.values_mut() {
+					if !lw.active { lw.void = true; }
+				}
 				stage += 1;
 			} else {
 				break;
 			}
 		}
 	}
+	// (Held-in entries of implementors which ended up unmapped, or of a wrapper which did, are
+	// never looked up)
 
 	decide_provided_methods(ast_storage, crate_types, &mut uniffi);
 
@@ -2424,7 +2873,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// The methods requiring exclusive access of each generic object which need not be shared,
 	// and the structs among those objects (whose public fields are only settable by value)
 	let unshared = |path: &String, uniffi: &UniffiTypes| matches!(uniffi.objects.get(path), Some((Some(_), _))) &&
-		!uniffi.lock_shared.contains(path) && !uniffi.consumable.contains(path) && !arc_shared.contains(path);
+		!uniffi.held_in.contains_key(path) && !uniffi.consumable.contains(path) && !arc_shared.contains(path);
 	let mut exclusive_methods = Vec::new();
 	let mut settable_structs = Vec::new();
 	let mut consumed = HashSet::new();
@@ -2496,7 +2945,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					Some(substs) => substs.into_iter().collect(),
 					None => continue,
 				};
-			let mappable = write_native_method(&mut Vec::new(), m, path, &instantiation, false, false, held, None, &param_substs, &resolver, crate_types, &uniffi, &HashSet::new()).is_some();
+			let mappable = write_native_method(&mut Vec::new(), m, path, &instantiation, false, None, held, None, &param_substs, &resolver, crate_types, &uniffi, &HashSet::new()).is_some();
 			let _ = take_skip_reason();
 			if mappable { by_value.push(path.clone()); }
 		}
@@ -2974,7 +3423,7 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			continue;
 		}
 		let shared = matches!(uniffi.objects.get(parent), Some((Some(_), _)));
-		if uniffi.lock_shared.contains(parent) || uniffi.consumable.contains(parent) || uniffi.option_held.contains(parent) {
+		if uniffi.held_in.contains_key(parent) || uniffi.consumable.contains(parent) || uniffi.option_held.contains(parent) {
 			skip_view(guard_path, format!("the `{}` it borrows from is held in a way a view cannot share (behind a lock of its own, or until consumed)", parent_ident));
 			continue;
 		}
@@ -3466,9 +3915,9 @@ enum FieldConv {
 	/// (see UniffiTypes::borrowing_enums), in which case it is only built via an owned holder.
 	MirrorEnum(String, bool),
 	/// A mapped object wrapping a generic native type (held via Arc so it can be shared). The
-	/// second string is the concrete instantiation of the native type; the bool indicates the
-	/// object holds it behind a MultiThreadedLockableScore (see UniffiTypes::lock_shared).
-	SharedObj(String, String, bool),
+	/// second string is the concrete instantiation of the native type; the last field is set if
+	/// the object holds it inside a lock wrapper (see UniffiTypes::held_in).
+	SharedObj(String, String, Option<HeldIn>),
 	/// An Option of a convertible type
 	Opt(Box<FieldConv>),
 	/// A Vec of a convertible type
@@ -3653,9 +4102,9 @@ impl FieldConv {
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native({})", path, expr),
 			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path) => format!("crate::{}::from_native({})", path, expr),
 			FieldConv::TabulatedEnum(_, name) => format!("crate::{}::from_native({})", name, expr),
-			FieldConv::SharedObj(path, _, locked) => {
-				if *locked {
-					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(Clone::clone({}))) }})", path, expr)
+			FieldConv::SharedObj(path, _, held_in) => {
+				if let Some(held_in) = held_in {
+					format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, held_in.wrap(&format!("Clone::clone({})", expr)))
 				} else {
 					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(Clone::clone({})) }})", path, expr)
 				}
@@ -3737,9 +4186,9 @@ impl FieldConv {
 			FieldConv::UnitEnum(path) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path) => format!("crate::{}::from_native(&{})", path, expr),
 			FieldConv::TabulatedEnum(_, name) => format!("crate::{}::from_native(&{})", name, expr),
-			FieldConv::SharedObj(path, _, locked) => {
-				if *locked {
-					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }})", path, expr)
+			FieldConv::SharedObj(path, _, held_in) => {
+				if let Some(held_in) = held_in {
+					format!("std::sync::Arc::new(crate::{} {{ inner: {} }})", path, held_in.wrap(expr))
 				} else {
 					format!("std::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::new({}) }})", path, expr)
 				}
@@ -3793,9 +4242,9 @@ impl FieldConv {
 			FieldConv::MirrorEnum(_, _)|FieldConv::MirrorStruct(_) => format!("{}.into_native()", expr),
 			// (std::io::Error converts from the lightning::io::Error into_native builds)
 			FieldConv::TabulatedEnum(native, _) => format!("<{}>::from({}.into_native())", native, expr),
-			FieldConv::SharedObj(_, _, locked) => {
-				if *locked {
-					format!("Clone::clone(&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner))", expr)
+			FieldConv::SharedObj(_, _, held_in) => {
+				if let Some(held_in) = held_in {
+					held_in.owned(expr)
 				} else {
 					format!("Clone::clone(&*{}.inner)", expr)
 				}
@@ -3920,8 +4369,8 @@ fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		}
 		// (Generic objects holding their instantiation by value are value objects)
 		if let Some(instantiation) = shared_instantiation.as_ref().filter(|_| value_inst_ty(&resolved).is_none()) {
-			let locked = uniffi.lock_shared.contains(&resolved);
-			Some(FieldConv::SharedObj(resolved, instantiation.clone(), locked))
+			let held_in = uniffi.held_in.get(&resolved).cloned();
+			Some(FieldConv::SharedObj(resolved, instantiation.clone(), held_in))
 		} else {
 			let cow = uniffi.cow_objects.contains(&resolved);
 			Some(FieldConv::Obj(resolved, cow))
@@ -3933,8 +4382,7 @@ fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		if !crate_types.is_clonable(&format!("crate::{}", target)) { return None; }
 		let (shared_instantiation, _) = uniffi.objects.get(target)?;
 		let inner = if let Some(instantiation) = shared_instantiation.as_ref().filter(|_| value_inst_ty(target).is_none()) {
-			let locked = uniffi.lock_shared.contains(target);
-			FieldConv::SharedObj(target.clone(), instantiation.clone(), locked)
+			FieldConv::SharedObj(target.clone(), instantiation.clone(), uniffi.held_in.get(target).cloned())
 		} else {
 			FieldConv::Obj(target.clone(), uniffi.cow_objects.contains(target))
 		};
@@ -3967,6 +4415,8 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			// Fields of a generic enum typed as one of its parameters (see UniffiTypes::generic_enums)
 			if let Some(ident) = p.path.get_ident() {
 				if let Some(subst) = uniffi.current_param_substs.borrow().get(&format!("{}", ident)) {
+					// (A lock wrapper's dispatch enum is only ever borrowed from the wrapper)
+					if let ParamSubst::Dispatch(_) = subst { return None; }
 					return Some(FieldConv::ParamObj(subst.clone()));
 				}
 				// Fields of an aliased generic struct typed as one of its parameters (see
@@ -4154,12 +4604,35 @@ pub enum ParamSubst {
 	/// the owned type is what refers to its borrowed form. Contains the owned type's path (see
 	/// well_known_borrowed_form).
 	OwnedForm(String),
+	/// The parameter is bounded directly by the trait bounding a lock wrapper's parameter, or by
+	/// a trait that one flattens (eg `T: Score`, or find_route's `S: ScoreLookUp`), and is
+	/// substituted with the wrapper's dispatch enum (see LockWrapper). Values of it are
+	/// borrowed from the wrapper's object (`&S` arguments take the wrapper's read lock, `&mut S`
+	/// ones its write lock); only the wrapper's own constructor takes one by value, built from
+	/// a (possibly foreign) implementation of the bounding trait.
+	Dispatch(DispatchSubst),
+}
+
+/// The details of a ParamSubst::Dispatch
+#[derive(Clone)]
+pub struct DispatchSubst {
+	/// The dispatch enum's path (crate::-prefixed)
+	enum_path: String,
+	/// The path of the lock wrapper, whose mapped object lends the enum out
+	wrapper: String,
+	read_fn: String,
+	write_fn: String,
+	/// The mapped trait whose (possibly foreign) implementations a by-value argument is built
+	/// from, where the parameter is bounded by the wrapper's own bounding trait and that trait
+	/// is foreign-implementable
+	foreign: Option<String>,
 }
 
 impl ParamSubst {
 	/// The concrete native type substituted for the generic parameter
 	fn native_ty(&self) -> String {
 		match self {
+			ParamSubst::Dispatch(dispatch) => dispatch.enum_path.clone(),
 			// (Adapters deref to themselves, so are substituted by value for Deref-bound and
 			// directly-bound parameters alike, keeping instantiations consistent between the
 			// two bounding styles - eg NetworkGraph<L: Logger> inside G: Deref<Target =
@@ -4265,6 +4738,16 @@ impl ParamSubst {
 				format!("std::sync::Arc<crate::{}>", path),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
 			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).uniffi_ty(),
+			ParamSubst::Dispatch(dispatch) => format!("std::sync::Arc<dyn crate::{}>",
+				dispatch.foreign.as_ref().expect("only dispatch enums with a foreign variant are taken by value")),
+		}
+	}
+	/// Whether an argument of this parameter's type can be taken by value (see
+	/// ParamSubst::Dispatch for the one kind which cannot always)
+	fn by_value_arg(&self) -> bool {
+		match self {
+			ParamSubst::Dispatch(dispatch) => dispatch.foreign.is_some(),
+			_ => true,
 		}
 	}
 	/// An expression converting a reference to a native value of this parameter type (`expr`)
@@ -4280,6 +4763,7 @@ impl ParamSubst {
 				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
 			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).conv_expr(expr),
+			ParamSubst::Dispatch(_) => unreachable!("dispatch enums never appear in fields (see map_field_ty)"),
 		}
 	}
 	/// Like field_ref_conv, for an owned native value
@@ -4292,11 +4776,13 @@ impl ParamSubst {
 				format!("{{ let _ = {}; std::sync::Arc::new(crate::{} {{ inner: std::sync::RwLock::new({}{}) }}) }}", expr, path, path, suffix),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
 			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).to_owned_expr(expr),
+			ParamSubst::Dispatch(_) => unreachable!("dispatch enums never appear in fields (see map_field_ty)"),
 		}
 	}
 	/// A short type-derived token naming this parameter type (see FieldConv::name_token)
 	fn name_token(&self) -> String {
 		match self {
+			ParamSubst::Dispatch(dispatch) => path_ident(&dispatch.enum_path).to_owned(),
 			ParamSubst::TraitAdapter(path)|ParamSubst::DirectAdapter(path)|ParamSubst::TraitAdapterOrEmpty(path, _, _)|
 			ParamSubst::DirectAdapterOrEmpty(path, _, _)|ParamSubst::SharedObjParam(path, _)|ParamSubst::EmptyArc(path, _) =>
 				path.rsplitn(2, "::").next().unwrap().to_owned(),
@@ -4322,6 +4808,28 @@ impl ParamSubst {
 				format!("{{ let _ = {}; std::sync::Arc::new({}{}) }}", arg, path, suffix),
 			ParamSubst::Unit => unreachable!("unit-typed fields are never exposed"),
 			ParamSubst::OwnedForm(owned) => owned_form_conv(owned).from_conv_expr(arg),
+			// (Only the enum's foreign variant can be built from a uniffi value)
+			ParamSubst::Dispatch(dispatch) => format!("{}::Foreign(crate::{} {{ inner: {} }})", dispatch.enum_path,
+				adapter_path(dispatch.foreign.as_ref().expect("only dispatch enums with a foreign variant are taken by value")), arg),
+		}
+	}
+	/// The uniffi-exportable Rust type an argument which is a reference to this parameter's
+	/// type is taken as
+	fn ref_arg_uniffi_ty(&self) -> String {
+		match self {
+			// (The wrapper's object, which lends the enum out)
+			ParamSubst::Dispatch(dispatch) => format!("std::sync::Arc<crate::{}>", dispatch.wrapper),
+			_ => self.arg_uniffi_ty(),
+		}
+	}
+	/// An expression converting the owned uniffi argument `arg` (of type ref_arg_uniffi_ty) into
+	/// a (mutable, if set) reference to the native parameter type, valid until the end of the
+	/// enclosing statement
+	fn ref_arg_conv_expr(&self, arg: &str, mutable: bool) -> String {
+		match self {
+			ParamSubst::Dispatch(dispatch) if mutable => format!("&mut *{}(&*{}.inner)", dispatch.write_fn, arg),
+			ParamSubst::Dispatch(dispatch) => format!("&*{}(&*{}.inner)", dispatch.read_fn, arg),
+			_ => format!("&{}({})", if mutable { "mut " } else { "" }, self.arg_conv_expr(arg)),
 		}
 	}
 }
@@ -4335,7 +4843,7 @@ impl ArgConv {
 			ArgConv::RefSlice(conv) => format!("Vec<{}>", conv.uniffi_ty()),
 			ArgConv::Param(subst) => subst.arg_uniffi_ty(),
 			ArgConv::OptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
-			ArgConv::RefParam(subst, _) => subst.arg_uniffi_ty(),
+			ArgConv::RefParam(subst, _) => subst.ref_arg_uniffi_ty(),
 			ArgConv::OptRefSlice(conv, _) => format!("Option<Vec<{}>>", conv.uniffi_ty()),
 			ArgConv::Consume(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::OwnedRebuild(path, _) => format!("std::sync::Arc<crate::{}>", path),
@@ -4380,9 +4888,9 @@ impl ArgConv {
 				// Borrow the native object via a (call-scoped) read guard, no clone required
 				FieldConv::Obj(_, cow) => format!("{}{}.inner.read().unwrap()", value_deref(*cow), arg),
 				FieldConv::TakeableObj(path) => format!("{}.inner.read().unwrap().as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", arg, path.rsplitn(2, "::").next().unwrap()),
-				FieldConv::SharedObj(_, _, locked) => {
-					if *locked {
-						format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", arg)
+				FieldConv::SharedObj(_, _, held_in) => {
+					if let Some(held_in) = held_in {
+						held_in.read_ref(arg)
 					} else {
 						format!("&*{}.inner", arg)
 					}
@@ -4400,8 +4908,7 @@ impl ArgConv {
 			ArgConv::Param(subst) => subst.arg_conv_expr(arg),
 			ArgConv::OptParam(subst) =>
 				format!("{}.map(|inner_arg| {})", arg, subst.arg_conv_expr("inner_arg")),
-			ArgConv::RefParam(subst, mutable) =>
-				format!("&{}({})", if *mutable { "mut " } else { "" }, subst.arg_conv_expr(arg)),
+			ArgConv::RefParam(subst, mutable) => subst.ref_arg_conv_expr(arg, *mutable),
 			// (The chained temporaries all live until the end of the call statement)
 			ArgConv::OptRefSlice(conv, elem_refs) => {
 				let owned = format!("{}.map(|v| {})", arg, owned_vec_expr("v", conv));
@@ -4419,7 +4926,7 @@ impl ArgConv {
 				format!("{}.iter().map(|inner_arg| &*inner_arg.inner).collect::<Vec<_>>()", arg),
 			// The temporaries live until the end of the enclosing call statement
 			ArgConv::RefSliceRef(conv) => match conv {
-				FieldConv::SharedObj(_, _, false) =>
+				FieldConv::SharedObj(_, _, None) =>
 					format!("&{}.iter().map(|inner_arg| &*inner_arg.inner).collect::<Vec<_>>()[..]", arg),
 				// &[(&A, &B)]: the owned tuples are built first (via the List conversion, which
 				// handles fallible element conversions), then a Vec of tuples of references
@@ -4512,6 +5019,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					if let Some(syn::Type::Path(inner_p)) = first_type_arg(&p.path) {
 						if let Some(inner_ident) = inner_p.path.get_ident() {
 							if let Some(subst) = param_substs.get(&format!("{}", inner_ident)) {
+								if !subst.by_value_arg() { return None; }
 								return Some(ArgConv::RefOptParam(subst.clone()));
 							}
 						}
@@ -4536,7 +5044,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					if let syn::Type::Reference(elem_r) = &*s.elem {
 						if elem_r.mutability.is_some() { return None; }
 						let inner = map_field_ty(&elem_r.elem, resolver, crate_types, uniffi, true)?;
-						if let FieldConv::SharedObj(_, _, true) = inner { return None; }
+						if let FieldConv::SharedObj(_, _, Some(_)) = inner { return None; }
 						return Some(ArgConv::RefSliceRef(inner));
 					}
 					if let syn::Type::Path(elem_p) = &*s.elem {
@@ -4582,8 +5090,8 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					if let Some((shared_instantiation, _)) = uniffi.objects.get(&resolved) {
 						if well_known_custom_type(&resolved).is_none() {
 							if let Some(instantiation) = shared_instantiation.as_ref().filter(|_| value_inst_ty(&resolved).is_none()) {
-								let locked = uniffi.lock_shared.contains(&resolved);
-								return Some(ArgConv::Ref(FieldConv::SharedObj(resolved, instantiation.clone(), locked)));
+								let held_in = uniffi.held_in.get(&resolved).cloned();
+								return Some(ArgConv::Ref(FieldConv::SharedObj(resolved, instantiation.clone(), held_in)));
 							} else {
 								let cow = uniffi.cow_objects.contains(&resolved);
 								return Some(ArgConv::Ref(FieldConv::Obj(resolved, cow)));
@@ -4600,6 +5108,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 			// substituted type.
 			if let Some(ident) = p.path.get_ident() {
 				if let Some(subst) = param_substs.get(&format!("{}", ident)) {
+					if !subst.by_value_arg() { return None; }
 					return Some(ArgConv::Param(subst.clone()));
 				}
 			}
@@ -4647,9 +5156,9 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 							if r.mutability.is_none() && elem_p.qself.is_none() {
 								if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
 									if let Some((Some(instantiation), _)) = uniffi.objects.get(&elem_resolved) {
-										if !uniffi.lock_shared.contains(&elem_resolved) && !uniffi.consumable.contains(&elem_resolved) &&
+										if !uniffi.held_in.contains_key(&elem_resolved) && !uniffi.consumable.contains(&elem_resolved) &&
 												value_inst_ty(&elem_resolved).is_none() {
-											return Some(ArgConv::VecRef(FieldConv::SharedObj(elem_resolved, instantiation.clone(), false)));
+											return Some(ArgConv::VecRef(FieldConv::SharedObj(elem_resolved, instantiation.clone(), None)));
 										}
 									}
 								}
@@ -4663,6 +5172,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				if let Some(syn::Type::Path(inner_p)) = first_type_arg(&p.path) {
 					if let Some(inner_ident) = inner_p.path.get_ident() {
 						if let Some(subst) = param_substs.get(&format!("{}", inner_ident)) {
+							if !subst.by_value_arg() { return None; }
 							return Some(ArgConv::OptParam(subst.clone()));
 						}
 					}
@@ -4675,10 +5185,12 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 			// OptionalOfferPaymentParams) are rebuilt field-by-field from the wrapper, which
 			// works whenever all the struct's fields are public; option-held objects are
 			// moved out of their wrappers instead, as are those in a Vec or an Option (eg
-			// Sleeper::new's Futures)
+			// Sleeper::new's Futures), and non-Clone objects held inside a lock wrapper (see
+			// HeldIn::owned; eg the ProbabilisticScorer a CombinedScorer is built from)
 			fn moves_only(conv: &FieldConv) -> bool {
 				match conv {
 					FieldConv::TakeableObj(_) => true,
+					FieldConv::SharedObj(_, _, Some(held_in)) => !held_in.clonable,
 					FieldConv::List(inner)|FieldConv::Opt(inner) => moves_only(inner),
 					_ => false,
 				}
@@ -5304,6 +5816,9 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 			_ => {
 				match resolve_generic_params(&sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 					Some(substs) => {
+						// (Trait methods generic over a lock wrapper's dispatch enum are not
+						// supported)
+						if substs.iter().any(|(_, subst)| matches!(subst, ParamSubst::Dispatch(_))) { return None; }
 						method_substs = substs.into_iter().collect();
 						String::new()
 					},
@@ -6003,7 +6518,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 /// Writes out a `read` constructor (into the given method block buffer) deserializing the
 /// native type via its ReadableArgs implementation, taking each of the (tuple) args as a
 /// constructor argument, if all args are mappable.
-fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: bool, held: bool, cow: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, cow: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let arg_tys: Vec<&syn::Type> = if let syn::Type::Tuple(tup) = args_ty {
 		tup.elems.iter().collect()
 	} else {
@@ -6064,10 +6579,10 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 }
 
 /// An expression wrapping the native value `expr` into a new wrapper object (`Self`), given the
-/// object's holding kind (shared, lock-shared, option-held)
-fn wrap_self_expr(shared: bool, locked: bool, held: bool, cow: bool, expr: &str) -> String {
-	if locked {
-		format!("Self {{ inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new({})) }}", expr)
+/// object's holding kind (shared, held inside a lock wrapper, option-held)
+fn wrap_self_expr(shared: bool, locked: Option<&HeldIn>, held: bool, cow: bool, expr: &str) -> String {
+	if let Some(held_in) = locked {
+		format!("Self {{ inner: {} }}", held_in.wrap(expr))
 	} else if shared {
 		format!("Self {{ inner: std::sync::Arc::new({}) }}", expr)
 	} else if held {
@@ -6587,7 +7102,7 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 	let mut used_names = HashSet::new();
 	let mut methods = Vec::new();
 	for (m, param_substs) in impl_methods.iter() {
-		if let Some(name) = write_native_method(&mut methods, m, &native_path, &self_native_ty, false, false, false, Some(&recv), param_substs, resolver, crate_types, uniffi, &used_names) {
+		if let Some(name) = write_native_method(&mut methods, m, &native_path, &self_native_ty, false, None, false, Some(&recv), param_substs, resolver, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 		} else if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
 			note_unmapped(module, format!("{}::{}", s.ident, m.sig.ident), take_skip_reason());
@@ -6618,11 +7133,11 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 /// (), which is the shape detected here. The synthesized method drops the native method's
 /// `_builder` suffix (eg create_offer). Returns the synthesized name if the method was
 /// written.
-fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: bool, held: bool, cow: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, cow: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-			m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) || locked {
+			m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) || locked.is_some() {
 		return None;
 	}
 	// (The method may be generic over secp contexts, whose arguments are skipped, or over
@@ -6941,7 +7456,7 @@ fn receiver_of(inp: &syn::FnArg) -> Option<(bool, bool)> {
 /// `view` is given for the methods of a guard exported as a view object (see
 /// UniffiTypes::views), which reach the native guard as it describes rather than through an
 /// `inner` field holding the native value; only their `&self` methods map.
-fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, held: bool, view: Option<&ViewRecv>, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, view: Option<&ViewRecv>, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	let cow = uniffi.cow_objects.contains(native_path);
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
@@ -6995,17 +7510,17 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 					// (the wrapper remains usable, unlike the native semantics), or, for
 					// option-held (non-Clone) objects, by taking the native object out of the
 					// wrapper (which can no longer be used, like the native semantics).
-					// Lock-shared scorers are only ever accessed through their lock.
-					if locked || (!held && !crate_types.is_clonable(&format!("crate::{}", native_path))) {
+					// Objects held inside a lock wrapper are only ever accessed through its lock.
+					if locked.is_some() || (!held && !crate_types.is_clonable(&format!("crate::{}", native_path))) {
 						receiver_skip = Some("consumes `self`, which cannot be taken out of its wrapper");
 					}
 					receiver = 3;
 				} else if mutable {
 					// Shared (generic machinery) objects cannot be mutated through their Arc,
-					// but lock-shared scorers can take their write lock. (Generic objects
+					// but objects held inside a lock wrapper can take its write lock. (Generic objects
 					// whose Arc no other native object needs are not shared, see
 					// walk_ast_uniffi.)
-					if shared && !locked {
+					if shared && locked.is_none() {
 						receiver_skip = Some("takes `&mut self` on an object whose native value is shared (with other native objects, as the substitution of their generic parameters, or with its views) via an `Arc`");
 					}
 					receiver = 2;
@@ -7131,6 +7646,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	fn moves_obj(conv: &FieldConv) -> bool {
 		match conv {
 			FieldConv::TakeableObj(_) => true,
+			FieldConv::SharedObj(_, _, Some(held_in)) => !held_in.clonable,
 			FieldConv::List(inner)|FieldConv::Opt(inner) => moves_obj(inner),
 			_ => false,
 		}
@@ -7201,13 +7717,19 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 				writeln!(out, "\t\t{}", stmt).unwrap();
 			}
 		},
-		1 if locked => writeln!(out, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);").unwrap(),
+		1 if locked.is_some() => {
+			writeln!(out, "\t\tlet this_guard = {};", locked.unwrap().read_guard("self")).unwrap();
+			writeln!(out, "\t\tlet mut this_lock = {};", locked.unwrap().variant_ref("&*this_guard")).unwrap();
+		},
 		1 if held => {
 			writeln!(out, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
 			writeln!(out, "\t\tlet mut this_lock = this_guard.as_ref().expect(\"{}\");", consumed_msg).unwrap();
 		},
 		1 if !shared => writeln!(out, "\t\tlet mut this_lock = self.inner.read().unwrap();").unwrap(),
-		2 if locked => writeln!(out, "\t\tlet mut this_lock = lightning::routing::scoring::LockableScore::write_lock(&*self.inner);").unwrap(),
+		2 if locked.is_some() => {
+			writeln!(out, "\t\tlet mut this_guard = {};", locked.unwrap().write_guard("self")).unwrap();
+			writeln!(out, "\t\tlet mut this_lock = {};", locked.unwrap().variant_mut("&mut *this_guard")).unwrap();
+		},
 		2 if held => {
 			writeln!(out, "\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
 			writeln!(out, "\t\tlet mut this_lock = this_guard.as_mut().expect(\"{}\");", consumed_msg).unwrap();
@@ -7232,7 +7754,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			write!(out, "<{}>::{}(", self_native_ty, m.sig.ident).unwrap();
 		},
 		1 if view.is_some() => write!(out, "this_guard.{}(", m.sig.ident).unwrap(),
-		1 if shared && !locked => write!(out, "self.inner.{}(", m.sig.ident).unwrap(),
+		1 if shared && locked.is_none() => write!(out, "self.inner.{}(", m.sig.ident).unwrap(),
 		1|2 => write!(out, "this_lock.{}(", m.sig.ident).unwrap(),
 		3 => write!(out, "this.{}(", m.sig.ident).unwrap(),
 		_ => unreachable!(),
@@ -7730,18 +8252,31 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let shared = shared_instantiation.is_some() && value_inst_ty(&native_path).is_none();
 	// Whether the native type is simply the (non-generic) type at the object's path, whose
 	// literal construction and non-generic trait impls (From, Readable, FromStr) apply as written
-	let plain = shared_instantiation.is_none();
-	let locked = uniffi.lock_shared.contains(&native_path);
+	// (which also holds for a value object moved into a lock wrapper, see UniffiTypes::held_in)
+	let plain = shared_instantiation.map(|instantiation| instantiation == native_path).unwrap_or(true);
+	let locked = uniffi.held_in.get(&native_path);
 	let held = uniffi.option_held.contains(&native_path);
 	let cow = uniffi.cow_objects.contains(&native_path);
 	let has_fromstr = uniffi.fromstr_impls.contains_key(&native_path);
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, attrs, "", 4000);
+	if let Some(lw) = uniffi.lock_wrappers.get(&native_path).filter(|lw| lw.active) {
+		let variants = uniffi.dispatch_variants(&native_path);
+		writeln!(w, "///").unwrap();
+		writeln!(w, "/// In these bindings this holds any implementation of [`{}`], and is what the APIs taking one", path_ident(&lw.bound)).unwrap();
+		writeln!(w, "/// are given. rust-lightning's own implementations live inside one from the start: get it from").unwrap();
+		writeln!(w, "/// their `as_{}` method ({}), after which", snake_case(&ident_str),
+			variants.iter().map(|(variant, _, _)| format!("[`{}`]", variant)).collect::<Vec<_>>().join(", ")).unwrap();
+		writeln!(w, "/// the two objects share the one implementation.{}", if uniffi.dispatch_has_foreign(lw) {
+			format!(" An implementation of the [`{}`] trait (eg one\n/// written in a foreign language) is wrapped by the `{}` constructor. It is always called with this\n/// object's lock held - exclusively, in the methods which natively take `&mut self` - and must not\n/// use this object (or anything which does) from within those methods, which would deadlock.",
+				path_ident(&lw.bound), lw.ctor)
+		} else { String::new() }).unwrap();
+	}
 	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 	// The native type's Display/Debug/PartialEq/Hash impls are exported as uniffi's
 	// Display/Debug/Eq/Hash traits (foreign-language string conversion, equality and hashing)
-	// via the impls on the wrapper written below. (Lock-shared scorers have none.)
-	let exported_std: Vec<&str> = if locked { Vec::new() } else {
+	// via the impls on the wrapper written below. (Objects held inside a lock wrapper have none.)
+	let exported_std: Vec<&str> = if locked.is_some() { Vec::new() } else {
 		[("Debug", "Debug"), ("Display", "Display"), ("PartialEq", "Eq"), ("Hash", "Hash")].iter()
 			.filter(|(native, _)| std_impls.contains(*native)).map(|(_, uniffi_trait)| *uniffi_trait).collect()
 	};
@@ -7749,11 +8284,11 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(w, "#[uniffi::export({})]", exported_std.join(", ")).unwrap();
 	}
 	writeln!(w, "pub struct {} {{", ident).unwrap();
-	if locked {
-		// Scorers are held behind a MultiThreadedLockableScore so they can be shared with
-		// routers requiring a LockableScore while remaining update-able
-		writeln!(w, "\t/// The underlying native Rust object").unwrap();
-		writeln!(w, "\tpub(crate) inner: std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<{}>>,", self_native_ty).unwrap();
+	if let Some(held_in) = locked {
+		// Objects whose native value lives inside a lock wrapper (see UniffiTypes::held_in)
+		writeln!(w, "\t/// The {} holding the underlying native Rust object (as its variant of the", path_ident(&held_in.wrapper)).unwrap();
+		writeln!(w, "\t/// wrapped dispatch enum), shared with the {} object [`Self::as_{}`] returns", path_ident(&held_in.wrapper), snake_case(path_ident(&held_in.wrapper))).unwrap();
+		writeln!(w, "\tpub(crate) inner: std::sync::Arc<{}>,", held_in.inner_ty).unwrap();
 	} else if shared {
 		writeln!(w, "\t/// The underlying native Rust object").unwrap();
 		writeln!(w, "\tpub(crate) inner: std::sync::Arc<{}>,", self_native_ty).unwrap();
@@ -7778,15 +8313,15 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	}
 	writeln!(w, "}}").unwrap();
 	// The native value, borrowed for the std trait impls
-	let native_ref = |var: &str| if locked {
-		format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", var)
+	let native_ref = |var: &str| if let Some(held_in) = locked {
+		held_in.read_ref(var)
 	} else if shared {
 		format!("&*{}.inner", var)
 	} else {
 		value_ref_expr(held, cow, &ident_str, &format!("{}.inner.read().unwrap()", var))
 	};
 	let mut fallback_std: Vec<&str> = Vec::new();
-	if uniffi.error_types.contains(&native_path) && !locked {
+	if uniffi.error_types.contains(&native_path) && locked.is_none() {
 		for needed in ["Debug", "Display"] {
 			if !exported_std.contains(&needed) { fallback_std.push(needed); }
 		}
@@ -7885,12 +8420,38 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let field_substs = if shared_instantiation.is_some() && fields.is_some() {
 		struct_param_substs(ident, module, libast, resolver, crate_types, uniffi)
 	} else { HashMap::new() };
+	// An object whose native value lives inside a lock wrapper (see UniffiTypes::held_in) hands
+	// out that wrapper's object, which is what native code generic over an implementation of
+	// the wrapped trait takes. The two share the wrapper, and so the one native value.
+	if let Some(held_in) = locked {
+		let wrapper_ident = path_ident(&held_in.wrapper);
+		let name = format!("as_{}", snake_case(wrapper_ident));
+		if used_names.contains(&name) {
+			let (type_module, type_ident) = split_type_path(&native_path);
+			note_unmapped(type_module, format!("{}::{}", type_ident, name), format!("a native method named `{}` exists, so the object cannot hand out the `{}` it lives in", name, wrapper_ident));
+		} else {
+			writeln!(&mut methods, "\t/// The [`{}`] this {} lives in, which is what the APIs taking \"some", wrapper_ident, ident).unwrap();
+			writeln!(&mut methods, "\t/// implementation\" of what this is one of take (rust-lightning's own implementations are thus").unwrap();
+			writeln!(&mut methods, "\t/// called directly by native code, never through a foreign-language trait object). The two").unwrap();
+			writeln!(&mut methods, "\t/// objects share one native value and one lock: whatever goes through the returned object").unwrap();
+			writeln!(&mut methods, "\t/// is visible through this one, and vice versa.").unwrap();
+			writeln!(&mut methods, "\tpub fn {}(&self) -> std::sync::Arc<crate::{}> {{", name, held_in.wrapper).unwrap();
+			if !held_in.clonable {
+				// (A consumed object has no value to share)
+				writeln!(&mut methods, "\t\tlet _ = {};", held_in.read_ref("self")).unwrap();
+			}
+			writeln!(&mut methods, "\t\tstd::sync::Arc::new(crate::{} {{ inner: std::sync::Arc::clone(&self.inner) }})", held_in.wrapper).unwrap();
+			writeln!(&mut methods, "\t}}").unwrap();
+		}
+	}
+
 	if let Some(fields) = fields {
-		// (Lock-shared scorers are only ever built by their native constructors, and the object
-		// of one instantiation of a generic struct - see UniffiTypes::instantiations - is not at
-		// the struct's path, which the constructor would name)
+		// (Objects held inside a lock wrapper are only ever built by their native constructors,
+		// and the object of one instantiation of a generic struct - see
+		// UniffiTypes::instantiations - is not at the struct's path, which the constructor
+		// would name)
 		let instantiation_obj = shared_instantiation.is_some() && matches!(uniffi.objects.get(&native_path), Some((None, _)));
-		if !locked && !instantiation_obj && !used_names.contains("new") {
+		if locked.is_none() && !instantiation_obj && !used_names.contains("new") {
 			*uniffi.current_param_substs.borrow_mut() = field_substs.clone();
 			write_constructor(&mut methods, ident, attrs, fields, &native_path, held, resolver, crate_types, uniffi);
 			uniffi.current_param_substs.borrow_mut().clear();
@@ -7926,7 +8487,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 				writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 				let from_expr = format!("{}::from({})", native_path, conv.conv_expr("value"));
 				writeln!(&mut methods, "\tpub fn {}(value: {}) -> Self {{", name, conv.uniffi_ty()).unwrap();
-				writeln!(&mut methods, "\t\t{}", wrap_self_expr(false, false, held, cow, &from_expr)).unwrap();
+				writeln!(&mut methods, "\t\t{}", wrap_self_expr(shared, locked, held, cow, &from_expr)).unwrap();
 				writeln!(&mut methods, "\t}}").unwrap();
 			}
 		}
@@ -7951,7 +8512,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn read(ser: Vec<u8>) -> Result<Self, {}> {{", decode_err.uniffi_ty()).unwrap();
 		writeln!(&mut methods, "\t\tmatch <{} as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {{", native_path).unwrap();
-		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, cow, "res")).unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(shared, locked, held, cow, "res")).unwrap();
 		writeln!(&mut methods, "\t\t\t{}", decode_err.arm()).unwrap();
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
@@ -7966,7 +8527,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut methods, "\tpub fn from_str(s: String) -> Result<Self, {}> {{", parse_err.uniffi_ty()).unwrap();
 		writeln!(&mut methods, "\t\tmatch <{} as core::str::FromStr>::from_str(&s) {{", native_path).unwrap();
-		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(false, false, held, cow, "res")).unwrap();
+		writeln!(&mut methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(shared, locked, held, cow, "res")).unwrap();
 		writeln!(&mut methods, "\t\t\t{}", parse_err.arm()).unwrap();
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
@@ -8006,8 +8567,8 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 /// The accessor is mapped like a `&self` method returning `&T`. Impls which cannot become an
 /// accessor are reported as unmapped: those whose target is not mapped, or is the type itself,
 /// and those whose accessor's name is taken by another method or by one of the object's
-/// `as_{trait}` views (see write_object_trait_impls) - as are those of lock-shared scorers.
-fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, held: bool, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+/// `as_{trait}` views (see write_object_trait_impls).
+fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path: &str, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let cow = uniffi.cow_objects.contains(native_path);
 	let as_ref_impls = match uniffi.as_ref_impls.get(native_path) { Some(impls) => impls, None => return };
 	// The names of the views the object may get, whether or not each ends up written
@@ -8016,10 +8577,6 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 			.map(|t| (format!("as_{}", snake_case(path_ident(t))), t)).collect()).unwrap_or_default();
 	for (target, spelled) in as_ref_impls.iter() {
 		let unmapped = |reason: String| note_unmapped(module, format!("{} as AsRef<{}>", ident, src_str(target)), reason);
-		if locked {
-			unmapped("the object's native value is only reached through its score lock".to_owned());
-			continue;
-		}
 		let spelled = match spelled {
 			Some(spelled) => spelled,
 			None => { unmapped(format!("the target type `{}` has no mapping", src_str(target))); continue; },
@@ -8062,7 +8619,11 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 		writeln!(methods, "\t/// The `{}` which this {} can be borrowed as (the native type's", src_str(target), ident).unwrap();
 		writeln!(methods, "\t/// `AsRef<{}>` implementation), returned as a copy.", src_str(target)).unwrap();
 		writeln!(methods, "\tpub fn {}(&self) -> {} {{", name, ret.uniffi_ok_ty().expect("reference returns have a type")).unwrap();
-		let receiver_expr = if shared {
+		let receiver_expr = if let Some(held_in) = locked {
+			// (The native value of an object held inside a lock wrapper is reached through its lock)
+			writeln!(methods, "\t\tlet this_guard = {};", held_in.read_guard("self")).unwrap();
+			held_in.variant_ref("&*this_guard")
+		} else if shared {
 			"&*self.inner".to_owned()
 		} else {
 			writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
@@ -8128,9 +8689,9 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 		TraitArgConv::Ref(conv) => match conv {
 			FieldConv::Obj(_, cow) => format!("{}{}.inner.read().unwrap()", value_deref(*cow), arg),
 			FieldConv::TakeableObj(path) => format!("{}.inner.read().unwrap().as_ref().expect(\"{} was consumed by an earlier call and can no longer be used\")", arg, path_ident(path)),
-			FieldConv::SharedObj(_, _, locked) => {
-				if *locked {
-					format!("&*lightning::routing::scoring::LockableScore::read_lock(&*{}.inner)", arg)
+			FieldConv::SharedObj(_, _, held_in) => {
+				if let Some(held_in) = held_in {
+					held_in.read_ref(arg)
 				} else {
 					format!("&*{}.inner", arg)
 				}
@@ -8150,7 +8711,7 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 			format!("&{}.into_iter().map(|inner_arg| {}).collect::<Vec<_>>()[..]", arg, conv.from_conv_expr("inner_arg")),
 		TraitArgConv::OptRef(conv) => match conv {
 			FieldConv::Obj(_, cow) => format!("{}.as_ref().map(|inner_arg| Clone::clone({}inner_arg.inner.read().unwrap())).as_ref()", arg, value_deref(*cow)),
-			FieldConv::SharedObj(_, _, false) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
+			FieldConv::SharedObj(_, _, None) => format!("{}.as_ref().map(|inner_arg| &*inner_arg.inner)", arg),
 			FieldConv::Prim(_)|FieldConv::CloneNative(_) => format!("{}.as_ref()", arg),
 			_ => unreachable!(),
 		},
@@ -8185,7 +8746,7 @@ fn delegable_trait_args(args: &[(String, TraitArgConv)]) -> bool {
 		TraitArgConv::Snapshot(_) => true,
 		TraitArgConv::RefSliceOfRefs(_) => false,
 		TraitArgConv::OptRef(inner) => match inner {
-			FieldConv::Obj(_, _)|FieldConv::SharedObj(_, _, false)|
+			FieldConv::Obj(_, _)|FieldConv::SharedObj(_, _, None)|
 			FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
 			_ => true,
 		},
@@ -8262,6 +8823,18 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			order.push(trait_path);
 		}
 	}
+	// A lock wrapper's object (see LockWrapper) is also a view of the implementation it holds,
+	// through its lock: of each trait of the wrapped interface which is mapped (and can be
+	// called from the uniffi side at all). Thus eg payment results can be fed to whichever
+	// scorer a `MultiThreadedLockableScore` holds, native or foreign, as a router's user must.
+	let wrapper = uniffi.lock_wrappers.get(native_path).filter(|lw| lw.active);
+	if let Some(lw) = wrapper {
+		for trait_path in lw.chain.iter() {
+			if uniffi.traits.contains_key(trait_path) && seen_traits.insert(trait_path.clone()) {
+				order.push(trait_path);
+			}
+		}
+	}
 	// The views, written in one export block after the impls: (trait path, trait name, view)
 	let mut views: Vec<(String, String, String)> = Vec::new();
 
@@ -8280,7 +8853,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			if !generic_enum_impl_applies(ident, trait_path, substs, obj_items, &obj_resolver, crate_types, uniffi) { continue; }
 		}
 
-		let locked = uniffi.lock_shared.contains(native_path);
+		let locked = uniffi.held_in.get(native_path);
 		let mut methods = Vec::new();
 		let mut mappable = true;
 		// The chain members' method signatures must be mapped with their own modules' imports
@@ -8301,7 +8874,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 							// Mutating methods require a write lock, which plain-shared (generic
 							// machinery) objects don't have (and a mirrored enum's view holds a
 							// value, converted to the native enum anew for each call)
-							if mut_self && ((shared && !locked) || is_enum) { mappable = false; break 'chain; }
+							if mut_self && ((shared && locked.is_none() && wrapper.is_none()) || is_enum) { mappable = false; break 'chain; }
 							if !delegable_trait_args(&args) {
 								mappable = false;
 								break 'chain;
@@ -8388,9 +8961,18 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			let write_ref = if held {
 				format!("self.inner.write().unwrap().as_mut().expect(\"{} was consumed by an earlier call and can no longer be used\")", ident)
 			} else { value_mut_expr(cow, "self.inner.write().unwrap()") };
+			// (The traits of the interface a lock wrapper wraps are implemented by the dispatch
+			// enum it lends out, the wrapper's own by the wrapper)
+			let via_wrapper = wrapper.filter(|lw| lw.chain.contains(trait_path) && !impl_list.contains(trait_path));
+			let (locked_read, locked_write) = match (locked, via_wrapper) {
+				(Some(held_in), _) => (held_in.read_ref("self"), held_in.write_ref("self")),
+				(None, Some(lw)) => (format!("&*{}(&*self.inner)", lw.read_fn), format!("&mut *{}(&*self.inner)", lw.write_fn)),
+				(None, None) => (String::new(), String::new()),
+			};
+			let locked = locked.is_some() || via_wrapper.is_some();
 			if injected_write {
 				let receiver_expr = if locked {
-					"&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)"
+					&locked_read
 				} else if shared { "&*self.inner" } else { &read_ref };
 				writeln!(w, "\tfn write(&self) -> Vec<u8> {{").unwrap();
 				writeln!(w, "\t\tlightning::util::ser::Writeable::encode({})", receiver_expr).unwrap();
@@ -8424,10 +9006,10 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 					origin_path.clone()
 				};
 				let receiver_expr = match (*mut_self, locked, shared) {
-					(false, true, _) => "&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)",
+					(false, true, _) => &locked_read,
 					(false, false, true) => "&*self.inner",
 					(false, false, false) => &read_ref,
-					(true, true, _) => "&mut *lightning::routing::scoring::LockableScore::write_lock(&*self.inner)",
+					(true, true, _) => &locked_write,
 					(true, false, false) => &write_ref,
 					(true, false, true) => unreachable!("mutating methods on plain-shared objects are unmappable"),
 				};
@@ -8453,8 +9035,14 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} {{", ident).unwrap();
 		for (trait_path, trait_name, view_name) in views.iter() {
-			writeln!(w, "\t/// This {} as an implementation of {} (its native implementation of the trait),", ident, trait_name).unwrap();
-			writeln!(w, "\t/// usable wherever one is expected. The view's methods are the trait's.").unwrap();
+			if wrapper.map(|lw| lw.chain.contains(trait_path) && !impl_list.contains(trait_path)).unwrap_or(false) {
+				writeln!(w, "\t/// The implementation this {} holds, as an implementation of {}: each call takes the", ident, trait_name).unwrap();
+				writeln!(w, "\t/// lock for its duration (the write lock, for the methods which natively take `&mut self`)").unwrap();
+				writeln!(w, "\t/// and is passed on to the implementation. The view's methods are the trait's.").unwrap();
+			} else {
+				writeln!(w, "\t/// This {} as an implementation of {} (its native implementation of the trait),", ident, trait_name).unwrap();
+				writeln!(w, "\t/// usable wherever one is expected. The view's methods are the trait's.").unwrap();
+			}
 			writeln!(w, "\tpub fn {}(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::{}> {{", view_name, trait_path).unwrap();
 			writeln!(w, "\t\tself").unwrap();
 			writeln!(w, "\t}}").unwrap();
@@ -8891,6 +9479,119 @@ fn writeln_uniffi_snapshot<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn
 	writeln!(w, "\t\t}}").unwrap();
 	writeln!(w, "\t}}").unwrap();
 	writeln!(w, "}}").unwrap();
+}
+
+/// Writes out the dispatch enum filling the parameter of the (active) lock wrapper at
+/// wrapper_path (see LockWrapper): one variant per mapped native implementor of the bounding
+/// trait's interface, holding the native value itself, plus one holding the trait's adapter
+/// for (possibly foreign) implementations of the mapped uniffi trait. The enum implements each
+/// trait of the bounding trait's flattened chain by matching on itself and calling the
+/// variant's native implementation with the arguments as they came, so calls reaching a native
+/// implementor never leave native code or convert anything.
+fn writeln_dispatch_enum<W: Write>(w: &mut W, wrapper_path: &str, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let lw = uniffi.lock_wrappers.get(wrapper_path).expect("lock wrappers are tracked");
+	let mt = uniffi.traits.get(&lw.bound).expect("active lock wrappers have a mapped bounding trait");
+	let enum_ident = path_ident(&lw.enum_path);
+	let wrapper_ident = path_ident(wrapper_path);
+	let bound_ident = path_ident(&lw.bound);
+	let variants = uniffi.dispatch_variants(wrapper_path);
+	let foreign = uniffi.dispatch_has_foreign(lw);
+	// A native value which is not Clone can be moved out of its object (see HeldIn::owned),
+	// which leaves the enum in a state of its own
+	let consumable = variants.iter().any(|(_, obj_path, _)| !crate_types.is_clonable(&format!("crate::{}", obj_path)));
+	let consumed_msg = |variant: &str| format!("{} was consumed by an earlier call and can no longer be used", variant);
+	let consumed_arm = format!("{}::Consumed => panic!(\"The {} was consumed by an earlier call and can no longer be used\"),", enum_ident, bound_ident);
+
+	writeln!(w, "").unwrap();
+	writeln!(w, "/// The implementation of [`{}`] a [`{}`] holds: one of rust-lightning's own,", bound_ident, wrapper_ident).unwrap();
+	writeln!(w, "/// held by value and called directly (a `match` away){}.", if foreign { ", or a (possibly foreign-language)\n/// implementation of the mapped trait, called through its adapter" } else { "" }).unwrap();
+	writeln!(w, "/// This is what native code generic over a [`{}`] is instantiated with; it is not exposed to", bound_ident).unwrap();
+	writeln!(w, "/// foreign languages, which hold the [`{}`] and the objects of the implementations in it.", wrapper_ident).unwrap();
+	writeln!(w, "pub enum {} {{", enum_ident).unwrap();
+	for (variant, obj_path, native_ty) in variants.iter() {
+		writeln!(w, "\t/// The native value of a [`crate::{}`]", obj_path).unwrap();
+		writeln!(w, "\t{}({}),", variant, native_ty).unwrap();
+	}
+	if foreign {
+		writeln!(w, "\t/// A (possibly foreign-language) implementation of [`crate::{}`]", lw.bound).unwrap();
+		writeln!(w, "\tForeign(crate::{}),", adapter_path(&lw.bound)).unwrap();
+	}
+	if consumable {
+		writeln!(w, "\t/// The native value was moved out, into a native function taking it by value").unwrap();
+		writeln!(w, "\tConsumed,").unwrap();
+	}
+	writeln!(w, "}}").unwrap();
+
+	writeln!(w, "#[allow(unreachable_patterns)]").unwrap();
+	writeln!(w, "impl {} {{", enum_ident).unwrap();
+	for (variant, obj_path, native_ty) in variants.iter() {
+		let snake = snake_case(variant);
+		writeln!(w, "\t/// The native value of the [`crate::{}`] which holds this (which thus is of that variant,", obj_path).unwrap();
+		writeln!(w, "\t/// unless the value was moved out)").unwrap();
+		writeln!(w, "\tpub(crate) fn as_{}(&self) -> &{} {{", snake, native_ty).unwrap();
+		writeln!(w, "\t\tmatch self {{ {}::{}(native) => native, _ => panic!(\"{}\") }}", enum_ident, variant, consumed_msg(variant)).unwrap();
+		writeln!(w, "\t}}").unwrap();
+		writeln!(w, "\t/// The native value of the [`crate::{}`] which holds this, mutably", obj_path).unwrap();
+		writeln!(w, "\tpub(crate) fn as_{}_mut(&mut self) -> &mut {} {{", snake, native_ty).unwrap();
+		writeln!(w, "\t\tmatch self {{ {}::{}(native) => native, _ => panic!(\"{}\") }}", enum_ident, variant, consumed_msg(variant)).unwrap();
+		writeln!(w, "\t}}").unwrap();
+		if !crate_types.is_clonable(&format!("crate::{}", obj_path)) {
+			writeln!(w, "\t/// Moves the native value of the [`crate::{}`] which holds this out", obj_path).unwrap();
+			writeln!(w, "\tpub(crate) fn take_{}(&mut self) -> {} {{", snake, native_ty).unwrap();
+			writeln!(w, "\t\tif let {}::{}(_) = self {{}} else {{ panic!(\"{}\"); }}", enum_ident, variant, consumed_msg(variant)).unwrap();
+			writeln!(w, "\t\tmatch core::mem::replace(self, {}::Consumed) {{ {}::{}(native) => native, _ => unreachable!() }}", enum_ident, enum_ident, variant).unwrap();
+			writeln!(w, "\t}}").unwrap();
+		}
+	}
+	writeln!(w, "}}").unwrap();
+
+	let mut variant_names: Vec<&str> = variants.iter().map(|(variant, _, _)| &variant[..]).collect();
+	if foreign { variant_names.push("Foreign"); }
+	for (chain_path, chain_module, chain_t) in mt.chain.iter() {
+		let chain_items = &libast.modules.get(chain_module).unwrap().items;
+		let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+		let chain_resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
+		writeln!(w, "impl {} for {} {{", chain_path, enum_ident).unwrap();
+		for item in chain_t.items.iter() {
+			let m = if let syn::TraitItem::Method(m) = item { m } else { unreachable!("dispatched traits only have methods") };
+			let (args, ret, generics_str, _, mut_self) = map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, uniffi)
+				.expect("dispatched traits have mappable methods");
+			writeln!(w, "\t#[inline]").unwrap();
+			write!(w, "\tfn {}{}(&{}self", m.sig.ident, generics_str, if mut_self { "mut " } else { "" }).unwrap();
+			for (arg_name, conv) in args.iter() {
+				write!(w, ", {}: {}", arg_name, conv.native_ty()).unwrap();
+			}
+			write!(w, ")").unwrap();
+			if let Some(ty) = ret.native_ty() {
+				write!(w, " -> {}", ty).unwrap();
+			}
+			writeln!(w, " {{").unwrap();
+			writeln!(w, "\t\tmatch self {{").unwrap();
+			for variant in variant_names.iter() {
+				write!(w, "\t\t\t{}::{}(inner) => {}::{}(inner", enum_ident, variant, chain_path, m.sig.ident).unwrap();
+				for (arg_name, _) in args.iter() {
+					write!(w, ", {}", arg_name).unwrap();
+				}
+				writeln!(w, "),").unwrap();
+			}
+			if consumable { writeln!(w, "\t\t\t{}", consumed_arm).unwrap(); }
+			writeln!(w, "\t\t}}").unwrap();
+			writeln!(w, "\t}}").unwrap();
+		}
+		writeln!(w, "}}").unwrap();
+	}
+	if mt.has_writeable {
+		writeln!(w, "impl lightning::util::ser::Writeable for {} {{", enum_ident).unwrap();
+		writeln!(w, "\tfn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {{").unwrap();
+		writeln!(w, "\t\tmatch self {{").unwrap();
+		for variant in variant_names.iter() {
+			writeln!(w, "\t\t\t{}::{}(inner) => lightning::util::ser::Writeable::write(inner, w),", enum_ident, variant).unwrap();
+		}
+		if consumable { writeln!(w, "\t\t\t{}", consumed_arm).unwrap(); }
+		writeln!(w, "\t\t}}").unwrap();
+		writeln!(w, "\t}}").unwrap();
+		writeln!(w, "}}").unwrap();
+	}
 }
 
 /// Writes out a plain uniffi enum mirroring the native enum at module::(e.ident), with conversion
@@ -10361,6 +11062,10 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 								let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
 								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
 								write_object_maybe_read_fn(&mut out, &s.ident, &path, crate_types, uniffi, claimed_fn_names);
+								// (A lock wrapper's object is followed by the dispatch enum it wraps)
+								if uniffi.lock_wrappers.get(&path).map(|lw| lw.active).unwrap_or(false) {
+									writeln_dispatch_enum(&mut out, &path, libast, crate_types, uniffi);
+								}
 							}
 						} else if let Some(instantiations) = uniffi.instantiations.get(&path) {
 							for (args, obj_path) in instantiations.iter() {
@@ -10488,6 +11193,11 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some() ||
 				uniffi.snapshots.borrow().contains(&path);
 			if mapped { continue; }
+			// The traits a mapped lock wrapper lends its value out through and the guards it does
+			// so with (see LockWrapper) are covered by the wrapper's object: it fills the
+			// parameters bounded by those traits, and the generated code takes and releases
+			// the guards within each call.
+			if uniffi.lock_wrappers.values().any(|lw| lw.active && (lw.guards.contains(&path) || lw.slot_traits.contains(&path))) { continue; }
 			let has_lifetimes = generics.params.iter().any(|param| matches!(param, syn::GenericParam::Lifetime(_)));
 			let view_skip = VIEW_SKIPS.with(|skips| skips.borrow().get(&path).cloned());
 			let reason = if is_trait {
@@ -10538,6 +11248,14 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "the methods returning them (only those of their methods which could not be are listed).").unwrap();
 		writeln!(out, "The methods of generic structs which are mapped as one object per concrete instantiation are listed").unwrap();
 		writeln!(out, "under those objects' names (the struct's name followed by those of the type arguments).").unwrap();
+		let covered: Vec<String> = uniffi.lock_wrappers.iter().filter(|(_, lw)| lw.active).map(|(wrapper_path, lw)| {
+			let names = |paths: &[String]| paths.iter().map(|path| format!("`{}`", path_ident(path))).collect::<Vec<_>>().join("/");
+			format!("`{}`'s lock is internal as well: its object fills every parameter bounded by {}, and its guards ({}) are\ntaken and released within each call.",
+				path_ident(wrapper_path), names(&lw.slot_traits), names(&lw.guards))
+		}).collect();
+		for line in covered {
+			writeln!(out, "{}", line).unwrap();
+		}
 		let mut last_module = None;
 		for ((module, item), reason) in unmapped.iter() {
 			if last_module != Some(module) {

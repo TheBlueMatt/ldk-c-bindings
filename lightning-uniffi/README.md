@@ -154,15 +154,16 @@ iteratively. Currently mapped:
    trait, impl block, method or function, resolved exactly as the mapping resolves them -
    instead holds its native value behind an `RwLock` like a non-generic object does (in an
    `Option` where it is not `Clone` and has consuming methods), wherever that makes one of
-   its `&mut self` or builder-style methods mappable or gives it a setter. That maps
-   `CombinedScorer::merge`/`set_scores` (and its `as_score_update()` view, whose methods all
-   take `&mut self`), updates `SyncFundingBuilder` in place (`builder.add_value(amount)`),
-   maps `OffersMessageFlow::with_async_payments_offers_cache` (the flow, which is not
-   `Clone`, is held in an `Option` like other objects with consuming methods) and gives
+   its `&mut self` or builder-style methods mappable or gives it a setter. That updates
+   `SyncFundingBuilder` in place (`builder.add_value(amount)`), maps
+   `OffersMessageFlow::with_async_payments_offers_cache` (the flow, which is not `Clone`, is
+   held in an `Option` like other objects with consuming methods) and gives
    `KVStoreSyncWrapper` its `set_a`. Objects which are shared (`NetworkGraph`,
    `ChannelManager`, ...) keep the `Arc`: any `&mut self` or builder-style method of theirs
-   is listed in `UNMAPPED.md` (currently there are none), and scorers are mutated through
-   their own lock (see below). Views (see the guard types below) take part like for any
+   is listed in `UNMAPPED.md` (currently there are none). Objects whose native value lives
+   inside a lock wrapper - the scorers, `CombinedScorer` with its `merge`/`set_scores`
+   included, see "Scorers and lock wrappers" below - are neither: the wrapper is what is
+   shared, and its lock is what their `&mut self` methods take. Views (see the guard types below) take part like for any
    other object: a generic object held by value which a borrow-only view borrows from is held
    copy-on-write (and so must be `Clone`), one whose guard is re-acquired per call simply
    lends itself to the view; a generic object whose views would need more than that - it is
@@ -225,14 +226,13 @@ iteratively. Currently mapped:
    this maps `OnionMessenger` and **`PeerManager`** - two complete nodes can perform a full P2P
    noise handshake with foreign-language socket I/O.
 
- * Scorers (types implementing `Score`) are held behind an
-   `Arc<MultiThreadedLockableScore<...>>` (the C bindings similarly instantiate
-   `MultiThreadedLockableScore` with their `Score` trait struct): `&self` methods and
-   serialization take its read lock, native `&mut self` methods (`ScoreUpdate`, ie feeding
-   payment results back) take its write lock, and `LockableScore`-bound parameters substitute
-   the canonical `ProbabilisticScorer` behind its lock. This maps **`DefaultRouter`** - LDK's
-   native pathfinder - whose `as_router()` view serves as a `ChannelManager`'s router. Types implementing `Default` also get `default()`
-   constructors (eg `UserConfig.default()`).
+ * **Scorers**, rust-lightning's own and custom ones, are mapped by the *lock wrapper* rule
+   (see "Scorers and lock wrappers" below): each scorer object hands out a
+   `MultiThreadedLockableScore` (`scorer.as_multi_threaded_lockable_score()`, or
+   `MultiThreadedLockableScore(my_scorer)` for an implementation of the `Score` trait), which
+   is what **`DefaultRouter`** - LDK's native pathfinder, whose `as_router()` view serves as a
+   `ChannelManager`'s router - `find_route` and `BackgroundProcessor.start` take. Types
+   implementing `Default` also get `default()` constructors (eg `UserConfig.default()`).
 
  * Inherent methods (like trait methods before them) may be generic over substitutable `Deref`
    parameters, which (with the generic `GossipSync` enum mirrored at its substituted
@@ -457,7 +457,7 @@ optionally with the channel signers themselves implemented in the foreign langua
    in `UNMAPPED.md`) where its name is that of another method of the object
    (`CurrencyCode::as_bytes`, the native method winning as always) or of one of the object's
    `as_{trait}` views, where the impl is reflexive (`AsRef<TaggedHash> for TaggedHash`), or
-   where the type is a mirrored enum (which has no object) or a scorer held behind its lock.
+   where the type is a mirrored enum (which has no object).
  * `FromStr`/`Display` impls in private modules (`Bolt11Invoice`'s, in `lightning_invoice::de`)
    are found too, so BOLT11 invoices parse from and print to strings.
  * The **`Features` methods** (`supports_*`/`requires_*`/`set_*_optional`/`set_*_required`,
@@ -581,17 +581,123 @@ optionally with the channel signers themselves implemented in the foreign langua
    in-memory `PeerManager`s, with the LSP's state persisted by the `BackgroundProcessor` and
    restored on restart.
 
+### Scorers and lock wrappers
+
+Path finding asks its scorer for a penalty once per candidate hop - tens of thousands of times
+per route - so how a scorer reaches the router matters. A scorer passed as a uniffi trait object
+would be called through the foreign language even when it is one of rust-lightning's own
+(generated foreign code lowers every trait object, Rust-backed or not, as a foreign callback
+handle), converting every argument on the way. Scorers therefore never cross the FFI as trait
+objects. Three shape rules, none of which names a scoring type, make that work:
+
+ * **Lock wrappers and dispatch enums.** A generic struct which owns a value of its single type
+   parameter behind a lock is recognized by its shape alone: the parameter is bounded by one
+   trait, an associated function builds the struct from a value of it, and the struct
+   implements a trait whose argument-less `&self` methods return guards which that trait says
+   `Deref` (and `DerefMut`) to the value. `MultiThreadedLockableScore<T: Score>` is one, lent
+   out through `LockableScore::read_lock`/`write_lock`. Such a wrapper has exactly one
+   instantiation in the bindings, which must hold whichever implementation of the bounding
+   trait is in use, so its parameter is filled with a generated *dispatch enum* (`ScoreImpl`,
+   a plain Rust type which foreign code never sees): one variant per mapped struct natively
+   implementing the trait's interface, holding the native value itself
+   (`ProbabilisticScorer`, `CombinedScorer`, `FixedPenaltyScorer`), plus a `Foreign` variant
+   holding the trait's adapter. The enum implements each native trait by matching on itself
+   and calling the variant's implementation with the arguments as they came, so with a
+   built-in scorer `channel_penalty_msat` costs one predictable branch and stays inlinable -
+   nothing is converted and nothing leaves native code. (The "interface" is every trait of the
+   bounding trait's flattened chain which has methods, plus `Writeable` where that is a
+   supertrait; a method-less trait like `Score` only names the combination, and is
+   implemented by the enum itself. That matters as rust-lightning only implements `Score`
+   itself for `ProbabilisticScorer` when built for bindings.)
+ * **One handle, shared state.** The wrapper's own mapped object -
+   `MultiThreadedLockableScore` - is the one concrete type which fills every scorer slot:
+   it is the only mapped implementor of `LockableScore`/`WriteableScore`, so `DefaultRouter`
+   and `BackgroundProcessor.start` take it by the same rule which hands `ChainMonitor` to
+   `chain::Watch` parameters, and functions generic over a trait of the wrapped interface
+   (`find_route<.., S: ScoreLookUp>`) take it too and are instantiated with the enum, a `&S`
+   argument borrowing it under the read lock (a `&mut S` one under the write lock). The
+   objects of the native implementors hold their native value *inside* such a wrapper from
+   the start, as their variant of the enum, and `as_multi_threaded_lockable_score()` returns
+   the handle sharing it - a pointer copy. The scorer object keeps all of its own methods
+   (`estimated_channel_liquidity_range`, `set_scores`, `write`, its `as_score_update()`
+   view, ...), each taking the wrapper's lock for the call; what the router learns or reads
+   through the handle and what the object shows are the same state under the same lock. An
+   implementation of the `Score` trait is wrapped by the handle's constructor, which is the
+   native `MultiThreadedLockableScore::new`. The handle is also a view of whatever it holds
+   through each trait of the interface which can be called from foreign code:
+   `handle.as_score_update()` feeds payment results to any scorer, built-in or custom, which
+   is what a node not running the `BackgroundProcessor` has to do itself. Passing a
+   non-`Clone` implementor by value (`CombinedScorer(probabilistic_scorer)`) moves the native
+   value out of its object, which can no longer be used (an `InternalError`, like any
+   consumed object) - and is refused while a handle of it is still alive, as that would pull
+   the scorer out from under whatever holds the handle.
  * **Snapshot Records.** A lifetime-bound type passed by reference *into* a trait method
-   (`ScoreLookUp::channel_penalty_msat`'s `&CandidateRouteHop`) borrows from values which only
-   live for the call, and nothing the bindings own could keep them alive for a view object.
-   Where such a type has no other mapping, implementations receive a uniffi Record of what its
-   public argument-less `&self` accessors return - `candidate.source`, `.target`,
-   `.globally_unique_short_channel_id`, `.fees`, `.cltv_expiry_delta`, `.htlc_minimum_msat` -
-   copied out when the call is made. The conversion is one-way: no native value is ever built
-   from the Record, so such methods cannot be called on native implementations from foreign
-   code (objects get no `as_{trait}` view for such a trait). This maps the `ScoreLookUp` and
-   `Score` traits as foreign-implementable interfaces (the latter with `ScoreUpdate`'s methods
-   and `write` flattened in).
+   (`channel_penalty_msat`'s `&CandidateRouteHop`) borrows from values which only live for
+   the call, and nothing the bindings own could keep them alive for a view object. Where such a
+   type has no other mapping, implementations receive a uniffi Record of what its public
+   argument-less `&self` accessors return - `candidate.source`, `.target`,
+   `.globally_unique_short_channel_id`, `.fees`, `.cltv_expiry_delta`,
+   `.htlc_minimum_msat` - copied out when the call is made. The conversion is one-way: no
+   native value is ever built from the Record, so such methods cannot be called on native
+   implementations from foreign code (built-in scorers have no `as_score()` view; their
+   penalties can be queried through their own methods).
+
+Together these map the `ScoreLookUp` and `Score` traits (the latter with `ScoreUpdate`'s methods
+and `write` flattened in, as for any trait with supertraits), `find_route`, all of
+`MultiThreadedLockableScore`, and `CombinedScorer`'s `new`/`merge`/`set_scores`:
+
+```python
+scorer = ldk.ProbabilisticScorer(decay_params, graph, logger)
+router = ldk.DefaultRouter(graph, logger, entropy, scorer.as_multi_threaded_lockable_score(), fee_params)
+
+class MyScorer(ldk.Score):
+    def channel_penalty_msat(self, candidate, usage, score_params):
+        return 0 if candidate.globally_unique_short_channel_id in self.good else 5_000
+    def payment_path_failed(self, path, short_channel_id, duration_since_epoch): ...
+    def payment_path_successful(self, path, duration_since_epoch): ...
+    def probe_failed(self, path, short_channel_id, duration_since_epoch): ...
+    def probe_successful(self, path, duration_since_epoch): ...
+    def time_passed(self, duration_since_epoch): ...
+    def write(self): return self.serialize()
+handle = ldk.MultiThreadedLockableScore(MyScorer())
+router = ldk.DefaultRouter(graph, logger, entropy, handle, fee_params)
+route = ldk.find_route(payer, route_params, graph, None, logger, handle, fee_params, seed)
+```
+
+**Locking.** There is one lock per scorer, the `MultiThreadedLockableScore`'s own `RwLock`,
+taken by rust-lightning itself or by the generated code for the duration of each call:
+
+ * *read*: `DefaultRouter` for a whole route computation (`find_route`,
+   `find_route_with_id`), the free `find_route` likewise, serialization (the handle's
+   `write`, and thus the background processor's persistence), and every `&self` method of a
+   built-in scorer's object;
+ * *write*: the background processor around each update it makes from a payment or probe
+   result and around its periodic `time_passed`, the methods of an `as_score_update()` view
+   (the handle's or a built-in scorer's), and a built-in scorer's own `&mut self` methods
+   (`set_scores`, `merge`).
+
+A custom scorer is thus always called with that lock held - for reading in
+`channel_penalty_msat` and `write`, exclusively in the update methods - which already
+serializes everything rust-lightning asks of it; it needs its own synchronization only for what
+its own code does with it outside those calls (and must then not call into a route computation
+or the handle while holding its own non-reentrant lock, which that scorer's methods would
+then wait for). It may call back into the bindings from `channel_penalty_msat` - other
+objects, and even its own handle's read side - but **must not use its own handle (or
+anything which uses it: a router scoring with it, `ChannelManager::send_payment` through that
+router) from within an update method**: that takes the lock the update is already holding
+exclusively, and the thread deadlocks. (Nesting reads, eg `handle.write()` from within
+`channel_penalty_msat`, can likewise block for good if another thread is waiting to update
+at that moment; scorers have no reason to do either.) The same holds for a foreign `Logger`
+called from within a built-in scorer. As everywhere, an exception escaping a custom scorer
+panics the native call (`InternalError`); from an update method that poisons the handle's
+lock, after which the handle can no longer be used (the scorer itself can be wrapped in a new
+one).
+
+**Cost.** `benches/SCORING.md` has the measurements: route finding through the bindings with a
+built-in scorer is as fast as plain rust-lightning (the dispatch enum is within noise), while a
+custom scorer pays for its lookups - a few dozen nanoseconds of argument conversion each when
+written in Rust against the uniffi trait, and whatever a call into the foreign language costs
+on top (microseconds in Python).
 
 Smaller shape rules worth knowing when reading the generated API:
 
@@ -625,13 +731,21 @@ Smaller shape rules worth knowing when reading the generated API:
    `EntropySource`).
  * `Option<&[T]>` and `Option<&[&T]>` arguments of functions and methods are taken as an
    optional list (`find_route`'s `first_hops`), as they already were in trait methods.
+ * A generic parameter which is only another parameter's `Deref` target
+   (`BackgroundProcessor::start`'s `S: Deref<Target = SC>, SC: WriteableScore`) resolves like
+   a `Deref` target bounded by the same trait.
 
 What is not mapped, and why, is listed item by item in [`UNMAPPED.md`](UNMAPPED.md), which the
 generator writes alongside the sources on every run (so each regeneration's diff shows what
 became mapped or unmapped). In summary, as of LDK 0.3:
 
- * Custom scorers in `DefaultRouter` and the background processor (whose scorer slot is still
-   fixed to the `ProbabilisticScorer`), and `CombinedScorer::new`/`scorer`/`local_only_scorer`.
+ * Of the scoring API: `CombinedScorer::scorer`/`local_only_scorer` (references to a
+   `ProbabilisticScorer`, which is not `Clone` and is a mapped object in its own right, living
+   inside another object's lock - neither a clone nor a view of a reference can stand for
+   it), `ScorerAccountingForInFlightHtlcs` (a borrowing adaptor generic over the scorer it
+   wraps, without methods of its own for a view to offer; `DefaultRouter`'s own `find_route`
+   applies it), and the per-variant candidate structs behind `CandidateRouteHop` (reachable
+   only through the hop passed into a scorer, which arrives as a Record of its accessors).
  * Stand-alone `OfferWithExplicitMetadataBuilder`s.
  * Method generics bounded by `IntoIterator` (`Sleeper::from_futures`, which is
    `Sleeper::new`) or by `AsRef` of a type without a tabulated owned form (`sign_message`,
@@ -660,10 +774,10 @@ reader traits (`io::Read`) whose generic readers are drained into byte vectors, 
 `StrError`/`UnitError` mirrors of string and unit errors), the serialization trait paths (and `DecodeError` as what
 deserialization fails with), the lock guard types (which make a lifetime-bound struct a
 lock-holding guard rather than a borrow-only view), and the secp256k1 context types (skipped
-entirely, as the C bindings do). The one remaining mapping *rule* tied
-to specific types is the scorer handling: `Score` implementors are held behind a
-`MultiThreadedLockableScore` and `LockableScore`-bound parameters substitute the
-`ProbabilisticScorer`, which will go away once the scoring traits themselves are mapped.
+entirely, as the C bindings do). No mapping *rule* is tied to a specific type: the scorer
+handling, which used to be, follows from the shape of `MultiThreadedLockableScore` (see
+"Scorers and lock wrappers" above), without the generator knowing any scoring type or trait
+by name.
 
 ## Building
 
