@@ -217,8 +217,10 @@ pub struct UniffiTypes<'a> {
 	/// OptionalOfferPaymentParams, see ArgConv::OwnedRebuild).
 	pub value_fields: HashMap<String, Vec<String>>,
 	/// Types with (possibly cross-module) FromStr impls, which get from_str constructors, with
-	/// the (resolved) path of the impl's `Err` type where it is a plain path
-	pub fromstr_impls: HashMap<String, Option<String>>,
+	/// the impl's `Err` type spelled with absolute paths (see absolute_ty) where it can be, so
+	/// that it maps like any other error type (see map_err_ty) wherever the constructor is
+	/// written
+	pub fromstr_impls: HashMap<String, Option<syn::Type>>,
 	/// The std traits (Display, Debug, PartialEq, Hash) each type implements, by (possibly
 	/// cross-module) manual impls or derives. Objects export these as uniffi's Display/Debug/
 	/// Eq/Hash traits (foreign-language string conversion, equality and hashing), via impls on
@@ -1698,14 +1700,11 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 							// Recorded for any local type (objects and mirrored enums alike);
 							// the writers check what they map.
 							if trait_name == "FromStr" {
-								let err_path = i.items.iter().find_map(|it| match it {
-									syn::ImplItem::Type(t) if format!("{}", t.ident) == "Err" => match &t.ty {
-										syn::Type::Path(ep) if ep.qself.is_none() => resolver.maybe_resolve_path(&ep.path, None),
-										_ => None,
-									},
+								let err_ty = i.items.iter().find_map(|it| match it {
+									syn::ImplItem::Type(t) if format!("{}", t.ident) == "Err" => absolute_ty(&t.ty, resolver),
 									_ => None,
 								});
-								uniffi.fromstr_impls.insert(resolved, err_path);
+								uniffi.fromstr_impls.insert(resolved, err_ty);
 							} else if !generics_bound_by_std_traits(&i.generics) {
 								// (Impls requiring the type's parameters to implement the trait
 								// themselves - eg ChannelMonitor's PartialEq, `where Signer:
@@ -2338,7 +2337,9 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 	for err in uniffi.fromstr_impls.values() {
-		if let Some(err) = err { error_types.insert(err.clone()); }
+		if let Some(syn::Type::Path(err)) = err {
+			error_types.insert(err.path.segments.iter().map(|seg| format!("{}", seg.ident)).collect::<Vec<_>>().join("::"));
+		}
 	}
 	// (Types are recorded by path, which all the instantiations of a generic struct share)
 	for (struct_path, instantiations) in uniffi.instantiations.iter() {
@@ -5498,22 +5499,22 @@ fn decode_err_ret(crate_types: &CrateTypes, uniffi: &UniffiTypes) -> ErrRet {
 
 /// The error mapping of a native `FromStr` failure for the given type, or None if its error
 /// type is not mapped (in which case `from_str` is not exposed)
-fn fromstr_err_ret(native_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<ErrRet> {
-	let err_path = match uniffi.fromstr_impls.get(native_path) {
-		Some(Some(err_path)) => err_path,
+fn fromstr_err_ret(native_path: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<ErrRet> {
+	let err_ty = match uniffi.fromstr_impls.get(native_path) {
+		Some(Some(err_ty)) => err_ty,
 		Some(None) => {
 			eprintln!("Not exposing from_str for {} as its error type cannot be resolved", native_path);
 			return None;
 		},
 		None => return None,
 	};
-	match map_resolved_simple(err_path, crate_types, uniffi, false) {
-		Some(conv) if is_fn_error_conv(&conv) => Some(ErrRet::Typed(conv)),
-		_ => {
-			eprintln!("Not exposing from_str for {} as its error type {} is not mapped", native_path, err_path);
-			None
-		},
+	// (Mapped like the error of any other function: unit and string errors included, eg
+	// LSPSDateTime's `Err = ()`)
+	let err = map_err_ty(err_ty, resolver, crate_types, uniffi);
+	if err.is_none() {
+		eprintln!("Not exposing from_str for {} as its error type {} is not mapped", native_path, src_str(err_ty));
 	}
+	err
 }
 
 impl RetKind {
@@ -7818,7 +7819,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared, locked, held, cow, args_ty, param_substs, resolver, crate_types, uniffi);
 		}
 	}
-	let parse_err = if has_fromstr && plain && !used_names.contains("from_str") { fromstr_err_ret(&native_path, crate_types, uniffi) } else { None };
+	let parse_err = if has_fromstr && plain && !used_names.contains("from_str") { fromstr_err_ret(&native_path, resolver, crate_types, uniffi) } else { None };
 	if let Some(parse_err) = parse_err {
 		writeln!(&mut methods, "\t/// Parse a {} from its string representation", ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
@@ -9204,7 +9205,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			writeln!(w, "}}").unwrap();
 		}
 	}
-	let parse_err = if uniffi.fromstr_impls.contains_key(native_path) { fromstr_err_ret(native_path, crate_types, uniffi) } else { None };
+	let parse_err = if uniffi.fromstr_impls.contains_key(native_path) { fromstr_err_ret(native_path, resolver, crate_types, uniffi) } else { None };
 	if let Some(parse_err) = parse_err {
 		let fn_name = format!("{}_from_str", name_snake);
 		if claimed_fn_names.insert(fn_name.clone()) {
