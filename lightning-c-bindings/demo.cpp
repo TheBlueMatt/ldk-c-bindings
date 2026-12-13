@@ -727,6 +727,7 @@ int main() {
 				LDK::CResult_NoneAPIErrorZ accept_res = ChannelManager_accept_inbound_channel(&cm2,
 					&queue.events[0]->open_channel_request.temporary_channel_id,
 					queue.events[0]->open_channel_request.counterparty_node_id,
+					queue.events[0]->open_channel_request.inbound_channel_request_counter,
 					U128_new(inbound_user_id), LDKChannelConfigOverrides { .inner = NULL, .is_owned = false });
 				assert(accept_res->result_ok);
 				break;
