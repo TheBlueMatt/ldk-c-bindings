@@ -336,19 +336,43 @@ optionally with the channel signers themselves implemented in the foreign langua
    whether the slot's parameter is bounded through `Deref` or directly by the trait. Verified from
    Python: two nodes exchange an application-defined p2p message type.
 
-Not yet mapped (roughly in planned order):
+Smaller shape rules worth knowing when reading the generated API:
 
- * `create_payment_onion` and `find_route` (the latter needs the custom scorer traits below).
- * Custom scorers (`ScoreLookUp`/`ScoreUpdate`/`Score`, whose `CandidateRouteHop` argument holds
-   references into the graph) and `find_route`.
- * Methods taking a `DirectedChannelTransactionParameters` (produced by two methods, so
-   ambiguous as a guard argument), traits taking references to non-`Clone` objects
-   (`SignStaticInvoiceFn`, `SignPayerProofFn`), in-out `&mut [u8]` arguments
-   (`ChannelManager::get_payment_preimage_decrypt_metadata`), references to non-`Clone`
-   objects returned from accessors (`CombinedScorer::scorer`), and consuming methods generic
-   over a signing function (`UnsignedInvoiceRequest::sign` and friends).
- * `&mut self` methods on mirrored enums (the mirrored value is passed by value, so mutations
-   would be discarded), and `NodeId::from_str` (see the typed errors above).
+ * Receivers spelled as a typed argument (`self: &mut Self`, as LDK's bindings-specific macros
+   generate) are receivers like any other (`UnsignedBolt12Invoice::sign`,
+   `InvoiceRequest::verify_using_metadata`).
+ * `&mut self` methods on mirrored enums, which are passed by value, return the updated value
+   rather than discarding the mutation (`destination_resolve(destination, network_graph)`).
+ * Unit-typed variant fields take no constructor argument
+   (`MonitorEvent.commitment_tx_confirmed()`).
+ * Array lengths which are constant integer expressions are evaluated (`[u8; 20 * 65]` is the
+   length-checked `Bytes1300`), and `NonZeroU64` is a `u64` which rejects zero on the way in
+   (which lets `Quantity` be mirrored as a plain enum).
+ * Builder-returning methods and hoisted guard methods may be generic like any other method (over
+   secp contexts, or over parameters which substitute to mapped traits, eg
+   `create_offer_builder_using_router`'s `MessageRouter`).
+
+What is not mapped, and why, is listed item by item in [`UNMAPPED.md`](UNMAPPED.md), which the
+generator writes alongside the sources on every run (so each regeneration's diff shows what
+became mapped or unmapped). In summary, as of LDK 0.3:
+
+ * Custom scorers (`ScoreLookUp`/`Score`, whose `CandidateRouteHop` argument holds references
+   into the graph, and the `LockableScore` machinery around them), and with them `find_route`
+   and most of `CombinedScorer`.
+ * Guards which are not simply returned from an argument-less `&self` method: `verify`
+   (returning a `Result` of a guard), `ChannelInfo::as_directed_to` (an `Option` of a tuple
+   holding one), and methods taking a `DirectedChannelTransactionParameters` (produced by two
+   methods, so ambiguous as a guard argument: `CommitmentTransaction::new`/`verify`,
+   `get_htlc_sigs`).
+ * Payer proofs (`PayerProofBuilder` is generic over strategy types LDK does not export to
+   bindings), and stand-alone `OfferWithExplicitMetadataBuilder`s.
+ * In-out `&mut [u8]` arguments (`ChannelManager::get_payment_preimage_decrypt_metadata`),
+   by-value collections of non-`Clone` objects (`Sleeper::new`), method generics bounded by
+   `AsRef` (`ShutdownScript::new_op_return`), and `NodeId::from_str` (see the typed errors above).
+ * `async` API. Every such API has a synchronous twin which is mapped.
+ * Provided trait methods whose default uses `self` stay hidden (see above), so they can be
+   neither overridden nor called through the trait (`Listen::block_connected`,
+   `Router::find_route_with_id`).
 
 ## What the generator knows about the mapped code
 

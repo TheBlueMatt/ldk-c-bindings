@@ -27,6 +27,64 @@ use proc_macro2::TokenTree;
 use crate::types::*;
 use crate::blocks::writeln_docs;
 
+thread_local! {
+	/// Why the mapping attempt in progress was abandoned, see [`skip`].
+	static SKIP_REASON: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+	/// The public, exported API items which were not mapped, with the reason for each. These are
+	/// written out as `UNMAPPED.md` next to the generated sources, so that changes in what is
+	/// (not) mapped show up in the diff of each regeneration.
+	static UNMAPPED: std::cell::RefCell<std::collections::BTreeMap<(String, String), String>> =
+		std::cell::RefCell::new(std::collections::BTreeMap::new());
+	/// Items which were mapped in some way after all (eg a guard's method which one of several
+	/// methods returning the guard hoisted), and thus never belong in `UNMAPPED`.
+	static MAPPED: std::cell::RefCell<HashSet<(String, String)>> = std::cell::RefCell::new(HashSet::new());
+	/// Why trait candidates could not be mapped (as of the last attempt), by trait path.
+	static TRAIT_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Abandons a mapping attempt, recording why for whoever reports the item as unmapped.
+fn skip<T>(reason: String) -> Option<T> {
+	SKIP_REASON.with(|r| *r.borrow_mut() = Some(reason));
+	None
+}
+
+/// Takes the reason the last mapping attempt was abandoned for.
+fn take_skip_reason() -> String {
+	SKIP_REASON.with(|r| r.borrow_mut().take()).unwrap_or_else(|| "no mapping".to_owned())
+}
+
+/// Records a public API item (eg `Type::method`) of the given module as not mapped.
+fn note_unmapped(module: &str, item: String, reason: String) {
+	let key = (module.to_owned(), item);
+	if MAPPED.with(|m| m.borrow().contains(&key)) { return; }
+	UNMAPPED.with(|u| { u.borrow_mut().insert(key, reason); });
+}
+
+/// Records a public API item as mapped, whatever other attempts at mapping it concluded.
+fn note_mapped(module: &str, item: String) {
+	let key = (module.to_owned(), item);
+	UNMAPPED.with(|u| { u.borrow_mut().remove(&key); });
+	MAPPED.with(|m| { m.borrow_mut().insert(key); });
+}
+
+/// Splits `module::Type` into its two parts.
+fn split_type_path(path: &str) -> (&str, &str) {
+	match path.rfind("::") {
+		Some(idx) => (&path[..idx], &path[idx + 2..]),
+		None => ("", path),
+	}
+}
+
+/// Renders a type (or other syntax element) roughly as it is spelled in source.
+fn src_str<T: quote::ToTokens>(t: &T) -> String {
+	let mut res = t.to_token_stream().to_string();
+	for (from, to) in [(" :: ", "::"), (" < ", "<"), (" > ", ">"), ("< ", "<"), (" >", ">"), ("& ", "&"),
+			(" ,", ","), (" ;", ";"), ("( ", "("), (" )", ")"), ("[ ", "["), (" ]", "]"), ("' ", "'"), (" :", ":")] {
+		res = res.replace(from, to);
+	}
+	res
+}
+
 /// Writes out the docs for a module as `//!`-style inner docs, irrespective of whether they were
 /// written as outer docs (on the `mod` item) or inner docs (in the module body) upstream. This is
 /// needed as we write module docs at the top of a fresh file, where outer (`///`) docs would
@@ -327,6 +385,8 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::secp256k1::Keypair", "Keypair")),
 		"bitcoin::TweakedPublicKey"|"bitcoin::key::TweakedPublicKey"|"bitcoin::crypto::key::TweakedPublicKey" =>
 			Some(("bitcoin::key::TweakedPublicKey", "TweakedPublicKey")),
+		"core::num::NonZeroU64"|"std::num::NonZeroU64" =>
+			Some(("core::num::NonZeroU64", "NonZeroU64")),
 		_ => None,
 	}
 }
@@ -340,7 +400,7 @@ fn well_known_custom_type_names() -> &'static [&'static str] {
 	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
 	  "RecoverableSignature", "Address", "Witness", "Sequence", "Message", "PubkeyHash", "WPubkeyHash",
 	  "ScriptHash", "WScriptHash", "WitnessProgram", "WitnessVersion", "SignedAmount", "Keypair",
-	  "TweakedPublicKey"]
+	  "TweakedPublicKey", "NonZeroU64"]
 }
 
 // ***********************************************************************************
@@ -1352,7 +1412,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			if !is_struct { continue; }
 			let consumes = i.items.iter().any(|ii| if let syn::ImplItem::Method(m) = ii {
 				matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export &&
-					m.sig.inputs.iter().any(|inp| matches!(inp, syn::FnArg::Receiver(recv) if recv.reference.is_none()))
+					m.sig.inputs.iter().any(|inp| receiver_of(inp) == Some((false, false)))
 			} else { false });
 			if consumes { option_held.insert(self_resolved); }
 		}
@@ -1431,6 +1491,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				}
 			}
 			let mut has_adapter = foreign_implementable;
+			let mut trait_skip = "its generic parameters or associated types cannot be resolved to mapped types".to_owned();
 			if mappable {
 				// Check all methods across the flatten chain (supertraits' methods resolve in
 				// their own defining module)
@@ -1448,10 +1509,20 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 								if m.default.is_some() {
 									match defaulted_method_inclusion(m, &chain_path, &assoc_substs, &chain_resolver, ast_storage, crate_types, &uniffi, &pending_structs) {
 										Ok(Some(_)) => {},
-										Ok(None) => continue,
-										Err(()) => { mappable = false; break 'chain; },
+										Ok(None) => {
+											if export_status(&m.attrs) == ExportStatus::Export {
+												note_unmapped(chain_module, format!("{}::{}", chain_t.ident, m.sig.ident),
+													"is a provided method which stays hidden: implementations (foreign ones included) use the native default".to_owned());
+											}
+											continue;
+										},
+										Err(()) => {
+											trait_skip = format!("its provided method `{}::{}` must be exposed but cannot be mapped", chain_t.ident, m.sig.ident);
+											mappable = false; break 'chain;
+										},
 									}
 								} else if export_status(&m.attrs) != ExportStatus::Export {
+									trait_skip = format!("its required method `{}::{}` is marked no-export", chain_t.ident, m.sig.ident);
 									mappable = false; break 'chain;
 								}
 								match map_trait_method(&m.sig, &assoc_substs, &chain_resolver, crate_types, &uniffi) {
@@ -1459,6 +1530,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 										if uses_param { has_adapter = false; }
 									},
 									None => {
+										trait_skip = format!("its method `{}` cannot be mapped: `{}`", m.sig.ident, src_str(&m.sig));
 										mappable = false;
 										break 'chain;
 									},
@@ -1466,7 +1538,10 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 							},
 							syn::TraitItem::Type(_) => {},
 							// Traits with associated consts cannot be mapped
-							_ => { mappable = false; break 'chain; },
+							_ => {
+								trait_skip = "it has associated consts".to_owned();
+								mappable = false; break 'chain;
+							},
 						}
 					}
 				}
@@ -1481,6 +1556,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			} else {
 				// The method may only be unmappable until some other type is decided, so retry
 				// as long as later rounds make progress.
+				TRAIT_SKIPS.with(|skips| { skips.borrow_mut().insert(path.clone(), trait_skip); });
 				next_traits.push((module, path, t, foreign_implementable, chain, has_debug, has_eq, has_hash, has_writeable));
 			}
 		}
@@ -2324,12 +2400,7 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 						// Lengths are resolved to literals (well-known constants via the table
 						// shared with the C generator), as the array type is printed outside
 						// the context where the length was defined.
-						let len = match &arr.len {
-							syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) => Some(len.base10_digits().to_owned()),
-							syn::Expr::Path(ep) => resolver.maybe_resolve_path(&ep.path, None)
-								.and_then(|p| crate::types::well_known_array_len_const(&p)).map(|l| l.to_owned()),
-							_ => None,
-						};
+						let len = const_array_len(&arr.len, resolver).map(|len| len.to_string());
 						if let Some(len) = len {
 							let len = &len;
 							match &elem_resolved as &str {
@@ -3379,15 +3450,17 @@ fn map_trait_method(sig: &syn::Signature, assoc_substs: &[(String, String)], res
 	let mut mut_self = false;
 	let mut args = Vec::new();
 	for inp in sig.inputs.iter() {
+		if let Some((by_ref, mutable)) = receiver_of(inp) {
+			// &mut self methods are mapped as &self on the uniffi side (foreign objects
+			// handle their own synchronization), with the adapter keeping the native
+			// signature - mirroring the C bindings' *mut c_void this_arg.
+			if !by_ref { return None; }
+			mut_self = mutable;
+			have_receiver = true;
+			continue;
+		}
 		match inp {
-			syn::FnArg::Receiver(recv) => {
-				// &mut self methods are mapped as &self on the uniffi side (foreign objects
-				// handle their own synchronization), with the adapter keeping the native
-				// signature - mirroring the C bindings' *mut c_void this_arg.
-				if recv.reference.is_none() { return None; }
-				mut_self = recv.mutability.is_some();
-				have_receiver = true;
-			},
+			syn::FnArg::Receiver(_) => unreachable!(),
 			syn::FnArg::Typed(arg) => {
 				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 					format!("{}", id.ident)
@@ -4256,6 +4329,8 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 		if used_names.contains(&name) { continue; }
 		// (arg name, field initializer prefix, conv)
 		let mut field_convs = Vec::new();
+		// The indexes of any unit-typed tuple fields, which are not in field_convs
+		let mut unit_fields: Vec<usize> = Vec::new();
 		let named = match &var.fields {
 			syn::Fields::Named(fields) => {
 				for field in fields.named.iter() {
@@ -4263,7 +4338,12 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 					let fname = format!("{}", field.ident.as_ref().unwrap());
 					match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 						Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", fname), format!("{}: ", fname), conv)),
-						_ => continue 'variants,
+						_ => {
+							let (enum_module, enum_ident) = split_type_path(native_path);
+							note_unmapped(enum_module, format!("{}::{}", enum_ident, var.ident),
+								format!("cannot be constructed: field `{}: {}` has no (two-way) mapping", fname, src_str(&field.ty)));
+							continue 'variants;
+						},
 					}
 				}
 				true
@@ -4271,9 +4351,20 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 			syn::Fields::Unnamed(fields) => {
 				for (idx, field) in fields.unnamed.iter().enumerate() {
 					if export_status(&field.attrs) != ExportStatus::Export { continue 'variants; }
+					// Unit-typed fields (eg MonitorEvent::CommitmentTxConfirmed's) carry nothing
+					// to pass in
+					if matches!(&field.ty, syn::Type::Tuple(t) if t.elems.is_empty()) {
+						unit_fields.push(idx);
+						continue;
+					}
 					match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 						Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", tuple_field_name(idx)), "".to_owned(), conv)),
-						_ => continue 'variants,
+						_ => {
+							let (enum_module, enum_ident) = split_type_path(native_path);
+							note_unmapped(enum_module, format!("{}::{}", enum_ident, var.ident),
+								format!("cannot be constructed: field `{}` has no (two-way) mapping", src_str(&field.ty)));
+							continue 'variants;
+						},
 					}
 				}
 				false
@@ -4301,8 +4392,14 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 			},
 			_ => {
 				writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}::{}(", native_path, var.ident).unwrap();
-				for (arg_name, _, conv) in field_convs.iter() {
-					writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
+				let mut convs = field_convs.iter();
+				for idx in 0..var.fields.len() {
+					if unit_fields.contains(&idx) {
+						writeln!(methods, "\t\t\t(),").unwrap();
+					} else {
+						let (arg_name, _, conv) = convs.next().unwrap();
+						writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
+					}
 				}
 				writeln!(methods, "\t\t)) }}").unwrap();
 			},
@@ -4314,14 +4411,19 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 
 /// Writes out getter methods (into the given method block buffer) for any fields of the given
 /// struct which we know how to map.
-fn write_getters(methods: &mut Vec<u8>, ident: &str, fields: &syn::Fields, shared: bool, held: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: &syn::Fields, shared: bool, held: bool, used_names: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let write_target = if held {
 		format!("self.inner.write().unwrap().as_mut().expect(\"{} was consumed by an earlier call and can no longer be used\")", ident)
 	} else { "self.inner.write().unwrap()".to_owned() };
 	let mut write_getter = |getter_name: &str, accessor: &str, field: &syn::Field| {
 		if let syn::Visibility::Public(_) = field.vis {} else { return; }
 		if export_status(&field.attrs) != ExportStatus::Export { return; }
-		if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
+		let field_conv = map_field_ty(&field.ty, resolver, crate_types, uniffi, true);
+		if field_conv.is_none() {
+			let (type_module, type_ident) = split_type_path(native_path);
+			note_unmapped(type_module, format!("{}.{}", type_ident, accessor), format!("field type `{}` has no mapping", src_str(&field.ty)));
+		}
+		if let Some(conv) = field_conv {
 			if !used_names.contains(&format!("get_{}", getter_name)) {
 				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
 				writeln!(methods, "\tpub fn get_{}(&self) -> {} {{", getter_name, conv.uniffi_ty()).unwrap();
@@ -4381,12 +4483,9 @@ fn guard_return_path(m: &syn::ImplItemMethod, locked: bool, resolver: &ImportRes
 	// Only an argument-less &self method can be re-acquired per hoisted call
 	let mut have_receiver = false;
 	for inp in m.sig.inputs.iter() {
-		match inp {
-			syn::FnArg::Receiver(recv) => {
-				if recv.reference.is_none() || recv.mutability.is_some() { return None; }
-				have_receiver = true;
-			},
-			syn::FnArg::Typed(_) => return None,
+		match receiver_of(inp) {
+			Some((true, false)) => have_receiver = true,
+			_ => return None,
 		}
 	}
 	if !have_receiver { return None; }
@@ -4453,6 +4552,8 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 		}
 	}
 	if !found_struct { return Vec::new(); }
+	// (The guard itself is not a mapped type, but is covered by its methods being hoisted)
+	note_mapped(guard_module, guard_ident.to_owned());
 
 	let mut hoisted = Vec::new();
 	for item in guard_astmod.items.iter() {
@@ -4467,42 +4568,73 @@ fn try_write_guard_methods(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, name_
 			let gm = if let syn::ImplItem::Method(gm) = impl_item { gm } else { continue; };
 			if let syn::Visibility::Public(_) = gm.vis {} else { continue; }
 			if export_status(&gm.attrs) != ExportStatus::Export { continue; }
-			if !gm.sig.generics.params.is_empty() || !where_clause_trivial(&gm.sig.generics) { continue; }
+			let guard_method = format!("{}::{}", guard_ident, gm.sig.ident);
+			// (Secp context generics are inferred from the global context argument, other
+			// parameters substitute like any other method's)
+			let guard_method_substs: Option<HashMap<String, ParamSubst>> =
+				if !where_clause_trivial(&gm.sig.generics) {
+					None
+				} else if secp_only_generics(&gm.sig.generics, &guard_resolver).is_some() {
+					Some(HashMap::new())
+				} else {
+					resolve_generic_params(&gm.sig.generics, &guard_resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false)
+						.map(|substs| substs.into_iter().collect())
+				};
+			let guard_method_substs = match guard_method_substs {
+				Some(substs) => substs,
+				None => {
+					note_unmapped(guard_module, guard_method, format!("its generic parameters `{}` cannot be resolved", src_str(&gm.sig.generics.params)));
+					continue;
+				},
+			};
 			let name = match name_prefix {
 				Some(prefix) => format!("{}_{}", prefix, gm.sig.ident),
 				None => format!("{}", gm.sig.ident),
 			};
-			if used_names.contains(&name) || hoisted.contains(&name) { continue; }
+			if used_names.contains(&name) || hoisted.contains(&name) {
+				note_unmapped(guard_module, guard_method, format!("hoisting it onto the object returning its type would collide with that object's `{}`", name));
+				continue;
+			}
 			let mut recv_ok = false;
 			let mut args = Vec::new();
-			let mut mappable = true;
+			let mut unmappable = None;
 			for inp in gm.sig.inputs.iter() {
 				match inp {
-					syn::FnArg::Receiver(r) => {
-						if r.reference.is_none() || r.mutability.is_some() { mappable = false; break; }
+					_ if receiver_of(inp).is_some() => {
+						if receiver_of(inp) != Some((true, false)) {
+							unmappable = Some("does not take `&self`".to_owned());
+							break;
+						}
 						recv_ok = true;
 					},
+					syn::FnArg::Receiver(_) => unreachable!(),
 					syn::FnArg::Typed(arg) => {
 						if let syn::Pat::Ident(id) = &*arg.pat {
-							if format!("{}", id.ident) == "self" {
-								match &*arg.ty {
-									syn::Type::Reference(r) if r.mutability.is_none() => { recv_ok = true; continue; },
-									_ => { mappable = false; break; },
-								}
-							}
-							match map_arg_ty(&arg.ty, &guard_resolver, crate_types, uniffi, &HashMap::new()) {
+							match map_arg_ty(&arg.ty, &guard_resolver, crate_types, uniffi, &guard_method_substs) {
 								Some(conv) => args.push((format!("{}", id.ident), conv)),
-								None => { mappable = false; break; },
+								None => {
+									unmappable = Some(format!("argument `{}: {}` has no mapping", id.ident, src_str(&arg.ty)));
+									break;
+								},
 							}
-						} else { mappable = false; break; }
+						} else { unmappable = Some("an argument is a pattern".to_owned()); break; }
 					},
 				}
 			}
-			if !mappable || !recv_ok { continue; }
+			if unmappable.is_none() && !recv_ok { unmappable = Some("does not take `&self`".to_owned()); }
+			if let Some(reason) = unmappable {
+				note_unmapped(guard_module, guard_method, reason);
+				continue;
+			}
 			let ret = match map_ret_ty(&gm.sig.output, &guard_resolver, crate_types, uniffi) {
 				Some(ret) => ret,
-				None => continue,
+				None => {
+					let ret_str = if let syn::ReturnType::Type(_, ty) = &gm.sig.output { src_str(&**ty) } else { String::new() };
+					note_unmapped(guard_module, guard_method, format!("return type `{}` has no mapping", ret_str));
+					continue;
+				},
 			};
+			note_mapped(guard_module, guard_method);
 			let err_ty = ret.err_ty();
 
 			writeln_docs_capped(methods, &gm.attrs, "\t", 1200);
@@ -4561,10 +4693,17 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 			m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) || locked {
 		return None;
 	}
-	// (The method may be generic over secp contexts, whose arguments are skipped)
-	if !m.sig.generics.params.is_empty() && secp_only_generics(&m.sig.generics, resolver).is_none() {
-		return None;
-	}
+	// (The method may be generic over secp contexts, whose arguments are skipped, or over
+	// parameters which substitute like any other method's, eg a `MessageRouter` to use)
+	let method_substs: HashMap<String, ParamSubst> =
+		if m.sig.generics.params.is_empty() || secp_only_generics(&m.sig.generics, resolver).is_some() {
+			HashMap::new()
+		} else {
+			match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
+				Some(substs) => substs.into_iter().collect(),
+				None => return None,
+			}
+		};
 	// create_offer_builder -> create_offer; respond_with (returning a builder) keeps its name
 	let full_name = format!("{}", m.sig.ident);
 	let name = full_name.strip_suffix("_builder").map(|s| s.to_owned()).unwrap_or(full_name);
@@ -4575,15 +4714,16 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 	let mut args = Vec::new();
 	for inp in m.sig.inputs.iter() {
 		match inp {
-			syn::FnArg::Receiver(recv) => {
-				if recv.reference.is_none() || recv.mutability.is_some() { return None; }
+			_ if receiver_of(inp).is_some() => {
+				if receiver_of(inp) != Some((true, false)) { return None; }
 				have_receiver = true;
 			},
+			syn::FnArg::Receiver(_) => unreachable!(),
 			syn::FnArg::Typed(arg) => {
 				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 					format!("{}", id.ident)
 				} else { return None; };
-				args.push((arg_name, map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &HashMap::new())?));
+				args.push((arg_name, map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &method_substs)?));
 			},
 		}
 	}
@@ -4608,6 +4748,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		resolver.maybe_resolve_path(&p.path, None)?
 	} else { return None; };
 	if uniffi.objects.contains_key(&builder_path) { return None; }
+	let builder_type_path = builder_path.clone();
 	// The builder may have (concrete) type arguments, eg InvoiceBuilder<ExplicitSigningPubkey>
 	let mut builder_args: Vec<String> = Vec::new();
 	if let syn::Type::Path(p) = builder_ty {
@@ -4683,19 +4824,9 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 			let mut setter_args = Vec::new();
 			for inp in bm.sig.inputs.iter() {
 				match inp {
-					syn::FnArg::Receiver(r) => recv = Some((r.reference.is_some(), r.mutability.is_some())),
+					_ if receiver_of(inp).is_some() => recv = receiver_of(inp),
+					syn::FnArg::Receiver(_) => unreachable!(),
 					syn::FnArg::Typed(arg) => {
-						// Macro-generated builder methods spell the receiver in explicit typed
-						// form (`self: &mut Self`), which syn does not parse as a Receiver
-						if let syn::Pat::Ident(id) = &*arg.pat {
-							if format!("{}", id.ident) == "self" {
-								match &*arg.ty {
-									syn::Type::Reference(r) => recv = Some((true, r.mutability.is_some())),
-									_ => recv = Some((false, false)),
-								}
-								continue;
-							}
-						}
 						setter_args.push(map_arg_ty(&arg.ty, &builder_resolver, crate_types, uniffi, &HashMap::new()));
 					},
 				}
@@ -4804,7 +4935,57 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		if build_secp { "&bitcoin::secp256k1::global::SECP256K1" } else { "" }).unwrap();
 	build_ret.write_ret_conv(methods, "\t\t", method_err.is_some(), None);
 	writeln!(methods, "\t}}").unwrap();
+	// (The builder itself is not a mapped type, but is covered by the methods collapsing it)
+	let (builder_module, builder_type_ident) = split_type_path(&builder_type_path);
+	note_mapped(builder_module, builder_type_ident.to_owned());
 	Some(name)
+}
+
+/// Evaluates an array length to a literal: an integer literal, a well-known constant (via the
+/// table shared with the C generator), or simple arithmetic over those (eg `20 * 65`).
+fn const_array_len(expr: &syn::Expr, resolver: &ImportResolver) -> Option<u64> {
+	match expr {
+		syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) => len.base10_parse().ok(),
+		syn::Expr::Path(ep) => resolver.maybe_resolve_path(&ep.path, None)
+			.and_then(|p| crate::types::well_known_array_len_const(&p)).and_then(|l| l.parse().ok()),
+		syn::Expr::Paren(p) => const_array_len(&p.expr, resolver),
+		syn::Expr::Group(g) => const_array_len(&g.expr, resolver),
+		syn::Expr::Cast(c) => const_array_len(&c.expr, resolver),
+		syn::Expr::Binary(b) => {
+			let (left, right) = (const_array_len(&b.left, resolver)?, const_array_len(&b.right, resolver)?);
+			match b.op {
+				syn::BinOp::Add(_) => left.checked_add(right),
+				syn::BinOp::Sub(_) => left.checked_sub(right),
+				syn::BinOp::Mul(_) => left.checked_mul(right),
+				_ => None,
+			}
+		},
+		_ => None,
+	}
+}
+
+/// If `inp` is a method's receiver, returns whether it is taken by reference and whether that
+/// reference is mutable. Aside from the `self`/`&self`/`&mut self` shorthand, receivers may be
+/// spelled as a typed `self: Self`/`self: &Self`/`self: &mut Self` argument (which
+/// macro-generated methods taking the receiver's type as a macro argument do), which syn does
+/// not parse as a `Receiver`.
+fn receiver_of(inp: &syn::FnArg) -> Option<(bool, bool)> {
+	fn is_self_ty(ty: &syn::Type) -> bool {
+		if let syn::Type::Path(p) = ty { p.qself.is_none() && p.path.is_ident("Self") } else { false }
+	}
+	match inp {
+		syn::FnArg::Receiver(recv) => Some((recv.reference.is_some(), recv.reference.is_some() && recv.mutability.is_some())),
+		syn::FnArg::Typed(arg) => {
+			if let syn::Pat::Ident(id) = &*arg.pat {
+				if id.ident != "self" { return None; }
+			} else { return None; }
+			match &*arg.ty {
+				syn::Type::Reference(r) if is_self_ty(&r.elem) => Some((true, r.mutability.is_some())),
+				ty if is_self_ty(ty) => Some((false, false)),
+				_ => None,
+			}
+		},
+	}
 }
 
 fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: bool, held: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
@@ -4812,7 +4993,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
 			m.sig.variadic.is_some() {
-		return None;
+		return skip("is `async` (or `unsafe`, `extern` or variadic)".to_owned());
 	}
 	// Methods may be generic over secp contexts (whose arguments are skipped entirely) or
 	// over Deref parameters which can be substituted like a generic type's (eg
@@ -4829,7 +5010,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 					}
 					&merged_substs
 				},
-				None => return None,
+				None => return skip(format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params))),
 			}
 		},
 	};
@@ -4837,7 +5018,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	let name = format!("{}", m.sig.ident);
 	if used_names.contains(&name) {
 		eprintln!("Skipping uniffi mapping of duplicate method {}::{}", native_path, name);
-		return None;
+		return skip("another method of the same name is already exported".to_owned());
 	}
 
 	// 0 = no receiver, 1 = &self, 2 = &mut self, 3 = consuming self
@@ -4845,32 +5026,39 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	let mut args = Vec::new();
 	for inp in m.sig.inputs.iter() {
 		match inp {
-			syn::FnArg::Receiver(recv) => {
-				if recv.reference.is_none() {
+			_ if receiver_of(inp).is_some() => {
+				let (by_ref, mutable) = receiver_of(inp).unwrap();
+				if !by_ref {
 					// Consuming methods are mapped by consuming a clone of the native object
 					// (the wrapper remains usable, unlike the native semantics), or, for
 					// option-held (non-Clone) objects, by taking the native object out of the
 					// wrapper (which can no longer be used, like the native semantics).
 					// Lock-shared scorers are only ever accessed through their lock.
 					if locked || (!held && !crate_types.is_clonable(&format!("crate::{}", native_path))) {
-						return None;
+						return skip("consumes `self`, which cannot be taken out of its wrapper".to_owned());
 					}
 					receiver = 3;
-				} else if recv.mutability.is_some() {
+				} else if mutable {
 					// Shared (generic machinery) objects cannot be mutated through their Arc,
 					// but lock-shared scorers can take their write lock
-					if shared && !locked { return None; }
+					if shared && !locked {
+						return skip("takes `&mut self` on an object which is only held behind an `Arc`".to_owned());
+					}
 					receiver = 2;
 				} else {
 					receiver = 1;
 				}
 			},
+			syn::FnArg::Receiver(_) => unreachable!(),
 			syn::FnArg::Typed(arg) => {
 				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 					format!("{}", id.ident)
-				} else { return None; };
+				} else { return skip("an argument is a pattern".to_owned()); };
 				let arg_ty = subst_self(&arg.ty, self_native_ty);
-				args.push((arg_name, map_arg_ty(&arg_ty, resolver, crate_types, uniffi, param_substs)?));
+				match map_arg_ty(&arg_ty, resolver, crate_types, uniffi, param_substs) {
+					Some(conv) => args.push((arg_name, conv)),
+					None => return skip(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty))),
+				}
 			},
 		}
 	}
@@ -4879,7 +5067,10 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		syn::ReturnType::Default => RetKind::Unit,
 		syn::ReturnType::Type(_, ty) => {
 			let ret_ty = subst_self(&ty, self_native_ty);
-			map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, true)?
+			match map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, true) {
+				Some(ret) => ret,
+				None => return skip(format!("return type `{}` has no mapping", src_str(&**ty))),
+			}
 		},
 	};
 
@@ -4891,7 +5082,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			RetKind::Owned(FieldConv::Obj(path)) if path == native_path => {},
 			RetKind::Owned(FieldConv::TakeableObj(path)) if path == native_path => {},
 			RetKind::Owned(FieldConv::SharedObj(path, _, _)) if path == native_path => {},
-			_ => return None,
+			_ => return skip("is an associated function which does not return `Self`".to_owned()),
 		}
 	}
 	let err_ty = ret.err_ty();
@@ -4979,21 +5170,28 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	if export_status(&f.attrs) != ExportStatus::Export { return; }
 	if f.sig.asyncness.is_some() || f.sig.unsafety.is_some() || f.sig.abi.is_some() ||
 			f.sig.variadic.is_some() {
+		note_unmapped(module, format!("{}", f.sig.ident), "is `async` (or `unsafe`, `extern` or variadic)".to_owned());
 		return;
 	}
+	let name = format!("{}", f.sig.ident);
+	let unresolved_generics = || format!("its generic parameters `{}` cannot be resolved", src_str(&f.sig.generics.params));
 	// Functions generic over substitutable Deref parameters (eg read_channel_monitors) resolve
 	// them like generic types' parameters; otherwise only secp context generics are allowed.
 	let param_substs: HashMap<String, ParamSubst> = if secp_only_generics(&f.sig.generics, resolver).is_some() {
-		if !where_clause_trivial(&f.sig.generics) { return; }
+		if !where_clause_trivial(&f.sig.generics) {
+			note_unmapped(module, name, unresolved_generics());
+			return;
+		}
 		HashMap::new()
 	} else {
 		match resolve_generic_params(&f.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 			Some(substs) => substs.into_iter().collect(),
-			None => return,
+			None => {
+				note_unmapped(module, name, unresolved_generics());
+				return;
+			},
 		}
 	};
-
-	let name = format!("{}", f.sig.ident);
 
 	let mut args = Vec::new();
 	for inp in f.sig.inputs.iter() {
@@ -5005,20 +5203,28 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 				} else { return; };
 				match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &param_substs) {
 					Some(conv) => args.push((arg_name, conv)),
-					None => return,
+					None => {
+						note_unmapped(module, name, format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty)));
+						return;
+					},
 				}
 			},
 		}
 	}
 	let ret = match map_ret_ty(&f.sig.output, resolver, crate_types, uniffi) {
 		Some(ret) => ret,
-		None => return,
+		None => {
+			let ret_str = if let syn::ReturnType::Type(_, ty) = &f.sig.output { src_str(&**ty) } else { String::new() };
+			note_unmapped(module, name, format!("return type `{}` has no mapping", ret_str));
+			return;
+		},
 	};
 
 	// uniffi exposes functions in a single flat namespace, so function names must be unique
 	// crate-wide (which they generally are, as the C bindings also flatten them).
 	if !claimed_fn_names.insert(name.clone()) {
 		eprintln!("Skipping uniffi mapping of {}::{} as another function with the same name exists", module, name);
+		note_unmapped(module, name, "another function of the same name is already exported".to_owned());
 		return;
 	}
 
@@ -5208,6 +5414,10 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 				}
 			}
 			args_expr = format!("{}::new({})", args_resolved, args.iter().map(|(name, conv)| conv.conv_expr(name)).collect::<Vec<_>>().join(", "));
+			// (The arguments struct is not a mapped type, but is covered by its constructor's
+			// arguments being taken directly)
+			let (args_module, args_ident) = split_type_path(&args_resolved);
+			note_mapped(args_module, args_ident.to_owned());
 		},
 		_ => return,
 	}
@@ -5396,16 +5606,25 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// native method wins.
 	let mut used_names = HashSet::new();
 	let mut native_methods = Vec::new();
+	// Public methods which no mapping covers are reported with the reason the plain mapping
+	// gave them up for.
+	let mut unmapped_methods: Vec<Option<String>> = Vec::new();
 	for (m, param_substs) in impl_methods.iter() {
 		if let Some(name) = write_native_method(&mut native_methods, m, &native_path, &self_native_ty, shared, locked, held, param_substs, resolver, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
+			unmapped_methods.push(None);
+		} else if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
+			unmapped_methods.push(Some(take_skip_reason()));
+		} else {
+			unmapped_methods.push(None);
 		}
 	}
 	// Methods returning (unmappable, lifetime-bound) builders are mapped as one-shot
 	// build-immediately methods instead
-	for (m, _) in impl_methods.iter() {
+	for (idx, (m, _)) in impl_methods.iter().enumerate() {
 		if let Some(name) = try_write_builder_method(&mut native_methods, m, &self_native_ty, shared, locked, held, resolver, libast, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
+			unmapped_methods[idx] = None;
 		}
 	}
 	// ... and methods returning (unmappable, lifetime-bound) guards get the guard's own
@@ -5413,7 +5632,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// hoisted names are prefixed with the returning method's name to keep them apart.
 	let guard_paths: Vec<Option<String>> = impl_methods.iter()
 		.map(|(m, _)| guard_return_path(m, locked, resolver, uniffi)).collect();
-	for ((m, _), guard_path) in impl_methods.iter().zip(guard_paths.iter()) {
+	for (idx, ((m, _), guard_path)) in impl_methods.iter().zip(guard_paths.iter()).enumerate() {
 		let guard_path = if let Some(guard_path) = guard_path { guard_path } else { continue; };
 		let returners = guard_paths.iter().filter(|p| p.as_ref() == Some(guard_path)).count();
 		let prefix = if returners > 1 {
@@ -5422,6 +5641,13 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		} else { None };
 		for name in try_write_guard_methods(&mut native_methods, m, prefix.as_deref(), &self_native_ty, shared, locked, held, resolver, libast, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
+			unmapped_methods[idx] = None;
+		}
+	}
+	for ((m, _), reason) in impl_methods.iter().zip(unmapped_methods.into_iter()) {
+		if let Some(reason) = reason {
+			let (type_module, type_ident) = split_type_path(&native_path);
+			note_unmapped(type_module, format!("{}::{}", type_ident, m.sig.ident), reason);
 		}
 	}
 
@@ -5509,7 +5735,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
 	if let Some(fields) = fields {
-		write_getters(&mut methods, &ident_str, fields, shared, held, &used_names, resolver, crate_types, uniffi);
+		write_getters(&mut methods, &native_path, &ident_str, fields, shared, held, &used_names, resolver, crate_types, uniffi);
 	}
 	if let Some(variants) = enum_variants {
 		write_enum_accessors(&mut methods, &native_path, variants, &used_names, resolver, crate_types, uniffi);
@@ -6590,37 +6816,52 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 	for (m, _substs) in impl_methods.iter() {
 		if let syn::Visibility::Public(_) = m.vis {} else { continue; }
 		if export_status(&m.attrs) != ExportStatus::Export { continue; }
+		let (enum_module, enum_ident) = split_type_path(native_path);
+		let method_item = format!("{}::{}", enum_ident, m.sig.ident);
 		if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-				m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) {
+				m.sig.variadic.is_some() {
+			note_unmapped(enum_module, method_item, "is `async` (or `unsafe`, `extern` or variadic)".to_owned());
 			continue;
 		}
 		let generics_str = match secp_only_generics(&m.sig.generics, resolver) {
-			Some(generics_str) => generics_str,
-			None => continue,
+			Some(generics_str) if where_clause_trivial(&m.sig.generics) => generics_str,
+			_ => {
+				note_unmapped(enum_module, method_item, format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params)));
+				continue;
+			},
 		};
 		// Only &self and consuming-self methods map (an owned native value is recovered from
 		// the mirrored enum, so &mut self mutations would be discarded)
 		let mut recv_ref = None;
+		let mut recv_mut = false;
 		let mut args = Vec::new();
-		let mut mappable = true;
+		let mut unmappable = None;
 		for inp in m.sig.inputs.iter() {
 			match inp {
-				syn::FnArg::Receiver(recv) => {
-					if recv.mutability.is_some() && recv.reference.is_some() { mappable = false; break; }
-					recv_ref = Some(recv.reference.is_some());
+				_ if receiver_of(inp).is_some() => {
+					let (by_ref, mutable) = receiver_of(inp).unwrap();
+					recv_mut = mutable;
+					recv_ref = Some(by_ref);
 				},
+				syn::FnArg::Receiver(_) => unreachable!(),
 				syn::FnArg::Typed(arg) => {
 					let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 						format!("{}", id.ident)
-					} else { mappable = false; break; };
+					} else { unmappable = Some("an argument is a pattern".to_owned()); break; };
 					match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &HashMap::new()) {
 						Some(conv) => args.push((arg_name, conv)),
-						None => { mappable = false; break; },
+						None => {
+							unmappable = Some(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty)));
+							break;
+						},
 					}
 				},
 			}
 		}
-		if !mappable { continue; }
+		if let Some(reason) = unmappable {
+			note_unmapped(enum_module, method_item, reason);
+			continue;
+		}
 		// Associated functions (no receiver, eg Level::max or Retry-style constructors) map as
 		// free functions too, with any `Self` in the signature resolved to the native enum.
 		let ret_output = match &m.sig.output {
@@ -6629,11 +6870,28 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		};
 		let ret = match map_ret_ty(&ret_output, resolver, crate_types, uniffi) {
 			Some(ret) => ret,
-			None => continue,
+			None => {
+				let ret_str = if let syn::ReturnType::Type(_, ty) = &m.sig.output { src_str(&**ty) } else { String::new() };
+				note_unmapped(enum_module, method_item, format!("return type `{}` has no mapping", ret_str));
+				continue;
+			},
 		};
+		// As the enum is passed by value, a `&mut self` method's mutation would be lost. Thus,
+		// such methods (which return nothing else) instead return the updated value.
+		let ret = if recv_mut {
+			let self_ty: syn::Type = syn::parse_str("Self").unwrap();
+			match (&ret, map_ret_ty_intern(&subst_self(&self_ty, native_path), resolver, crate_types, uniffi, true)) {
+				(RetKind::Unit, Some(self_ret)) => self_ret,
+				_ => {
+					note_unmapped(enum_module, method_item, "takes `&mut self` and returns a value, but the enum is mapped by value".to_owned());
+					continue;
+				},
+			}
+		} else { ret };
 		let fn_name = format!("{}_{}", name_snake, m.sig.ident);
 		if !claimed_fn_names.insert(fn_name.clone()) {
 			eprintln!("Skipping uniffi mapping of {}::{} as another function with the same name exists", native_path, m.sig.ident);
+			note_unmapped(enum_module, method_item, format!("another function named `{}` is already exported", fn_name));
 			continue;
 		}
 		let err_ty = ret.err_ty();
@@ -6664,12 +6922,12 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		let _ = generics_str;
 		let mut first_arg = true;
 		if let Some(recv_ref) = recv_ref {
-			writeln!(w, "{}\tlet this_native = {};", native_prelude("this"), native_expr("this")).unwrap();
+			writeln!(w, "{}\tlet {}this_native = {};", native_prelude("this"), if recv_mut { "mut " } else { "" }, native_expr("this")).unwrap();
 			for (prelude_arg, prelude_conv) in args.iter() {
 				if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(w, "\t{}", stmt).unwrap(); }
 			}
-			write!(w, "\tlet mut ret = {}::{}({}this_native", native_path, m.sig.ident,
-				if recv_ref { "&" } else { "" }).unwrap();
+			write!(w, "\t{}{}::{}({}this_native", if recv_mut { "" } else { "let mut ret = " }, native_path, m.sig.ident,
+				if recv_mut { "&mut " } else if recv_ref { "&" } else { "" }).unwrap();
 			first_arg = false;
 		} else {
 			for (prelude_arg, prelude_conv) in args.iter() {
@@ -6683,6 +6941,10 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			write!(w, "{}", conv.conv_expr(arg_name)).unwrap();
 		}
 		writeln!(w, ");").unwrap();
+		if recv_mut {
+			if m.sig.output != syn::ReturnType::Default { writeln!(w, "\t// (the native method returns `()`)").unwrap(); }
+			writeln!(w, "\tlet mut ret = this_native;").unwrap();
+		}
 		ret.write_ret_conv(w, "\t", false, None);
 		writeln!(w, "}}").unwrap();
 	}
@@ -6894,6 +7156,14 @@ uniffi::custom_type!(SignedAmount, i64, {{
 	remote,
 	lower: |amount| amount.to_sat(),
 	try_lift: |v| Ok(bitcoin::amount::SignedAmount::from_sat(v)),
+}});
+
+/// An integer which is never zero, passed across the FFI as a plain integer (zero is rejected).
+pub use core::num::NonZeroU64;
+uniffi::custom_type!(NonZeroU64, u64, {{
+	remote,
+	lower: |v| v.get(),
+	try_lift: |v| core::num::NonZeroU64::new(v).ok_or_else(|| uniffi::deps::anyhow::anyhow!("Value must be non-zero")),
 }});
 
 /// A bitcoin transaction weight, passed across the FFI as a count of weight units.
@@ -7490,6 +7760,72 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 	// while the other modules are mapped)
 	write_custom_types_mod(uniffi, out_dir);
 	write_tuples_mod(uniffi, out_dir);
+	write_unmapped_report(libast, uniffi, out_dir);
+}
+
+/// Writes `UNMAPPED.md` next to the generated sources: every public, exported API item which
+/// was not mapped, with the reason. It is checked in alongside the generated code so that each
+/// regeneration's diff shows what became (un)mapped.
+fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir: &str) {
+	// Methods and functions were recorded as their mappings were attempted, so only whole types
+	// which never got that far remain to be collected.
+	for (module, astmod) in libast.modules.iter() {
+		for item in astmod.items.iter() {
+			let (ident, attrs, vis, generics, is_trait) = match item {
+				syn::Item::Struct(s) => (&s.ident, &s.attrs, &s.vis, &s.generics, false),
+				syn::Item::Enum(e) => (&e.ident, &e.attrs, &e.vis, &e.generics, false),
+				syn::Item::Trait(t) => (&t.ident, &t.attrs, &t.vis, &t.generics, true),
+				_ => continue,
+			};
+			if let syn::Visibility::Public(_) = vis {} else { continue; }
+			if export_status(attrs) != ExportStatus::Export { continue; }
+			if let syn::Item::Enum(e) = item { if e.variants.is_empty() { continue; } }
+			let path = format!("{}::{}", module, ident);
+			let mapped = uniffi.objects.contains_key(&path) || uniffi.unit_enums.contains_key(&path) ||
+				uniffi.mirror_enums.contains(&path) || uniffi.traits.contains_key(&path) ||
+				uniffi.unit_structs.contains_key(&path) || uniffi.mirror_structs.contains_key(&path) ||
+				uniffi.value_fields.contains_key(&path) || uniffi.generic_enums.contains_key(&path) ||
+				uniffi.guard_derefs.contains_key(&path) || uniffi.guard_producers.contains_key(&path) ||
+				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some();
+			if mapped { continue; }
+			let has_lifetimes = generics.params.iter().any(|param| matches!(param, syn::GenericParam::Lifetime(_)));
+			let reason = if is_trait {
+				TRAIT_SKIPS.with(|skips| skips.borrow().get(&path).cloned())
+					.unwrap_or_else(|| "it is generic, or another type of the same name is already mapped".to_owned())
+			} else if has_lifetimes {
+				"it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it".to_owned()
+			} else if !generics.params.is_empty() {
+				"its generic parameters cannot all be resolved to mapped types".to_owned()
+			} else {
+				"another type of the same name is already mapped".to_owned()
+			};
+			note_unmapped(module, format!("{}", ident), reason);
+		}
+	}
+
+	let report_path = std::path::Path::new(out_dir).parent().expect("The uniffi output dir has a parent").join("UNMAPPED.md");
+	let mut out = std::fs::File::create(&report_path).expect("Unable to create UNMAPPED.md");
+	UNMAPPED.with(|unmapped| {
+		let unmapped = unmapped.borrow();
+		writeln!(out, "# Unmapped API").unwrap();
+		writeln!(out, "").unwrap();
+		writeln!(out, "The public LDK API which the uniffi bindings do not expose ({} items), and why. This file is", unmapped.len()).unwrap();
+		writeln!(out, "written by the bindings generator alongside the generated sources; do not edit it by hand.").unwrap();
+		writeln!(out, "").unwrap();
+		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations.").unwrap();
+		writeln!(out, "Lifetime-bound builders and guards do not appear as types of their own where their methods are").unwrap();
+		writeln!(out, "folded into the methods returning them (only those of their methods which could not be are listed).").unwrap();
+		let mut last_module = None;
+		for ((module, item), reason) in unmapped.iter() {
+			if last_module != Some(module) {
+				writeln!(out, "").unwrap();
+				writeln!(out, "## `{}`", module).unwrap();
+				writeln!(out, "").unwrap();
+				last_module = Some(module);
+			}
+			writeln!(out, "- `{}`: {}", item, reason).unwrap();
+		}
+	});
 }
 
 /// Writes the hand-specified items of the generated lib.rs: the mirrors of the unit and string
