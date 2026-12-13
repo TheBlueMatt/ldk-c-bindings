@@ -42,6 +42,26 @@ thread_local! {
 	static TRAIT_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
 	/// Why lifetime-bound structs are not exported as views (see decide_views), by struct path.
 	static VIEW_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
+	/// The native types of the value objects (those holding their native value behind a lock,
+	/// rather than sharing it via an `Arc`) whose native type is a concrete instantiation of a
+	/// generic type rather than simply the type at the object's own path, by object path. See
+	/// [`value_inst_ty`].
+	static VALUE_INST_TYS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// If the object at the given path holds a concrete instantiation of a generic native type by
+/// value, behind a lock (rather than via an `Arc` it shares with other native objects, see
+/// UniffiTypes::objects), returns that native type. Such objects are value objects in every
+/// respect (see FieldConv::Obj and FieldConv::TakeableObj) but for the spelling of their native
+/// type. Decided once, in walk_ast_uniffi, before any type is mapped.
+fn value_inst_ty(path: &str) -> Option<String> {
+	VALUE_INST_TYS.with(|tys| tys.borrow().get(path).cloned())
+}
+
+/// Records that the object at the given path holds the given instantiation of a generic native
+/// type by value (see [`value_inst_ty`]).
+fn set_value_inst_ty(path: &str, native_ty: String) {
+	VALUE_INST_TYS.with(|tys| { tys.borrow_mut().insert(path.to_owned(), native_ty); });
 }
 
 /// Abandons a mapping attempt, recording why for whoever reports the item as unmapped.
@@ -146,7 +166,9 @@ pub struct UniffiTypes<'a> {
 	/// value, or, for generic types, the concrete instantiation of the native type (with all
 	/// generic parameters substituted with adapters or other mapped objects), which objects hold
 	/// via an Arc (so that they can be shared between the various pieces of machinery consuming
-	/// them, matching how the native generic types are used).
+	/// them, matching how the native generic types are used). The exception are the generic
+	/// types which [`value_inst_ty`] returns the instantiation for: their objects hold it by
+	/// value, behind a lock, like those of non-generic types.
 	pub objects: HashMap<String, (Option<String>, &'a syn::Ident)>,
 	/// Enums with only unit (field-less) variants, which are mapped as plain uniffi enums,
 	/// mirroring the native enum.
@@ -1028,6 +1050,11 @@ fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, c
 		}
 	}
 	if substs.is_empty() { return None; }
+	// (Objects holding their native value behind a lock rather than in an `Arc` are those which
+	// substitute no parameter, see walk_ast_uniffi: there is no `Arc` of theirs to hand out)
+	if substs.iter().any(|(_, subst)| matches!(subst, ParamSubst::SharedObjParam(path, _) if value_inst_ty(path).is_some())) {
+		return None;
+	}
 	Some(substs)
 }
 
@@ -1108,6 +1135,105 @@ fn ty_references_candidate(ty: &syn::Type, resolver: &ImportResolver, candidates
 		syn::Type::Tuple(t) => t.elems.iter().any(|e| ty_references_candidate(e, resolver, candidates)),
 		_ => false,
 	}
+}
+
+/// The generic objects whose `Arc` is handed to other native objects: those which substitute a
+/// generic parameter (see ParamSubst::SharedObjParam) of some type, trait, impl block, method or
+/// function. Every set of generics the mapping code resolves - those of exported types, traits
+/// and functions, of the impl blocks of mapped types, and of the methods of mapped types,
+/// traits and lifetime-bound guards - is resolved here, the same way, with the decisions on
+/// which types and traits are mapped all made. (resolve_generic_params refuses to substitute
+/// an object found not to be shared, so a use missed here ends up unmapped, never miscompiled.)
+fn arc_shared_objects(ast_storage: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> HashSet<String> {
+	let mut shared = HashSet::new();
+	let none = HashSet::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		let mut note = |generics: &syn::Generics| {
+			if generics.params.is_empty() { return; }
+			// (Whether empty implementors may be defaulted to does not change which objects
+			// are substituted, but resolve both ways rather than rely on it)
+			for allow_empty_defaults in [true, false] {
+				if let Some(substs) = resolve_generic_params(generics, &resolver, crate_types, uniffi, &none, &none, allow_empty_defaults) {
+					for (_, subst) in substs {
+						if let ParamSubst::SharedObjParam(path, _) = subst { shared.insert(path); }
+					}
+				}
+			}
+		};
+		let exported = |vis: &syn::Visibility, attrs: &[syn::Attribute]| matches!(vis, syn::Visibility::Public(_)) &&
+			matches!(export_status(attrs), ExportStatus::Export|ExportStatus::NotImplementable);
+		for item in astmod.items.iter() {
+			match item {
+				syn::Item::Struct(s) if exported(&s.vis, &s.attrs) => {
+					note(&s.generics);
+					note(&with_inferred_bounds(&s.generics, uniffi.inferred_param_bounds.get(&format!("{}::{}", module, s.ident))));
+				},
+				syn::Item::Enum(e) if exported(&e.vis, &e.attrs) => note(&e.generics),
+				syn::Item::Trait(t) if exported(&t.vis, &t.attrs) => {
+					note(&t.generics);
+					for trait_item in t.items.iter() {
+						if let syn::TraitItem::Method(m) = trait_item { note(&m.sig.generics); }
+					}
+				},
+				syn::Item::Impl(i) => {
+					// Inherent impl blocks, and the deserialization impls read constructors
+					// and functions are mapped from
+					let relevant_trait = match &i.trait_ {
+						None => true,
+						Some((_, trait_path, _)) => resolver.maybe_resolve_path(trait_path, None).as_deref() == Some(SER_READABLE_ARGS),
+					};
+					if !relevant_trait { continue; }
+					let self_resolved = match &*i.self_ty {
+						syn::Type::Path(p) => match resolver.maybe_resolve_path(&p.path, None) {
+							Some(self_resolved) => Some(self_resolved),
+							None => continue,
+						},
+						syn::Type::Tuple(_) => None,
+						_ => continue,
+					};
+					if let Some(self_resolved) = &self_resolved {
+						let guard = uniffi.lifetime_structs.contains(self_resolved);
+						if !guard && !uniffi.objects.contains_key(self_resolved) && !uniffi.mirror_enums.contains(self_resolved) &&
+								!uniffi.unit_enums.contains_key(self_resolved) {
+							continue;
+						}
+						if !guard {
+							note(&i.generics);
+							note(&with_inferred_bounds(&i.generics, uniffi.inferred_param_bounds.get(self_resolved)));
+						}
+					} else {
+						note(&i.generics);
+					}
+					for impl_item in i.items.iter() {
+						if let syn::ImplItem::Method(m) = impl_item {
+							if exported(&m.vis, &m.attrs) { note(&m.sig.generics); }
+						}
+					}
+				},
+				syn::Item::Fn(f) if exported(&f.vis, &f.attrs) => note(&f.sig.generics),
+				_ => {},
+			}
+		}
+	}
+	shared
+}
+
+/// Returns true if the given method signature returns `Self` - spelled as such, or as the
+/// (resolved) path of the type the method is implemented on - or a `Result` of it.
+fn sig_returns_self(sig: &syn::Signature, self_path: &str, resolver: &ImportResolver) -> bool {
+	let is_self = |ty: &syn::Type| if let syn::Type::Path(p) = ty {
+		p.qself.is_none() && (p.path.is_ident("Self") || resolver.maybe_resolve_path(&p.path, None).as_deref() == Some(self_path))
+	} else { false };
+	let ty = if let syn::ReturnType::Type(_, ty) = &sig.output { &**ty } else { return false; };
+	if is_self(ty) { return true; }
+	if let syn::Type::Path(p) = ty {
+		if p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("Result") {
+			return first_type_arg(&p.path).map(|ok_ty| is_self(ok_ty)).unwrap_or(false);
+		}
+	}
+	false
 }
 
 /// Walk the FullLibraryAST, deciding how types will be mapped in the uniffi crate.
@@ -1882,6 +2008,130 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		if let Some(err) = err { error_types.insert(err.clone()); }
 	}
 	uniffi.error_types = error_types;
+
+	// Generic objects hold their native value in an `Arc` so that it can be handed to other
+	// native objects as the substitution of their generic parameters, which rules out methods
+	// requiring exclusive access to it: `&mut self` methods, and builder-style methods (those
+	// consuming `self` and returning `Self`), which update the object in place. A generic
+	// object with such methods whose `Arc` is never handed out - it substitutes no generic
+	// parameter of any type, trait, impl block, method or function - has no need of the `Arc`,
+	// and holds its native value behind a lock instead, like non-generic objects do (in an
+	// `Option`, like theirs, where it is not `Clone` and has consuming methods, see
+	// UniffiTypes::option_held).
+	for (_, (instantiation, _)) in uniffi.generic_enums.iter() { haystacks.push(instantiation.clone()); }
+	let mut arc_shared = arc_shared_objects(ast_storage, crate_types, &uniffi);
+	// (The instantiations decided above spell out the substitutions they were decided with)
+	for (path, (instantiation, _)) in uniffi.objects.iter() {
+		if let Some(instantiation) = instantiation {
+			let needle = format!("std::sync::Arc<{}>", instantiation);
+			if haystacks.iter().any(|hay| hay.contains(&needle)) { arc_shared.insert(path.clone()); }
+		}
+	}
+	// The methods requiring exclusive access of each generic object which need not be shared,
+	// and the structs among those objects (whose public fields are only settable by value)
+	let unshared = |path: &String, uniffi: &UniffiTypes| matches!(uniffi.objects.get(path), Some((Some(_), _))) &&
+		!uniffi.lock_shared.contains(path) && !uniffi.consumable.contains(path) && !arc_shared.contains(path);
+	let mut exclusive_methods = Vec::new();
+	let mut settable_structs = Vec::new();
+	let mut consumed = HashSet::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			if let syn::Item::Struct(s) = item {
+				let path = format!("{}::{}", module, s.ident);
+				if unshared(&path, &uniffi) { settable_structs.push((module, s, path)); }
+				continue;
+			}
+			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+			if i.trait_.is_some() { continue; }
+			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+			let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+			// (Methods implemented outside of the type's own module are not mapped)
+			if self_resolved != format!("{}::{}", module, self_p.path.segments.last().unwrap().ident) { continue; }
+			if !unshared(&self_resolved, &uniffi) { continue; }
+			for impl_item in i.items.iter() {
+				let m = if let syn::ImplItem::Method(m) = impl_item { m } else { continue; };
+				if !matches!(m.vis, syn::Visibility::Public(_)) || export_status(&m.attrs) != ExportStatus::Export { continue; }
+				match m.sig.inputs.iter().find_map(|inp| receiver_of(inp)) {
+					Some((true, true)) => exclusive_methods.push((module, i, m, self_resolved.clone())),
+					Some((false, _)) => {
+						consumed.insert(self_resolved.clone());
+						if sig_returns_self(&m.sig, &self_resolved, &resolver) {
+							exclusive_methods.push((module, i, m, self_resolved.clone()));
+						}
+					},
+					_ => {},
+				}
+			}
+		}
+	}
+	// How the object at `path` would hold its native value by value: in an Option (if it is not
+	// Clone and has consuming methods or is taken by value by some function, like the
+	// non-generic objects decided above) and/or copy-on-write (if a borrow-only view borrows
+	// from it, see UniffiTypes::cow_objects). None if its views rule that out: they reach the
+	// value in place (so not in an Option), and those sharing it need it to be Clone for the
+	// object to move on to a copy when it is mutated.
+	let holding = |path: &String, uniffi: &UniffiTypes| -> Option<(bool, bool)> {
+		let clonable = crate_types.is_clonable(&format!("crate::{}", path));
+		let held = (consumed.contains(path) || taken_by_value.contains(path)) && !clonable;
+		let mut views = uniffi.views.values().filter(|info| info.parent == *path).peekable();
+		if views.peek().is_none() { return Some((held, false)); }
+		let cow = views.any(|info| info.kind == ViewKind::Borrow);
+		if held || (cow && !clonable) { None } else { Some((false, cow)) }
+	};
+	// Only hold an object by value if that makes something mappable: one of those methods,
+	// which a trial mapping of the method as a value object's decides (its other types may not
+	// be mapped), or the setter of a public field. As a method may only become mappable once
+	// another object is held by value (which it takes by value, say), go on for as long as
+	// progress is made.
+	loop {
+		let mut by_value = Vec::new();
+		for (module, i, m, path) in exclusive_methods.iter() {
+			if value_inst_ty(path).is_some() || by_value.contains(path) { continue; }
+			let (held, _) = match holding(path, &uniffi) { Some(holding) => holding, None => continue };
+			let orig_crate = module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
+			let instantiation = match uniffi.objects.get(path) {
+				Some((Some(instantiation), _)) => instantiation.clone(),
+				_ => unreachable!("only generic objects were collected"),
+			};
+			let generics = with_inferred_bounds(&i.generics, uniffi.inferred_param_bounds.get(path));
+			let param_substs: HashMap<String, ParamSubst> =
+				match resolve_generic_params(&generics, &resolver, crate_types, &uniffi, &HashSet::new(), &HashSet::new(), true) {
+					Some(substs) => substs.into_iter().collect(),
+					None => continue,
+				};
+			let mappable = write_native_method(&mut Vec::new(), m, path, &instantiation, false, false, held, None, &param_substs, &resolver, crate_types, &uniffi, &HashSet::new()).is_some();
+			let _ = take_skip_reason();
+			if mappable { by_value.push(path.clone()); }
+		}
+		for (module, s, path) in settable_structs.iter() {
+			if value_inst_ty(path).is_some() || by_value.contains(path) || holding(path, &uniffi).is_none() { continue; }
+			let orig_crate = module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
+			// (Fields typed as one of the struct's parameters map per its substitution, as
+			// when they are written, see write_getters)
+			*uniffi.current_param_substs.borrow_mut() = struct_param_substs(&s.ident, module, ast_storage, &resolver, crate_types, &uniffi);
+			let settable = s.fields.iter().any(|field| matches!(field.vis, syn::Visibility::Public(_)) &&
+				export_status(&field.attrs) == ExportStatus::Export &&
+				map_field_ty(&field.ty, &resolver, crate_types, &uniffi, true).map(|conv|
+					!conv.ret_only() && !matches!(&conv, FieldConv::ParamObj(subst) if subst.is_unit())).unwrap_or(false));
+			uniffi.current_param_substs.borrow_mut().clear();
+			if settable { by_value.push(path.clone()); }
+		}
+		if by_value.is_empty() { break; }
+		for path in by_value {
+			let (held, cow) = holding(&path, &uniffi).expect("only objects which can be held by value were tried");
+			let instantiation = match uniffi.objects.get(&path) {
+				Some((Some(instantiation), _)) => instantiation.clone(),
+				_ => unreachable!("only generic objects were collected"),
+			};
+			set_value_inst_ty(&path, instantiation);
+			if cow { uniffi.cow_objects.insert(path.clone()); }
+			if held { uniffi.option_held.insert(path); }
+		}
+	}
 
 	uniffi
 }
@@ -2785,7 +3035,7 @@ impl FieldConv {
 			FieldConv::ByteArr(len) => format!("[u8; {}]", len),
 			FieldConv::Bytes => "Vec<u8>".to_owned(),
 			FieldConv::CloneNative(path) => path.clone(),
-			FieldConv::Obj(path, _)|FieldConv::TakeableObj(path) => path.clone(),
+			FieldConv::Obj(path, _)|FieldConv::TakeableObj(path) => value_inst_ty(path).unwrap_or_else(|| path.clone()),
 			FieldConv::UnitEnum(path) => path.clone(),
 			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path) => path.clone(),
 			FieldConv::TabulatedEnum(native, _) => native.clone(),
@@ -2997,7 +3247,8 @@ fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		if require_clonable_objs && !crate_types.is_clonable(&format!("crate::{}", resolved)) {
 			return None;
 		}
-		if let Some(instantiation) = shared_instantiation {
+		// (Generic objects holding their instantiation by value are value objects)
+		if let Some(instantiation) = shared_instantiation.as_ref().filter(|_| value_inst_ty(&resolved).is_none()) {
 			let locked = uniffi.lock_shared.contains(&resolved);
 			Some(FieldConv::SharedObj(resolved, instantiation.clone(), locked))
 		} else {
@@ -3010,7 +3261,7 @@ fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		// The guard's deref target is cloned out, so it must be clonable
 		if !crate_types.is_clonable(&format!("crate::{}", target)) { return None; }
 		let (shared_instantiation, _) = uniffi.objects.get(target)?;
-		let inner = if let Some(instantiation) = shared_instantiation {
+		let inner = if let Some(instantiation) = shared_instantiation.as_ref().filter(|_| value_inst_ty(target).is_none()) {
 			let locked = uniffi.lock_shared.contains(target);
 			FieldConv::SharedObj(target.clone(), instantiation.clone(), locked)
 		} else {
@@ -3630,7 +3881,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					}
 					if let Some((shared_instantiation, _)) = uniffi.objects.get(&resolved) {
 						if well_known_custom_type(&resolved).is_none() {
-							if let Some(instantiation) = shared_instantiation {
+							if let Some(instantiation) = shared_instantiation.as_ref().filter(|_| value_inst_ty(&resolved).is_none()) {
 								let locked = uniffi.lock_shared.contains(&resolved);
 								return Some(ArgConv::Ref(FieldConv::SharedObj(resolved, instantiation.clone(), locked)));
 							} else {
@@ -3684,7 +3935,8 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 							if r.mutability.is_none() && elem_p.qself.is_none() {
 								if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None) {
 									if let Some((Some(instantiation), _)) = uniffi.objects.get(&elem_resolved) {
-										if !uniffi.lock_shared.contains(&elem_resolved) && !uniffi.consumable.contains(&elem_resolved) {
+										if !uniffi.lock_shared.contains(&elem_resolved) && !uniffi.consumable.contains(&elem_resolved) &&
+												value_inst_ty(&elem_resolved).is_none() {
 											return Some(ArgConv::VecRef(FieldConv::SharedObj(elem_resolved, instantiation.clone(), false)));
 										}
 									}
@@ -4908,7 +5160,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 	// (Option-held objects wrap the value in Some, objects views borrow from in an Arc)
 	let (wrap_pfx, wrap_sfx) = if held { ("Some(", ")") } else if uniffi.cow_objects.contains(native_path) { ("std::sync::Arc::new(", ")") } else { ("", "") };
 	// (Objects wrapping a generic native type hold it in an Arc rather than behind a lock)
-	let holder = if matches!(uniffi.objects.get(native_path), Some((Some(_), _))) { "std::sync::Arc::new(" } else { "std::sync::RwLock::new(" };
+	let holder = if matches!(uniffi.objects.get(native_path), Some((Some(_), _))) && value_inst_ty(native_path).is_none() { "std::sync::Arc::new(" } else { "std::sync::RwLock::new(" };
 	// (Fields typed as a parameter instantiated at the unit type carry nothing to pass)
 	let passable = |conv: &FieldConv| !conv.ret_only() && !matches!(conv, FieldConv::ParamObj(subst) if subst.is_unit());
 
@@ -4973,7 +5225,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 /// Writes out a `read` constructor (into the given method block buffer) deserializing the
 /// native type via its ReadableArgs implementation, taking each of the (tuple) args as a
 /// constructor argument, if all args are mappable.
-fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: bool, held: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: bool, held: bool, cow: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let arg_tys: Vec<&syn::Type> = if let syn::Type::Tuple(tup) = args_ty {
 		tup.elems.iter().collect()
 	} else {
@@ -5027,7 +5279,7 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 		args[0].1.owned_native_ty().unwrap()
 	};
 	writeln!(methods, "\t\tmatch <{} as lightning::util::ser::ReadableArgs<{}>>::read(&mut &ser[..], args) {{", self_native_ty, args_native_ty).unwrap();
-	writeln!(methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(shared, locked, held, uniffi.cow_objects.contains(self_native_ty), "res")).unwrap();
+	writeln!(methods, "\t\t\tOk(res) => Ok({}),", wrap_self_expr(shared, locked, held, cow, "res")).unwrap();
 	writeln!(methods, "\t\t\t{}", decode_err.arm()).unwrap();
 	writeln!(methods, "\t\t}}").unwrap();
 	writeln!(methods, "\t}}").unwrap();
@@ -5379,8 +5631,9 @@ fn view_recv(view_path: &str, uniffi: &UniffiTypes) -> ViewRecv {
 	match &info.kind {
 		ViewKind::Borrow => ViewRecv::Borrow,
 		ViewKind::Lock(producer) => {
+			// (A generic parent which holds its instantiation by value is a value object)
 			let (parent_ty, shared) = match uniffi.objects.get(&info.parent) {
-				Some((Some(instantiation), _)) => (instantiation.clone(), true),
+				Some((Some(instantiation), _)) => (instantiation.clone(), value_inst_ty(&info.parent).is_none()),
 				_ => (info.parent.clone(), false),
 			};
 			ViewRecv::Lock(parent_ty, shared, uniffi.cow_objects.contains(&info.parent), producer.clone())
@@ -5502,7 +5755,7 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 	let info = uniffi.views.get(&native_path).expect("only mapped views are written");
 	let recv = view_recv(&native_path, uniffi);
 	let (parent_ty, parent_shared) = match uniffi.objects.get(&info.parent) {
-		Some((Some(instantiation), _)) => (instantiation.clone(), true),
+		Some((Some(instantiation), _)) => (instantiation.clone(), value_inst_ty(&info.parent).is_none()),
 		_ => (info.parent.clone(), false),
 	};
 	let parent_ident = path_ident(&info.parent);
@@ -5579,7 +5832,7 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 /// (), which is the shape detected here. The synthesized method drops the native method's
 /// `_builder` suffix (eg create_offer). Returns the synthesized name if the method was
 /// written.
-fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: bool, held: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: bool, held: bool, cow: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
@@ -5797,7 +6050,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		"&*self.inner".to_owned()
 	} else {
 		writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
-		value_ref_expr(held, uniffi.cow_objects.contains(self_native_ty), path_ident(self_native_ty), "this_guard")
+		value_ref_expr(held, cow, path_ident(self_native_ty), "this_guard")
 	};
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
@@ -5937,6 +6190,11 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 
 	// 0 = no receiver, 1 = &self, 2 = &mut self, 3 = consuming self
 	let mut receiver = 0;
+	// Why the receiver cannot be provided, if it cannot. Only reported once everything else
+	// about the method is found mappable: a generic object which need not be shared is only
+	// held in an `Arc` (still) where no method requiring otherwise could be mapped anyway
+	// (see walk_ast_uniffi), which is then the reason to report.
+	let mut receiver_skip = None;
 	let mut args = Vec::new();
 	for inp in m.sig.inputs.iter() {
 		match inp {
@@ -5952,14 +6210,16 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 					// wrapper (which can no longer be used, like the native semantics).
 					// Lock-shared scorers are only ever accessed through their lock.
 					if locked || (!held && !crate_types.is_clonable(&format!("crate::{}", native_path))) {
-						return skip("consumes `self`, which cannot be taken out of its wrapper".to_owned());
+						receiver_skip = Some("consumes `self`, which cannot be taken out of its wrapper");
 					}
 					receiver = 3;
 				} else if mutable {
 					// Shared (generic machinery) objects cannot be mutated through their Arc,
-					// but lock-shared scorers can take their write lock
+					// but lock-shared scorers can take their write lock. (Generic objects
+					// whose Arc no other native object needs are not shared, see
+					// walk_ast_uniffi.)
 					if shared && !locked {
-						return skip("takes `&mut self` on an object which is only held behind an `Arc`".to_owned());
+						receiver_skip = Some("takes `&mut self` on an object whose native value is shared (with other native objects, as the substitution of their generic parameters, or with its views) via an `Arc`");
 					}
 					receiver = 2;
 				} else {
@@ -6021,12 +6281,16 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	// that foreign callers can chain such calls or make them as statements for their effect,
 	// where a native caller would rebind the builder. (Mapping them like other consuming
 	// methods, on a clone which is returned as a new object, silently drops the update of any
-	// caller not using the return value.) Shared objects keep the clone-returning mapping, as
-	// they cannot be updated through their `Arc`.
-	let in_place = receiver == 3 && !shared && ret_is_self(&ret, native_path);
+	// caller not using the return value.) Shared objects cannot be updated through their
+	// `Arc`, so have no such methods.
+	let in_place = receiver == 3 && ret_is_self(&ret, native_path);
 	if in_place && inout.is_some() {
 		return skip("is a builder-style method with an in-out buffer argument, which it cannot return alongside the object".to_owned());
 	}
+	if in_place && shared && receiver_skip.is_none() {
+		receiver_skip = Some("consumes `self` and returns `Self`, which would have to update in place an object whose native value is shared (with other native objects, as the substitution of their generic parameters, or with its views) via an `Arc`");
+	}
+	if let Some(reason) = receiver_skip { return skip(reason.to_owned()); }
 
 	writeln_docs_capped(out, &m.attrs, "\t", 1500);
 	if in_place {
@@ -6671,7 +6935,11 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let native_path = format!("{}::{}", module, ident);
 	let self_native_ty = shared_instantiation.unwrap_or(&native_path).to_owned();
 	let ident_str = format!("{}", ident);
-	let shared = shared_instantiation.is_some();
+	// (Generic types which need not share their native value hold it like non-generic ones do)
+	let shared = shared_instantiation.is_some() && value_inst_ty(&native_path).is_none();
+	// Whether the native type is simply the (non-generic) type at the object's path, whose
+	// literal construction and non-generic trait impls (From, Readable, FromStr) apply as written
+	let plain = shared_instantiation.is_none();
 	let locked = uniffi.lock_shared.contains(&native_path);
 	let held = uniffi.option_held.contains(&native_path);
 	let cow = uniffi.cow_objects.contains(&native_path);
@@ -6703,19 +6971,19 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		// which those methods take it out of (see UniffiTypes::option_held)
 		writeln!(w, "\t/// The underlying native Rust object, taken (leaving None) by consuming methods, after").unwrap();
 		writeln!(w, "\t/// which any use of this object panics").unwrap();
-		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<Option<{}>>,", native_path).unwrap();
+		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<Option<{}>>,", self_native_ty).unwrap();
 	} else if cow {
 		// Value objects which views borrow from (see UniffiTypes::cow_objects) share their
 		// native value with those views, and replace it copy-on-write when mutated
 		writeln!(w, "\t/// The underlying native Rust object, shared with the views borrowing from it: whatever").unwrap();
 		writeln!(w, "\t/// mutates this object replaces the value (`Arc::make_mut`) rather than changing it under").unwrap();
 		writeln!(w, "\t/// a live view").unwrap();
-		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<std::sync::Arc<{}>>,", native_path).unwrap();
+		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<std::sync::Arc<{}>>,", self_native_ty).unwrap();
 	} else {
 		// Value objects are held behind a lock so that native &mut self methods (and field
 		// setters) can be mapped despite uniffi objects always being shared references.
 		writeln!(w, "\t/// The underlying native Rust object").unwrap();
-		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<{}>,", native_path).unwrap();
+		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<{}>,", self_native_ty).unwrap();
 	}
 	writeln!(w, "}}").unwrap();
 	// The native value, borrowed for the std trait impls
@@ -6794,7 +7062,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// Methods returning (unmappable, lifetime-bound) builders are mapped as one-shot
 	// build-immediately methods instead
 	for (idx, (m, _)) in impl_methods.iter().enumerate() {
-		if let Some(name) = try_write_builder_method(&mut native_methods, m, &self_native_ty, shared, locked, held, resolver, libast, crate_types, uniffi, &used_names) {
+		if let Some(name) = try_write_builder_method(&mut native_methods, m, &self_native_ty, shared, locked, held, cow, resolver, libast, crate_types, uniffi, &used_names) {
 			used_names.insert(name);
 			unmapped_methods[idx] = None;
 		}
@@ -6823,7 +7091,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// The public fields of a generic struct which are typed as one of its parameters (eg
 	// KVStoreSyncWrapper's store) map per the parameter's substitution (see
 	// FieldConv::ParamObj), which is put in scope while the struct's fields are mapped
-	let field_substs = if shared && fields.is_some() {
+	let field_substs = if shared_instantiation.is_some() && fields.is_some() {
 		struct_param_substs(ident, module, libast, resolver, crate_types, uniffi)
 	} else { HashMap::new() };
 	if let Some(fields) = fields {
@@ -6847,7 +7115,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
 	// `impl From<X> for Self` impls become from_x constructors (for value objects)
-	if !shared {
+	if plain {
 		if let Some(from_impls) = uniffi.from_impls.get(&native_path) {
 			for (_, src_ty) in from_impls.iter() {
 				let conv = match map_arg_ty(src_ty, resolver, crate_types, uniffi, &HashMap::new()) {
@@ -6882,7 +7150,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t\tlightning::util::ser::Writeable::encode({})", native_ref("self")).unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
-	let plain_read = impls_readable && !shared && !used_names.contains("read");
+	let plain_read = impls_readable && plain && !used_names.contains("read");
 	if plain_read {
 		let decode_err = decode_err_ret(crate_types, uniffi);
 		writeln!(&mut methods, "\t/// Read a {} from a byte array, created by {}::write", ident, ident).unwrap();
@@ -6895,10 +7163,10 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t}}").unwrap();
 	} else if !used_names.contains("read") {
 		if let Some((args_ty, param_substs)) = readable_args {
-			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared, locked, held, args_ty, param_substs, resolver, crate_types, uniffi);
+			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared, locked, held, cow, args_ty, param_substs, resolver, crate_types, uniffi);
 		}
 	}
-	let parse_err = if has_fromstr && !shared && !used_names.contains("from_str") { fromstr_err_ret(&native_path, crate_types, uniffi) } else { None };
+	let parse_err = if has_fromstr && plain && !used_names.contains("from_str") { fromstr_err_ret(&native_path, crate_types, uniffi) } else { None };
 	if let Some(parse_err) = parse_err {
 		writeln!(&mut methods, "\t/// Parse a {} from its string representation", ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();

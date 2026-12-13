@@ -70,9 +70,9 @@ iteratively. Currently mapped:
    only mapped for `Clone` native types) - except builder-style methods, which update the
    object in place (see below). Objects which views borrow from (see the guard types
    below) hold an `Arc` of the native value behind that lock and are mutated copy-on-write.
-   Generic (`Arc`-shared) objects remain `&self`-only,
-   except that their consuming methods are likewise mapped when the instantiation is `Clone`
-   (the `SyncFundingBuilder` builder methods).
+   Generic objects whose native value is shared via an `Arc` (see below) remain
+   `&self`-only, except that their consuming methods other than builder-style ones are
+   likewise mapped when the instantiation is `Clone`.
  * **Builder-style methods** - every method which consumes `self` and returns `Self` or
    `Result<Self, E>` (`FundingBuilder::add_output`/`add_input`,
    `RecipientOnionFields::with_custom_tlvs`) - update the object in place and return that
@@ -144,7 +144,28 @@ iteratively. Currently mapped:
    with a foreign `Logger`. Public fields of such types which are typed as one of the
    parameters get getters returning what was substituted (the trait object or shared object),
    and where every field is public and mappable there is a `new` constructor taking each
-   (`KVStoreSyncWrapper(store)`, `.get_a()`). Being shared, these objects have no setters.
+   (`KVStoreSyncWrapper(store)`, `.get_a()`). Objects which are shared have no setters.
+ * The `Arc` is what rules out anything requiring exclusive access to a generic object's
+   native value: `&mut self` methods, builder-style methods updating the object in place,
+   and field setters. But only an object which is actually handed to other native objects
+   needs it. A generic object which substitutes no generic parameter anywhere - of no type,
+   trait, impl block, method or function, resolved exactly as the mapping resolves them -
+   instead holds its native value behind an `RwLock` like a non-generic object does (in an
+   `Option` where it is not `Clone` and has consuming methods), wherever that makes one of
+   its `&mut self` or builder-style methods mappable or gives it a setter. That maps
+   `CombinedScorer::merge`/`set_scores` (and its `as_score_update()` view, whose methods all
+   take `&mut self`), updates `SyncFundingBuilder` in place (`builder.add_value(amount)`),
+   maps `OffersMessageFlow::with_async_payments_offers_cache` (the flow, which is not
+   `Clone`, is held in an `Option` like other objects with consuming methods) and gives
+   `KVStoreSyncWrapper` its `set_a`. Objects which are shared (`NetworkGraph`,
+   `ChannelManager`, ...) keep the `Arc`: any `&mut self` or builder-style method of theirs
+   is listed in `UNMAPPED.md` (currently there are none), and scorers are mutated through
+   their own lock (see below). Views (see the guard types below) take part like for any
+   other object: a generic object held by value which a borrow-only view borrows from is held
+   copy-on-write (and so must be `Clone`), one whose guard is re-acquired per call simply
+   lends itself to the view; a generic object whose views would need more than that - it is
+   not `Clone` but shares its value with a borrow-only view, or would have to be held in an
+   `Option` - keeps its `Arc`, which its views share.
  * Native tuple types map as generated uniffi Records (in the `tuples` module) with lettered
    fields (`a`, `b`, `c`...), named after their element types - the safe analog of the C
    bindings' `C2Tuple_*` structs. This covers eg `create_inbound_payment`
