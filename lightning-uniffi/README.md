@@ -447,6 +447,13 @@ Smaller shape rules worth knowing when reading the generated API:
    rather than discarding the mutation (`destination_resolve(destination, network_graph)`).
  * Unit-typed variant fields take no constructor argument
    (`MonitorEvent.commitment_tx_confirmed()`).
+ * In-out buffers - `&mut [u8]` and `Option<&mut [u8]>` arguments, which the native function
+   modifies in place - are taken as bytes by value and handed back, as the native function
+   left them, after the function's own return value in a tuple Record (or on their own, if
+   the function returns nothing else and takes a single buffer):
+   `channel_manager.get_payment_preimage_decrypt_metadata(hash, secret, metadata)` returns a
+   `TuplePaymentPreimageOptionBytes` of the preimage (`a`) and the decrypted metadata (`b`).
+   If the function fails, its error is raised and the buffers are not returned.
  * Array lengths which are constant integer expressions are evaluated (`[u8; 20 * 65]` is the
    length-checked `Bytes1300`), and `NonZeroU64` is a `u64` which rejects zero on the way in
    (which lets `Quantity` be mirrored as a plain enum).
@@ -464,8 +471,7 @@ became mapped or unmapped). In summary, as of LDK 0.3:
    and most of `CombinedScorer`.
  * Payer proofs (`PayerProofBuilder` is generic over strategy types LDK does not export to
    bindings), and stand-alone `OfferWithExplicitMetadataBuilder`s.
- * In-out `&mut [u8]` arguments (`ChannelManager::get_payment_preimage_decrypt_metadata`),
-   method generics bounded by `AsRef` (`ShutdownScript::new_op_return`) or `IntoIterator`
+ * Method generics bounded by `AsRef` (`ShutdownScript::new_op_return`) or `IntoIterator`
    (`Sleeper::from_futures`, which is `Sleeper::new`), and `NodeId::from_str` (see the typed
    errors above).
  * `async` API. Every such API has a synchronous twin which is mapped.

@@ -3273,6 +3273,12 @@ enum ArgConv {
 	/// object (see UniffiTypes::views), taken as that view, whose native guard is bound to a
 	/// call-scoped local (see prelude_stmt). Contains the guard's path and how it is reached.
 	View(String, ViewRecv),
+	/// The native function takes a byte buffer which it modifies in place (`&mut [u8]`, or
+	/// `Option<&mut [u8]>` if the bool is set, eg the metadata which
+	/// `get_payment_preimage_decrypt_metadata` decrypts): the bytes are taken by value, bound to
+	/// a mutable call-scoped local (see prelude_stmt), and returned to the caller alongside the
+	/// function's own return value (see map_inout_ret). Only mapped where that is done.
+	InOutBytes(bool),
 }
 
 impl ParamSubst {
@@ -3358,6 +3364,8 @@ impl ArgConv {
 			ArgConv::RefOptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::VecRef(conv)|ArgConv::RefSliceRef(conv) => format!("Vec<{}>", conv.uniffi_ty()),
 			ArgConv::View(path, _) => format!("std::sync::Arc<crate::{}>", path),
+			ArgConv::InOutBytes(false) => "Vec<u8>".to_owned(),
+			ArgConv::InOutBytes(true) => "Option<Vec<u8>>".to_owned(),
 			ArgConv::SkipSecp(_) => unreachable!("skipped arguments have no uniffi type"),
 		}
 	}
@@ -3369,7 +3377,7 @@ impl ArgConv {
 			ArgConv::Ref(_)|ArgConv::RefSlice(_)|ArgConv::OptRef(_) => None,
 			ArgConv::Param(subst) => Some(subst.native_ty()),
 			ArgConv::OptParam(subst) => Some(format!("Option<{}>", subst.native_ty())),
-			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::View(_, _) => None,
+			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::View(_, _)|ArgConv::InOutBytes(_) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
 			ArgConv::OwnedRebuild(path, _) => Some(path.clone()),
 		}
@@ -3380,6 +3388,7 @@ impl ArgConv {
 	fn prelude_stmt(&self, arg: &str) -> Option<String> {
 		match self {
 			ArgConv::View(path, recv) => Some(recv.bind_stmts(path, arg, &format!("view_{}", arg)).join(" ")),
+			ArgConv::InOutBytes(_) => Some(format!("let mut inout_{} = {};", arg, arg)),
 			_ => None,
 		}
 	}
@@ -3434,6 +3443,10 @@ impl ArgConv {
 			// (The guard is bound by a prelude statement, see prelude_stmt, so that references
 			// the native function returns into it outlive the call)
 			ArgConv::View(_, recv) => recv.guard_ref(&format!("view_{}", arg)),
+			// (The buffer is bound by a prelude statement, see prelude_stmt, and returned to the
+			// caller once the native function has modified it)
+			ArgConv::InOutBytes(false) => format!("&mut inout_{}[..]", arg),
+			ArgConv::InOutBytes(true) => format!("inout_{}.as_deref_mut()", arg),
 			ArgConv::Consume(_, ident, _) =>
 				format!("{}.inner.lock().unwrap().take().expect(\"{} was already moved into a consumer\")", arg, ident),
 			ArgConv::OwnedRebuild(path, fields) => {
@@ -3471,6 +3484,12 @@ fn owned_vec_expr(arg: &str, conv: &FieldConv) -> String {
 /// arguments of this type. param_substs contains the substitutions for any in-scope generic
 /// parameters (which may appear directly as argument types).
 fn map_arg_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, param_substs: &HashMap<String, ParamSubst>) -> Option<ArgConv> {
+	// (In-out buffers only map where the caller returns them, see map_arg_ty_or_inout)
+	map_arg_ty_or_inout(ty, resolver, crate_types, uniffi, param_substs).filter(|conv| !matches!(conv, ArgConv::InOutBytes(_)))
+}
+/// Like map_arg_ty, but also maps in-out buffers (see ArgConv::InOutBytes), for callers which
+/// return the buffers to the foreign caller as map_inout_ret describes.
+fn map_arg_ty_or_inout(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, param_substs: &HashMap<String, ParamSubst>) -> Option<ArgConv> {
 	let conv = map_arg_ty_intern(ty, resolver, crate_types, uniffi, param_substs)?;
 	let field_conv = match &conv {
 		ArgConv::Owned(c)|ArgConv::Ref(c)|ArgConv::RefSlice(c)|ArgConv::VecRef(c)|ArgConv::RefSliceRef(c)|ArgConv::OptRef(c) => Some(c),
@@ -3505,7 +3524,10 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					}
 				}
 			}
-			if r.mutability.is_some() { return None; }
+			if r.mutability.is_some() {
+				// `&mut [u8]`: a buffer modified in place
+				return if is_u8_slice(&r.elem, resolver) { Some(ArgConv::InOutBytes(false)) } else { None };
+			}
 			match &*r.elem {
 				syn::Type::Slice(s) => {
 					// Slices of tuples holding references (eg &[(&ChannelId, &PublicKey)], or
@@ -3605,6 +3627,9 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 							let inner = map_field_ty(&r.elem, resolver, crate_types, uniffi, true)?;
 							if inner.ret_only() || inner.contains_by_ref() { return None; }
 							return Some(ArgConv::OptRef(inner));
+						} else if is_u8_slice(&r.elem, resolver) {
+							// `Option<&mut [u8]>`: an optional buffer modified in place
+							return Some(ArgConv::InOutBytes(true));
 						}
 					}
 				}
@@ -3667,6 +3692,74 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 		},
 		_ => Some(ArgConv::Owned(map_field_ty(ty, resolver, crate_types, uniffi, true)?)),
 	}
+}
+
+/// Returns true if the given type is `[u8]`
+fn is_u8_slice(ty: &syn::Type, resolver: &ImportResolver) -> bool {
+	match ty {
+		syn::Type::Slice(s) => match &*s.elem {
+			syn::Type::Path(p) => p.qself.is_none() && resolver.maybe_resolve_path(&p.path, None).as_deref() == Some("u8"),
+			_ => false,
+		},
+		_ => false,
+	}
+}
+
+/// How a function with in-out buffer arguments (see ArgConv::InOutBytes) returns: the buffers,
+/// as the native function left them, follow its own return value in a tuple Record (see
+/// UniffiTypes::tuples), or are returned as they are if the function returns nothing else and
+/// there is only one. A `Result`-returning function still raises its error, in which case
+/// the buffers (which the native function may have left half-modified) are not returned.
+struct InOutRet {
+	/// The uniffi type of the (non-error) return value
+	ok_ty: String,
+	/// The conversion of the native function's own (non-error) return value, if it has one
+	ok_conv: Option<FieldConv>,
+	/// The names of the buffer arguments, in order
+	bufs: Vec<String>,
+	/// The name of the tuple Record returned, if any
+	tuple: Option<String>,
+}
+impl InOutRet {
+	/// The (non-error) value to return, given the expression of the native function's own
+	/// (non-error) return value
+	fn ok_expr(&self, expr: &str) -> String {
+		let mut values: Vec<String> = self.ok_conv.iter().map(|conv| conv.to_owned_expr(expr)).collect();
+		values.extend(self.bufs.iter().map(|buf| format!("inout_{}", buf)));
+		match &self.tuple {
+			Some(name) => format!("crate::tuples::{} {{ {} }}", name, values.iter().enumerate()
+				.map(|(idx, value)| format!("{}: {}", tuple_field_name(idx), value)).collect::<Vec<_>>().join(", ")),
+			None => values.pop().expect("there is at least one buffer"),
+		}
+	}
+}
+
+/// Works out how a function with the given arguments and return value returns its in-out
+/// buffers (see InOutRet): Ok(None) if it has none, or the reason it cannot be mapped.
+fn map_inout_ret(args: &[(String, ArgConv)], ret: &RetKind, uniffi: &UniffiTypes) -> Result<Option<InOutRet>, String> {
+	let mut bufs = Vec::new();
+	let mut elems = Vec::new();
+	for (name, conv) in args.iter() {
+		if let ArgConv::InOutBytes(optional) = conv {
+			bufs.push(name.clone());
+			elems.push(if *optional { FieldConv::Opt(Box::new(FieldConv::Bytes)) } else { FieldConv::Bytes });
+		}
+	}
+	if bufs.is_empty() { return Ok(None); }
+	let ok_conv = match if let RetKind::ResultOk(inner, _) = ret { &**inner } else { ret } {
+		RetKind::Unit => None,
+		RetKind::Owned(conv) => Some(conv.clone()),
+		_ => return Err("returns a reference, while its in-out buffer arguments must be returned by value alongside it".to_owned()),
+	};
+	if let Some(conv) = &ok_conv { elems.insert(0, conv.clone()); }
+	let (ok_ty, tuple) = if elems.len() == 1 {
+		(elems[0].uniffi_ty(), None)
+	} else {
+		let name = format!("Tuple{}", elems.iter().map(|elem| elem.name_token()).collect::<String>());
+		uniffi.tuples.borrow_mut().entry(name.clone()).or_insert_with(|| elems.iter().map(|elem| elem.uniffi_ty()).collect());
+		(format!("crate::tuples::{}", name), Some(name))
+	};
+	Ok(Some(InOutRet { ok_ty, ok_conv, bufs, tuple }))
 }
 
 impl TraitArgConv {
@@ -5811,7 +5904,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 					format!("{}", id.ident)
 				} else { return skip("an argument is a pattern".to_owned()); };
 				let arg_ty = subst_self(&arg.ty, self_native_ty);
-				match map_arg_ty(&arg_ty, resolver, crate_types, uniffi, param_substs) {
+				match map_arg_ty_or_inout(&arg_ty, resolver, crate_types, uniffi, param_substs) {
 					Some(conv) => args.push((arg_name, conv)),
 					None => return skip(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty))),
 				}
@@ -5830,9 +5923,18 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		},
 	};
 
+	// In-out buffers are returned alongside the method's own return value
+	let inout = match map_inout_ret(&args, &ret, uniffi) {
+		Ok(inout) => inout,
+		Err(reason) => return skip(reason),
+	};
+
 	let is_ctor = receiver == 0;
 	if is_ctor && view.is_some() {
 		return skip("is an associated function of a lifetime-bound guard, which only the methods returning it construct".to_owned());
+	}
+	if is_ctor && inout.is_some() {
+		return skip("is an associated function with an in-out buffer argument, which a constructor cannot return".to_owned());
 	}
 	if is_ctor {
 		// Associated functions can only be mapped if they return Self (as named constructors)
@@ -5864,7 +5966,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		write!(out, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 	}
 	write!(out, ")").unwrap();
-	let ok_ty = if is_ctor { Some("Self".to_owned()) } else { ret.uniffi_ok_ty() };
+	let ok_ty = if is_ctor { Some("Self".to_owned()) } else if let Some(inout) = &inout { Some(inout.ok_ty.clone()) } else { ret.uniffi_ok_ty() };
 	if let Some(err_ty) = &err_ty {
 		write!(out, " -> Result<{}, {}>", ok_ty.unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
 	} else if let Some(ty) = &ok_ty {
@@ -5929,8 +6031,13 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	writeln!(out, ");").unwrap();
 
 	let wrap_self = |expr: &str| wrap_self_expr(shared, locked, held, cow, expr);
-	let ok_override: Option<&dyn Fn(&str) -> String> = if is_ctor { Some(&wrap_self) } else { None };
-	ret.write_ret_conv(out, body_indent, false, ok_override);
+	let inout_ok = |expr: &str| inout.as_ref().map(|inout| inout.ok_expr(expr)).unwrap_or_default();
+	let ok_override: Option<&dyn Fn(&str) -> String> = if is_ctor { Some(&wrap_self) } else if inout.is_some() { Some(&inout_ok) } else { None };
+	if let (Some(_), RetKind::Unit) = (&inout, &ret) {
+		writeln!(out, "{}{}", body_indent, inout_ok("ret")).unwrap();
+	} else {
+		ret.write_ret_conv(out, body_indent, false, ok_override);
+	}
 	writeln!(out, "\t}}").unwrap();
 	Some(name)
 }
@@ -5973,7 +6080,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 					format!("{}", id.ident)
 				} else { return; };
-				match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &param_substs) {
+				match map_arg_ty_or_inout(&arg.ty, resolver, crate_types, uniffi, &param_substs) {
 					Some(conv) => args.push((arg_name, conv)),
 					None => {
 						note_unmapped(module, name, format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty)));
@@ -5988,6 +6095,14 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 		None => {
 			let ret_str = if let syn::ReturnType::Type(_, ty) = &f.sig.output { src_str(&**ty) } else { String::new() };
 			note_unmapped(module, name, format!("return type `{}` has no mapping", ret_str));
+			return;
+		},
+	};
+	// In-out buffers are returned alongside the function's own return value
+	let inout = match map_inout_ret(&args, &ret, uniffi) {
+		Ok(inout) => inout,
+		Err(reason) => {
+			note_unmapped(module, name, reason);
 			return;
 		},
 	};
@@ -6014,9 +6129,10 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 		write!(w, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 	}
 	write!(w, ")").unwrap();
+	let ok_ty = if let Some(inout) = &inout { Some(inout.ok_ty.clone()) } else { ret.uniffi_ok_ty() };
 	if let Some(err_ty) = &err_ty {
-		write!(w, " -> Result<{}, {}>", ret.uniffi_ok_ty().unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
-	} else if let Some(ty) = ret.uniffi_ok_ty() {
+		write!(w, " -> Result<{}, {}>", ok_ty.unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
+	} else if let Some(ty) = ok_ty {
 		write!(w, " -> {}", ty).unwrap();
 	}
 	writeln!(w, " {{").unwrap();
@@ -6031,7 +6147,12 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	}
 	writeln!(w, ");").unwrap();
 
-	ret.write_ret_conv(w, "\t", false, None);
+	let inout_ok = |expr: &str| inout.as_ref().map(|inout| inout.ok_expr(expr)).unwrap_or_default();
+	if let (Some(_), RetKind::Unit) = (&inout, &ret) {
+		writeln!(w, "\t{}", inout_ok("ret")).unwrap();
+	} else {
+		ret.write_ret_conv(w, "\t", false, if inout.is_some() { Some(&inout_ok) } else { None });
+	}
 	writeln!(w, "}}").unwrap();
 }
 
