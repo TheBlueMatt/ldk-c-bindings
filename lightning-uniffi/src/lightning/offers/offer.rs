@@ -333,10 +333,10 @@ impl Offer {
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported.
-	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+	pub fn supported_quantity(&self) -> crate::lightning::offers::offer::Quantity {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+		crate::lightning::offers::offer::Quantity::from_native(&ret)
 	}
 	/// The public key corresponding to the key used by the recipient to sign invoices.
 	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
@@ -540,44 +540,37 @@ impl CurrencyCode {
 }
 
 /// Quantity of items supported by an [`Offer`].
-#[derive(uniffi::Object)]
-#[uniffi::export(Debug, Eq)]
-pub struct Quantity {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::Quantity>,
+#[derive(Clone, uniffi::Enum)]
+pub enum Quantity {
+	/// Up to a specific number of items (inclusive). Use when more than one item can be requested
+	/// but is limited (e.g., because of per customer or inventory limits).
+	///
+	/// May be used with `NonZeroU64::new(1)` but prefer to use [`Quantity::One`] if only one item
+	/// is supported.
+	Bounded(core::num::NonZeroU64),
+	/// One or more items. Use when more than one item can be requested without any limit.
+	Unbounded,
+	/// Only one item. Use when only a single item can be requested.
+	One,
 }
-impl core::fmt::Debug for Quantity {
-	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
-	}
-}
-impl core::cmp::PartialEq for Quantity {
-	fn eq(&self, other: &Self) -> bool {
-		if std::ptr::eq(self, other) { return true; }
-		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
-	}
-}
-#[uniffi::export]
 impl Quantity {
-	/// Returns the name of this value's current enum variant
-	pub fn variant_name(&self) -> String {
-		match &*self.inner.read().unwrap() {
-			lightning::offers::offer::Quantity::Bounded(..) => "Bounded".to_owned(),
-			lightning::offers::offer::Quantity::Unbounded => "Unbounded".to_owned(),
-			lightning::offers::offer::Quantity::One => "One".to_owned(),
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning::offers::offer::Quantity) -> Self {
+		match native {
+			lightning::offers::offer::Quantity::Bounded(orig_a, ..) => Quantity::Bounded(Clone::clone(orig_a)),
+			lightning::offers::offer::Quantity::Unbounded => Quantity::Unbounded,
+			lightning::offers::offer::Quantity::One => Quantity::One,
 			#[allow(unreachable_patterns)]
-			_ => "Unknown".to_owned(),
+			_ => unreachable!("all variants of Quantity are mapped"),
 		}
 	}
-	/// Constructs a new Unbounded-variant Quantity
-	#[uniffi::constructor]
-	pub fn unbounded() -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::offer::Quantity::Unbounded) }
-	}
-	/// Constructs a new One-variant Quantity
-	#[uniffi::constructor]
-	pub fn one() -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::offer::Quantity::One) }
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning::offers::offer::Quantity {
+		match self {
+			Quantity::Bounded(orig_a) => lightning::offers::offer::Quantity::Bounded(orig_a),
+			Quantity::Unbounded => lightning::offers::offer::Quantity::Unbounded,
+			Quantity::One => lightning::offers::offer::Quantity::One,
+		}
 	}
 }
 

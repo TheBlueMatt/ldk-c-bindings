@@ -200,6 +200,14 @@ uniffi::custom_type!(SignedAmount, i64, {
 	try_lift: |v| Ok(bitcoin::amount::SignedAmount::from_sat(v)),
 });
 
+/// An integer which is never zero, passed across the FFI as a plain integer (zero is rejected).
+pub use core::num::NonZeroU64;
+uniffi::custom_type!(NonZeroU64, u64, {
+	remote,
+	lower: |v| v.get(),
+	try_lift: |v| core::num::NonZeroU64::new(v).ok_or_else(|| uniffi::deps::anyhow::anyhow!("Value must be non-zero")),
+});
+
 /// A bitcoin transaction weight, passed across the FFI as a count of weight units.
 pub use bitcoin::Weight;
 uniffi::custom_type!(Weight, u64, {
@@ -472,6 +480,21 @@ uniffi::custom_type!(Bytes12, Vec<u8>, {
 		}
 		let arr: [u8; 12] = v[..].try_into()?;
 		Ok(Bytes12(arr))
+	},
+});
+
+/// A fixed-length byte array of 1300 bytes, passed across the FFI as a byte array whose length
+/// is checked (values of any other length are rejected at the FFI boundary).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Bytes1300(pub [u8; 1300]);
+uniffi::custom_type!(Bytes1300, Vec<u8>, {
+	lower: |arr| arr.0.to_vec(),
+	try_lift: |v| {
+		if v.len() != 1300 {
+			return Err(uniffi::deps::anyhow::anyhow!("expected 1300 bytes, got {}", v.len()));
+		}
+		let arr: [u8; 1300] = v[..].try_into()?;
+		Ok(Bytes1300(arr))
 	},
 });
 

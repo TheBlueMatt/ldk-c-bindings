@@ -178,13 +178,32 @@ impl UnsignedStaticInvoice {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
+impl Clone for UnsignedStaticInvoice {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeUnsignedStaticInvoice>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn UnsignedStaticInvoice_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeUnsignedStaticInvoice) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the UnsignedStaticInvoice
+pub extern "C" fn UnsignedStaticInvoice_clone(orig: &UnsignedStaticInvoice) -> UnsignedStaticInvoice {
+	Clone::clone(orig)
+}
 /// Signs the [`TaggedHash`] of the invoice using the given function.
 ///
 /// Note: The hash computation may have included unknown, odd TLV records.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn UnsignedStaticInvoice_sign(mut this_arg: crate::lightning::offers::static_invoice::UnsignedStaticInvoice, mut sign: crate::lightning::offers::static_invoice::SignStaticInvoiceFn) -> crate::c_types::derived::CResult_StaticInvoiceSignErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).sign(sign);
+pub extern "C" fn UnsignedStaticInvoice_sign(this_arg: &crate::lightning::offers::static_invoice::UnsignedStaticInvoice, mut sign: crate::lightning::offers::static_invoice::SignStaticInvoiceFn) -> crate::c_types::derived::CResult_StaticInvoiceSignErrorZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().sign(sign);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::static_invoice::StaticInvoice { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::merkle::SignError::native_into(e) }).into() };
 	local_ret
 }

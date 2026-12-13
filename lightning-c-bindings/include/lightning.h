@@ -70556,9 +70556,14 @@ struct LDKPayerProof PayerProof_clone(const struct LDKPayerProof *NONNULL_PTR or
 void UnsignedPayerProof_free(struct LDKUnsignedPayerProof this_obj);
 
 /**
+ * Creates a copy of the UnsignedPayerProof
+ */
+struct LDKUnsignedPayerProof UnsignedPayerProof_clone(const struct LDKUnsignedPayerProof *NONNULL_PTR orig);
+
+/**
  * Signs the [`UnsignedPayerProof`] using the given function.
  */
-MUST_USE_RES struct LDKCResult_PayerProofSignErrorZ UnsignedPayerProof_sign(struct LDKUnsignedPayerProof this_arg, struct LDKSignPayerProofFn sign);
+MUST_USE_RES struct LDKCResult_PayerProofSignErrorZ UnsignedPayerProof_sign(const struct LDKUnsignedPayerProof *NONNULL_PTR this_arg, struct LDKSignPayerProofFn sign);
 
 /**
  * Calls the free function if one is set
@@ -70931,11 +70936,16 @@ uint64_t StaticInvoice_hash(const struct LDKStaticInvoice *NONNULL_PTR o);
 void UnsignedStaticInvoice_free(struct LDKUnsignedStaticInvoice this_obj);
 
 /**
+ * Creates a copy of the UnsignedStaticInvoice
+ */
+struct LDKUnsignedStaticInvoice UnsignedStaticInvoice_clone(const struct LDKUnsignedStaticInvoice *NONNULL_PTR orig);
+
+/**
  * Signs the [`TaggedHash`] of the invoice using the given function.
  *
  * Note: The hash computation may have included unknown, odd TLV records.
  */
-MUST_USE_RES struct LDKCResult_StaticInvoiceSignErrorZ UnsignedStaticInvoice_sign(struct LDKUnsignedStaticInvoice this_arg, struct LDKSignStaticInvoiceFn sign);
+MUST_USE_RES struct LDKCResult_StaticInvoiceSignErrorZ UnsignedStaticInvoice_sign(const struct LDKUnsignedStaticInvoice *NONNULL_PTR this_arg, struct LDKSignStaticInvoiceFn sign);
 
 /**
  * Paths to the recipient originating from publicly reachable nodes, including information

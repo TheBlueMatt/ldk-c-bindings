@@ -530,11 +530,30 @@ impl UnsignedPayerProof {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
+impl Clone for UnsignedPayerProof {
+	fn clone(&self) -> Self {
+		Self {
+			inner: if <*mut nativeUnsignedPayerProof>::is_null(self.inner) { core::ptr::null_mut() } else {
+				ObjOps::heap_alloc(Clone::clone(unsafe { &*ObjOps::untweak_ptr(self.inner) })) },
+			is_owned: true,
+		}
+	}
+}
+#[allow(unused)]
+/// Used only if an object of this type is returned as a trait impl by a method
+pub(crate) extern "C" fn UnsignedPayerProof_clone_void(this_ptr: *const c_void) -> *mut c_void {
+	Box::into_raw(Box::new(Clone::clone(unsafe { &*(this_ptr as *const nativeUnsignedPayerProof) }))) as *mut c_void
+}
+#[no_mangle]
+/// Creates a copy of the UnsignedPayerProof
+pub extern "C" fn UnsignedPayerProof_clone(orig: &UnsignedPayerProof) -> UnsignedPayerProof {
+	Clone::clone(orig)
+}
 /// Signs the [`UnsignedPayerProof`] using the given function.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn UnsignedPayerProof_sign(mut this_arg: crate::lightning::offers::payer_proof::UnsignedPayerProof, mut sign: crate::lightning::offers::payer_proof::SignPayerProofFn) -> crate::c_types::derived::CResult_PayerProofSignErrorZ {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).sign(sign);
+pub extern "C" fn UnsignedPayerProof_sign(this_arg: &crate::lightning::offers::payer_proof::UnsignedPayerProof, mut sign: crate::lightning::offers::payer_proof::SignPayerProofFn) -> crate::c_types::derived::CResult_PayerProofSignErrorZ {
+	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().sign(sign);
 	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::offers::payer_proof::PayerProof { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::offers::merkle::SignError::native_into(e) }).into() };
 	local_ret
 }

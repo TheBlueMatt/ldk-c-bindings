@@ -195,10 +195,10 @@ impl StaticInvoice {
 	/// The quantity of items supported, from [`Offer::supported_quantity`].
 	///
 	/// [`Offer::supported_quantity`]: crate::offers::offer::Offer::supported_quantity
-	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+	pub fn supported_quantity(&self) -> crate::lightning::offers::offer::Quantity {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+		crate::lightning::offers::offer::Quantity::from_native(&ret)
 	}
 	/// The public key used by the recipient to sign invoices, from
 	/// [`Offer::issuer_signing_pubkey`].
@@ -251,12 +251,22 @@ impl StaticInvoice {
 /// A semantically valid [`StaticInvoice`] that hasn't been signed.
 #[derive(uniffi::Object)]
 pub struct UnsignedStaticInvoice {
-	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
-	/// which any use of this object panics
-	pub(crate) inner: std::sync::RwLock<Option<lightning::offers::static_invoice::UnsignedStaticInvoice>>,
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning::offers::static_invoice::UnsignedStaticInvoice>,
 }
 #[uniffi::export]
 impl UnsignedStaticInvoice {
+	/// Signs the [`TaggedHash`] of the invoice using the given function.
+	///
+	/// Note: The hash computation may have included unknown, odd TLV records.
+	pub fn sign(&self, sign: std::sync::Arc<dyn crate::lightning::offers::static_invoice::SignStaticInvoiceFn>) -> Result<std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, crate::lightning::offers::merkle::SignError> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.sign(crate::lightning::offers::static_invoice::SignStaticInvoiceFnAdapter { inner: sign });
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::merkle::SignError::from_native(&e)),
+		}
+	}
 	/// Paths to the recipient originating from publicly reachable nodes, including information
 	/// needed for routing payments across them.
 	///
@@ -264,15 +274,13 @@ impl UnsignedStaticInvoice {
 	/// privacy is lost if a public node id is used for
 	///[`UnsignedStaticInvoice::signing_pubkey`].
 	pub fn payment_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payment_paths();
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPaymentPath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Duration since the Unix epoch when the invoice was created.
 	pub fn created_at(&self) -> std::time::Duration {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.created_at();
 		ret
 	}
@@ -280,37 +288,32 @@ impl UnsignedStaticInvoice {
 	///[`UnsignedStaticInvoice::created_at`]
 	/// when the invoice has expired and therefore should no longer be paid.
 	pub fn relative_expiry(&self) -> std::time::Duration {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.relative_expiry();
 		ret
 	}
 	/// Whether the invoice has expired.
 	pub fn is_expired(&self) -> bool {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.is_expired();
 		ret
 	}
 	/// Whether the invoice has expired given the current time as duration since the Unix epoch.
 	pub fn is_expired_no_std(&self, duration_since_epoch: std::time::Duration) -> bool {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.is_expired_no_std(duration_since_epoch);
 		ret
 	}
 	/// Fallback addresses for paying the invoice on-chain, in order of most-preferred to
 	/// least-preferred.
 	pub fn fallbacks(&self) -> Vec<bitcoin::Address> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.fallbacks();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// Features pertaining to paying an invoice.
 	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_features();
 		std::sync::Arc::new(crate::lightning_types::features::Bolt12InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
@@ -323,16 +326,14 @@ impl UnsignedStaticInvoice {
 	/// [`Offer::issuer_signing_pubkey`]: crate::offers::offer::Offer::issuer_signing_pubkey
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
 	pub fn signing_pubkey(&self) -> bitcoin::secp256k1::PublicKey {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.signing_pubkey();
 		ret
 	}
 	/// The chain that must be used when paying the invoice. [`StaticInvoice`]s currently can only be
 	/// created from offers that support a single chain.
 	pub fn chain(&self) -> bitcoin::constants::ChainHash {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.chain();
 		ret
 	}
@@ -340,8 +341,7 @@ impl UnsignedStaticInvoice {
 	///
 	/// [`Offer::metadata`]: crate::offers::offer::Offer::metadata
 	pub fn metadata(&self) -> Option<Vec<u8>> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.metadata();
 		ret.map(|inner_val| inner_val.clone())
 	}
@@ -351,8 +351,7 @@ impl UnsignedStaticInvoice {
 	///
 	/// [`Offer::amount`]: crate::offers::offer::Offer::amount
 	pub fn amount(&self) -> Option<crate::lightning::offers::offer::Amount> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.amount();
 		ret.map(|inner_ret| crate::lightning::offers::offer::Amount::from_native(&inner_ret))
 	}
@@ -361,8 +360,7 @@ impl UnsignedStaticInvoice {
 	/// [`Offer`]: crate::offers::offer::Offer
 	/// [`Offer::offer_features`]: crate::offers::offer::Offer::offer_features
 	pub fn offer_features(&self) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_features();
 		std::sync::Arc::new(crate::lightning_types::features::OfferFeatures { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
@@ -370,8 +368,7 @@ impl UnsignedStaticInvoice {
 	///
 	/// [`Offer::description`]: crate::offers::offer::Offer::description
 	pub fn description(&self) -> Option<String> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.description();
 		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
@@ -380,8 +377,7 @@ impl UnsignedStaticInvoice {
 	///
 	/// [`Offer::absolute_expiry`]: crate::offers::offer::Offer::absolute_expiry
 	pub fn absolute_expiry(&self) -> Option<std::time::Duration> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.absolute_expiry();
 		ret.map(|inner_ret| inner_ret)
 	}
@@ -389,8 +385,7 @@ impl UnsignedStaticInvoice {
 	///
 	/// [`Offer::issuer`]: crate::offers::offer::Offer::issuer
 	pub fn issuer(&self) -> Option<String> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.issuer();
 		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
@@ -399,36 +394,79 @@ impl UnsignedStaticInvoice {
 	///
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
 	pub fn offer_message_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_message_paths();
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Paths to the recipient for indicating that a held HTLC is available to claim when they next
 	/// come online.
 	pub fn held_htlc_available_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.held_htlc_available_paths();
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported, from [`Offer::supported_quantity`].
 	///
 	/// [`Offer::supported_quantity`]: crate::offers::offer::Offer::supported_quantity
-	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+	pub fn supported_quantity(&self) -> crate::lightning::offers::offer::Quantity {
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+		crate::lightning::offers::offer::Quantity::from_native(&ret)
 	}
 	/// The public key used by the recipient to sign invoices, from
 	/// [`Offer::issuer_signing_pubkey`].
 	///
 	/// [`Offer::issuer_signing_pubkey`]: crate::offers::offer::Offer::issuer_signing_pubkey
 	pub fn issuer_signing_pubkey(&self) -> Option<bitcoin::secp256k1::PublicKey> {
-		let this_guard = self.inner.read().unwrap();
-		let mut this_lock = this_guard.as_ref().expect("UnsignedStaticInvoice was consumed by an earlier call and can no longer be used");
+		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.issuer_signing_pubkey();
 		ret.map(|inner_ret| inner_ret)
+	}
+}
+
+/// A function for signing an [`UnsignedStaticInvoice`].
+#[uniffi::export(with_foreign)]
+pub trait SignStaticInvoiceFn: Send + Sync {
+	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
+	fn sign_invoice(&self, message: std::sync::Arc<crate::lightning::offers::static_invoice::UnsignedStaticInvoice>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError>;
+}
+
+/// A holder for a (possibly foreign-language) implementation of SignStaticInvoiceFn,
+/// implementing the native rust-lightning trait for it.
+#[derive(Clone)]
+pub struct SignStaticInvoiceFnAdapter {
+	/// The underlying implementation
+	pub inner: std::sync::Arc<dyn SignStaticInvoiceFn>,
+}
+/// Transparent view through which [`SignStaticInvoiceFnAdapter`] implements the native trait for
+/// parameters bounded via `Deref`.
+#[repr(transparent)]
+pub struct SignStaticInvoiceFnAdapterRef(SignStaticInvoiceFnAdapter);
+impl core::ops::Deref for SignStaticInvoiceFnAdapter {
+	type Target = SignStaticInvoiceFnAdapterRef;
+	fn deref(&self) -> &SignStaticInvoiceFnAdapterRef {
+		// SAFETY: SignStaticInvoiceFnAdapterRef is a repr(transparent) wrapper around SignStaticInvoiceFnAdapter
+		unsafe { &*(self as *const SignStaticInvoiceFnAdapter as *const SignStaticInvoiceFnAdapterRef) }
+	}
+}
+impl Clone for SignStaticInvoiceFnAdapterRef {
+	fn clone(&self) -> Self { SignStaticInvoiceFnAdapterRef(self.0.clone()) }
+}
+impl lightning::offers::static_invoice::SignStaticInvoiceFn for SignStaticInvoiceFnAdapterRef {
+	fn sign_invoice(&self, message: &lightning::offers::static_invoice::UnsignedStaticInvoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		let mut ret = self.0.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::UnsignedStaticInvoice { inner: std::sync::RwLock::new(Clone::clone(message)) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
+		}
+	}
+}
+impl lightning::offers::static_invoice::SignStaticInvoiceFn for SignStaticInvoiceFnAdapter {
+	fn sign_invoice(&self, message: &lightning::offers::static_invoice::UnsignedStaticInvoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		let mut ret = self.inner.sign_invoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::UnsignedStaticInvoice { inner: std::sync::RwLock::new(Clone::clone(message)) }));
+		match ret {
+			Ok(res) => Ok(res),
+			Err(crate::UnitError::Unit) => Err(()),
+		}
 	}
 }

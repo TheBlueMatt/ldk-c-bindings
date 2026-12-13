@@ -1242,6 +1242,16 @@ impl ClosingTransaction {
 		let mut ret = lock_guard.get_sighash_all(&funding_redeemscript, channel_value_satoshis);
 		ret
 	}
+	/// Sign a transaction, either because we are counter-signing the counterparty's transaction or
+	/// because we are about to broadcast a holder transaction.
+	///
+	/// (Calls `sign` on the native TrustedClosingTransaction returned by `trust`, within this call.)
+	pub fn sign(&self, funding_key: bitcoin::secp256k1::SecretKey, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64) -> bitcoin::secp256k1::ecdsa::Signature {
+		let this_guard = self.inner.read().unwrap();
+		let lock_guard = <lightning::ln::chan_utils::ClosingTransaction>::trust(&*this_guard);
+		let mut ret = lock_guard.sign(&funding_key, &funding_redeemscript, channel_value_satoshis, &bitcoin::secp256k1::global::SECP256K1);
+		ret
+	}
 }
 
 /// This class tracks the per-transaction information needed to build a commitment transaction and will

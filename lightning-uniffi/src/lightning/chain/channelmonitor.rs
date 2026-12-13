@@ -218,6 +218,13 @@ impl MonitorEvent {
 			{ let inner_lock = a_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 		)) }
 	}
+	/// Constructs a new CommitmentTxConfirmed-variant MonitorEvent
+	#[uniffi::constructor]
+	pub fn commitment_tx_confirmed() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::chain::channelmonitor::MonitorEvent::CommitmentTxConfirmed(
+			(),
+		)) }
+	}
 	/// Constructs a new Completed-variant MonitorEvent
 	#[uniffi::constructor]
 	pub fn completed(funding_txo_arg: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>, channel_id_arg: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor_update_id_arg: u64) -> Self {

@@ -766,6 +766,18 @@ impl Destination {
 	}
 }
 
+/// Attempts to resolve the [`IntroductionNode::DirectedShortChannelId`] of a
+/// [`Destination::BlindedPath`] to a [`IntroductionNode::NodeId`], if applicable, using the
+/// provided [`ReadOnlyNetworkGraph`].
+#[uniffi::export]
+pub fn destination_resolve(this: crate::lightning::onion_message::messenger::Destination, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) -> crate::lightning::onion_message::messenger::Destination {
+	let mut this_native = this.into_native();
+	let guard_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.inner);
+	lightning::onion_message::messenger::Destination::resolve(&mut this_native, &guard_network_graph);
+	let mut ret = this_native;
+	crate::lightning::onion_message::messenger::Destination::from_native(&ret)
+}
+
 /// Result of successfully [sending an onion message].
 ///
 /// [sending an onion message]: OnionMessenger::send_onion_message

@@ -2237,7 +2237,7 @@ impl ChannelManager {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_offer(&self, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn create_offer(&self, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<crate::lightning::offers::offer::Quantity>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_offer_builder(&*self.inner);
 		let mut builder = match builder {
 			Ok(builder) => builder,
@@ -2249,7 +2249,40 @@ impl ChannelManager {
 		if let Some(setter_val) = description { builder.description(setter_val); }
 		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
 		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
-		if let Some(setter_val) = supported_quantity { builder.supported_quantity({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
+		if let Some(setter_val) = supported_quantity { builder.supported_quantity(setter_val.into_native()); }
+		let mut ret = builder.build();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
+	}
+	/// Same as [`Self::create_offer_builder`], but allows specifying a custom [`MessageRouter`]
+	/// instead of using the [`MessageRouter`] provided to the [`ChannelManager`] at construction.
+	///
+	/// This gives users full control over how the [`BlindedMessagePath`] is constructed,
+	/// including the option to omit it entirely.
+	///
+	/// See [`Self::create_offer_builder`] for more details on usage.
+	///
+	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	///
+	/// The builder this returns in native Rust is applied immediately: each Option-al
+	/// argument, when set, invokes the corresponding builder method before building.
+	pub fn create_offer_builder_using_router(&self, router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<crate::lightning::offers::offer::Quantity>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_offer_builder_using_router(&*self.inner, crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: router });
+		let mut builder = match builder {
+			Ok(builder) => builder,
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		};
+		if let Some(setter_val) = chain { builder.chain(setter_val); }
+		if let Some(setter_val) = amount_msats { builder.amount_msats(setter_val); }
+		if let Some(setter_val) = absolute_expiry { builder.absolute_expiry(setter_val); }
+		if let Some(setter_val) = description { builder.description(setter_val); }
+		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
+		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
+		if let Some(setter_val) = supported_quantity { builder.supported_quantity(setter_val.into_native()); }
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
@@ -2277,7 +2310,7 @@ impl ChannelManager {
 	///
 	/// The builder this returns in native Rust is applied immediately: each Option-al
 	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_phantom_offer(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn create_phantom_offer(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<crate::lightning::offers::offer::Quantity>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_phantom_offer_builder(&*self.inner, other_nodes_channels.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()) }).collect(), path_count_limit as usize);
 		let mut builder = match builder {
 			Ok(builder) => builder,
@@ -2289,7 +2322,7 @@ impl ChannelManager {
 		if let Some(setter_val) = description { builder.description(setter_val); }
 		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
 		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
-		if let Some(setter_val) = supported_quantity { builder.supported_quantity({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
+		if let Some(setter_val) = supported_quantity { builder.supported_quantity(setter_val.into_native()); }
 		let mut ret = builder.build();
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
@@ -2324,6 +2357,45 @@ impl ChannelManager {
 	/// argument, when set, invokes the corresponding builder method before building.
 	pub fn create_refund(&self, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, chain: Option<bitcoin::network::Network>, quantity: Option<u64>, payer_note: Option<String>) -> Result<std::sync::Arc<crate::lightning::offers::refund::Refund>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_refund_builder(&*self.inner, amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		let mut builder = match builder {
+			Ok(builder) => builder,
+			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		};
+		if let Some(setter_val) = description { builder.description(setter_val); }
+		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
+		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
+		if let Some(setter_val) = chain { builder.chain(setter_val); }
+		if let Some(setter_val) = quantity { builder.quantity(setter_val); }
+		if let Some(setter_val) = payer_note { builder.payer_note(setter_val); }
+		let mut ret = builder.build();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::refund::Refund { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
+	}
+	/// Same as [`Self::create_refund_builder`], but allows specifying a custom [`MessageRouter`]
+	/// instead of using the one provided during [`ChannelManager`] construction for
+	/// [`BlindedMessagePath`] creation.
+	///
+	/// This gives users full control over how the [`BlindedMessagePath`] is constructed for the
+	/// refund, including the option to omit it entirely. This is useful for testing or when
+	/// alternative privacy strategies are needed.
+	///
+	/// See [`Self::create_refund_builder`] for more details on usage.
+	///
+	/// # Errors
+	///
+	/// In addition to the errors in [`Self::create_refund_builder`], this returns an error if
+	/// the provided [`MessageRouter`] fails to construct a valid [`BlindedMessagePath`] for the refund.
+	///
+	/// [`Refund`]: crate::offers::refund::Refund
+	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	///
+	/// The builder this returns in native Rust is applied immediately: each Option-al
+	/// argument, when set, invokes the corresponding builder method before building.
+	pub fn create_refund_builder_using_router(&self, router: std::sync::Arc<dyn crate::lightning::onion_message::messenger::MessageRouter>, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, chain: Option<bitcoin::network::Network>, quantity: Option<u64>, payer_note: Option<String>) -> Result<std::sync::Arc<crate::lightning::offers::refund::Refund>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>::create_refund_builder_using_router(&*self.inner, crate::lightning::onion_message::messenger::MessageRouterAdapter { inner: router }, amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		let mut builder = match builder {
 			Ok(builder) => builder,
 			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),

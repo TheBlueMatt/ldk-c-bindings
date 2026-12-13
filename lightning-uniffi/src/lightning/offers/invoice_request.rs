@@ -87,6 +87,17 @@ impl UnsignedInvoiceRequest {
 		let mut ret = this_lock.tagged_hash();
 		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
+	/// Signs the [`TaggedHash`] of the invoice request using the given function.
+	///
+	/// Note: The hash computation may have included unknown, odd TLV records.
+	pub fn sign(&self, sign: std::sync::Arc<dyn crate::lightning::offers::invoice_request::SignInvoiceRequestFn>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::merkle::SignError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.sign(crate::lightning::offers::invoice_request::SignInvoiceRequestFnAdapter { inner: sign });
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::merkle::SignError::from_native(&e)),
+		}
+	}
 	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
 	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
 	/// for the selected chain.
@@ -144,10 +155,10 @@ impl UnsignedInvoiceRequest {
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported.
-	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+	pub fn supported_quantity(&self) -> crate::lightning::offers::offer::Quantity {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+		crate::lightning::offers::offer::Quantity::from_native(&ret)
 	}
 	/// The public key corresponding to the key used by the recipient to sign invoices.
 	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
@@ -375,10 +386,10 @@ impl InvoiceRequest {
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported.
-	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+	pub fn supported_quantity(&self) -> crate::lightning::offers::offer::Quantity {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+		crate::lightning::offers::offer::Quantity::from_native(&ret)
 	}
 	/// The public key corresponding to the key used by the recipient to sign invoices.
 	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
@@ -461,6 +472,36 @@ impl InvoiceRequest {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_from_hrn();
 		ret.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Verifies that the request was for an offer created using the given key by checking the
+	/// metadata from the offer.
+	///
+	/// Returns the verified request which contains the derived keys needed to sign a
+	/// [`Bolt12Invoice`] for the request if they could be extracted from the metadata.
+	///
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	pub fn verify_using_metadata(&self, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer, crate::UnitError> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.verify_using_metadata(&*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::from_native(&res)),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Verifies that the request was for an offer created using the given key by checking a nonce
+	/// included with the [`BlindedMessagePath`] for which the request was sent through.
+	///
+	/// Returns the verified request which contains the derived keys needed to sign a
+	/// [`Bolt12Invoice`] for the request if they could be extracted from the metadata.
+	///
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	pub fn verify_using_recipient_data(&self, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>) -> Result<crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer, crate::UnitError> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.verify_using_recipient_data({ let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*key.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::from_native(&res)),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
 	}
 	/// Signature of the invoice request using [`payer_signing_pubkey`].
 	///
@@ -651,10 +692,10 @@ impl VerifiedInvoiceRequest {
 		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::blinded_path::message::BlindedMessagePath { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The quantity of items supported.
-	pub fn supported_quantity(&self) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+	pub fn supported_quantity(&self) -> crate::lightning::offers::offer::Quantity {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+		crate::lightning::offers::offer::Quantity::from_native(&ret)
 	}
 	/// The public key corresponding to the key used by the recipient to sign invoices.
 	/// - If [`Offer::paths`] is empty, MUST be `Some` and contain the recipient's node id for
@@ -1001,10 +1042,10 @@ pub fn invoice_request_verified_from_offer_paths(this: crate::lightning::offers:
 
 /// The quantity of items supported.
 #[uniffi::export]
-pub fn invoice_request_verified_from_offer_supported_quantity(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> std::sync::Arc<crate::lightning::offers::offer::Quantity> {
+pub fn invoice_request_verified_from_offer_supported_quantity(this: crate::lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer) -> crate::lightning::offers::offer::Quantity {
 	let this_native = this.into_native();
 	let mut ret = lightning::offers::invoice_request::InvoiceRequestVerifiedFromOffer::supported_quantity(&this_native);
-	std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(ret) })
+	crate::lightning::offers::offer::Quantity::from_native(&ret)
 }
 
 /// The public key corresponding to the key used by the recipient to sign invoices.

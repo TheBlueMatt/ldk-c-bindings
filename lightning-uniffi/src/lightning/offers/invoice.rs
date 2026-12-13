@@ -118,6 +118,17 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.tagged_hash();
 		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
+	/// Signs the [`TaggedHash`] of the invoice using the given function.
+	///
+	/// Note: The hash computation may have included unknown, odd TLV records.
+	pub fn sign(&self, sign: std::sync::Arc<dyn crate::lightning::offers::invoice::SignBolt12InvoiceFn>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::lightning::offers::merkle::SignError> {
+		let mut this_lock = self.inner.write().unwrap();
+		let mut ret = this_lock.sign(crate::lightning::offers::invoice::SignBolt12InvoiceFnAdapter { inner: sign });
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::merkle::SignError::from_native(&e)),
+		}
+	}
 	/// Paths to the recipient originating from publicly reachable nodes, including information
 	/// needed for routing payments across them.
 	///
@@ -305,10 +316,10 @@ impl UnsignedBolt12Invoice {
 	/// [`Refund`].
 	///
 	/// [`Offer::supported_quantity`]: crate::offers::offer::Offer::supported_quantity
-	pub fn supported_quantity(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>> {
+	pub fn supported_quantity(&self) -> Option<crate::lightning::offers::offer::Quantity> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(inner_ret) }))
+		ret.map(|inner_ret| crate::lightning::offers::offer::Quantity::from_native(&inner_ret))
 	}
 	/// The public key used by the recipient to sign invoices.
 	///
@@ -654,10 +665,10 @@ impl Bolt12Invoice {
 	/// [`Refund`].
 	///
 	/// [`Offer::supported_quantity`]: crate::offers::offer::Offer::supported_quantity
-	pub fn supported_quantity(&self) -> Option<std::sync::Arc<crate::lightning::offers::offer::Quantity>> {
+	pub fn supported_quantity(&self) -> Option<crate::lightning::offers::offer::Quantity> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.supported_quantity();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::offers::offer::Quantity { inner: std::sync::RwLock::new(inner_ret) }))
+		ret.map(|inner_ret| crate::lightning::offers::offer::Quantity::from_native(&inner_ret))
 	}
 	/// The public key used by the recipient to sign invoices.
 	///

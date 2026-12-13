@@ -7733,6 +7733,16 @@ impl core::hash::Hash for OnionPacket {
 }
 #[uniffi::export]
 impl OnionPacket {
+	/// Constructs a new OnionPacket given each field
+	#[uniffi::constructor]
+	pub fn new(version_arg: u8, public_key_arg: crate::tuples::ResultPublicKeySecp256k1Error, hop_data_arg: crate::custom_types::Bytes1300, hmac_arg: crate::custom_types::Bytes32) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::ln::msgs::OnionPacket {
+			version: version_arg,
+			public_key: match public_key_arg { crate::tuples::ResultPublicKeySecp256k1Error::Ok { value } => Ok(value), crate::tuples::ResultPublicKeySecp256k1Error::Err { error } => Err(<bitcoin::secp256k1::Error>::from(error.into_native())) },
+			hop_data: hop_data_arg.0,
+			hmac: hmac_arg.0,
+		}) }
+	}
 	/// Serialize the OnionPacket object into a byte array which can be read by OnionPacket::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
@@ -7772,6 +7782,16 @@ impl OnionPacket {
 	/// like.
 	pub fn set_public_key(&self, val: crate::tuples::ResultPublicKeySecp256k1Error) {
 		self.inner.write().unwrap().public_key = match val { crate::tuples::ResultPublicKeySecp256k1Error::Ok { value } => Ok(value), crate::tuples::ResultPublicKeySecp256k1Error::Err { error } => Err(<bitcoin::secp256k1::Error>::from(error.into_native())) };
+	}
+	/// 1300 bytes encrypted payload for the next hop.
+	pub fn get_hop_data(&self) -> crate::custom_types::Bytes1300 {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).hop_data;
+		crate::custom_types::Bytes1300(*inner_val)
+	}
+	/// 1300 bytes encrypted payload for the next hop.
+	pub fn set_hop_data(&self, val: crate::custom_types::Bytes1300) {
+		self.inner.write().unwrap().hop_data = val.0;
 	}
 	/// HMAC to verify the integrity of hop_data.
 	pub fn get_hmac(&self) -> crate::custom_types::Bytes32 {
