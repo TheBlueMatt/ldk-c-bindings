@@ -122,7 +122,10 @@ iteratively. Currently mapped:
    between the pieces of machinery consuming them. This currently covers the gossip/scoring
    stack: `NetworkGraph`, `P2PGossipSync`, `ProbabilisticScorer`, `CombinedScorer`, and
    `RapidGossipSync` - eg `NetworkGraph("bitcoin", logger)` works from any foreign language
-   with a foreign `Logger`.
+   with a foreign `Logger`. Public fields of such types which are typed as one of the
+   parameters get getters returning what was substituted (the trait object or shared object),
+   and where every field is public and mappable there is a `new` constructor taking each
+   (`KVStoreSyncWrapper(store)`, `.get_a()`). Being shared, these objects have no setters.
  * Native tuple types map as generated uniffi Records (in the `tuples` module) with lettered
    fields (`a`, `b`, `c`...), named after their element types - the safe analog of the C
    bindings' `C2Tuple_*` structs. This covers eg `create_inbound_payment`
@@ -171,7 +174,9 @@ iteratively. Currently mapped:
 
  * Generic structs which are pure aggregations of their parameters (eg `MessageHandler`) are
    constructible one-shot objects, consumed when passed to a native function (the safe analog
-   of the C bindings' `take_inner` move semantics; using them again panics). Parameters whose
+   of the C bindings' `take_inner` move semantics; using them again panics). Until then
+   each field is readable and replaceable (`message_handler.get_chan_handler()`,
+   `set_route_handler(handler)`), as the substituted trait object. Parameters whose
    only mapped implementor is an empty struct (eg `IgnoringMessageHandler`) substitute a
    freshly-constructed instance, and substitution decisions defer until all trait *and* generic
    struct candidates settle, so instantiations never disagree. Together with `SocketDescriptor`

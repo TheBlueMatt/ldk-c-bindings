@@ -4697,6 +4697,10 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 	if has_attr(attrs, "non_exhaustive") { return; }
 	// (Option-held objects wrap the value in Some, objects views borrow from in an Arc)
 	let (wrap_pfx, wrap_sfx) = if held { ("Some(", ")") } else if uniffi.cow_objects.contains(native_path) { ("std::sync::Arc::new(", ")") } else { ("", "") };
+	// (Objects wrapping a generic native type hold it in an Arc rather than behind a lock)
+	let holder = if matches!(uniffi.objects.get(native_path), Some((Some(_), _))) { "std::sync::Arc::new(" } else { "std::sync::RwLock::new(" };
+	// (Fields typed as a parameter instantiated at the unit type carry nothing to pass)
+	let passable = |conv: &FieldConv| !conv.ret_only() && !matches!(conv, FieldConv::ParamObj(subst) if subst.is_unit());
 
 	// (arg_name, field_initializer_prefix, conv)
 	let mut field_convs = Vec::new();
@@ -4709,7 +4713,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 				if export_status(&field.attrs) != ExportStatus::Export { return; }
 				let field_name = format!("{}", field.ident.as_ref().unwrap());
 				match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
-					Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", field_name), format!("{}: ", field_name), conv)),
+					Some(conv) if passable(&conv) => field_convs.push((format!("{}_arg", field_name), format!("{}: ", field_name), conv)),
 					_ => return,
 				}
 			}
@@ -4721,7 +4725,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 				if export_status(&field.attrs) != ExportStatus::Export { return; }
 				let field_name = format!("{}", ('a' as u8 + idx as u8) as char);
 				match map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
-					Some(conv) if !conv.ret_only() => field_convs.push((format!("{}_arg", field_name), "".to_owned(), conv)),
+					Some(conv) if passable(&conv) => field_convs.push((format!("{}_arg", field_name), "".to_owned(), conv)),
 					_ => return,
 				}
 			}
@@ -4737,13 +4741,13 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 	}
 	writeln!(methods, ") -> Self {{").unwrap();
 	if named {
-		writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}{} {{", wrap_pfx, native_path).unwrap();
+		writeln!(methods, "\t\tSelf {{ inner: {}{}{} {{", holder, wrap_pfx, native_path).unwrap();
 		for (arg_name, field_pfx, conv) in field_convs.iter() {
 			writeln!(methods, "\t\t\t{}{},", field_pfx, conv.from_conv_expr(arg_name)).unwrap();
 		}
 		writeln!(methods, "\t\t}}{}) }}", wrap_sfx).unwrap();
 	} else {
-		writeln!(methods, "\t\tSelf {{ inner: std::sync::RwLock::new({}{}(", wrap_pfx, native_path).unwrap();
+		writeln!(methods, "\t\tSelf {{ inner: {}{}{}(", holder, wrap_pfx, native_path).unwrap();
 		for (arg_name, _, conv) in field_convs.iter() {
 			writeln!(methods, "\t\t\t{},", conv.from_conv_expr(arg_name)).unwrap();
 		}
@@ -5082,6 +5086,8 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 		if let syn::Visibility::Public(_) = field.vis {} else { return; }
 		if export_status(&field.attrs) != ExportStatus::Export { return; }
 		let field_conv = map_field_ty(&field.ty, resolver, crate_types, uniffi, true);
+		// (Fields typed as a parameter instantiated at the unit type carry nothing to read)
+		if matches!(&field_conv, Some(FieldConv::ParamObj(subst)) if subst.is_unit()) { return; }
 		if field_conv.is_none() {
 			let (type_module, type_ident) = split_type_path(native_path);
 			note_unmapped(type_module, format!("{}.{}", type_ident, accessor), format!("field type `{}` has no mapping", src_str(&field.ty)));
@@ -6261,7 +6267,38 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 	}
 	writeln!(w, "\t\t}})) }}").unwrap();
 	writeln!(w, "\t}}").unwrap();
+	// Each field is readable and replaceable until the object is consumed, like any object's
+	// public fields (see write_getters)
+	let moved_msg = format!("{} was already moved into a consumer", s.ident);
+	for field in fields.named.iter() {
+		if export_status(&field.attrs) != ExportStatus::Export { continue; }
+		let name = format!("{}", field.ident.as_ref().unwrap());
+		let subst = field_subst(field);
+		writeln_docs_capped(w, &field.attrs, "\t", 1000);
+		writeln!(w, "\tpub fn get_{}(&self) -> {} {{", name, subst.arg_uniffi_ty()).unwrap();
+		writeln!(w, "\t\tlet inner_lock = self.inner.lock().unwrap();").unwrap();
+		writeln!(w, "\t\tlet inner_val = &inner_lock.as_ref().expect(\"{}\").{};", moved_msg, name).unwrap();
+		writeln!(w, "\t\t{}", subst.field_ref_conv("inner_val")).unwrap();
+		writeln!(w, "\t}}").unwrap();
+		writeln_docs_capped(w, &field.attrs, "\t", 1000);
+		writeln!(w, "\tpub fn set_{}(&self, val: {}) {{", name, subst.arg_uniffi_ty()).unwrap();
+		writeln!(w, "\t\tself.inner.lock().unwrap().as_mut().expect(\"{}\").{} = {};", moved_msg, name, subst.arg_conv_expr("val")).unwrap();
+		writeln!(w, "\t}}").unwrap();
+	}
 	writeln!(w, "}}").unwrap();
+}
+
+/// The substitutions of the type parameters of the generic struct `ident` of the given module
+/// (see resolve_generic_params), by parameter name: empty if it has none (or is no struct).
+fn struct_param_substs(ident: &syn::Ident, module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> HashMap<String, ParamSubst> {
+	let s = libast.modules.get(module).and_then(|astmod| astmod.items.iter().find_map(|item| match item {
+		syn::Item::Struct(s) if s.ident == *ident => Some(s),
+		_ => None,
+	}));
+	let s = match s { Some(s) => s, None => return HashMap::new() };
+	let generics = with_inferred_bounds(&s.generics, uniffi.inferred_param_bounds.get(&format!("{}::{}", module, ident)));
+	resolve_generic_params(&generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true)
+		.map(|substs| substs.into_iter().collect()).unwrap_or_default()
 }
 
 /// Writes out a uniffi Object wrapping the native type at module::ident, with (de)serialization
@@ -6423,9 +6460,18 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 
 	let mut methods = Vec::new();
 
+	// The public fields of a generic struct which are typed as one of its parameters (eg
+	// KVStoreSyncWrapper's store) map per the parameter's substitution (see
+	// FieldConv::ParamObj), which is put in scope while the struct's fields are mapped
+	let field_substs = if shared && fields.is_some() {
+		struct_param_substs(ident, module, libast, resolver, crate_types, uniffi)
+	} else { HashMap::new() };
 	if let Some(fields) = fields {
-		if !shared && !used_names.contains("new") {
+		// (Lock-shared scorers are only ever built by their native constructors)
+		if !locked && !used_names.contains("new") {
+			*uniffi.current_param_substs.borrow_mut() = field_substs.clone();
 			write_constructor(&mut methods, ident, attrs, fields, &native_path, held, resolver, crate_types, uniffi);
+			uniffi.current_param_substs.borrow_mut().clear();
 		}
 	}
 
@@ -6504,7 +6550,9 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
 	if let Some(fields) = fields {
+		*uniffi.current_param_substs.borrow_mut() = field_substs;
 		write_getters(&mut methods, &native_path, &ident_str, fields, shared, held, &used_names, resolver, crate_types, uniffi);
+		uniffi.current_param_substs.borrow_mut().clear();
 	}
 	if let Some(variants) = enum_variants {
 		write_enum_accessors(&mut methods, &native_path, variants, &used_names, resolver, crate_types, uniffi);
