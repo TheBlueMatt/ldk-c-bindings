@@ -903,6 +903,10 @@ pub struct BroadcasterInterface {
 	/// Each transaction is paired with a [`TransactionType`] indicating the class of transaction
 	/// being broadcast, which may be useful for logging, filtering, or prioritization.
 	pub broadcast_transactions: extern "C" fn (this_arg: *const c_void, txs: crate::c_types::derived::CVec_C2Tuple_TransactionTransactionTypeZZ),
+	/// Called, if set, after this BroadcasterInterface has been cloned into a duplicate object.
+	/// The new BroadcasterInterface is provided, and should be mutated as needed to perform a
+	/// deep copy of the object pointed to by this_arg or avoid any double-freeing.
+	pub cloned: Option<extern "C" fn (new_BroadcasterInterface: &mut BroadcasterInterface)>,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -914,7 +918,25 @@ pub(crate) fn BroadcasterInterface_clone_fields(orig: &BroadcasterInterface) -> 
 	BroadcasterInterface {
 		this_arg: orig.this_arg,
 		broadcast_transactions: Clone::clone(&orig.broadcast_transactions),
+		cloned: Clone::clone(&orig.cloned),
 		free: Clone::clone(&orig.free),
+	}
+}
+#[no_mangle]
+/// Creates a copy of a BroadcasterInterface
+pub extern "C" fn BroadcasterInterface_clone(orig: &BroadcasterInterface) -> BroadcasterInterface {
+	let mut res = BroadcasterInterface_clone_fields(orig);
+	if let Some(f) = orig.cloned { (f)(&mut res) };
+	res
+}
+impl Clone for BroadcasterInterface {
+	fn clone(&self) -> Self {
+		BroadcasterInterface_clone(self)
+	}
+}
+impl Clone for BroadcasterInterfaceRef {
+	fn clone(&self) -> Self {
+		Self(BroadcasterInterface_clone(&self.0))
 	}
 }
 

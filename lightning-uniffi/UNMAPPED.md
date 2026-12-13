@@ -1,6 +1,6 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (41 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (47 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
@@ -56,7 +56,7 @@ under those objects' names (the struct's name followed by those of the type argu
 - `OneHopBlindedPathCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `PrivateHopCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `PublicHopCandidate`: it borrows from another object through its field `info: DirectedChannelInfo<'a>`, which is neither a plain reference nor a lock guard
-- `ScorerAccountingForInFlightHtlcs`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover
+- `ScorerAccountingForInFlightHtlcs`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `find_route`: its generic parameters `L: Logger, GL: Logger, S: ScoreLookUp` cannot be resolved
 
 ## `lightning::routing::scoring`
@@ -66,8 +66,8 @@ under those objects' names (the struct's name followed by those of the type argu
 - `CombinedScorer::scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
 - `LockableScore`: it is generic, or another type of the same name is already mapped
 - `MultiThreadedLockableScore`: its generic parameters cannot all be resolved to mapped types
-- `MultiThreadedScoreLockRead`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover
-- `MultiThreadedScoreLockWrite`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover
+- `MultiThreadedScoreLockRead`: it borrows from another object, and has no `&self` methods for a view of it to offer
+- `MultiThreadedScoreLockWrite`: it borrows from another object, and has no `&self` methods for a view of it to offer
 - `Score`: its method `channel_penalty_msat` cannot be mapped: `fn channel_penalty_msat (&self, candidate: &CandidateRouteHop, usage: ChannelUsage, score_params: &ProbabilisticScoringFeeParameters) -> u64`
 - `ScoreLookUp`: its method `channel_penalty_msat` cannot be mapped: `fn channel_penalty_msat (&self, candidate: &CandidateRouteHop, usage: ChannelUsage, score_params: &ProbabilisticScoringFeeParameters) -> u64`
 - `WriteableScore`: it is generic, or another type of the same name is already mapped
@@ -92,3 +92,21 @@ under those objects' names (the struct's name followed by those of the type argu
 - `Bolt11ParseError::ParseAmountError`: cannot be constructed: field `ParseIntError` has no (two-way) mapping
 - `RawBolt11Invoice.hrp`: field type `RawHrp` has no mapping
 - `RawDataPart.tagged_fields`: field type `Vec<RawTaggedField>` has no mapping
+
+## `lightning_liquidity`
+
+- `LiquidityManager`: its generic parameters cannot all be resolved to mapped types
+- `LiquidityManagerSync::lsps0_service_handler`: return type `Option<&LSPS0ServiceHandler>` has no mapping
+- `LiquidityManagerSync::new`: is only implemented for `LiquidityManagerSync<ES, NS, CM, KS, DefaultTimeProvider, T>`, which is not the instantiation the object is mapped at
+
+## `lightning_liquidity::lsps0::ser`
+
+- `LSPSDateTime.0`: field type `chrono::DateTime<chrono::Utc>` has no mapping
+
+## `lightning_liquidity::lsps1::service`
+
+- `LSPS1ServiceHandler`: its generic parameters cannot all be resolved to mapped types
+
+## `lightning_liquidity::lsps2::service`
+
+- `LSPS2ServiceHandler`: its generic parameters cannot all be resolved to mapped types

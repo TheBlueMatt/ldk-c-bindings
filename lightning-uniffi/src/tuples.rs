@@ -401,6 +401,15 @@ pub struct TupleServeStaticInvoiceResponseInstruction {
 	pub b: std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>,
 }
 
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleStringString {
+	/// The tuple's first element
+	pub a: String,
+	/// The tuple's second element
+	pub b: String,
+}
+
 /// A mapping of a native 3-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
 pub struct TupleStringStringString {

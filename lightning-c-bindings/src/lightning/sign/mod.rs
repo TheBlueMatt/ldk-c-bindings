@@ -1774,6 +1774,10 @@ pub struct EntropySource {
 	/// Gets a unique, cryptographically-secure, random 32-byte value. This method must return a
 	/// different value each time it is called.
 	pub get_secure_random_bytes: extern "C" fn (this_arg: *const c_void) -> crate::c_types::ThirtyTwoBytes,
+	/// Called, if set, after this EntropySource has been cloned into a duplicate object.
+	/// The new EntropySource is provided, and should be mutated as needed to perform a
+	/// deep copy of the object pointed to by this_arg or avoid any double-freeing.
+	pub cloned: Option<extern "C" fn (new_EntropySource: &mut EntropySource)>,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -1785,7 +1789,25 @@ pub(crate) fn EntropySource_clone_fields(orig: &EntropySource) -> EntropySource 
 	EntropySource {
 		this_arg: orig.this_arg,
 		get_secure_random_bytes: Clone::clone(&orig.get_secure_random_bytes),
+		cloned: Clone::clone(&orig.cloned),
 		free: Clone::clone(&orig.free),
+	}
+}
+#[no_mangle]
+/// Creates a copy of a EntropySource
+pub extern "C" fn EntropySource_clone(orig: &EntropySource) -> EntropySource {
+	let mut res = EntropySource_clone_fields(orig);
+	if let Some(f) = orig.cloned { (f)(&mut res) };
+	res
+}
+impl Clone for EntropySource {
+	fn clone(&self) -> Self {
+		EntropySource_clone(self)
+	}
+}
+impl Clone for EntropySourceRef {
+	fn clone(&self) -> Self {
+		Self(EntropySource_clone(&self.0))
 	}
 }
 
@@ -1931,6 +1953,10 @@ pub struct NodeSigner {
 	/// signature, including if the prefixed message would itself be the serialization of a signed
 	/// gossip message, as its signature could otherwise be replayed as a gossip message signature.
 	pub sign_message: extern "C" fn (this_arg: *const c_void, msg: crate::c_types::u8slice) -> crate::c_types::derived::CResult_StrNoneZ,
+	/// Called, if set, after this NodeSigner has been cloned into a duplicate object.
+	/// The new NodeSigner is provided, and should be mutated as needed to perform a
+	/// deep copy of the object pointed to by this_arg or avoid any double-freeing.
+	pub cloned: Option<extern "C" fn (new_NodeSigner: &mut NodeSigner)>,
 	/// Frees any resources associated with this object given its this_arg pointer.
 	/// Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
 	pub free: Option<extern "C" fn(this_arg: *mut c_void)>,
@@ -1950,7 +1976,25 @@ pub(crate) fn NodeSigner_clone_fields(orig: &NodeSigner) -> NodeSigner {
 		sign_bolt12_invoice: Clone::clone(&orig.sign_bolt12_invoice),
 		sign_gossip_message: Clone::clone(&orig.sign_gossip_message),
 		sign_message: Clone::clone(&orig.sign_message),
+		cloned: Clone::clone(&orig.cloned),
 		free: Clone::clone(&orig.free),
+	}
+}
+#[no_mangle]
+/// Creates a copy of a NodeSigner
+pub extern "C" fn NodeSigner_clone(orig: &NodeSigner) -> NodeSigner {
+	let mut res = NodeSigner_clone_fields(orig);
+	if let Some(f) = orig.cloned { (f)(&mut res) };
+	res
+}
+impl Clone for NodeSigner {
+	fn clone(&self) -> Self {
+		NodeSigner_clone(self)
+	}
+}
+impl Clone for NodeSignerRef {
+	fn clone(&self) -> Self {
+		Self(NodeSigner_clone(&self.0))
 	}
 }
 
@@ -2567,6 +2611,7 @@ pub extern "C" fn InMemorySigner_as_EntropySource(this_arg: &InMemorySigner) -> 
 		this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
 		free: None,
 		get_secure_random_bytes: InMemorySigner_EntropySource_get_secure_random_bytes,
+		cloned: Some(EntropySource_InMemorySigner_cloned),
 	}
 }
 
@@ -2574,6 +2619,10 @@ pub extern "C" fn InMemorySigner_as_EntropySource(this_arg: &InMemorySigner) -> 
 extern "C" fn InMemorySigner_EntropySource_get_secure_random_bytes(this_arg: *const c_void) -> crate::c_types::ThirtyTwoBytes {
 	let mut ret = <nativeInMemorySigner as lightning::sign::EntropySource>::get_secure_random_bytes(unsafe { &mut *(this_arg as *mut nativeInMemorySigner) }, );
 	crate::c_types::ThirtyTwoBytes { data: ret }
+}
+extern "C" fn EntropySource_InMemorySigner_cloned(new_obj: &mut crate::lightning::sign::EntropySource) {
+	new_obj.this_arg = InMemorySigner_clone_void(new_obj.this_arg);
+	new_obj.free = Some(InMemorySigner_free_void);
 }
 
 impl From<nativeInMemorySigner> for crate::lightning::sign::ChannelSigner {
@@ -2926,6 +2975,7 @@ pub extern "C" fn KeysManager_as_EntropySource(this_arg: &KeysManager) -> crate:
 		this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
 		free: None,
 		get_secure_random_bytes: KeysManager_EntropySource_get_secure_random_bytes,
+		cloned: None,
 	}
 }
 
@@ -2961,6 +3011,7 @@ pub extern "C" fn KeysManager_as_NodeSigner(this_arg: &KeysManager) -> crate::li
 		sign_bolt12_invoice: KeysManager_NodeSigner_sign_bolt12_invoice,
 		sign_gossip_message: KeysManager_NodeSigner_sign_gossip_message,
 		sign_message: KeysManager_NodeSigner_sign_message,
+		cloned: None,
 	}
 }
 
@@ -3187,6 +3238,7 @@ pub extern "C" fn PhantomKeysManager_as_EntropySource(this_arg: &PhantomKeysMana
 		this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
 		free: None,
 		get_secure_random_bytes: PhantomKeysManager_EntropySource_get_secure_random_bytes,
+		cloned: None,
 	}
 }
 
@@ -3222,6 +3274,7 @@ pub extern "C" fn PhantomKeysManager_as_NodeSigner(this_arg: &PhantomKeysManager
 		sign_bolt12_invoice: PhantomKeysManager_NodeSigner_sign_bolt12_invoice,
 		sign_gossip_message: PhantomKeysManager_NodeSigner_sign_gossip_message,
 		sign_message: PhantomKeysManager_NodeSigner_sign_message,
+		cloned: None,
 	}
 }
 
@@ -3485,6 +3538,7 @@ pub extern "C" fn RandomBytes_as_EntropySource(this_arg: &RandomBytes) -> crate:
 		this_arg: unsafe { ObjOps::untweak_ptr((*this_arg).inner) as *mut c_void },
 		free: None,
 		get_secure_random_bytes: RandomBytes_EntropySource_get_secure_random_bytes,
+		cloned: None,
 	}
 }
 

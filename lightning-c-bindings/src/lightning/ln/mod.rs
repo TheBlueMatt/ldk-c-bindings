@@ -169,6 +169,12 @@ use crate::c_types::*;
 use alloc::{vec::Vec, boxed::Box};
 
 }
+/// Maximum Lightning message data length according to
+/// [BOLT-8](https://github.com/lightning/bolts/blob/v1.0/08-transport.md#lightning-message-specification)
+/// and [BOLT-1](https://github.com/lightning/bolts/blob/master/01-messaging.md#lightning-message-format):
+
+#[no_mangle]
+pub static LN_MAX_MSG_LEN: usize = lightning::ln::LN_MAX_MSG_LEN;
 mod channel {
 
 use alloc::str::FromStr;

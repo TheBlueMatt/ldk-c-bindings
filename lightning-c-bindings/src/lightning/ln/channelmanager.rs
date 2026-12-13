@@ -2392,6 +2392,11 @@ impl ChannelManager {
 		Self { inner: self.inner, is_owned: false }
 	}
 }
+// References to this object are passed for parameters which the mapped code requires to be
+// Clone. As the underlying object is not, clones are further non-owning references to it.
+impl Clone for ChannelManager {
+	fn clone(&self) -> Self { self.as_ref_to() }
+}
 
 use lightning::ln::channelmanager::ChainParameters as nativeChainParametersImport;
 pub(crate) type nativeChainParameters = nativeChainParametersImport;
