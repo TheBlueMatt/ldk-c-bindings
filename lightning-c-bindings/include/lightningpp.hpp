@@ -565,12 +565,11 @@ class CResult_ErrorMessageDecodeErrorZ;
 class CResult_LocalHTLCFailureReasonDecodeErrorZ;
 class COption_APIErrorZ;
 class CVec_PeerDetailsZ;
-class CResult_SyncFundingBuilderFundingContributionErrorZ;
-class CResult_RevocationBasepointDecodeErrorZ;
 class CResult_u64ShortChannelIdErrorZ;
+class CResult_RevocationBasepointDecodeErrorZ;
+class CResult_QueryChannelRangeDecodeErrorZ;
 class CResult_NoneBolt11PaymentErrorZ;
 class CResult_ChannelReadyDecodeErrorZ;
-class CResult_QueryChannelRangeDecodeErrorZ;
 class CResult_UpdateFeeDecodeErrorZ;
 class CResult_RefundMaybeWithDerivedMetadataBuilderBolt12SemanticErrorZ;
 class CResult_boolLightningErrorZ;
@@ -650,7 +649,6 @@ class CResult_OfferNoneZ;
 class CResult_BlockLocatorDecodeErrorZ;
 class CResult_StartBatchDecodeErrorZ;
 class C3Tuple_ChannelAnnouncementChannelUpdateChannelUpdateZ;
-class CResult_FundingBuilderFundingContributionErrorZ;
 class CResult_RouteParametersDecodeErrorZ;
 class COption_LiquidityEventZ;
 class CVec_C2Tuple_u32CVec_u8ZZZ;
@@ -1039,6 +1037,7 @@ class COption_LiquidityManagerSyncZ;
 class CResult_HostnameDecodeErrorZ;
 class CResult_FundingContributionFundingContributionErrorZ;
 class CResult_C2Tuple_CVec_u8Zu64ZNoneZ;
+class CResult_NoneFundingContributionErrorZ;
 class CVec_RouteHintZ;
 class COption_u16Z;
 class COption_PaymentFailureReasonZ;
@@ -1102,8 +1101,8 @@ class CResult_StaticInvoiceDecodeErrorZ;
 class CResult_SpliceLockedDecodeErrorZ;
 class CResult_RouteDecodeErrorZ;
 class CResult_FundingLockedDecodeErrorZ;
-class COption_NoneZ;
 class CResult_TxAddOutputDecodeErrorZ;
+class COption_NoneZ;
 class COption_CVec_u8ZZ;
 class CResult_C2Tuple_DNSSECQueryDNSResolverContextZNoneZ;
 
@@ -11115,20 +11114,20 @@ public:
 	const LDKCVec_PeerDetailsZ* operator &() const { return &self; }
 	const LDKCVec_PeerDetailsZ* operator ->() const { return &self; }
 };
-class CResult_SyncFundingBuilderFundingContributionErrorZ {
+class CResult_u64ShortChannelIdErrorZ {
 private:
-	LDKCResult_SyncFundingBuilderFundingContributionErrorZ self;
+	LDKCResult_u64ShortChannelIdErrorZ self;
 public:
-	CResult_SyncFundingBuilderFundingContributionErrorZ(const CResult_SyncFundingBuilderFundingContributionErrorZ&) = delete;
-	CResult_SyncFundingBuilderFundingContributionErrorZ(CResult_SyncFundingBuilderFundingContributionErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_SyncFundingBuilderFundingContributionErrorZ)); }
-	CResult_SyncFundingBuilderFundingContributionErrorZ(LDKCResult_SyncFundingBuilderFundingContributionErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_SyncFundingBuilderFundingContributionErrorZ)); }
-	operator LDKCResult_SyncFundingBuilderFundingContributionErrorZ() && { LDKCResult_SyncFundingBuilderFundingContributionErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_SyncFundingBuilderFundingContributionErrorZ)); return res; }
-	~CResult_SyncFundingBuilderFundingContributionErrorZ() { CResult_SyncFundingBuilderFundingContributionErrorZ_free(self); }
-	CResult_SyncFundingBuilderFundingContributionErrorZ& operator=(CResult_SyncFundingBuilderFundingContributionErrorZ&& o) { CResult_SyncFundingBuilderFundingContributionErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_SyncFundingBuilderFundingContributionErrorZ)); return *this; }
-	LDKCResult_SyncFundingBuilderFundingContributionErrorZ* operator &() { return &self; }
-	LDKCResult_SyncFundingBuilderFundingContributionErrorZ* operator ->() { return &self; }
-	const LDKCResult_SyncFundingBuilderFundingContributionErrorZ* operator &() const { return &self; }
-	const LDKCResult_SyncFundingBuilderFundingContributionErrorZ* operator ->() const { return &self; }
+	CResult_u64ShortChannelIdErrorZ(const CResult_u64ShortChannelIdErrorZ&) = delete;
+	CResult_u64ShortChannelIdErrorZ(CResult_u64ShortChannelIdErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_u64ShortChannelIdErrorZ)); }
+	CResult_u64ShortChannelIdErrorZ(LDKCResult_u64ShortChannelIdErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_u64ShortChannelIdErrorZ)); }
+	operator LDKCResult_u64ShortChannelIdErrorZ() && { LDKCResult_u64ShortChannelIdErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_u64ShortChannelIdErrorZ)); return res; }
+	~CResult_u64ShortChannelIdErrorZ() { CResult_u64ShortChannelIdErrorZ_free(self); }
+	CResult_u64ShortChannelIdErrorZ& operator=(CResult_u64ShortChannelIdErrorZ&& o) { CResult_u64ShortChannelIdErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_u64ShortChannelIdErrorZ)); return *this; }
+	LDKCResult_u64ShortChannelIdErrorZ* operator &() { return &self; }
+	LDKCResult_u64ShortChannelIdErrorZ* operator ->() { return &self; }
+	const LDKCResult_u64ShortChannelIdErrorZ* operator &() const { return &self; }
+	const LDKCResult_u64ShortChannelIdErrorZ* operator ->() const { return &self; }
 };
 class CResult_RevocationBasepointDecodeErrorZ {
 private:
@@ -11145,20 +11144,20 @@ public:
 	const LDKCResult_RevocationBasepointDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_RevocationBasepointDecodeErrorZ* operator ->() const { return &self; }
 };
-class CResult_u64ShortChannelIdErrorZ {
+class CResult_QueryChannelRangeDecodeErrorZ {
 private:
-	LDKCResult_u64ShortChannelIdErrorZ self;
+	LDKCResult_QueryChannelRangeDecodeErrorZ self;
 public:
-	CResult_u64ShortChannelIdErrorZ(const CResult_u64ShortChannelIdErrorZ&) = delete;
-	CResult_u64ShortChannelIdErrorZ(CResult_u64ShortChannelIdErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_u64ShortChannelIdErrorZ)); }
-	CResult_u64ShortChannelIdErrorZ(LDKCResult_u64ShortChannelIdErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_u64ShortChannelIdErrorZ)); }
-	operator LDKCResult_u64ShortChannelIdErrorZ() && { LDKCResult_u64ShortChannelIdErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_u64ShortChannelIdErrorZ)); return res; }
-	~CResult_u64ShortChannelIdErrorZ() { CResult_u64ShortChannelIdErrorZ_free(self); }
-	CResult_u64ShortChannelIdErrorZ& operator=(CResult_u64ShortChannelIdErrorZ&& o) { CResult_u64ShortChannelIdErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_u64ShortChannelIdErrorZ)); return *this; }
-	LDKCResult_u64ShortChannelIdErrorZ* operator &() { return &self; }
-	LDKCResult_u64ShortChannelIdErrorZ* operator ->() { return &self; }
-	const LDKCResult_u64ShortChannelIdErrorZ* operator &() const { return &self; }
-	const LDKCResult_u64ShortChannelIdErrorZ* operator ->() const { return &self; }
+	CResult_QueryChannelRangeDecodeErrorZ(const CResult_QueryChannelRangeDecodeErrorZ&) = delete;
+	CResult_QueryChannelRangeDecodeErrorZ(CResult_QueryChannelRangeDecodeErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_QueryChannelRangeDecodeErrorZ)); }
+	CResult_QueryChannelRangeDecodeErrorZ(LDKCResult_QueryChannelRangeDecodeErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_QueryChannelRangeDecodeErrorZ)); }
+	operator LDKCResult_QueryChannelRangeDecodeErrorZ() && { LDKCResult_QueryChannelRangeDecodeErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_QueryChannelRangeDecodeErrorZ)); return res; }
+	~CResult_QueryChannelRangeDecodeErrorZ() { CResult_QueryChannelRangeDecodeErrorZ_free(self); }
+	CResult_QueryChannelRangeDecodeErrorZ& operator=(CResult_QueryChannelRangeDecodeErrorZ&& o) { CResult_QueryChannelRangeDecodeErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_QueryChannelRangeDecodeErrorZ)); return *this; }
+	LDKCResult_QueryChannelRangeDecodeErrorZ* operator &() { return &self; }
+	LDKCResult_QueryChannelRangeDecodeErrorZ* operator ->() { return &self; }
+	const LDKCResult_QueryChannelRangeDecodeErrorZ* operator &() const { return &self; }
+	const LDKCResult_QueryChannelRangeDecodeErrorZ* operator ->() const { return &self; }
 };
 class CResult_NoneBolt11PaymentErrorZ {
 private:
@@ -11189,21 +11188,6 @@ public:
 	LDKCResult_ChannelReadyDecodeErrorZ* operator ->() { return &self; }
 	const LDKCResult_ChannelReadyDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_ChannelReadyDecodeErrorZ* operator ->() const { return &self; }
-};
-class CResult_QueryChannelRangeDecodeErrorZ {
-private:
-	LDKCResult_QueryChannelRangeDecodeErrorZ self;
-public:
-	CResult_QueryChannelRangeDecodeErrorZ(const CResult_QueryChannelRangeDecodeErrorZ&) = delete;
-	CResult_QueryChannelRangeDecodeErrorZ(CResult_QueryChannelRangeDecodeErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_QueryChannelRangeDecodeErrorZ)); }
-	CResult_QueryChannelRangeDecodeErrorZ(LDKCResult_QueryChannelRangeDecodeErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_QueryChannelRangeDecodeErrorZ)); }
-	operator LDKCResult_QueryChannelRangeDecodeErrorZ() && { LDKCResult_QueryChannelRangeDecodeErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_QueryChannelRangeDecodeErrorZ)); return res; }
-	~CResult_QueryChannelRangeDecodeErrorZ() { CResult_QueryChannelRangeDecodeErrorZ_free(self); }
-	CResult_QueryChannelRangeDecodeErrorZ& operator=(CResult_QueryChannelRangeDecodeErrorZ&& o) { CResult_QueryChannelRangeDecodeErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_QueryChannelRangeDecodeErrorZ)); return *this; }
-	LDKCResult_QueryChannelRangeDecodeErrorZ* operator &() { return &self; }
-	LDKCResult_QueryChannelRangeDecodeErrorZ* operator ->() { return &self; }
-	const LDKCResult_QueryChannelRangeDecodeErrorZ* operator &() const { return &self; }
-	const LDKCResult_QueryChannelRangeDecodeErrorZ* operator ->() const { return &self; }
 };
 class CResult_UpdateFeeDecodeErrorZ {
 private:
@@ -12389,21 +12373,6 @@ public:
 	LDKC3Tuple_ChannelAnnouncementChannelUpdateChannelUpdateZ* operator ->() { return &self; }
 	const LDKC3Tuple_ChannelAnnouncementChannelUpdateChannelUpdateZ* operator &() const { return &self; }
 	const LDKC3Tuple_ChannelAnnouncementChannelUpdateChannelUpdateZ* operator ->() const { return &self; }
-};
-class CResult_FundingBuilderFundingContributionErrorZ {
-private:
-	LDKCResult_FundingBuilderFundingContributionErrorZ self;
-public:
-	CResult_FundingBuilderFundingContributionErrorZ(const CResult_FundingBuilderFundingContributionErrorZ&) = delete;
-	CResult_FundingBuilderFundingContributionErrorZ(CResult_FundingBuilderFundingContributionErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_FundingBuilderFundingContributionErrorZ)); }
-	CResult_FundingBuilderFundingContributionErrorZ(LDKCResult_FundingBuilderFundingContributionErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_FundingBuilderFundingContributionErrorZ)); }
-	operator LDKCResult_FundingBuilderFundingContributionErrorZ() && { LDKCResult_FundingBuilderFundingContributionErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_FundingBuilderFundingContributionErrorZ)); return res; }
-	~CResult_FundingBuilderFundingContributionErrorZ() { CResult_FundingBuilderFundingContributionErrorZ_free(self); }
-	CResult_FundingBuilderFundingContributionErrorZ& operator=(CResult_FundingBuilderFundingContributionErrorZ&& o) { CResult_FundingBuilderFundingContributionErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_FundingBuilderFundingContributionErrorZ)); return *this; }
-	LDKCResult_FundingBuilderFundingContributionErrorZ* operator &() { return &self; }
-	LDKCResult_FundingBuilderFundingContributionErrorZ* operator ->() { return &self; }
-	const LDKCResult_FundingBuilderFundingContributionErrorZ* operator &() const { return &self; }
-	const LDKCResult_FundingBuilderFundingContributionErrorZ* operator ->() const { return &self; }
 };
 class CResult_RouteParametersDecodeErrorZ {
 private:
@@ -18225,6 +18194,21 @@ public:
 	const LDKCResult_C2Tuple_CVec_u8Zu64ZNoneZ* operator &() const { return &self; }
 	const LDKCResult_C2Tuple_CVec_u8Zu64ZNoneZ* operator ->() const { return &self; }
 };
+class CResult_NoneFundingContributionErrorZ {
+private:
+	LDKCResult_NoneFundingContributionErrorZ self;
+public:
+	CResult_NoneFundingContributionErrorZ(const CResult_NoneFundingContributionErrorZ&) = delete;
+	CResult_NoneFundingContributionErrorZ(CResult_NoneFundingContributionErrorZ&& o) : self(o.self) { memset(&o, 0, sizeof(CResult_NoneFundingContributionErrorZ)); }
+	CResult_NoneFundingContributionErrorZ(LDKCResult_NoneFundingContributionErrorZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCResult_NoneFundingContributionErrorZ)); }
+	operator LDKCResult_NoneFundingContributionErrorZ() && { LDKCResult_NoneFundingContributionErrorZ res = self; memset(&self, 0, sizeof(LDKCResult_NoneFundingContributionErrorZ)); return res; }
+	~CResult_NoneFundingContributionErrorZ() { CResult_NoneFundingContributionErrorZ_free(self); }
+	CResult_NoneFundingContributionErrorZ& operator=(CResult_NoneFundingContributionErrorZ&& o) { CResult_NoneFundingContributionErrorZ_free(self); self = o.self; memset(&o, 0, sizeof(CResult_NoneFundingContributionErrorZ)); return *this; }
+	LDKCResult_NoneFundingContributionErrorZ* operator &() { return &self; }
+	LDKCResult_NoneFundingContributionErrorZ* operator ->() { return &self; }
+	const LDKCResult_NoneFundingContributionErrorZ* operator &() const { return &self; }
+	const LDKCResult_NoneFundingContributionErrorZ* operator ->() const { return &self; }
+};
 class CVec_RouteHintZ {
 private:
 	LDKCVec_RouteHintZ self;
@@ -19170,21 +19154,6 @@ public:
 	const LDKCResult_FundingLockedDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_FundingLockedDecodeErrorZ* operator ->() const { return &self; }
 };
-class COption_NoneZ {
-private:
-	LDKCOption_NoneZ self;
-public:
-	COption_NoneZ(const COption_NoneZ&) = delete;
-	COption_NoneZ(COption_NoneZ&& o) : self(o.self) { memset(&o, 0, sizeof(COption_NoneZ)); }
-	COption_NoneZ(LDKCOption_NoneZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCOption_NoneZ)); }
-	operator LDKCOption_NoneZ() && { LDKCOption_NoneZ res = self; memset(&self, 0, sizeof(LDKCOption_NoneZ)); return res; }
-	~COption_NoneZ() { COption_NoneZ_free(self); }
-	COption_NoneZ& operator=(COption_NoneZ&& o) { COption_NoneZ_free(self); self = o.self; memset(&o, 0, sizeof(COption_NoneZ)); return *this; }
-	LDKCOption_NoneZ* operator &() { return &self; }
-	LDKCOption_NoneZ* operator ->() { return &self; }
-	const LDKCOption_NoneZ* operator &() const { return &self; }
-	const LDKCOption_NoneZ* operator ->() const { return &self; }
-};
 class CResult_TxAddOutputDecodeErrorZ {
 private:
 	LDKCResult_TxAddOutputDecodeErrorZ self;
@@ -19199,6 +19168,21 @@ public:
 	LDKCResult_TxAddOutputDecodeErrorZ* operator ->() { return &self; }
 	const LDKCResult_TxAddOutputDecodeErrorZ* operator &() const { return &self; }
 	const LDKCResult_TxAddOutputDecodeErrorZ* operator ->() const { return &self; }
+};
+class COption_NoneZ {
+private:
+	LDKCOption_NoneZ self;
+public:
+	COption_NoneZ(const COption_NoneZ&) = delete;
+	COption_NoneZ(COption_NoneZ&& o) : self(o.self) { memset(&o, 0, sizeof(COption_NoneZ)); }
+	COption_NoneZ(LDKCOption_NoneZ&& m_self) : self(m_self) { memset(&m_self, 0, sizeof(LDKCOption_NoneZ)); }
+	operator LDKCOption_NoneZ() && { LDKCOption_NoneZ res = self; memset(&self, 0, sizeof(LDKCOption_NoneZ)); return res; }
+	~COption_NoneZ() { COption_NoneZ_free(self); }
+	COption_NoneZ& operator=(COption_NoneZ&& o) { COption_NoneZ_free(self); self = o.self; memset(&o, 0, sizeof(COption_NoneZ)); return *this; }
+	LDKCOption_NoneZ* operator &() { return &self; }
+	LDKCOption_NoneZ* operator ->() { return &self; }
+	const LDKCOption_NoneZ* operator &() const { return &self; }
+	const LDKCOption_NoneZ* operator ->() const { return &self; }
 };
 class COption_CVec_u8ZZ {
 private:

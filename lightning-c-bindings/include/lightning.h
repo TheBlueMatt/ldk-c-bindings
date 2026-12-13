@@ -24718,291 +24718,37 @@ typedef struct LDKCResult_FundingContributionDecodeErrorZ {
    bool result_ok;
 } LDKCResult_FundingContributionDecodeErrorZ;
 
-
-
 /**
- * A builder for composing or amending a [`FundingContribution`].
- *
- * The builder tracks either a requested amount to add to the channel or a fixed set of manually
- * selected inputs, together with any explicit withdrawal outputs. Building without an attached
- * wallet only succeeds when the request can be satisfied by reusing or amending a prior
- * contribution, by using only manually selected inputs, or by constructing a splice-out that
- * pays fees from the channel balance.
- *
- * Attach a wallet via [`FundingBuilder::with_coin_selection_source`] or
- * [`FundingBuilder::with_coin_selection_source_sync`] when the request may need new wallet
- * inputs. Manually selected inputs are not supplemented with coin selection.
+ * The contents of CResult_NoneFundingContributionErrorZ
  */
-typedef struct MUST_USE_STRUCT LDKFundingBuilder {
+typedef union LDKCResult_NoneFundingContributionErrorZPtr {
    /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    * Note that this value is always NULL, as there are no contents in the OK variant
     */
-   LDKnativeFundingBuilder *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKFundingBuilder;
-
-/**
- * The contents of CResult_FundingBuilderFundingContributionErrorZ
- */
-typedef union LDKCResult_FundingBuilderFundingContributionErrorZPtr {
-   /**
-    * A pointer to the contents in the success state.
-    * Reading from this pointer when `result_ok` is not set is undefined.
-    */
-   struct LDKFundingBuilder *result;
+   void *result;
    /**
     * A pointer to the contents in the error state.
     * Reading from this pointer when `result_ok` is set is undefined.
     */
    struct LDKFundingContributionError *err;
-} LDKCResult_FundingBuilderFundingContributionErrorZPtr;
+} LDKCResult_NoneFundingContributionErrorZPtr;
 
 /**
- * A CResult_FundingBuilderFundingContributionErrorZ represents the result of a fallible operation,
- * containing a crate::lightning::ln::funding::FundingBuilder on success and a crate::lightning::ln::funding::FundingContributionError on failure.
+ * A CResult_NoneFundingContributionErrorZ represents the result of a fallible operation,
+ * containing a () on success and a crate::lightning::ln::funding::FundingContributionError on failure.
  * `result_ok` indicates the overall state, and the contents are provided via `contents`.
  */
-typedef struct LDKCResult_FundingBuilderFundingContributionErrorZ {
+typedef struct LDKCResult_NoneFundingContributionErrorZ {
    /**
-    * The contents of this CResult_FundingBuilderFundingContributionErrorZ, accessible via either
+    * The contents of this CResult_NoneFundingContributionErrorZ, accessible via either
     * `err` or `result` depending on the state of `result_ok`.
     */
-   union LDKCResult_FundingBuilderFundingContributionErrorZPtr contents;
+   union LDKCResult_NoneFundingContributionErrorZPtr contents;
    /**
-    * Whether this CResult_FundingBuilderFundingContributionErrorZ represents a success state.
+    * Whether this CResult_NoneFundingContributionErrorZ represents a success state.
     */
    bool result_ok;
-} LDKCResult_FundingBuilderFundingContributionErrorZ;
-
-
-
-/**
- * The result of a successful coin selection attempt for a transaction requiring additional UTXOs
- * to cover its fees.
- */
-typedef struct MUST_USE_STRUCT LDKCoinSelection {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeCoinSelection *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKCoinSelection;
-
-/**
- * The contents of CResult_CoinSelectionNoneZ
- */
-typedef union LDKCResult_CoinSelectionNoneZPtr {
-   /**
-    * A pointer to the contents in the success state.
-    * Reading from this pointer when `result_ok` is not set is undefined.
-    */
-   struct LDKCoinSelection *result;
-   /**
-    * Note that this value is always NULL, as there are no contents in the Err variant
-    */
-   void *err;
-} LDKCResult_CoinSelectionNoneZPtr;
-
-/**
- * A CResult_CoinSelectionNoneZ represents the result of a fallible operation,
- * containing a crate::lightning::util::wallet_utils::CoinSelection on success and a () on failure.
- * `result_ok` indicates the overall state, and the contents are provided via `contents`.
- */
-typedef struct LDKCResult_CoinSelectionNoneZ {
-   /**
-    * The contents of this CResult_CoinSelectionNoneZ, accessible via either
-    * `err` or `result` depending on the state of `result_ok`.
-    */
-   union LDKCResult_CoinSelectionNoneZPtr contents;
-   /**
-    * Whether this CResult_CoinSelectionNoneZ represents a success state.
-    */
-   bool result_ok;
-} LDKCResult_CoinSelectionNoneZ;
-
-
-
-/**
- * An input that must be included in a transaction when performing coin selection through
- * [`CoinSelectionSource::select_confirmed_utxos`]. It is guaranteed to be a SegWit input, so it
- * must have an empty [`TxIn::script_sig`] when spent.
- *
- * [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
- */
-typedef struct MUST_USE_STRUCT LDKInput {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeInput *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKInput;
-
-/**
- * A dynamically-allocated array of crate::lightning::util::wallet_utils::Inputs of arbitrary size.
- * This corresponds to std::vector in C++
- */
-typedef struct LDKCVec_InputZ {
-   /**
-    * The elements in the array.
-    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
-    */
-   struct LDKInput *data;
-   /**
-    * The number of elements pointed to by `data`.
-    */
-   uintptr_t datalen;
-} LDKCVec_InputZ;
-
-/**
- * An abstraction over a bitcoin wallet that can perform coin selection over a set of UTXOs and can
- * sign for them. The coin selection method aims to mimic Bitcoin Core's `fundrawtransaction` RPC,
- * which most wallets should be able to satisfy. Otherwise, consider implementing
- * [`WalletSourceSync`], which can provide a default implementation of this trait when used with
- * [`WalletSync`].
- *
- * For an asynchronous version of this trait, see [`CoinSelectionSource`].
- */
-typedef struct LDKCoinSelectionSourceSync {
-   /**
-    * An opaque pointer which is passed to your function implementations as an argument.
-    * This has no meaning in the LDK, and can be NULL or any other value.
-    */
-   void *this_arg;
-   /**
-    * Performs coin selection of a set of UTXOs, with at least 1 confirmation each, that are
-    * available to spend. Implementations are free to pick their coin selection algorithm of
-    * choice, as long as the following requirements are met:
-    *
-    * 1. `must_spend` contains a set of [`Input`]s that must be included in the transaction
-    *    throughout coin selection, but must not be returned as part of the result.
-    * 2. `must_pay_to` contains a set of [`TxOut`]s that must be included in the transaction
-    *    throughout coin selection. In some cases, like when funding an anchor transaction, this
-    *    set is empty. Implementations should ensure they handle this correctly on their end,
-    *    e.g., Bitcoin Core's `fundrawtransaction` RPC requires at least one output to be
-    *    provided, in which case a zero-value empty OP_RETURN output can be used instead.
-    * 3. Enough inputs must be selected/contributed for the resulting transaction (including the
-    *    inputs and outputs noted above) to meet `target_feerate_sat_per_1000_weight`.
-    * 4. The final transaction must have a weight smaller than `max_tx_weight`; if this
-    *    constraint can't be met, return an `Err`. In the case of counterparty-signed HTLC
-    *    transactions, we will remove a chunk of HTLCs and try your algorithm again. As for
-    *    anchor transactions, we will try your coin selection again with the same input-output
-    *    set when you call [`ChannelMonitor::rebroadcast_pending_claims`], as anchor transactions
-    *    cannot be downsized.
-    *
-    * Implementations must take note that [`Input::satisfaction_weight`] only tracks the weight of
-    * the input's `script_sig` and `witness`. Some wallets, like Bitcoin Core's, may require
-    * providing the full input weight. Failing to do so may lead to underestimating fee bumps and
-    * delaying block inclusion.
-    *
-    * The `claim_id` must map to the set of external UTXOs assigned to the claim, such that they
-    * can be re-used within new fee-bumped iterations of the original claiming transaction,
-    * ensuring that claims don't double spend each other. If a specific `claim_id` has never had a
-    * transaction associated with it, and all of the available UTXOs have already been assigned to
-    * other claims, implementations must be willing to double spend their UTXOs. The choice of
-    * which UTXOs to double spend is left to the implementation, but it must strive to keep the
-    * set of other claims being double spent to a minimum.
-    *
-    * [`ChannelMonitor::rebroadcast_pending_claims`]: crate::chain::channelmonitor::ChannelMonitor::rebroadcast_pending_claims
-    */
-   struct LDKCResult_CoinSelectionNoneZ (*select_confirmed_utxos)(const void *this_arg, struct LDKCOption_ThirtyTwoBytesZ claim_id, struct LDKCVec_InputZ must_spend, struct LDKCVec_TxOutZ must_pay_to, uint32_t target_feerate_sat_per_1000_weight, uint64_t max_tx_weight);
-   /**
-    * Signs and provides the full witness for all inputs within the transaction known to the
-    * trait (i.e., any provided via [`CoinSelectionSourceSync::select_confirmed_utxos`]).
-    *
-    * If your wallet does not support signing PSBTs you can call `psbt.extract_tx()` to get the
-    * unsigned transaction and then sign it with your wallet.
-    */
-   struct LDKCResult_TransactionNoneZ (*sign_psbt)(const void *this_arg, struct LDKCVec_u8Z psbt);
-   /**
-    * Called, if set, after this CoinSelectionSourceSync has been cloned into a duplicate object.
-    * The new CoinSelectionSourceSync is provided, and should be mutated as needed to perform a
-    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
-    */
-   void (*cloned)(struct LDKCoinSelectionSourceSync *NONNULL_PTR new_CoinSelectionSourceSync);
-   /**
-    * Frees any resources associated with this object given its this_arg pointer.
-    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
-    */
-   void (*free)(void *this_arg);
-} LDKCoinSelectionSourceSync;
-
-
-
-/**
- * A [`FundingBuilder`] with an attached synchronous [`CoinSelectionSourceSync`].
- *
- * Created by [`FundingBuilder::with_coin_selection_source_sync`]. The attached wallet is only
- * used if the request cannot be satisfied by reusing a prior contribution, by using only
- * manually selected inputs, or by building a pure splice-out directly.
- */
-typedef struct MUST_USE_STRUCT LDKSyncFundingBuilder {
-   /**
-    * A pointer to the opaque Rust object.
-    * Nearly everywhere, inner must be non-null, however in places where
-    * the Rust equivalent takes an Option, it may be set to null to indicate None.
-    */
-   LDKnativeSyncFundingBuilder *inner;
-   /**
-    * Indicates that this is the only struct which contains the same pointer.
-    * Rust functions which take ownership of an object provided via an argument require
-    * this to be true and invalidate the object pointed to by inner.
-    */
-   bool is_owned;
-} LDKSyncFundingBuilder;
-
-/**
- * The contents of CResult_SyncFundingBuilderFundingContributionErrorZ
- */
-typedef union LDKCResult_SyncFundingBuilderFundingContributionErrorZPtr {
-   /**
-    * A pointer to the contents in the success state.
-    * Reading from this pointer when `result_ok` is not set is undefined.
-    */
-   struct LDKSyncFundingBuilder *result;
-   /**
-    * A pointer to the contents in the error state.
-    * Reading from this pointer when `result_ok` is set is undefined.
-    */
-   struct LDKFundingContributionError *err;
-} LDKCResult_SyncFundingBuilderFundingContributionErrorZPtr;
-
-/**
- * A CResult_SyncFundingBuilderFundingContributionErrorZ represents the result of a fallible operation,
- * containing a crate::lightning::ln::funding::SyncFundingBuilder on success and a crate::lightning::ln::funding::FundingContributionError on failure.
- * `result_ok` indicates the overall state, and the contents are provided via `contents`.
- */
-typedef struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ {
-   /**
-    * The contents of this CResult_SyncFundingBuilderFundingContributionErrorZ, accessible via either
-    * `err` or `result` depending on the state of `result_ok`.
-    */
-   union LDKCResult_SyncFundingBuilderFundingContributionErrorZPtr contents;
-   /**
-    * Whether this CResult_SyncFundingBuilderFundingContributionErrorZ represents a success state.
-    */
-   bool result_ok;
-} LDKCResult_SyncFundingBuilderFundingContributionErrorZ;
+} LDKCResult_NoneFundingContributionErrorZ;
 
 
 
@@ -31760,6 +31506,99 @@ typedef struct LDKCResult_CVec_UtxoZNoneZ {
    bool result_ok;
 } LDKCResult_CVec_UtxoZNoneZ;
 
+
+
+/**
+ * An input that must be included in a transaction when performing coin selection through
+ * [`CoinSelectionSource::select_confirmed_utxos`]. It is guaranteed to be a SegWit input, so it
+ * must have an empty [`TxIn::script_sig`] when spent.
+ *
+ * [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+ */
+typedef struct MUST_USE_STRUCT LDKInput {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeInput *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKInput;
+
+/**
+ * A dynamically-allocated array of crate::lightning::util::wallet_utils::Inputs of arbitrary size.
+ * This corresponds to std::vector in C++
+ */
+typedef struct LDKCVec_InputZ {
+   /**
+    * The elements in the array.
+    * If datalen is non-0 this must be a valid, non-NULL pointer allocated by malloc().
+    */
+   struct LDKInput *data;
+   /**
+    * The number of elements pointed to by `data`.
+    */
+   uintptr_t datalen;
+} LDKCVec_InputZ;
+
+
+
+/**
+ * The result of a successful coin selection attempt for a transaction requiring additional UTXOs
+ * to cover its fees.
+ */
+typedef struct MUST_USE_STRUCT LDKCoinSelection {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeCoinSelection *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKCoinSelection;
+
+/**
+ * The contents of CResult_CoinSelectionNoneZ
+ */
+typedef union LDKCResult_CoinSelectionNoneZPtr {
+   /**
+    * A pointer to the contents in the success state.
+    * Reading from this pointer when `result_ok` is not set is undefined.
+    */
+   struct LDKCoinSelection *result;
+   /**
+    * Note that this value is always NULL, as there are no contents in the Err variant
+    */
+   void *err;
+} LDKCResult_CoinSelectionNoneZPtr;
+
+/**
+ * A CResult_CoinSelectionNoneZ represents the result of a fallible operation,
+ * containing a crate::lightning::util::wallet_utils::CoinSelection on success and a () on failure.
+ * `result_ok` indicates the overall state, and the contents are provided via `contents`.
+ */
+typedef struct LDKCResult_CoinSelectionNoneZ {
+   /**
+    * The contents of this CResult_CoinSelectionNoneZ, accessible via either
+    * `err` or `result` depending on the state of `result_ok`.
+    */
+   union LDKCResult_CoinSelectionNoneZPtr contents;
+   /**
+    * Whether this CResult_CoinSelectionNoneZ represents a success state.
+    */
+   bool result_ok;
+} LDKCResult_CoinSelectionNoneZ;
+
 /**
  * The contents of CResult_ShutdownScriptDecodeErrorZ
  */
@@ -35126,6 +34965,79 @@ typedef struct MUST_USE_STRUCT LDKWalletSync {
 } LDKWalletSync;
 
 /**
+ * An abstraction over a bitcoin wallet that can perform coin selection over a set of UTXOs and can
+ * sign for them. The coin selection method aims to mimic Bitcoin Core's `fundrawtransaction` RPC,
+ * which most wallets should be able to satisfy. Otherwise, consider implementing
+ * [`WalletSourceSync`], which can provide a default implementation of this trait when used with
+ * [`WalletSync`].
+ *
+ * For an asynchronous version of this trait, see [`CoinSelectionSource`].
+ */
+typedef struct LDKCoinSelectionSourceSync {
+   /**
+    * An opaque pointer which is passed to your function implementations as an argument.
+    * This has no meaning in the LDK, and can be NULL or any other value.
+    */
+   void *this_arg;
+   /**
+    * Performs coin selection of a set of UTXOs, with at least 1 confirmation each, that are
+    * available to spend. Implementations are free to pick their coin selection algorithm of
+    * choice, as long as the following requirements are met:
+    *
+    * 1. `must_spend` contains a set of [`Input`]s that must be included in the transaction
+    *    throughout coin selection, but must not be returned as part of the result.
+    * 2. `must_pay_to` contains a set of [`TxOut`]s that must be included in the transaction
+    *    throughout coin selection. In some cases, like when funding an anchor transaction, this
+    *    set is empty. Implementations should ensure they handle this correctly on their end,
+    *    e.g., Bitcoin Core's `fundrawtransaction` RPC requires at least one output to be
+    *    provided, in which case a zero-value empty OP_RETURN output can be used instead.
+    * 3. Enough inputs must be selected/contributed for the resulting transaction (including the
+    *    inputs and outputs noted above) to meet `target_feerate_sat_per_1000_weight`.
+    * 4. The final transaction must have a weight smaller than `max_tx_weight`; if this
+    *    constraint can't be met, return an `Err`. In the case of counterparty-signed HTLC
+    *    transactions, we will remove a chunk of HTLCs and try your algorithm again. As for
+    *    anchor transactions, we will try your coin selection again with the same input-output
+    *    set when you call [`ChannelMonitor::rebroadcast_pending_claims`], as anchor transactions
+    *    cannot be downsized.
+    *
+    * Implementations must take note that [`Input::satisfaction_weight`] only tracks the weight of
+    * the input's `script_sig` and `witness`. Some wallets, like Bitcoin Core's, may require
+    * providing the full input weight. Failing to do so may lead to underestimating fee bumps and
+    * delaying block inclusion.
+    *
+    * The `claim_id` must map to the set of external UTXOs assigned to the claim, such that they
+    * can be re-used within new fee-bumped iterations of the original claiming transaction,
+    * ensuring that claims don't double spend each other. If a specific `claim_id` has never had a
+    * transaction associated with it, and all of the available UTXOs have already been assigned to
+    * other claims, implementations must be willing to double spend their UTXOs. The choice of
+    * which UTXOs to double spend is left to the implementation, but it must strive to keep the
+    * set of other claims being double spent to a minimum.
+    *
+    * [`ChannelMonitor::rebroadcast_pending_claims`]: crate::chain::channelmonitor::ChannelMonitor::rebroadcast_pending_claims
+    */
+   struct LDKCResult_CoinSelectionNoneZ (*select_confirmed_utxos)(const void *this_arg, struct LDKCOption_ThirtyTwoBytesZ claim_id, struct LDKCVec_InputZ must_spend, struct LDKCVec_TxOutZ must_pay_to, uint32_t target_feerate_sat_per_1000_weight, uint64_t max_tx_weight);
+   /**
+    * Signs and provides the full witness for all inputs within the transaction known to the
+    * trait (i.e., any provided via [`CoinSelectionSourceSync::select_confirmed_utxos`]).
+    *
+    * If your wallet does not support signing PSBTs you can call `psbt.extract_tx()` to get the
+    * unsigned transaction and then sign it with your wallet.
+    */
+   struct LDKCResult_TransactionNoneZ (*sign_psbt)(const void *this_arg, struct LDKCVec_u8Z psbt);
+   /**
+    * Called, if set, after this CoinSelectionSourceSync has been cloned into a duplicate object.
+    * The new CoinSelectionSourceSync is provided, and should be mutated as needed to perform a
+    * deep copy of the object pointed to by this_arg or avoid any double-freeing.
+    */
+   void (*cloned)(struct LDKCoinSelectionSourceSync *NONNULL_PTR new_CoinSelectionSourceSync);
+   /**
+    * Frees any resources associated with this object given its this_arg pointer.
+    * Does not need to free the outer struct containing function pointers and may be NULL is no resources need to be freed.
+    */
+   void (*free)(void *this_arg);
+} LDKCoinSelectionSourceSync;
+
+/**
  * The unblinded node in a blinded path.
  */
 typedef enum LDKIntroductionNode_Tag {
@@ -35975,6 +35887,60 @@ typedef struct MUST_USE_STRUCT LDKChannelManagerReadArgs {
     */
    bool is_owned;
 } LDKChannelManagerReadArgs;
+
+
+
+/**
+ * A builder for composing or amending a [`FundingContribution`].
+ *
+ * The builder tracks either a requested amount to add to the channel or a fixed set of manually
+ * selected inputs, together with any explicit withdrawal outputs. Building without an attached
+ * wallet only succeeds when the request can be satisfied by reusing or amending a prior
+ * contribution, by using only manually selected inputs, or by constructing a splice-out that
+ * pays fees from the channel balance.
+ *
+ * Attach a wallet via [`FundingBuilder::with_coin_selection_source`] or
+ * [`FundingBuilder::with_coin_selection_source_sync`] when the request may need new wallet
+ * inputs. Manually selected inputs are not supplemented with coin selection.
+ */
+typedef struct MUST_USE_STRUCT LDKFundingBuilder {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeFundingBuilder *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKFundingBuilder;
+
+
+
+/**
+ * A [`FundingBuilder`] with an attached synchronous [`CoinSelectionSourceSync`].
+ *
+ * Created by [`FundingBuilder::with_coin_selection_source_sync`]. The attached wallet is only
+ * used if the request cannot be satisfied by reusing a prior contribution, by using only
+ * manually selected inputs, or by building a pure splice-out directly.
+ */
+typedef struct MUST_USE_STRUCT LDKSyncFundingBuilder {
+   /**
+    * A pointer to the opaque Rust object.
+    * Nearly everywhere, inner must be non-null, however in places where
+    * the Rust equivalent takes an Option, it may be set to null to indicate None.
+    */
+   LDKnativeSyncFundingBuilder *inner;
+   /**
+    * Indicates that this is the only struct which contains the same pointer.
+    * Rust functions which take ownership of an object provided via an argument require
+    * this to be true and invalidate the object pointed to by inner.
+    */
+   bool is_owned;
+} LDKSyncFundingBuilder;
 
 
 
@@ -45963,44 +45929,24 @@ void CResult_FundingContributionDecodeErrorZ_free(struct LDKCResult_FundingContr
 struct LDKCResult_FundingContributionDecodeErrorZ CResult_FundingContributionDecodeErrorZ_clone(const struct LDKCResult_FundingContributionDecodeErrorZ *NONNULL_PTR orig);
 
 /**
- * Creates a new CResult_FundingBuilderFundingContributionErrorZ in the success state.
+ * Creates a new CResult_NoneFundingContributionErrorZ in the success state.
  */
-struct LDKCResult_FundingBuilderFundingContributionErrorZ CResult_FundingBuilderFundingContributionErrorZ_ok(struct LDKFundingBuilder o);
+struct LDKCResult_NoneFundingContributionErrorZ CResult_NoneFundingContributionErrorZ_ok(void);
 
 /**
- * Creates a new CResult_FundingBuilderFundingContributionErrorZ in the error state.
+ * Creates a new CResult_NoneFundingContributionErrorZ in the error state.
  */
-struct LDKCResult_FundingBuilderFundingContributionErrorZ CResult_FundingBuilderFundingContributionErrorZ_err(struct LDKFundingContributionError e);
-
-/**
- * Checks if the given object is currently in the success state
- */
-bool CResult_FundingBuilderFundingContributionErrorZ_is_ok(const struct LDKCResult_FundingBuilderFundingContributionErrorZ *NONNULL_PTR o);
-
-/**
- * Frees any resources used by the CResult_FundingBuilderFundingContributionErrorZ.
- */
-void CResult_FundingBuilderFundingContributionErrorZ_free(struct LDKCResult_FundingBuilderFundingContributionErrorZ _res);
-
-/**
- * Creates a new CResult_SyncFundingBuilderFundingContributionErrorZ in the success state.
- */
-struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ CResult_SyncFundingBuilderFundingContributionErrorZ_ok(struct LDKSyncFundingBuilder o);
-
-/**
- * Creates a new CResult_SyncFundingBuilderFundingContributionErrorZ in the error state.
- */
-struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ CResult_SyncFundingBuilderFundingContributionErrorZ_err(struct LDKFundingContributionError e);
+struct LDKCResult_NoneFundingContributionErrorZ CResult_NoneFundingContributionErrorZ_err(struct LDKFundingContributionError e);
 
 /**
  * Checks if the given object is currently in the success state
  */
-bool CResult_SyncFundingBuilderFundingContributionErrorZ_is_ok(const struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ *NONNULL_PTR o);
+bool CResult_NoneFundingContributionErrorZ_is_ok(const struct LDKCResult_NoneFundingContributionErrorZ *NONNULL_PTR o);
 
 /**
- * Frees any resources used by the CResult_SyncFundingBuilderFundingContributionErrorZ.
+ * Frees any resources used by the CResult_NoneFundingContributionErrorZ.
  */
-void CResult_SyncFundingBuilderFundingContributionErrorZ_free(struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ _res);
+void CResult_NoneFundingContributionErrorZ_free(struct LDKCResult_NoneFundingContributionErrorZ _res);
 
 /**
  * Creates a new CResult_DelayedPaymentBasepointDecodeErrorZ in the success state.
@@ -64841,8 +64787,9 @@ MUST_USE_RES struct LDKSyncFundingBuilder FundingBuilder_with_coin_selection_sou
  *
  * Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
  * coin-selected value request.
+ * In that case the builder is left unchanged.
  */
-MUST_USE_RES struct LDKCResult_FundingBuilderFundingContributionErrorZ FundingBuilder_add_input(const struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKConfirmedUtxo input);
+MUST_USE_RES struct LDKCResult_NoneFundingContributionErrorZ FundingBuilder_add_input(struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKConfirmedUtxo input);
 
 /**
  * Adds manually selected inputs to the request.
@@ -64859,16 +64806,18 @@ MUST_USE_RES struct LDKCResult_FundingBuilderFundingContributionErrorZ FundingBu
  *
  * Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
  * coin-selected value request.
+ * In that case the builder is left unchanged.
  */
-MUST_USE_RES struct LDKCResult_FundingBuilderFundingContributionErrorZ FundingBuilder_add_inputs(const struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_ConfirmedUtxoZ inputs);
+MUST_USE_RES struct LDKCResult_NoneFundingContributionErrorZ FundingBuilder_add_inputs(struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_ConfirmedUtxoZ inputs);
 
 /**
  * Removes all manually selected inputs whose outpoint matches `outpoint`.
  *
  * Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
  * coin-selected value request.
+ * In that case the builder is left unchanged.
  */
-MUST_USE_RES struct LDKCResult_FundingBuilderFundingContributionErrorZ FundingBuilder_remove_input(const struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKOutPoint outpoint);
+MUST_USE_RES struct LDKCResult_NoneFundingContributionErrorZ FundingBuilder_remove_input(struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKOutPoint outpoint);
 
 /**
  * Adds a withdrawal output to the request.
@@ -64877,7 +64826,7 @@ MUST_USE_RES struct LDKCResult_FundingBuilderFundingContributionErrorZ FundingBu
  * a prior contribution, this adds an additional withdrawal on top of the prior outputs. This
  * does not affect any change output derived when the contribution is built.
  */
-MUST_USE_RES struct LDKFundingBuilder FundingBuilder_add_output(const struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKTxOut output);
+MUST_USE_RES void FundingBuilder_add_output(struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKTxOut output);
 
 /**
  * Adds withdrawal outputs to the request.
@@ -64886,7 +64835,7 @@ MUST_USE_RES struct LDKFundingBuilder FundingBuilder_add_output(const struct LDK
  * from a prior contribution, this adds additional withdrawals on top of the prior outputs.
  * This does not affect any change output derived when the contribution is built.
  */
-MUST_USE_RES struct LDKFundingBuilder FundingBuilder_add_outputs(const struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_TxOutZ outputs);
+MUST_USE_RES void FundingBuilder_add_outputs(struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_TxOutZ outputs);
 
 /**
  * Removes all explicit withdrawal outputs whose script pubkey matches `script_pubkey`.
@@ -64894,7 +64843,7 @@ MUST_USE_RES struct LDKFundingBuilder FundingBuilder_add_outputs(const struct LD
  * This only affects outputs returned by [`FundingContribution::outputs`]; it never removes the
  * change output returned by [`FundingContribution::change_output`].
  */
-MUST_USE_RES struct LDKFundingBuilder FundingBuilder_remove_outputs(const struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_u8Z script_pubkey);
+MUST_USE_RES void FundingBuilder_remove_outputs(struct LDKFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_u8Z script_pubkey);
 
 /**
  * Builds a [`FundingContribution`] without coin selection.
@@ -64916,7 +64865,7 @@ MUST_USE_RES struct LDKCResult_FundingContributionFundingContributionErrorZ Fund
  * a prior contribution, this adds an additional withdrawal on top of the prior outputs. This
  * does not affect any change output derived when the contribution is built.
  */
-MUST_USE_RES struct LDKSyncFundingBuilder SyncFundingBuilder_add_output(const struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, struct LDKTxOut output);
+MUST_USE_RES void SyncFundingBuilder_add_output(struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, struct LDKTxOut output);
 
 /**
  * Adds withdrawal outputs to the request.
@@ -64925,7 +64874,7 @@ MUST_USE_RES struct LDKSyncFundingBuilder SyncFundingBuilder_add_output(const st
  * from a prior contribution, this adds additional withdrawals on top of the prior outputs.
  * This does not affect any change output derived when the contribution is built.
  */
-MUST_USE_RES struct LDKSyncFundingBuilder SyncFundingBuilder_add_outputs(const struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_TxOutZ outputs);
+MUST_USE_RES void SyncFundingBuilder_add_outputs(struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_TxOutZ outputs);
 
 /**
  * Removes all explicit withdrawal outputs whose script pubkey matches `script_pubkey`.
@@ -64933,20 +64882,21 @@ MUST_USE_RES struct LDKSyncFundingBuilder SyncFundingBuilder_add_outputs(const s
  * This only affects outputs returned by [`FundingContribution::outputs`]; it never removes the
  * change output returned by [`FundingContribution::change_output`].
  */
-MUST_USE_RES struct LDKSyncFundingBuilder SyncFundingBuilder_remove_outputs(const struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_u8Z script_pubkey);
+MUST_USE_RES void SyncFundingBuilder_remove_outputs(struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, struct LDKCVec_u8Z script_pubkey);
 
 /**
  * Increases the requested amount to add to the channel.
  *
  * `value` is added on top of the builder's current request. If the builder was seeded from a
  * prior contribution, this increases that prior contribution's current amount added to the
- * channel. If the updated request cannot be satisfied in-place, [`SyncFundingBuilder::build`]
- * may re-run coin selection and return a contribution with a different input set.
+ * channel. If the updated request cannot be satisfied in-place, [`Self::build`] may re-run
+ * coin selection and return a contribution with a different input set.
  *
  * Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
  * selected inputs.
+ * In that case the builder is left unchanged.
  */
-MUST_USE_RES struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ SyncFundingBuilder_add_value(const struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, uint64_t value);
+MUST_USE_RES struct LDKCResult_NoneFundingContributionErrorZ SyncFundingBuilder_add_value(struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, uint64_t value);
 
 /**
  * Decreases the requested amount to add to the channel.
@@ -64954,13 +64904,14 @@ MUST_USE_RES struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ SyncF
  * `value` is subtracted from the builder's current request, saturating at zero. If the builder
  * was seeded from a prior contribution, this decreases that prior contribution's current
  * amount added to the channel. If the updated request cannot be satisfied in-place,
- * [`SyncFundingBuilder::build`] may re-run coin selection and return a contribution with a
- * different input set.
+ * [`Self::build`] may re-run coin selection and return a contribution with a different input
+ * set.
  *
  * Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
  * selected inputs.
+ * In that case the builder is left unchanged.
  */
-MUST_USE_RES struct LDKCResult_SyncFundingBuilderFundingContributionErrorZ SyncFundingBuilder_remove_value(const struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, uint64_t value);
+MUST_USE_RES struct LDKCResult_NoneFundingContributionErrorZ SyncFundingBuilder_remove_value(struct LDKSyncFundingBuilder *NONNULL_PTR this_arg, uint64_t value);
 
 /**
  * Builds a [`FundingContribution`], using the attached synchronous wallet only when needed.
@@ -72295,11 +72246,12 @@ MUST_USE_RES struct LDKRecipientOnionFields RecipientOnionFields_secret_only(str
 MUST_USE_RES struct LDKRecipientOnionFields RecipientOnionFields_spontaneous_empty(uint64_t total_mpp_amount_msat);
 
 /**
- * Creates a new [`RecipientOnionFields`] from an existing one, adding validated custom TLVs.
+ * Sets the validated custom TLVs of this [`RecipientOnionFields`], replacing any which were
+ * previously set.
  *
  * See [`Self::custom_tlvs`] for more info.
  */
-MUST_USE_RES struct LDKRecipientOnionFields RecipientOnionFields_with_custom_tlvs(const struct LDKRecipientOnionFields *NONNULL_PTR this_arg, struct LDKRecipientCustomTlvs custom_tlvs);
+void RecipientOnionFields_with_custom_tlvs(struct LDKRecipientOnionFields *NONNULL_PTR this_arg, struct LDKRecipientCustomTlvs custom_tlvs);
 
 /**
  * Gets the custom TLVs that will be sent or have been received.
@@ -72975,7 +72927,7 @@ MUST_USE_RES struct LDKOffersMessageFlow OffersMessageFlow_new(struct LDKThirtyT
  * [`AsyncReceiveOfferCache`] should be persisted using
  * [`Self::writeable_async_receive_offer_cache`] so we remember the offers we've built.
  */
-MUST_USE_RES struct LDKOffersMessageFlow OffersMessageFlow_with_async_payments_offers_cache(struct LDKOffersMessageFlow this_arg, struct LDKAsyncReceiveOfferCache async_receive_offer_cache);
+void OffersMessageFlow_with_async_payments_offers_cache(struct LDKOffersMessageFlow *NONNULL_PTR this_arg, struct LDKAsyncReceiveOfferCache async_receive_offer_cache);
 
 /**
  * Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build

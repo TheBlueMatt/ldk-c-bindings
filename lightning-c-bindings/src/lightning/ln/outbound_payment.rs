@@ -1031,14 +1031,13 @@ pub extern "C" fn RecipientOnionFields_spontaneous_empty(mut total_mpp_amount_ms
 	crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
 }
 
-/// Creates a new [`RecipientOnionFields`] from an existing one, adding validated custom TLVs.
+/// Sets the validated custom TLVs of this [`RecipientOnionFields`], replacing any which were
+/// previously set.
 ///
 /// See [`Self::custom_tlvs`] for more info.
-#[must_use]
 #[no_mangle]
-pub extern "C" fn RecipientOnionFields_with_custom_tlvs(this_arg: &crate::lightning::ln::outbound_payment::RecipientOnionFields, mut custom_tlvs: crate::lightning::ln::outbound_payment::RecipientCustomTlvs) -> crate::lightning::ln::outbound_payment::RecipientOnionFields {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().with_custom_tlvs(*unsafe { Box::from_raw(custom_tlvs.take_inner()) });
-	crate::lightning::ln::outbound_payment::RecipientOnionFields { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn RecipientOnionFields_with_custom_tlvs(this_arg: &mut crate::lightning::ln::outbound_payment::RecipientOnionFields, mut custom_tlvs: crate::lightning::ln::outbound_payment::RecipientCustomTlvs) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::outbound_payment::nativeRecipientOnionFields)) }.with_custom_tlvs(*unsafe { Box::from_raw(custom_tlvs.take_inner()) })
 }
 
 /// Gets the custom TLVs that will be sent or have been received.

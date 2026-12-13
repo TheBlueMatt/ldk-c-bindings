@@ -95,11 +95,9 @@ pub extern "C" fn OffersMessageFlow_new(mut chain_hash: crate::c_types::ThirtyTw
 /// built and the static invoice is confirmed as persisted by the server, the underlying
 /// [`AsyncReceiveOfferCache`] should be persisted using
 /// [`Self::writeable_async_receive_offer_cache`] so we remember the offers we've built.
-#[must_use]
 #[no_mangle]
-pub extern "C" fn OffersMessageFlow_with_async_payments_offers_cache(mut this_arg: crate::lightning::offers::flow::OffersMessageFlow, mut async_receive_offer_cache: crate::lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache) -> crate::lightning::offers::flow::OffersMessageFlow {
-	let mut ret = (*unsafe { Box::from_raw(this_arg.take_inner()) }).with_async_payments_offers_cache(*unsafe { Box::from_raw(async_receive_offer_cache.take_inner()) });
-	crate::lightning::offers::flow::OffersMessageFlow { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn OffersMessageFlow_with_async_payments_offers_cache(this_arg: &mut crate::lightning::offers::flow::OffersMessageFlow, mut async_receive_offer_cache: crate::lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache) {
+	unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::offers::flow::nativeOffersMessageFlow)) }.with_async_payments_offers_cache(*unsafe { Box::from_raw(async_receive_offer_cache.take_inner()) })
 }
 
 /// Sets the [`BlindedMessagePath`]s that we will use as an async recipient to interactively build

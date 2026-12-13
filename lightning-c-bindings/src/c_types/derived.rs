@@ -22616,41 +22616,40 @@ impl Clone for CResult_FundingContributionDecodeErrorZ {
 /// but with all dynamically-allocated buffers duplicated in new buffers.
 pub extern "C" fn CResult_FundingContributionDecodeErrorZ_clone(orig: &CResult_FundingContributionDecodeErrorZ) -> CResult_FundingContributionDecodeErrorZ { Clone::clone(&orig) }
 #[repr(C)]
-/// The contents of CResult_FundingBuilderFundingContributionErrorZ
-pub union CResult_FundingBuilderFundingContributionErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::ln::funding::FundingBuilder,
+/// The contents of CResult_NoneFundingContributionErrorZ
+pub union CResult_NoneFundingContributionErrorZPtr {
+	/// Note that this value is always NULL, as there are no contents in the OK variant
+	pub result: *mut core::ffi::c_void,
 	/// A pointer to the contents in the error state.
 	/// Reading from this pointer when `result_ok` is set is undefined.
 	pub err: *mut crate::lightning::ln::funding::FundingContributionError,
 }
 #[repr(C)]
-/// A CResult_FundingBuilderFundingContributionErrorZ represents the result of a fallible operation,
-/// containing a crate::lightning::ln::funding::FundingBuilder on success and a crate::lightning::ln::funding::FundingContributionError on failure.
+/// A CResult_NoneFundingContributionErrorZ represents the result of a fallible operation,
+/// containing a () on success and a crate::lightning::ln::funding::FundingContributionError on failure.
 /// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_FundingBuilderFundingContributionErrorZ {
-	/// The contents of this CResult_FundingBuilderFundingContributionErrorZ, accessible via either
+pub struct CResult_NoneFundingContributionErrorZ {
+	/// The contents of this CResult_NoneFundingContributionErrorZ, accessible via either
 	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_FundingBuilderFundingContributionErrorZPtr,
-	/// Whether this CResult_FundingBuilderFundingContributionErrorZ represents a success state.
+	pub contents: CResult_NoneFundingContributionErrorZPtr,
+	/// Whether this CResult_NoneFundingContributionErrorZ represents a success state.
 	pub result_ok: bool,
 }
 #[no_mangle]
-/// Creates a new CResult_FundingBuilderFundingContributionErrorZ in the success state.
-pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_ok(o: crate::lightning::ln::funding::FundingBuilder) -> CResult_FundingBuilderFundingContributionErrorZ {
-	CResult_FundingBuilderFundingContributionErrorZ {
-		contents: CResult_FundingBuilderFundingContributionErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
+/// Creates a new CResult_NoneFundingContributionErrorZ in the success state.
+pub extern "C" fn CResult_NoneFundingContributionErrorZ_ok() -> CResult_NoneFundingContributionErrorZ {
+	CResult_NoneFundingContributionErrorZ {
+		contents: CResult_NoneFundingContributionErrorZPtr {
+			result: core::ptr::null_mut(),
 		},
 		result_ok: true,
 	}
 }
 #[no_mangle]
-/// Creates a new CResult_FundingBuilderFundingContributionErrorZ in the error state.
-pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_err(e: crate::lightning::ln::funding::FundingContributionError) -> CResult_FundingBuilderFundingContributionErrorZ {
-	CResult_FundingBuilderFundingContributionErrorZ {
-		contents: CResult_FundingBuilderFundingContributionErrorZPtr {
+/// Creates a new CResult_NoneFundingContributionErrorZ in the error state.
+pub extern "C" fn CResult_NoneFundingContributionErrorZ_err(e: crate::lightning::ln::funding::FundingContributionError) -> CResult_NoneFundingContributionErrorZ {
+	CResult_NoneFundingContributionErrorZ {
+		contents: CResult_NoneFundingContributionErrorZPtr {
 			err: Box::into_raw(Box::new(e)),
 		},
 		result_ok: false,
@@ -22658,18 +22657,15 @@ pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_err(e: crate::
 }
 /// Checks if the given object is currently in the success state
 #[no_mangle]
-pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_is_ok(o: &CResult_FundingBuilderFundingContributionErrorZ) -> bool {
+pub extern "C" fn CResult_NoneFundingContributionErrorZ_is_ok(o: &CResult_NoneFundingContributionErrorZ) -> bool {
 	o.result_ok
 }
 #[no_mangle]
-/// Frees any resources used by the CResult_FundingBuilderFundingContributionErrorZ.
-pub extern "C" fn CResult_FundingBuilderFundingContributionErrorZ_free(_res: CResult_FundingBuilderFundingContributionErrorZ) { }
-impl Drop for CResult_FundingBuilderFundingContributionErrorZ {
+/// Frees any resources used by the CResult_NoneFundingContributionErrorZ.
+pub extern "C" fn CResult_NoneFundingContributionErrorZ_free(_res: CResult_NoneFundingContributionErrorZ) { }
+impl Drop for CResult_NoneFundingContributionErrorZ {
 	fn drop(&mut self) {
 		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
 		} else {
 			if unsafe { !(self.contents.err as *mut ()).is_null() } {
 				let _ = unsafe { Box::from_raw(self.contents.err) };
@@ -22677,95 +22673,16 @@ impl Drop for CResult_FundingBuilderFundingContributionErrorZ {
 		}
 	}
 }
-impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingBuilder, crate::lightning::ln::funding::FundingContributionError>> for CResult_FundingBuilderFundingContributionErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::FundingBuilder, crate::lightning::ln::funding::FundingContributionError>) -> Self {
+impl From<crate::c_types::CResultTempl<(), crate::lightning::ln::funding::FundingContributionError>> for CResult_NoneFundingContributionErrorZ {
+	fn from(mut o: crate::c_types::CResultTempl<(), crate::lightning::ln::funding::FundingContributionError>) -> Self {
 		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_FundingBuilderFundingContributionErrorZPtr { result }
+			let _ = unsafe { Box::from_raw(o.contents.result) };
+			o.contents.result = core::ptr::null_mut();
+			CResult_NoneFundingContributionErrorZPtr { result: core::ptr::null_mut() }
 		} else {
 			let err = unsafe { o.contents.err };
 			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_FundingBuilderFundingContributionErrorZPtr { err }
-		};
-		Self {
-			contents,
-			result_ok: o.result_ok,
-		}
-	}
-}
-#[repr(C)]
-/// The contents of CResult_SyncFundingBuilderFundingContributionErrorZ
-pub union CResult_SyncFundingBuilderFundingContributionErrorZPtr {
-	/// A pointer to the contents in the success state.
-	/// Reading from this pointer when `result_ok` is not set is undefined.
-	pub result: *mut crate::lightning::ln::funding::SyncFundingBuilder,
-	/// A pointer to the contents in the error state.
-	/// Reading from this pointer when `result_ok` is set is undefined.
-	pub err: *mut crate::lightning::ln::funding::FundingContributionError,
-}
-#[repr(C)]
-/// A CResult_SyncFundingBuilderFundingContributionErrorZ represents the result of a fallible operation,
-/// containing a crate::lightning::ln::funding::SyncFundingBuilder on success and a crate::lightning::ln::funding::FundingContributionError on failure.
-/// `result_ok` indicates the overall state, and the contents are provided via `contents`.
-pub struct CResult_SyncFundingBuilderFundingContributionErrorZ {
-	/// The contents of this CResult_SyncFundingBuilderFundingContributionErrorZ, accessible via either
-	/// `err` or `result` depending on the state of `result_ok`.
-	pub contents: CResult_SyncFundingBuilderFundingContributionErrorZPtr,
-	/// Whether this CResult_SyncFundingBuilderFundingContributionErrorZ represents a success state.
-	pub result_ok: bool,
-}
-#[no_mangle]
-/// Creates a new CResult_SyncFundingBuilderFundingContributionErrorZ in the success state.
-pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_ok(o: crate::lightning::ln::funding::SyncFundingBuilder) -> CResult_SyncFundingBuilderFundingContributionErrorZ {
-	CResult_SyncFundingBuilderFundingContributionErrorZ {
-		contents: CResult_SyncFundingBuilderFundingContributionErrorZPtr {
-			result: Box::into_raw(Box::new(o)),
-		},
-		result_ok: true,
-	}
-}
-#[no_mangle]
-/// Creates a new CResult_SyncFundingBuilderFundingContributionErrorZ in the error state.
-pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_err(e: crate::lightning::ln::funding::FundingContributionError) -> CResult_SyncFundingBuilderFundingContributionErrorZ {
-	CResult_SyncFundingBuilderFundingContributionErrorZ {
-		contents: CResult_SyncFundingBuilderFundingContributionErrorZPtr {
-			err: Box::into_raw(Box::new(e)),
-		},
-		result_ok: false,
-	}
-}
-/// Checks if the given object is currently in the success state
-#[no_mangle]
-pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_is_ok(o: &CResult_SyncFundingBuilderFundingContributionErrorZ) -> bool {
-	o.result_ok
-}
-#[no_mangle]
-/// Frees any resources used by the CResult_SyncFundingBuilderFundingContributionErrorZ.
-pub extern "C" fn CResult_SyncFundingBuilderFundingContributionErrorZ_free(_res: CResult_SyncFundingBuilderFundingContributionErrorZ) { }
-impl Drop for CResult_SyncFundingBuilderFundingContributionErrorZ {
-	fn drop(&mut self) {
-		if self.result_ok {
-			if unsafe { !(self.contents.result as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.result) };
-			}
-		} else {
-			if unsafe { !(self.contents.err as *mut ()).is_null() } {
-				let _ = unsafe { Box::from_raw(self.contents.err) };
-			}
-		}
-	}
-}
-impl From<crate::c_types::CResultTempl<crate::lightning::ln::funding::SyncFundingBuilder, crate::lightning::ln::funding::FundingContributionError>> for CResult_SyncFundingBuilderFundingContributionErrorZ {
-	fn from(mut o: crate::c_types::CResultTempl<crate::lightning::ln::funding::SyncFundingBuilder, crate::lightning::ln::funding::FundingContributionError>) -> Self {
-		let contents = if o.result_ok {
-			let result = unsafe { o.contents.result };
-			unsafe { o.contents.result = core::ptr::null_mut() };
-			CResult_SyncFundingBuilderFundingContributionErrorZPtr { result }
-		} else {
-			let err = unsafe { o.contents.err };
-			unsafe { o.contents.err = core::ptr::null_mut(); }
-			CResult_SyncFundingBuilderFundingContributionErrorZPtr { err }
+			CResult_NoneFundingContributionErrorZPtr { err }
 		};
 		Self {
 			contents,

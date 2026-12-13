@@ -935,11 +935,12 @@ pub extern "C" fn FundingBuilder_with_coin_selection_source_sync(this_arg: &crat
 ///
 /// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 /// coin-selected value request.
+/// In that case the builder is left unchanged.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FundingBuilder_add_input(this_arg: &crate::lightning::ln::funding::FundingBuilder, mut input: crate::lightning::util::wallet_utils::ConfirmedUtxo) -> crate::c_types::derived::CResult_FundingBuilderFundingContributionErrorZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().add_input(*unsafe { Box::from_raw(input.take_inner()) });
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::funding::FundingBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
+pub extern "C" fn FundingBuilder_add_input(this_arg: &mut crate::lightning::ln::funding::FundingBuilder, mut input: crate::lightning::util::wallet_utils::ConfirmedUtxo) -> crate::c_types::derived::CResult_NoneFundingContributionErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeFundingBuilder)) }.add_input(*unsafe { Box::from_raw(input.take_inner()) });
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
 	local_ret
 }
 
@@ -957,12 +958,13 @@ pub extern "C" fn FundingBuilder_add_input(this_arg: &crate::lightning::ln::fund
 ///
 /// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 /// coin-selected value request.
+/// In that case the builder is left unchanged.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FundingBuilder_add_inputs(this_arg: &crate::lightning::ln::funding::FundingBuilder, mut inputs: crate::c_types::derived::CVec_ConfirmedUtxoZ) -> crate::c_types::derived::CResult_FundingBuilderFundingContributionErrorZ {
+pub extern "C" fn FundingBuilder_add_inputs(this_arg: &mut crate::lightning::ln::funding::FundingBuilder, mut inputs: crate::c_types::derived::CVec_ConfirmedUtxoZ) -> crate::c_types::derived::CResult_NoneFundingContributionErrorZ {
 	let mut local_inputs = Vec::new(); for mut item in inputs.into_rust().drain(..) { local_inputs.push( { *unsafe { Box::from_raw(item.take_inner()) } }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().add_inputs(local_inputs);
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::funding::FundingBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeFundingBuilder)) }.add_inputs(local_inputs);
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
 	local_ret
 }
 
@@ -970,11 +972,12 @@ pub extern "C" fn FundingBuilder_add_inputs(this_arg: &crate::lightning::ln::fun
 ///
 /// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has a
 /// coin-selected value request.
+/// In that case the builder is left unchanged.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FundingBuilder_remove_input(this_arg: &crate::lightning::ln::funding::FundingBuilder, mut outpoint: crate::lightning::chain::transaction::OutPoint) -> crate::c_types::derived::CResult_FundingBuilderFundingContributionErrorZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().remove_input(&crate::c_types::C_to_bitcoin_outpoint(outpoint));
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::funding::FundingBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
+pub extern "C" fn FundingBuilder_remove_input(this_arg: &mut crate::lightning::ln::funding::FundingBuilder, mut outpoint: crate::lightning::chain::transaction::OutPoint) -> crate::c_types::derived::CResult_NoneFundingContributionErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeFundingBuilder)) }.remove_input(&crate::c_types::C_to_bitcoin_outpoint(outpoint));
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
 	local_ret
 }
 
@@ -985,9 +988,9 @@ pub extern "C" fn FundingBuilder_remove_input(this_arg: &crate::lightning::ln::f
 /// does not affect any change output derived when the contribution is built.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FundingBuilder_add_output(this_arg: &crate::lightning::ln::funding::FundingBuilder, mut output: crate::c_types::TxOut) -> crate::lightning::ln::funding::FundingBuilder {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().add_output(output.into_rust());
-	crate::lightning::ln::funding::FundingBuilder { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn FundingBuilder_add_output(this_arg: &mut crate::lightning::ln::funding::FundingBuilder, mut output: crate::c_types::TxOut) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeFundingBuilder)) }.add_output(output.into_rust());
+	() /*ret*/
 }
 
 /// Adds withdrawal outputs to the request.
@@ -997,10 +1000,10 @@ pub extern "C" fn FundingBuilder_add_output(this_arg: &crate::lightning::ln::fun
 /// This does not affect any change output derived when the contribution is built.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FundingBuilder_add_outputs(this_arg: &crate::lightning::ln::funding::FundingBuilder, mut outputs: crate::c_types::derived::CVec_TxOutZ) -> crate::lightning::ln::funding::FundingBuilder {
+pub extern "C" fn FundingBuilder_add_outputs(this_arg: &mut crate::lightning::ln::funding::FundingBuilder, mut outputs: crate::c_types::derived::CVec_TxOutZ) {
 	let mut local_outputs = Vec::new(); for mut item in outputs.into_rust().drain(..) { local_outputs.push( { item.into_rust() }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().add_outputs(local_outputs);
-	crate::lightning::ln::funding::FundingBuilder { inner: ObjOps::heap_alloc(ret), is_owned: true }
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeFundingBuilder)) }.add_outputs(local_outputs);
+	() /*ret*/
 }
 
 /// Removes all explicit withdrawal outputs whose script pubkey matches `script_pubkey`.
@@ -1009,9 +1012,9 @@ pub extern "C" fn FundingBuilder_add_outputs(this_arg: &crate::lightning::ln::fu
 /// change output returned by [`FundingContribution::change_output`].
 #[must_use]
 #[no_mangle]
-pub extern "C" fn FundingBuilder_remove_outputs(this_arg: &crate::lightning::ln::funding::FundingBuilder, mut script_pubkey: crate::c_types::derived::CVec_u8Z) -> crate::lightning::ln::funding::FundingBuilder {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().remove_outputs(&::bitcoin::script::ScriptBuf::from(script_pubkey.into_rust()));
-	crate::lightning::ln::funding::FundingBuilder { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn FundingBuilder_remove_outputs(this_arg: &mut crate::lightning::ln::funding::FundingBuilder, mut script_pubkey: crate::c_types::derived::CVec_u8Z) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeFundingBuilder)) }.remove_outputs(&::bitcoin::script::ScriptBuf::from(script_pubkey.into_rust()));
+	() /*ret*/
 }
 
 /// Builds a [`FundingContribution`] without coin selection.
@@ -1038,9 +1041,9 @@ pub extern "C" fn FundingBuilder_build(this_arg: &crate::lightning::ln::funding:
 /// does not affect any change output derived when the contribution is built.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn SyncFundingBuilder_add_output(this_arg: &crate::lightning::ln::funding::SyncFundingBuilder, mut output: crate::c_types::TxOut) -> crate::lightning::ln::funding::SyncFundingBuilder {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().add_output(output.into_rust());
-	crate::lightning::ln::funding::SyncFundingBuilder { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn SyncFundingBuilder_add_output(this_arg: &mut crate::lightning::ln::funding::SyncFundingBuilder, mut output: crate::c_types::TxOut) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeSyncFundingBuilder)) }.add_output(output.into_rust());
+	() /*ret*/
 }
 
 /// Adds withdrawal outputs to the request.
@@ -1050,10 +1053,10 @@ pub extern "C" fn SyncFundingBuilder_add_output(this_arg: &crate::lightning::ln:
 /// This does not affect any change output derived when the contribution is built.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn SyncFundingBuilder_add_outputs(this_arg: &crate::lightning::ln::funding::SyncFundingBuilder, mut outputs: crate::c_types::derived::CVec_TxOutZ) -> crate::lightning::ln::funding::SyncFundingBuilder {
+pub extern "C" fn SyncFundingBuilder_add_outputs(this_arg: &mut crate::lightning::ln::funding::SyncFundingBuilder, mut outputs: crate::c_types::derived::CVec_TxOutZ) {
 	let mut local_outputs = Vec::new(); for mut item in outputs.into_rust().drain(..) { local_outputs.push( { item.into_rust() }); };
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().add_outputs(local_outputs);
-	crate::lightning::ln::funding::SyncFundingBuilder { inner: ObjOps::heap_alloc(ret), is_owned: true }
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeSyncFundingBuilder)) }.add_outputs(local_outputs);
+	() /*ret*/
 }
 
 /// Removes all explicit withdrawal outputs whose script pubkey matches `script_pubkey`.
@@ -1062,25 +1065,26 @@ pub extern "C" fn SyncFundingBuilder_add_outputs(this_arg: &crate::lightning::ln
 /// change output returned by [`FundingContribution::change_output`].
 #[must_use]
 #[no_mangle]
-pub extern "C" fn SyncFundingBuilder_remove_outputs(this_arg: &crate::lightning::ln::funding::SyncFundingBuilder, mut script_pubkey: crate::c_types::derived::CVec_u8Z) -> crate::lightning::ln::funding::SyncFundingBuilder {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().remove_outputs(&::bitcoin::script::ScriptBuf::from(script_pubkey.into_rust()));
-	crate::lightning::ln::funding::SyncFundingBuilder { inner: ObjOps::heap_alloc(ret), is_owned: true }
+pub extern "C" fn SyncFundingBuilder_remove_outputs(this_arg: &mut crate::lightning::ln::funding::SyncFundingBuilder, mut script_pubkey: crate::c_types::derived::CVec_u8Z) {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeSyncFundingBuilder)) }.remove_outputs(&::bitcoin::script::ScriptBuf::from(script_pubkey.into_rust()));
+	() /*ret*/
 }
 
 /// Increases the requested amount to add to the channel.
 ///
 /// `value` is added on top of the builder's current request. If the builder was seeded from a
 /// prior contribution, this increases that prior contribution's current amount added to the
-/// channel. If the updated request cannot be satisfied in-place, [`SyncFundingBuilder::build`]
-/// may re-run coin selection and return a contribution with a different input set.
+/// channel. If the updated request cannot be satisfied in-place, [`Self::build`] may re-run
+/// coin selection and return a contribution with a different input set.
 ///
 /// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
 /// selected inputs.
+/// In that case the builder is left unchanged.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn SyncFundingBuilder_add_value(this_arg: &crate::lightning::ln::funding::SyncFundingBuilder, mut value: u64) -> crate::c_types::derived::CResult_SyncFundingBuilderFundingContributionErrorZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().add_value(::bitcoin::amount::Amount::from_sat(value));
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::funding::SyncFundingBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
+pub extern "C" fn SyncFundingBuilder_add_value(this_arg: &mut crate::lightning::ln::funding::SyncFundingBuilder, mut value: u64) -> crate::c_types::derived::CResult_NoneFundingContributionErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeSyncFundingBuilder)) }.add_value(::bitcoin::amount::Amount::from_sat(value));
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
 	local_ret
 }
 
@@ -1089,16 +1093,17 @@ pub extern "C" fn SyncFundingBuilder_add_value(this_arg: &crate::lightning::ln::
 /// `value` is subtracted from the builder's current request, saturating at zero. If the builder
 /// was seeded from a prior contribution, this decreases that prior contribution's current
 /// amount added to the channel. If the updated request cannot be satisfied in-place,
-/// [`SyncFundingBuilder::build`] may re-run coin selection and return a contribution with a
-/// different input set.
+/// [`Self::build`] may re-run coin selection and return a contribution with a different input
+/// set.
 ///
 /// Returns [`FundingContributionError::InvalidSpliceValue`] if the builder already has manually
 /// selected inputs.
+/// In that case the builder is left unchanged.
 #[must_use]
 #[no_mangle]
-pub extern "C" fn SyncFundingBuilder_remove_value(this_arg: &crate::lightning::ln::funding::SyncFundingBuilder, mut value: u64) -> crate::c_types::derived::CResult_SyncFundingBuilderFundingContributionErrorZ {
-	let mut ret = unsafe { &*ObjOps::untweak_ptr(this_arg.inner) }.clone().remove_value(::bitcoin::amount::Amount::from_sat(value));
-	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { crate::lightning::ln::funding::SyncFundingBuilder { inner: ObjOps::heap_alloc(o), is_owned: true } }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
+pub extern "C" fn SyncFundingBuilder_remove_value(this_arg: &mut crate::lightning::ln::funding::SyncFundingBuilder, mut value: u64) -> crate::c_types::derived::CResult_NoneFundingContributionErrorZ {
+	let mut ret = unsafe { &mut (*ObjOps::untweak_ptr(this_arg.inner as *mut crate::lightning::ln::funding::nativeSyncFundingBuilder)) }.remove_value(::bitcoin::amount::Amount::from_sat(value));
+	let mut local_ret = match ret { Ok(mut o) => crate::c_types::CResultTempl::ok( { () /*o*/ }).into(), Err(mut e) => crate::c_types::CResultTempl::err( { crate::lightning::ln::funding::FundingContributionError::native_into(e) }).into() };
 	local_ret
 }
 
