@@ -130,6 +130,15 @@ pub struct TupleDNSSECQueryDNSResolverContext {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
+pub struct TupleDirectedChannelInfoNodeId {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::routing::gossip::DirectedChannelInfo>,
+	/// The tuple's second element
+	pub b: std::sync::Arc<crate::lightning::routing::gossip::NodeId>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
 pub struct TupleECDSASignatureVecECDSASignature {
 	/// The tuple's first element
 	pub a: bitcoin::secp256k1::ecdsa::Signature,

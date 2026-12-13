@@ -724,7 +724,7 @@ impl ChannelMonitor {
 	/// [`Persist::persist_new_channel`]: crate::chain::chainmonitor::Persist::persist_new_channel
 	pub fn initial_counterparty_commitment_tx(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
 		let mut ret = self.inner.initial_counterparty_commitment_tx();
-		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(inner_ret) }))
+		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(inner_ret)) }))
 	}
 	/// Gets all of the counterparty commitment transactions provided by the given update. This
 	/// may be empty if the update doesn't include any new counterparty commitments. Returned
@@ -748,7 +748,7 @@ impl ChannelMonitor {
 	/// [`Persist::update_persisted_channel`]: crate::chain::chainmonitor::Persist::update_persisted_channel
 	pub fn counterparty_commitment_txs_from_update(&self, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> Vec<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
 		let mut ret = self.inner.counterparty_commitment_txs_from_update(&*update.inner.read().unwrap());
-		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(inner_ret) })).collect()
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(inner_ret)) })).collect()
 	}
 	/// Wrapper around [`EcdsaChannelSigner::sign_justice_revoked_output`] to make
 	/// signing the justice transaction easier for implementors of

@@ -193,10 +193,10 @@ impl BlindedPaymentPath {
 	}
 	/// Returns the introduction [`NodeId`] of the blinded path, if it is publicly reachable (i.e.,
 	/// it is found in the network graph).
-	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
+	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::ReadOnlyNetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
+		let view_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.parent);
 		let mut this_lock = self.inner.read().unwrap();
-		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.inner);
-		let mut ret = this_lock.public_introduction_node_id(&guard_network_graph);
+		let mut ret = this_lock.public_introduction_node_id(&view_network_graph);
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The [`IntroductionNode`] of the blinded path.

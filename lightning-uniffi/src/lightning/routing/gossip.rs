@@ -337,46 +337,56 @@ impl NetworkGraph {
 			Err(e) => Err(crate::lightning::ln::msgs::LightningError::from_native(&e)),
 		}
 	}
-	/// Returns information on a channel with the given id.
+	/// Returns a read-only view of the network graph.
 	///
-	/// (Calls `channel` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
+	/// The returned ReadOnlyNetworkGraph holds no lock: each call on it takes the lock for just that call.
+	pub fn read_only(&self) -> std::sync::Arc<crate::lightning::routing::gossip::ReadOnlyNetworkGraph> {
+		std::sync::Arc::new(crate::lightning::routing::gossip::ReadOnlyNetworkGraph { parent: std::sync::Arc::clone(&self.inner) })
+	}
+}
+
+/// A read-only view of [`NetworkGraph`].
+///
+/// This object holds no lock: every call on it takes the lock (via the native
+/// `NetworkGraph::read_only`) for the duration of that call alone. Consecutive calls are thus not
+/// a consistent snapshot - the NetworkGraph may change between them.
+#[derive(uniffi::Object)]
+pub struct ReadOnlyNetworkGraph {
+	/// The object whose `read_only` guard each call acquires
+	pub(crate) parent: std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>,
+}
+#[uniffi::export]
+impl ReadOnlyNetworkGraph {
+	/// Returns information on a channel with the given id.
 	pub fn channel(&self, short_channel_id: u64) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelInfo>> {
-		let lock_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.inner);
-		let mut ret = lock_guard.channel(short_channel_id);
-		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+		let this_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.parent);
+		let mut ret = this_guard.channel(short_channel_id);
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelInfo { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(inner_val))) }))
 	}
 	/// Returns the list of channels in the graph
-	///
-	/// (Calls `list_channels` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
 	pub fn list_channels(&self) -> Vec<u64> {
-		let lock_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.inner);
-		let mut ret = lock_guard.list_channels();
+		let this_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.parent);
+		let mut ret = this_guard.list_channels();
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// Returns information on a node with the given id.
-	///
-	/// (Calls `node` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
 	pub fn node(&self, node_id: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeInfo>> {
-		let lock_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.inner);
-		let mut ret = lock_guard.node(&*node_id.inner.read().unwrap());
+		let this_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.parent);
+		let mut ret = this_guard.node(&*node_id.inner.read().unwrap());
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Returns the list of nodes in the graph
-	///
-	/// (Calls `list_nodes` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
 	pub fn list_nodes(&self) -> Vec<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
-		let lock_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.inner);
-		let mut ret = lock_guard.list_nodes();
+		let this_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.parent);
+		let mut ret = this_guard.list_nodes();
 		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
 	/// Get network addresses by node id.
 	/// Returns None if the requested node is completely unknown,
 	/// or if node announcement for the node was never received.
-	///
-	/// (Calls `get_addresses` on the native ReadOnlyNetworkGraph returned by `read_only`, within this call.)
 	pub fn get_addresses(&self, pubkey: bitcoin::secp256k1::PublicKey) -> Option<Vec<crate::lightning::ln::msgs::SocketAddress>> {
-		let lock_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.inner);
-		let mut ret = lock_guard.get_addresses(&pubkey);
+		let this_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.parent);
+		let mut ret = this_guard.get_addresses(&pubkey);
 		ret.map(|inner_ret| inner_ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::SocketAddress::from_native(&inner_ret)).collect())
 	}
 }
@@ -776,98 +786,100 @@ impl ChannelUpdateInfo {
 #[derive(uniffi::Object)]
 #[uniffi::export(Debug, Display, Eq)]
 pub struct ChannelInfo {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::routing::gossip::ChannelInfo>,
+	/// The underlying native Rust object, shared with the views borrowing from it: whatever
+	/// mutates this object replaces the value (`Arc::make_mut`) rather than changing it under
+	/// a live view
+	pub(crate) inner: std::sync::RwLock<std::sync::Arc<lightning::routing::gossip::ChannelInfo>>,
 }
 impl core::fmt::Debug for ChannelInfo {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+		core::fmt::Debug::fmt(&**self.inner.read().unwrap(), f)
 	}
 }
 impl core::fmt::Display for ChannelInfo {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+		core::fmt::Display::fmt(&**self.inner.read().unwrap(), f)
 	}
 }
 impl core::cmp::PartialEq for ChannelInfo {
 	fn eq(&self, other: &Self) -> bool {
 		if std::ptr::eq(self, other) { return true; }
-		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+		core::cmp::PartialEq::eq(&**self.inner.read().unwrap(), &**other.inner.read().unwrap())
 	}
 }
 #[uniffi::export]
 impl ChannelInfo {
 	/// Serialize the ChannelInfo object into a byte array which can be read by ChannelInfo::read
 	pub fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
+		lightning::util::ser::Writeable::encode(&**self.inner.read().unwrap())
 	}
 	/// Read a ChannelInfo from a byte array, created by ChannelInfo::write
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		match <lightning::routing::gossip::ChannelInfo as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &ser[..]) {
-			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
 	/// Protocol features of a channel communicated during its announcement
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelFeatures> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).features;
+		let inner_val = &(&**inner_lock).features;
 		std::sync::Arc::new(crate::lightning_types::features::ChannelFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Protocol features of a channel communicated during its announcement
 	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>) {
-		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Source node of the first direction of a channel
 	pub fn get_node_one(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).node_one;
+		let inner_val = &(&**inner_lock).node_one;
 		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Source node of the first direction of a channel
 	pub fn set_node_one(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) {
-		self.inner.write().unwrap().node_one = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).node_one = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Source node of the second direction of a channel
 	pub fn get_node_two(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).node_two;
+		let inner_val = &(&**inner_lock).node_two;
 		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Source node of the second direction of a channel
 	pub fn set_node_two(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) {
-		self.inner.write().unwrap().node_two = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).node_two = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The channel capacity as seen on-chain, if chain lookup is available.
 	pub fn get_capacity_sats(&self) -> Option<u64> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).capacity_sats;
+		let inner_val = &(&**inner_lock).capacity_sats;
 		inner_val.as_ref().map(|inner_val| *inner_val)
 	}
 	/// The channel capacity as seen on-chain, if chain lookup is available.
 	pub fn set_capacity_sats(&self, val: Option<u64>) {
-		self.inner.write().unwrap().capacity_sats = val.map(|inner_arg| inner_arg);
+		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).capacity_sats = val.map(|inner_arg| inner_arg);
 	}
 	/// Details about the first direction of a channel
 	pub fn get_one_to_two(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).one_to_two;
+		let inner_val = &(&**inner_lock).one_to_two;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Details about the first direction of a channel
 	pub fn set_one_to_two(&self, val: Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>>) {
-		self.inner.write().unwrap().one_to_two = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).one_to_two = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Details about the second direction of a channel
 	pub fn get_two_to_one(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).two_to_one;
+		let inner_val = &(&**inner_lock).two_to_one;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Details about the second direction of a channel
 	pub fn set_two_to_one(&self, val: Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>>) {
-		self.inner.write().unwrap().two_to_one = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).two_to_one = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// An initial announcement of the channel
 	/// Mostly redundant with the data we store in fields explicitly.
@@ -875,7 +887,7 @@ impl ChannelInfo {
 	/// Not stored if contains excess data to prevent DoS.
 	pub fn get_announcement_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>> {
 		let inner_lock = self.inner.read().unwrap();
-		let inner_val = &(&*inner_lock).announcement_message;
+		let inner_val = &(&**inner_lock).announcement_message;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::msgs::ChannelAnnouncement { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// An initial announcement of the channel
@@ -883,13 +895,107 @@ impl ChannelInfo {
 	/// Everything else is useful only for sending out for initial routing sync.
 	/// Not stored if contains excess data to prevent DoS.
 	pub fn set_announcement_message(&self, val: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>>) {
-		self.inner.write().unwrap().announcement_message = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).announcement_message = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Returns a [`ChannelUpdateInfo`] based on the direction implied by the channel_flag.
 	pub fn get_directional_info(&self, channel_flags: u8) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.get_directional_info(channel_flags);
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// Returns a [`DirectedChannelInfo`] for the channel directed to the given `target` from a
+	/// returned `source`, or `None` if `target` is not one of the channel's counterparties.
+	///
+	/// The returned DirectedChannelInfo is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn as_directed_to(&self, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleDirectedChannelInfoNodeId> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<lightning::routing::gossip::ChannelInfo, crate::lightning::routing::gossip::DirectedChannelInfoLifetime>::try_new(view_owner, |view_this| {
+			let mut ret = view_this.as_directed_to(&*target.inner.read().unwrap());
+			match ret { Some(view_val) => { let (view_elem_a, view_elem_b) = view_val; let view_rest = (std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(view_elem_b)) }),); match Ok::<_, core::convert::Infallible>((view_elem_a, ())) { Ok((view_guard, view_extra)) => Ok((view_guard, (view_rest, view_extra))), Err(view_fail) => Err((view_rest, view_fail)) } }.map_err(Some), None => Err(None) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::routing::gossip::DirectedChannelInfo { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Some(Ok(view_ok)), Err(Some(view_fail)) => Some(Err(view_fail)), Err(None) => None }.map(|view_res| { let (view_rest, view_res) = match view_res { Ok((view_obj, (view_rest, view_extra))) => (view_rest, Ok((view_obj, view_extra))), Err((view_rest, view_fail)) => (view_rest, Err(view_fail)) }; let view_inner = match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} }; crate::tuples::TupleDirectedChannelInfoNodeId { a: view_inner, b: view_rest.0, } })
+	}
+	/// Returns a [`DirectedChannelInfo`] for the channel directed from the given `source` to a
+	/// returned `target`, or `None` if `source` is not one of the channel's counterparties.
+	///
+	/// The returned DirectedChannelInfo is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn as_directed_from(&self, source: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleDirectedChannelInfoNodeId> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<lightning::routing::gossip::ChannelInfo, crate::lightning::routing::gossip::DirectedChannelInfoLifetime>::try_new(view_owner, |view_this| {
+			let mut ret = view_this.as_directed_from(&*source.inner.read().unwrap());
+			match ret { Some(view_val) => { let (view_elem_a, view_elem_b) = view_val; let view_rest = (std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(view_elem_b)) }),); match Ok::<_, core::convert::Infallible>((view_elem_a, ())) { Ok((view_guard, view_extra)) => Ok((view_guard, (view_rest, view_extra))), Err(view_fail) => Err((view_rest, view_fail)) } }.map_err(Some), None => Err(None) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::routing::gossip::DirectedChannelInfo { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Some(Ok(view_ok)), Err(Some(view_fail)) => Some(Err(view_fail)), Err(None) => None }.map(|view_res| { let (view_rest, view_res) = match view_res { Ok((view_obj, (view_rest, view_extra))) => (view_rest, Ok((view_obj, view_extra))), Err((view_rest, view_fail)) => (view_rest, Err(view_fail)) }; let view_inner = match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} }; crate::tuples::TupleDirectedChannelInfoNodeId { a: view_inner, b: view_rest.0, } })
+	}
+}
+
+/// A wrapper around [`ChannelInfo`] representing information about the channel as directed from a
+/// source node to a target node.
+///
+/// This is a view of the ChannelInfo whose method returned it, as that object was at the time:
+/// later changes to the ChannelInfo do not show through it. It keeps that value alive until it is
+/// destroyed or `free`d, after which calling it panics.
+#[derive(uniffi::Object)]
+pub struct DirectedChannelInfo {
+	/// The native guard along with the (shared, never mutated) native object it borrows from,
+	/// or None once freed
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<lightning::routing::gossip::ChannelInfo, DirectedChannelInfoLifetime>>>,
+}
+/// Names the native DirectedChannelInfo at any lifetime (see [`crate::GuardLifetime`])
+pub(crate) struct DirectedChannelInfoLifetime;
+impl crate::GuardLifetime for DirectedChannelInfoLifetime {
+	type Guard<'a> = lightning::routing::gossip::DirectedChannelInfo<'a>;
+	// (Only compiles for guards which are covariant in their lifetime)
+	fn shorten<'s, 'a>(guard: &'s lightning::routing::gossip::DirectedChannelInfo<'static>) -> &'s lightning::routing::gossip::DirectedChannelInfo<'a> { guard }
+}
+#[uniffi::export]
+impl DirectedChannelInfo {
+	/// Returns information for the channel.
+	pub fn channel(&self) -> std::sync::Arc<crate::lightning::routing::gossip::ChannelInfo> {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelInfo was freed and can no longer be used").get();
+		let mut ret = this_guard.channel();
+		std::sync::Arc::new(crate::lightning::routing::gossip::ChannelInfo { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+	}
+	/// Returns the [`EffectiveCapacity`] of the channel in the direction.
+	///
+	/// This is either the total capacity from the funding transaction, if known, or the
+	/// `htlc_maximum_msat` for the direction as advertised by the gossip network, if known,
+	/// otherwise.
+	pub fn effective_capacity(&self) -> crate::lightning::routing::gossip::EffectiveCapacity {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelInfo was freed and can no longer be used").get();
+		let mut ret = this_guard.effective_capacity();
+		crate::lightning::routing::gossip::EffectiveCapacity::from_native(&ret)
+	}
+	/// Returns the `node_id` of the source hop.
+	///
+	/// Refers to the `node_id` forwarding the payment to the next hop.
+	pub fn source(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelInfo was freed and can no longer be used").get();
+		let mut ret = this_guard.source();
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Returns the `node_id` of the target hop.
+	///
+	/// Refers to the `node_id` receiving the payment from the previous hop.
+	pub fn target(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelInfo was freed and can no longer be used").get();
+		let mut ret = this_guard.target();
+		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Releases the native DirectedChannelInfo and this view's share of the ChannelInfo it borrows from,
+	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// afterwards panics.
+	pub fn free(&self) {
+		let freed = self.inner.write().unwrap().take();
+		drop(freed);
 	}
 }
 

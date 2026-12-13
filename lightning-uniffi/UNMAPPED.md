@@ -1,11 +1,11 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (65 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (58 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations.
-Lifetime-bound builders and guards do not appear as types of their own where their methods are
-folded into the methods returning them (only those of their methods which could not be are listed).
+Lifetime-bound builders do not appear as types of their own where their methods are folded into
+the methods returning them (only those of their methods which could not be are listed).
 
 ## `lightning::blinded_path::payment`
 
@@ -25,13 +25,6 @@ folded into the methods returning them (only those of their methods which could 
 ## `lightning::chain::channelmonitor`
 
 - `ChannelMonitor::process_pending_events_async`: is `async` (or `unsafe`, `extern` or variadic)
-
-## `lightning::ln::chan_utils`
-
-- `ClosingTransaction::verify`: return type `Result<TrustedClosingTransaction<'_>, ()>` has no mapping
-- `CommitmentTransaction::new`: argument `channel_parameters: &DirectedChannelTransactionParameters` has no mapping
-- `CommitmentTransaction::verify`: argument `channel_parameters: &DirectedChannelTransactionParameters` has no mapping
-- `TrustedCommitmentTransaction::get_htlc_sigs`: argument `channel_parameters: &DirectedChannelTransactionParameters` has no mapping
 
 ## `lightning::ln::channelmanager`
 
@@ -59,7 +52,7 @@ folded into the methods returning them (only those of their methods which could 
 
 ## `lightning::offers::offer`
 
-- `OfferWithExplicitMetadataBuilder`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
+- `OfferWithExplicitMetadataBuilder`: it borrows from another object through its field `secp_ctx: Option<&'a Secp256k1<secp256k1::All>>`, which is neither a plain reference nor a lock guard
 
 ## `lightning::offers::payer_proof`
 
@@ -78,22 +71,16 @@ folded into the methods returning them (only those of their methods which could 
 
 - `OnionMessenger::process_pending_events_async`: is `async` (or `unsafe`, `extern` or variadic)
 
-## `lightning::routing::gossip`
-
-- `ChannelInfo::as_directed_from`: return type `Option<(DirectedChannelInfo<'_>, &NodeId)>` has no mapping
-- `ChannelInfo::as_directed_to`: return type `Option<(DirectedChannelInfo<'_>, &NodeId)>` has no mapping
-- `DirectedChannelInfo`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
-
 ## `lightning::routing::router`
 
-- `BlindedPathCandidate`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
-- `CandidateRouteHop`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
-- `FirstHopCandidate`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
-- `OneHopBlindedPathCandidate`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
-- `PrivateHopCandidate`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
-- `PublicHopCandidate`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
+- `BlindedPathCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
+- `CandidateRouteHop`: it borrows from other objects (it has lifetime parameters), and its variants' fields cannot all be mirrored
+- `FirstHopCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
+- `OneHopBlindedPathCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
+- `PrivateHopCandidate`: it borrows from another object, and has no `&self` methods for a view of it to offer
+- `PublicHopCandidate`: it borrows from another object through its field `info: DirectedChannelInfo<'a>`, which is neither a plain reference nor a lock guard
 - `Router::find_route_with_id`: is a provided method which stays hidden: implementations (foreign ones included) use the native default
-- `ScorerAccountingForInFlightHtlcs`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
+- `ScorerAccountingForInFlightHtlcs`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover
 - `find_route`: its generic parameters `L: Logger, GL: Logger, S: ScoreLookUp` cannot be resolved
 
 ## `lightning::routing::scoring`
@@ -105,8 +92,8 @@ folded into the methods returning them (only those of their methods which could 
 - `CombinedScorer::set_scores`: takes `&mut self` on an object which is only held behind an `Arc`
 - `LockableScore`: it is generic, or another type of the same name is already mapped
 - `MultiThreadedLockableScore`: its generic parameters cannot all be resolved to mapped types
-- `MultiThreadedScoreLockRead`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
-- `MultiThreadedScoreLockWrite`: it borrows from another object (it has lifetime parameters), and no mapped method's return hoists or collapses it
+- `MultiThreadedScoreLockRead`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover
+- `MultiThreadedScoreLockWrite`: it borrows from another object and is generic over types as well, which neither views nor clones of a guard's target cover
 - `Score`: its method `channel_penalty_msat` cannot be mapped: `fn channel_penalty_msat (&self, candidate: &CandidateRouteHop, usage: ChannelUsage, score_params: &ProbabilisticScoringFeeParameters) -> u64`
 - `ScoreLookUp`: its method `channel_penalty_msat` cannot be mapped: `fn channel_penalty_msat (&self, candidate: &CandidateRouteHop, usage: ChannelUsage, score_params: &ProbabilisticScoringFeeParameters) -> u64`
 - `WriteableScore`: it is generic, or another type of the same name is already mapped

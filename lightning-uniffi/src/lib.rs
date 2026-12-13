@@ -436,6 +436,70 @@ pub(crate) fn intern_static_str(msg: String) -> &'static str {
 	leaked
 }
 
+/// Names a native lifetime-bound guard type (eg `TrustedCommitmentTransaction<'a>`) at any
+/// lifetime, so that [`OwnedGuard`] can be generic over guard types. Implemented by a marker
+/// type next to each view object.
+pub(crate) trait GuardLifetime: 'static {
+	/// The native guard, borrowing for `'a`
+	type Guard<'a>;
+	/// Shortens the lifetime a guard claims to borrow for. Every implementation's body is just
+	/// `guard`, which only compiles if the guard type is covariant in its lifetime (ie if
+	/// shortening it is sound), so no guard for which it is not can be put in an [`OwnedGuard`].
+	fn shorten<'s, 'a>(guard: &'s Self::Guard<'static>) -> &'s Self::Guard<'a>;
+}
+
+/// A native lifetime-bound guard (eg the `TrustedCommitmentTransaction<'_>` returned by
+/// `CommitmentTransaction::trust`) stored alongside a share of the native value it borrows from,
+/// which is what a view object holds.
+pub(crate) struct OwnedGuard<O: 'static, G: GuardLifetime> {
+	// NOTE: `guard` must stay declared before `owner`: fields are dropped in declaration order,
+	// and the guard borrows from the owner.
+	guard: G::Guard<'static>,
+	owner: std::sync::Arc<O>,
+}
+
+impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
+	/// Runs `make` (once) against the given owner, storing the guard it returns next to the
+	/// owner it borrows from. Whatever else `make` returns (alongside the guard, or instead of
+	/// one) is handed back as is; as `X` and `E` are chosen by the caller outside of the
+	/// borrow's lifetime, neither can borrow from the owner.
+	pub(crate) fn try_new<X, E>(
+		owner: std::sync::Arc<O>, make: impl for<'a> FnOnce(&'a O) -> Result<(G::Guard<'a>, X), E>,
+	) -> Result<(Self, X), E> {
+		// SAFETY: this extends the borrow of the owner's value (and with it the lifetime of the
+		// guard `make` derives from it) beyond what the compiler can check, to `'static`. That is
+		// sound because the reference never outlives, and never sees a change to, what it points
+		// at, and because the made-up `'static` never becomes visible:
+		//  * The value lives in the heap allocation of `owner`, an `Arc` which is stored in
+		//    `Self` right next to the guard, is never taken back out of it, and is dropped after
+		//    the guard (field order above). Moving the `Arc` (into `Self`, or `Self` around) does
+		//    not move the value. If `make` fails or panics, no guard exists by the time `owner`
+		//    is dropped at the end of this function, as `E` and `X` cannot borrow (see above).
+		//  * The value is not mutated while it is borrowed here: an `Arc` only ever hands out
+		//    shared references, `Arc::get_mut` is never called on `self.owner` (the field is
+		//    private to this type, which does not call it), and `Arc::get_mut`/`Arc::make_mut`
+		//    on anyone else's clone of the `Arc` find it shared for as long as `self.owner`
+		//    exists and thus refuse or copy the value instead (this is how the objects views
+		//    borrow from are mutated, see their `inner` field). Interior mutability inside the
+		//    value is as visible through the extended borrow as through any shared reference.
+		//  * `make` must work for every lifetime (`for<'a>`), so it cannot tell that it was given
+		//    `'static` and cannot stash the reference or the guard anywhere outliving its call,
+		//    and the guard is only ever handed out again by `get`, at a lifetime no longer than
+		//    the borrow of `self` (see there).
+		let owner_ref: &'static O = unsafe { &*std::sync::Arc::as_ptr(&owner) };
+		let (guard, extra) = make(owner_ref)?;
+		Ok((Self { guard, owner }, extra))
+	}
+
+	/// The native guard, claiming to borrow only for as long as `self` is borrowed (rather than
+	/// the `'static` it is stored as): references obtained through it cannot outlive that borrow
+	/// of `self`, during which neither the guard nor the owner can be dropped, so callers convert
+	/// whatever they return from them into owned values first.
+	pub(crate) fn get<'a>(&'a self) -> &'a G::Guard<'a> {
+		G::shorten(&self.guard)
+	}
+}
+
 pub mod version;
 pub mod custom_types;
 pub mod tuples;

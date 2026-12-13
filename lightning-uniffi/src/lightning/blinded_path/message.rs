@@ -84,18 +84,18 @@ impl BlindedMessagePath {
 	/// While this may result in a smaller encoding, there is a trade off in that the path may
 	/// become invalid if the channel is closed or hasn't been propagated via gossip. Therefore,
 	/// calling this may not be suitable for long-lived blinded paths.
-	pub fn use_compact_introduction_node(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) {
+	pub fn use_compact_introduction_node(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::ReadOnlyNetworkGraph>) {
+		let view_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.parent);
 		let mut this_lock = self.inner.write().unwrap();
-		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.inner);
-		let mut ret = this_lock.use_compact_introduction_node(&guard_network_graph);
+		let mut ret = this_lock.use_compact_introduction_node(&view_network_graph);
 		ret
 	}
 	/// Returns the introduction [`NodeId`] of the blinded path, if it is publicly reachable (i.e.,
 	/// it is found in the network graph).
-	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
+	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::ReadOnlyNetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
+		let view_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.parent);
 		let mut this_lock = self.inner.read().unwrap();
-		let guard_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.inner);
-		let mut ret = this_lock.public_introduction_node_id(&guard_network_graph);
+		let mut ret = this_lock.public_introduction_node_id(&view_network_graph);
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The [`IntroductionNode`] of the blinded path.
