@@ -1098,6 +1098,15 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 					return;
 				}
 
+				// Impl blocks written against a specialization of a generic struct which is not
+				// the instantiation we map the struct at (eg `impl<..> LiquidityManagerSync<ES,
+				// NS, CM, KS, DefaultTimeProvider, T>`, where we instantiate the last-but-one
+				// parameter with the TimeProvider trait struct) do not exist on the type we map
+				if let Some(specialization) = impl_specialization_mismatch(i, &resolved_path, types) {
+					eprintln!("Not implementing anything for impl {} as it is only implemented for {}, which is not the instantiation we map", ident, specialization);
+					return;
+				}
+
 				if i.defaultness.is_some() || i.unsafety.is_some() { unimplemented!(); }
 				if let Some(trait_path) = i.trait_.as_ref() {
 					if trait_path.0.is_some() { unimplemented!(); }
@@ -1742,6 +1751,43 @@ fn writeln_impl<W: std::io::Write>(w: &mut W, w_uses: &mut HashSet<String, NonRa
 			}
 		}
 	}
+}
+
+/// Checks whether an impl block on a (directly exported) generic struct is written against a
+/// specialization of the struct - ie one of the self type's arguments is a concrete type
+/// rather than one of the impl's own generic parameters - other than the one we map the struct
+/// at (each parameter instantiated per its bounds, see GenericTypes::learn_generics). Returns
+/// the self type as spelled in source if so.
+fn impl_specialization_mismatch(i: &syn::ItemImpl, resolved_path: &str, types: &TypeResolver) -> Option<String> {
+	use quote::ToTokens;
+	let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { return None; };
+	let self_args: Vec<&syn::Type> = match &self_p.path.segments.last()?.arguments {
+		syn::PathArguments::AngleBracketed(args) => args.args.iter()
+			.filter_map(|arg| if let syn::GenericArgument::Type(ty) = arg { Some(ty) } else { None }).collect(),
+		_ => return None,
+	};
+	let (_, struct_generics) = types.crate_types.opaques.get(resolved_path)?;
+	let struct_params: Vec<&syn::Ident> = struct_generics.params.iter()
+		.filter_map(|param| if let syn::GenericParam::Type(tp) = param { Some(&tp.ident) } else { None }).collect();
+	if struct_params.len() != self_args.len() { return None; }
+	let struct_resolver = get_module_type_resolver!(resolved_path, types.crate_types);
+	let mut struct_gen_types = GenericTypes::new(Some(resolved_path.to_owned()));
+	if !struct_gen_types.learn_generics(struct_generics, &struct_resolver) { return None; }
+	for (arg, param) in self_args.iter().zip(struct_params.iter()) {
+		let arg_p = if let syn::Type::Path(arg_p) = arg { arg_p } else { continue; };
+		if let Some(id) = arg_p.path.get_ident() {
+			if i.generics.params.iter().any(|gp| if let syn::GenericParam::Type(tp) = gp { tp.ident == *id } else { false }) {
+				continue;
+			}
+		}
+		let param_path: syn::Path = (*param).clone().into();
+		let instantiated = struct_gen_types.maybe_resolve_path(&param_path);
+		let concrete = types.maybe_resolve_path(&arg_p.path, None);
+		if instantiated.is_some() && concrete.is_some() && instantiated != concrete.as_ref() {
+			return Some(i.self_ty.to_token_stream().to_string());
+		}
+	}
+	None
 }
 
 fn create_alias_for_impl<F: FnMut(syn::ItemImpl, &mut TypeResolver)>(resolved_path: String, i: &syn::ItemImpl, types: &mut TypeResolver, mut callback: F) {

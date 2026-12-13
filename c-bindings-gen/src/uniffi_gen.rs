@@ -2598,6 +2598,44 @@ fn collect_ty_paths(ty: &syn::Type, resolver: &ImportResolver, is_candidate: &dy
 	}
 }
 
+/// Checks whether an inherent impl block is written against a specialization of its (generic)
+/// self type - ie some type argument is a concrete type rather than one of the impl's own
+/// parameters, eg `impl<ES, NS, CM, KS, T> LiquidityManagerSync<ES, NS, CM, KS,
+/// DefaultTimeProvider, T>` - which differs from the instantiation the object is mapped at (in
+/// which case the impl's functions do not exist on the object's native type). Returns the
+/// impl's self type as spelled in source if so.
+fn impl_specialization_mismatch(i: &syn::ItemImpl, instantiation: &str, resolver: &ImportResolver) -> Option<String> {
+	let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { return None; };
+	let self_args: Vec<&syn::Type> = match &self_p.path.segments.last()?.arguments {
+		syn::PathArguments::AngleBracketed(args) => args.args.iter()
+			.filter_map(|arg| if let syn::GenericArgument::Type(ty) = arg { Some(ty) } else { None }).collect(),
+		_ => return None,
+	};
+	let inst_ty: syn::Type = syn::parse_str(instantiation).ok()?;
+	let inst_args: Vec<syn::Type> = if let syn::Type::Path(p) = &inst_ty {
+		match &p.path.segments.last()?.arguments {
+			syn::PathArguments::AngleBracketed(args) => args.args.iter()
+				.filter_map(|arg| if let syn::GenericArgument::Type(ty) = arg { Some(ty.clone()) } else { None }).collect(),
+			_ => return None,
+		}
+	} else { return None; };
+	for (idx, arg) in self_args.iter().enumerate() {
+		if let syn::Type::Path(arg_p) = arg {
+			if let Some(id) = arg_p.path.get_ident() {
+				if i.generics.params.iter().any(|param| if let syn::GenericParam::Type(tp) = param { tp.ident == *id } else { false }) {
+					continue;
+				}
+			}
+			// (A concrete argument naming exactly what the object substitutes is fine)
+			let resolved = resolver.maybe_resolve_path(&arg_p.path, None);
+			let inst_arg = inst_args.get(idx).map(|ty| src_str(ty).replace(" ", ""));
+			if resolved.is_some() && inst_arg.is_some() && resolved == inst_arg { continue; }
+		}
+		return Some(src_str(&*i.self_ty));
+	}
+	None
+}
+
 /// The inherent impl blocks of mapped objects whose methods are mapped (those in the object's
 /// own module whose generics resolve like the object's own), with the object's path, its
 /// module's resolver inputs, and the parameter substitutions in scope.
@@ -2613,6 +2651,10 @@ fn mapped_inherent_impls<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crat
 			let resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
 			if !uniffi.objects.contains_key(&resolved) { continue; }
 			if resolved != format!("{}::{}", module, self_p.path.segments.last().unwrap().ident) { continue; }
+			// (Impl blocks for another specialization than the object's are not mapped)
+			if let Some((Some(instantiation), _)) = uniffi.objects.get(&resolved) {
+				if impl_specialization_mismatch(i, instantiation, &resolver).is_some() { continue; }
+			}
 			let param_substs = if i.generics.params.iter().all(|param| matches!(param, syn::GenericParam::Lifetime(_))) {
 				HashMap::new()
 			} else {
@@ -9734,6 +9776,21 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						if !i.generics.params.is_empty() && crate_types.reverse_alias_map.contains_key(&resolved) {
 							collect_alias_impl_methods(i, &resolved, module, &resolver, &resolver, crate_types, uniffi, &mut impl_methods);
 							continue;
+						}
+						// Impl blocks written against a specialization of a generic struct
+						// only apply to the object if it is mapped at that specialization
+						if let Some((Some(instantiation), _)) = uniffi.objects.get(&resolved) {
+							if let Some(specialization) = impl_specialization_mismatch(i, instantiation, &resolver) {
+								for impl_item in i.items.iter() {
+									if let syn::ImplItem::Method(m) = impl_item {
+										if let syn::Visibility::Public(_) = m.vis {} else { continue; }
+										if export_status(&m.attrs) != ExportStatus::Export { continue; }
+										note_unmapped(module, format!("{}::{}", p.path.segments.last().unwrap().ident, m.sig.ident),
+											format!("is only implemented for `{}`, which is not the instantiation the object is mapped at", specialization));
+									}
+								}
+								continue;
+							}
 						}
 						// (Lifetime parameters, eg of the impl blocks of guards exported as views,
 						// need no substitution)
