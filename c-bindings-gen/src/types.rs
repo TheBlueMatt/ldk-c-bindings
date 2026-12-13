@@ -17,23 +17,6 @@ use syn::parse_quote;
 // The following utils are used purely to build our known types maps - they break down all the
 // types we need to resolve to include the given object, and no more.
 
-pub fn first_seg_self<'a>(t: &'a syn::Type) -> Option<impl Iterator<Item=&syn::PathSegment> + 'a> {
-	match t {
-		syn::Type::Path(p) => {
-			if p.qself.is_some() || p.path.leading_colon.is_some() {
-				return None;
-			}
-			let mut segs = p.path.segments.iter();
-			let ty = segs.next().unwrap();
-			if !ty.arguments.is_empty() { return None; }
-			if format!("{}", ty.ident) == "Self" {
-				Some(segs)
-			} else { None }
-		},
-		_ => None,
-	}
-}
-
 pub fn first_seg_is_stdlib(first_seg_str: &str) -> bool {
 	first_seg_str == "std" || first_seg_str == "core" || first_seg_str == "alloc"
 }
@@ -51,17 +34,6 @@ pub fn path_matches_nongeneric(p: &syn::Path, exp: &[&str]) -> bool {
 		if &format!("{}", seg.ident) != *e { return false; }
 	}
 	true
-}
-
-pub fn string_path_to_syn_path(path: &str) -> syn::Path {
-	let mut segments = syn::punctuated::Punctuated::new();
-	for seg in path.split("::") {
-		segments.push(syn::PathSegment {
-			ident: syn::Ident::new(seg, Span::call_site()),
-			arguments: syn::PathArguments::None,
-		});
-	}
-	syn::Path { leading_colon: Some(syn::Token![::](Span::call_site())), segments }
 }
 
 #[derive(Debug, PartialEq)]
@@ -134,11 +106,6 @@ pub fn export_status(attrs: &[syn::Attribute]) -> ExportStatus {
 	ExportStatus::Export
 }
 
-pub fn assert_simple_bound(bound: &syn::TraitBound) {
-	if bound.paren_token.is_some() { unimplemented!(); }
-	if let syn::TraitBoundModifier::Maybe(_) = bound.modifier { unimplemented!(); }
-}
-
 /// Returns true if the enum will be mapped as an opaue (ie struct with a pointer to the underlying
 /// type), otherwise it is mapped into a transparent, C-compatible version of itself.
 pub fn is_enum_opaque(e: &syn::ItemEnum) -> bool {
@@ -185,269 +152,6 @@ pub struct GenericTypes<'a, 'b> {
 	assoc_generics: HashMap<(String, String), String>,
 }
 impl<'a, 'p: 'a> GenericTypes<'a, 'p> {
-	pub fn new(self_ty: Option<String>) -> Self {
-		Self { self_ty, parent: None, typed_generics: HashMap::new(), default_generics: HashMap::new(), assoc_generics: HashMap::new(), }
-	}
-
-	/// Learns the associated types of the trait bounding the given parameter, so that
-	/// projections like `SP::EcdsaSigner` resolve to the associated type's own bound.
-	fn learn_projected_assoc_types<'b, 'c>(&mut self, param: &str, trait_path: &str, t: &syn::ItemTrait, types: &'b TypeResolver<'a, 'c>) {
-		let trait_module = match trait_path.rsplitn(2, "::").nth(1) { Some(m) => m, None => return };
-		let module_items = match types.crate_types.lib_ast.modules.get(trait_module) { Some(m) => &m.items, None => return };
-		let imports = ImportResolver::new(trait_module.splitn(2, "::").next().unwrap(), &types.crate_types.lib_ast, trait_module, module_items);
-		let trait_resolver = TypeResolver::new(trait_module, imports, types.crate_types);
-		for item in t.items.iter() {
-			if let syn::TraitItem::Type(at) = item {
-				for bound in at.bounds.iter() {
-					if let syn::TypeParamBound::Trait(tr) = bound {
-						if let Some(resolved) = trait_resolver.maybe_resolve_path(&tr.path, None) {
-							if trait_resolver.skip_path(&resolved) || resolved == "Sized" || resolved == "core::clone::Clone" { continue; }
-							// (Deref-bound associated types are not projected, see learn_associated_types)
-							if resolved.ends_with("::Deref") || resolved.ends_with("::DerefMut") { continue; }
-							self.assoc_generics.insert((param.to_owned(), format!("{}", at.ident)), resolved);
-							break;
-						}
-					}
-				}
-			}
-		}
-	}
-
-	/// Learn the generics in generics in the current context, given a TypeResolver.
-	pub fn learn_generics_with_impls<'b, 'c>(&mut self, generics: &'a syn::Generics, impld_generics: &'a syn::PathArguments, types: &'b TypeResolver<'a, 'c>) -> bool {
-		let mut new_typed_generics = HashMap::new();
-		// Bounds the struct leaves to its impl blocks (see CrateTypes::inferred_param_bounds)
-		let inferred = types.crate_types.inferred_param_bounds.get(&(generics as *const syn::Generics as usize))
-			.or_else(|| self.self_ty.as_ref().and_then(|self_ty| types.crate_types.inferred_param_bounds_by_path.get(self_ty)));
-		let mut type_idx = 0;
-		// First learn simple generics...
-		for (idx, generic) in generics.params.iter().enumerate() {
-			match generic {
-				syn::GenericParam::Type(type_param) => {
-					// (Inferred bounds add to any inline ones, eg an expanded derive's
-					// `W: PartialEq` on `SyncFundingBuilder<W>`)
-					let mut effective_bounds: Vec<&syn::TypeParamBound> = type_param.bounds.iter().collect();
-					if let Some(extra) = inferred.and_then(|m| m.get(&type_idx)) {
-						use quote::ToTokens;
-						let inline: Vec<String> = effective_bounds.iter().map(|b| b.to_token_stream().to_string()).collect();
-						for b in extra.iter() {
-							if !inline.contains(&b.to_token_stream().to_string()) { effective_bounds.push(b); }
-						}
-					}
-					type_idx += 1;
-					let mut non_lifetimes_processed = false;
-					// A parameter bounded only by traits we cannot even resolve (eg
-					// `T: AsRef<PushBytes>`) cannot be mapped at all
-					let mut understood = false;
-					let mut unresolved = false;
-					// Derivable comparison/hashing bounds (eg a derived PartialEq impl's
-					// `W: PartialEq`) can only be satisfied by a trait struct if the trait
-					// declares them, checked below
-					let mut marker_bounds: Vec<String> = Vec::new();
-					'bound_loop: for bound in effective_bounds.iter() {
-						if let syn::TypeParamBound::Trait(trait_bound) = bound {
-							if let Some(ident) = single_ident_generic_path_to_ident(&trait_bound.path) {
-								// Marker/derivable prelude traits don't affect how a parameter maps
-								match &format!("{}", ident) as &str {
-									"PartialEq"|"Eq"|"PartialOrd"|"Ord"|"Hash" => { marker_bounds.push(format!("{}", ident)); continue; },
-									// (MaybeSend/MaybeSync are the mapped code's std-conditional
-									// synonyms for Send/Sync)
-									"Send"|"Sync"|"Sized"|"Clone"|"Copy"|"Debug"|"Default"|"MaybeSend"|"MaybeSync" => continue,
-									_ => {},
-								}
-							}
-							if path_matches_nongeneric(&trait_bound.path, &["core", "clone", "Clone"]) { continue; }
-
-							assert_simple_bound(&trait_bound);
-							if let Some(path) = types.maybe_resolve_path(&trait_bound.path, None) {
-								understood = true;
-								if types.skip_path(&path) { continue; }
-								if path == "Sized" { continue; }
-								// (Derive-generated impls spell the prelude traits out in full)
-								match &path as &str {
-									"core::cmp::PartialEq"|"core::cmp::Eq"|"core::cmp::PartialOrd"|"core::cmp::Ord"|"core::hash::Hash" => {
-										marker_bounds.push(path.rsplitn(2, "::").next().unwrap().to_owned());
-										continue;
-									},
-									"core::default::Default"|"core::marker::Copy"|
-									"core::marker::Send"|"core::marker::Sync"|"core::marker::Sized" => continue,
-									_ => {},
-								}
-								if path.ends_with("::MaybeSend") || path.ends_with("::MaybeSync") { continue; }
-								if path == "core::fmt::Debug" {
-									// #[derive(Debug)] will add Debug bounds on each genericin the
-									// auto-generated impl. In cases where the existing generic
-									// bound already requires Debug this is redundant and should be
-									// ignored (which we do here). However, in cases where this is
-									// not redundant, this may cause spurious Debug impls which may
-									// fail to compile.
-									continue;
-								}
-								if non_lifetimes_processed { return false; }
-								non_lifetimes_processed = true;
-								if path != "std::ops::Deref" && path != "core::ops::Deref" &&
-									path != "std::ops::DerefMut" && path != "core::ops::DerefMut"  {
-									// Parameters bounded by traits which are not mapped (eg the
-									// non-exported ForwardTlvsInfo bounding ForwardNode<F>) are only
-									// understood where a concrete type is substituted for them (eg
-									// via the PaymentForwardNode = ForwardNode<ForwardTlvs> alias)
-									if !types.crate_types.traits.contains_key(&path) && types.c_type_from_path(&path, false, false).is_none() {
-										if let syn::PathArguments::AngleBracketed(args) = impld_generics {
-											if let Some(syn::GenericArgument::Type(ty)) = args.args.iter().nth(idx) {
-												self.default_generics.insert(&type_param.ident, (ty.clone(), parse_quote!(&#ty), parse_quote!(&mut #ty)));
-												continue;
-											}
-										}
-										return false;
-									}
-									let p = string_path_to_syn_path(&path);
-									let ref_ty = parse_quote!(&#p);
-									let mut_ref_ty = parse_quote!(&mut #p);
-									self.default_generics.insert(&type_param.ident, (syn::Type::Path(syn::TypePath { qself: None, path: p }), ref_ty, mut_ref_ty));
-									if let Some(bound_trait) = types.crate_types.traits.get(&path) {
-										self.learn_projected_assoc_types(&format!("{}", type_param.ident), &path, bound_trait, types);
-									}
-									new_typed_generics.insert(&type_param.ident, Some(path));
-								} else {
-									// If we're templated on Deref<Target = ConcreteThing>, store
-									// the reference type in `default_generics` which handles full
-									// types and not just paths.
-									if let syn::PathArguments::AngleBracketed(ref args) =
-											trait_bound.path.segments[0].arguments {
-										assert_eq!(trait_bound.path.segments.len(), 1);
-										for subargument in args.args.iter() {
-											match subargument {
-												syn::GenericArgument::Lifetime(_) => {},
-												syn::GenericArgument::Binding(ref b) => {
-													if &format!("{}", b.ident) != "Target" { return false; }
-													let default = &b.ty;
-													self.default_generics.insert(&type_param.ident, (parse_quote!(&#default), parse_quote!(&#default), parse_quote!(&mut #default)));
-													break 'bound_loop;
-												},
-												_ => unimplemented!(),
-											}
-										}
-									} else {
-										new_typed_generics.insert(&type_param.ident, None);
-									}
-								}
-							} else {
-								unresolved = true;
-							}
-						}
-					}
-					if unresolved && !understood {
-						return false;
-					}
-					if !marker_bounds.is_empty() {
-						if let Some(Some(path)) = new_typed_generics.get(&type_param.ident) {
-							if let Some(bound_trait) = types.crate_types.traits.get(path) {
-								for marker in marker_bounds.iter() {
-									let satisfied = bound_trait.supertraits.iter().any(|st| if let syn::TypeParamBound::Trait(tb) = st {
-										let last = format!("{}", tb.path.segments.last().unwrap().ident);
-										match marker as &str {
-											"PartialEq" => last == "PartialEq" || last == "Eq",
-											"PartialOrd" => last == "PartialOrd" || last == "Ord",
-											m => last == m,
-										}
-									} else { false });
-									if !satisfied { return false; }
-								}
-							}
-						}
-					}
-					if let Some(default) = type_param.default.as_ref() {
-						assert!(type_param.bounds.is_empty());
-						self.default_generics.insert(&type_param.ident, (default.clone(), parse_quote!(&#default), parse_quote!(&mut #default)));
-					} else if effective_bounds.is_empty() {
-						if let syn::PathArguments::AngleBracketed(args) = impld_generics {
-							match &args.args[idx] {
-								syn::GenericArgument::Type(ty) => {
-									self.default_generics.insert(&type_param.ident, (ty.clone(), parse_quote!(&#ty), parse_quote!(&mut #ty)));
-								}
-								_ => unimplemented!(),
-							}
-						}
-					}
-				},
-				_ => {},
-			}
-		}
-		// Then find generics where we are required to pass a Deref<Target=X> and pretend its just X.
-		if let Some(wh) = &generics.where_clause {
-			for pred in wh.predicates.iter() {
-				if let syn::WherePredicate::Type(t) = pred {
-					if let syn::Type::Path(p) = &t.bounded_ty {
-						if first_seg_self(&t.bounded_ty).is_some() && p.path.segments.len() == 1 { continue; }
-						if p.qself.is_some() { return false; }
-						if p.path.leading_colon.is_some() { return false; }
-						// Secp context bounds (`where T: Signing + Verification`) are skipped like
-						// their inline form, as context arguments are never passed to C
-						if p.path.segments.len() == 1 && !t.bounds.is_empty() && t.bounds.iter().all(|bound| match bound {
-							syn::TypeParamBound::Trait(tb) => types.maybe_resolve_path(&tb.path, None)
-								.map(|path| types.skip_path(&path)).unwrap_or(false),
-							syn::TypeParamBound::Lifetime(_) => true,
-						}) { continue; }
-						// Marker-only predicates on a parameter (eg ChannelMonitor's Clone impl's
-						// `where Signer: Clone`) don't affect how the parameter is mapped
-						if p.path.segments.len() == 1 && t.bounds.iter().all(|bound| match bound {
-							syn::TypeParamBound::Trait(tb) => tb.path.segments.last().map(|seg|
-								match &format!("{}", seg.ident) as &str {
-									"Clone"|"Send"|"Sync"|"Sized"|"Debug"|"Copy"|"MaybeSend"|"MaybeSync" => true,
-									_ => false,
-								}).unwrap_or(false),
-							syn::TypeParamBound::Lifetime(_) => true,
-						}) { continue; }
-						let mut p_iter = p.path.segments.iter();
-						let p_ident = &p_iter.next().unwrap().ident;
-						if let Some(gen) = new_typed_generics.get_mut(p_ident) {
-							if gen.is_some() { return false; }
-							if &format!("{}", p_iter.next().unwrap().ident) != "Target" {return false; }
-
-							let mut non_lifetimes_processed = false;
-							for bound in t.bounds.iter() {
-								if let syn::TypeParamBound::Trait(trait_bound) = bound {
-									if let Some(id) = trait_bound.path.get_ident() {
-										match &format!("{}", id) as &str {
-											"Sized"|"Send"|"Sync"|"MaybeSend"|"MaybeSync"|"Clone"|"Debug" => continue,
-											_ => {},
-										}
-									}
-									if non_lifetimes_processed { return false; }
-									non_lifetimes_processed = true;
-									assert_simple_bound(&trait_bound);
-									let resolved = types.resolve_path(&trait_bound.path, None);
-									let ty = syn::Type::Path(syn::TypePath {
-										qself: None, path: string_path_to_syn_path(&resolved)
-									});
-									let ref_ty = parse_quote!(&#ty);
-									let mut_ref_ty = parse_quote!(&mut #ty);
-									if types.crate_types.traits.get(&resolved).is_some() {
-										self.default_generics.insert(p_ident, (ty, ref_ty, mut_ref_ty));
-									} else {
-										self.default_generics.insert(p_ident, (ref_ty.clone(), ref_ty, mut_ref_ty));
-									}
-
-									*gen = Some(resolved);
-								}
-							}
-						} else { return false; }
-					} else { return false; }
-				}
-			}
-		}
-		for (key, value) in new_typed_generics.drain() {
-			if let Some(v) = value {
-				assert!(self.typed_generics.insert(key, v).is_none());
-			} else { return false; }
-		}
-		true
-	}
-
-	/// Learn the generics in generics in the current context, given a TypeResolver.
-	pub fn learn_generics<'b, 'c>(&mut self, generics: &'a syn::Generics, types: &'b TypeResolver<'a, 'c>) -> bool {
-		self.learn_generics_with_impls(generics, &syn::PathArguments::None, types)
-	}
 
 	/// Attempt to resolve a Path as a generic parameter and return the full path. as both a string
 	/// and syn::Path.
@@ -1189,92 +893,17 @@ impl FullLibraryAST {
 	}
 }
 
-/// List of manually-generated types which are clonable
-fn initial_clonable_types() -> HashSet<String> {
-	let mut res = HashSet::new();
-	res.insert("crate::c_types::U5".to_owned());
-	res.insert("crate::c_types::U128".to_owned());
-	res.insert("crate::c_types::ThreeBytes".to_owned());
-	res.insert("crate::c_types::FourBytes".to_owned());
-	res.insert("crate::c_types::TwelveBytes".to_owned());
-	res.insert("crate::c_types::SixteenBytes".to_owned());
-	res.insert("crate::c_types::TwentyBytes".to_owned());
-	res.insert("crate::c_types::ThirtyTwoBytes".to_owned());
-	res.insert("crate::c_types::EightU16s".to_owned());
-	res.insert("crate::c_types::SecretKey".to_owned());
-	res.insert("crate::c_types::PublicKey".to_owned());
-	res.insert("crate::c_types::TweakedPublicKey".to_owned());
-	res.insert("crate::c_types::Transaction".to_owned());
-	res.insert("crate::c_types::Witness".to_owned());
-	res.insert("crate::c_types::Address".to_owned());
-	res.insert("crate::c_types::WitnessVersion".to_owned());
-	res.insert("crate::c_types::WitnessProgram".to_owned());
-	res.insert("crate::c_types::TxIn".to_owned());
-	res.insert("crate::c_types::TxOut".to_owned());
-	res.insert("crate::c_types::ECDSASignature".to_owned());
-	res.insert("crate::c_types::SchnorrSignature".to_owned());
-	res.insert("crate::c_types::RecoverableSignature".to_owned());
-	res.insert("crate::c_types::BigEndianScalar".to_owned());
-	res.insert("crate::c_types::Bech32Error".to_owned());
-	res.insert("crate::c_types::Secp256k1Error".to_owned());
-	res.insert("crate::c_types::IOError".to_owned());
-	res.insert("crate::c_types::Error".to_owned());
-	res.insert("crate::c_types::Str".to_owned());
-
-	// Because some types are manually-mapped to CVec_u8Z we may end up checking if its clonable
-	// before we ever get to constructing the type fully via
-	// `write_c_mangled_container_path_intern` (which will add it here too), so we have to manually
-	// add it on startup.
-	res.insert("crate::c_types::derived::CVec_u8Z".to_owned());
-
-	// write_c_type_intern writes the empty string for the empty tuple. In order to ensure
-	// COption_NoneZ is marked clonable, we have to support "cloning" "".
-	res.insert("".to_owned());
-
-	res
-}
-
-/// Top-level struct tracking everything which has been defined while walking the crate.
+/// Top-level struct tracking what the first passes over the crate(s) learned about them.
 pub struct CrateTypes<'a> {
-	/// This may contain structs or enums, but only when either is mapped as
-	/// struct X { inner: *mut originalX, .. }
-	pub opaques: HashMap<String, (&'a syn::Ident, &'a syn::Generics)>,
-	/// structs that weren't exposed
-	pub priv_structs: HashMap<String, &'a syn::Generics>,
-	/// Generic structs which were dropped from `opaques` as their parameters are not understood
-	/// and they have no aliases to be exported through. Functions mentioning them are skipped.
-	pub unexportable_generics: HashSet<String>,
-	/// Enums which are mapped as C enums with conversion functions
-	pub mirrored_enums: HashMap<String, &'a syn::ItemEnum>,
-	/// Traits which are mapped as a pointer + jump table
+	/// The public, exported traits which can be mapped (ie excluding those with a supertrait
+	/// which cannot be)
 	pub traits: HashMap<String, &'a syn::ItemTrait>,
-	/// Aliases from paths to some other Type
+	/// Aliases from paths to some other (non-path, or primitive) Type
 	pub type_aliases: HashMap<String, syn::Type>,
 	/// Value is an alias to Key (maybe with some generics)
 	pub reverse_alias_map: HashMap<String, Vec<(String, syn::PathArguments)>>,
-	/// Set of containers which are clonable
+	/// Set of types which are clonable, as `crate::`-prefixed paths
 	clonable_types: RefCell<HashSet<String>>,
-	/// Traits whose C trait structs must be Clone although the trait itself does not require
-	/// it: those bounding parameters which `#[derive(Clone)]`s, `Clone` impls or `Clone`
-	/// bounds in the mapped crates require to be Clone, and their subtraits (see
-	/// note_clone_requirements). Resolved trait paths, filled during the first pass.
-	pub clone_required_traits: HashSet<String>,
-	/// The traits in clone_required_traits, by AST object identity (see walk_supertraits)
-	clone_required_trait_ptrs: HashSet<usize>,
-	/// Opaque structs which are passed for parameters the mapped code requires to be Clone
-	/// (`CM: Deref + Clone where CM::Target: AChannelManager`): the single implementors of
-	/// non-exported traits bounding such parameters (see
-	/// TypeResolver::is_single_implementor_trait). Where the native struct is not Clone
-	/// itself, the C struct's Rust-level Clone hands out further non-owning references to the
-	/// same object, like the reference which is passed for the parameter to begin with.
-	pub clone_required_implementors: HashSet<String>,
-	/// Bounds inferred for generic structs' type parameters which the struct leaves unbounded,
-	/// from their inherent impl blocks (see impl_param_bounds), keyed by the identity of the
-	/// struct's `syn::Generics` and the type parameter's position.
-	pub inferred_param_bounds: HashMap<usize, HashMap<usize, Vec<&'a syn::TypeParamBound>>>,
-	/// The same, keyed by the struct's path (for impl blocks on the struct, whose own generics
-	/// list the struct's parameters in order)
-	pub inferred_param_bounds_by_path: HashMap<String, HashMap<usize, Vec<&'a syn::TypeParamBound>>>,
 	/// Set of traits for which the crate provides a blanket implementation for any type which
 	/// derefs to an implementation of the trait.
 	deref_impld_traits: RefCell<HashSet<String>>,
@@ -1289,14 +918,9 @@ pub struct CrateTypes<'a> {
 impl<'a> CrateTypes<'a> {
 	pub fn new(libast: &'a FullLibraryAST) -> Self {
 		CrateTypes {
-			opaques: HashMap::new(), mirrored_enums: HashMap::new(), traits: HashMap::new(),
+			traits: HashMap::new(),
 			type_aliases: HashMap::new(), reverse_alias_map: HashMap::new(),
-			priv_structs: HashMap::new(),
-			unexportable_generics: HashSet::new(),
-			clonable_types: RefCell::new(initial_clonable_types()),
-			clone_required_traits: HashSet::new(), clone_required_trait_ptrs: HashSet::new(),
-			clone_required_implementors: HashSet::new(),
-			inferred_param_bounds: HashMap::new(), inferred_param_bounds_by_path: HashMap::new(),
+			clonable_types: RefCell::new(HashSet::new()),
 			deref_impld_traits: RefCell::new(HashSet::new()),
 			trait_impls: HashMap::new(), traits_impld: HashMap::new(),
 			lib_ast: &libast,
@@ -1304,17 +928,6 @@ impl<'a> CrateTypes<'a> {
 	}
 	pub fn set_clonable(&self, object: String) {
 		self.clonable_types.borrow_mut().insert(object);
-	}
-	/// Returns true if the given trait's C struct must be Clone without the trait requiring it
-	/// (see clone_required_traits), ie a `Clone` supertrait is synthesized for it.
-	pub fn trait_requires_clone(&self, t: &syn::ItemTrait) -> bool {
-		self.clone_required_trait_ptrs.contains(&(t as *const syn::ItemTrait as usize))
-	}
-	/// Sets the final clone_required_traits (after supertrait propagation)
-	pub fn finalize_clone_required_traits(&mut self, paths: HashSet<String>) {
-		self.clone_required_trait_ptrs = paths.iter()
-			.filter_map(|p| self.traits.get(p).map(|t| (*t as *const syn::ItemTrait) as usize)).collect();
-		self.clone_required_traits = paths;
 	}
 	pub fn set_deref_impld(&self, trait_path: String) {
 		self.deref_impld_traits.borrow_mut().insert(trait_path);
@@ -1325,13 +938,6 @@ impl<'a> CrateTypes<'a> {
 	pub fn is_clonable(&self, object: &str) -> bool {
 		self.clonable_types.borrow().contains(object)
 	}
-}
-
-/// A struct which tracks resolving rust types into C-mapped equivalents, exists for one specific
-/// module but contains a reference to the overall CrateTypes tracking.
-pub struct TypeResolver<'mod_lifetime, 'crate_lft: 'mod_lifetime> {
-	pub crate_types: &'mod_lifetime CrateTypes<'crate_lft>,
-	pub types: ImportResolver<'mod_lifetime, 'crate_lft>,
 }
 
 /// For an inherent impl block on a generic struct (`impl<W: Bound> Struct<W>`), returns the
@@ -1386,166 +992,5 @@ pub fn well_known_array_len_const(path: &str) -> Option<&'static str> {
 		"bitcoin::secp256k1::constants::SCHNORR_SIGNATURE_SIZE"|"secp256k1::constants::SCHNORR_SIGNATURE_SIZE" => Some("64"),
 		"bitcoin::secp256k1::constants::COMPACT_SIGNATURE_SIZE"|"secp256k1::constants::COMPACT_SIGNATURE_SIZE" => Some("64"),
 		_ => None,
-	}
-}
-
-impl<'a, 'c: 'a> TypeResolver<'a, 'c> {
-	pub fn new(_module_path: &'a str, types: ImportResolver<'a, 'c>, crate_types: &'a CrateTypes<'c>) -> Self {
-		Self { types, crate_types }
-	}
-
-	// *************************************************
-	// *** Well know type and conversion definitions ***
-	// *************************************************
-
-	/// Returns true we if can just skip passing this to C entirely
-	pub fn skip_path(&self, full_path: &str) -> bool {
-		full_path == "bitcoin::secp256k1::Secp256k1" ||
-		full_path == "bitcoin::secp256k1::Signing" ||
-		full_path == "bitcoin::secp256k1::Verification"
-	}
-
-	/// Returns true if the object is a primitive and is mapped as-is with no conversion
-	/// whatsoever.
-	pub fn is_primitive(&self, full_path: &str) -> bool {
-		match full_path {
-			"bool" => true,
-			"i64" => true,
-			"i32" => true,
-			"f64" => true,
-			"u64" => true,
-			"u32" => true,
-			"u16" => true,
-			"u8" => true,
-			"usize" => true,
-			_ => false,
-		}
-	}
-	/// Gets the C-mapped type for types which are outside of the crate, or which are manually
-	/// ignored by for some reason need mapping anyway.
-	fn c_type_from_path<'b>(&self, full_path: &'b str, is_ref: bool, _ptr_for_ref: bool) -> Option<&'b str> {
-		if self.is_primitive(full_path) {
-			return Some(full_path);
-		}
-		match full_path {
-			// Note that no !is_ref types can map to an array because Rust and C's call semantics
-			// for arrays are different (https://github.com/eqrion/cbindgen/issues/528)
-
-			"[u8; 33]" if !is_ref => Some("crate::c_types::ThirtyThreeBytes"),
-			"[u8; 32]" if !is_ref => Some("crate::c_types::ThirtyTwoBytes"),
-			"[u8; 20]" if !is_ref => Some("crate::c_types::TwentyBytes"),
-			"[u8; 16]" if !is_ref => Some("crate::c_types::SixteenBytes"),
-			"[u8; 12]" if !is_ref => Some("crate::c_types::TwelveBytes"),
-			"[u8; 4]" if !is_ref => Some("crate::c_types::FourBytes"),
-			"[u8; 3]" if !is_ref => Some("crate::c_types::ThreeBytes"), // Used for RGB values
-			"[u16; 32]" if !is_ref => Some("crate::c_types::ThirtyTwoU16s"),
-
-			"str" => Some("crate::c_types::Str"),
-			"alloc::string::String"|"String"|"std::path::PathBuf" => Some("crate::c_types::Str"),
-
-			"bitcoin::address::Address"|"bitcoin::Address" => Some("crate::c_types::Address"),
-
-			"std::time::Duration"|"core::time::Duration" => Some("u64"),
-			"std::time::SystemTime" => Some("u64"),
-			"std::io::Error"|"lightning::io::Error"|"lightning::io::ErrorKind" => Some("crate::c_types::IOError"),
-			"std::io::ErrorKind" => Some("crate::c_types::IOError"),
-			"core::fmt::Arguments" if is_ref => Some("crate::c_types::Str"),
-
-			"core::convert::Infallible" => Some("crate::c_types::NotConstructable"),
-
-			"bitcoin::bech32::Error"|"bech32::Error"
-				if !is_ref => Some("crate::c_types::Bech32Error"),
-			"bitcoin::secp256k1::Error"|"secp256k1::Error"
-				if !is_ref => Some("crate::c_types::Secp256k1Error"),
-
-			"core::num::ParseIntError" => Some("crate::c_types::Error"),
-			"core::str::Utf8Error" => Some("crate::c_types::Error"),
-
-			"bitcoin::bech32::u5"|"bech32::u5" => Some("crate::c_types::U5"),
-			"u128" => Some("crate::c_types::U128"),
-			"core::num::NonZeroU8" => Some("u8"),
-			"core::num::NonZeroU64" => Some("u64"),
-
-			"secp256k1::PublicKey"|"bitcoin::secp256k1::PublicKey" => Some("crate::c_types::PublicKey"),
-			"bitcoin::key::TweakedPublicKey" => Some("crate::c_types::TweakedPublicKey"),
-			"bitcoin::secp256k1::ecdsa::Signature" => Some("crate::c_types::ECDSASignature"),
-			"bitcoin::secp256k1::schnorr::Signature" => Some("crate::c_types::SchnorrSignature"),
-			"bitcoin::secp256k1::ecdsa::RecoverableSignature" => Some("crate::c_types::RecoverableSignature"),
-			"bitcoin::secp256k1::SecretKey" if is_ref  => Some("*const [u8; 32]"),
-			"bitcoin::secp256k1::SecretKey" if !is_ref => Some("crate::c_types::SecretKey"),
-			"bitcoin::secp256k1::KeyPair"|"bitcoin::secp256k1::Keypair" if !is_ref => Some("crate::c_types::SecretKey"),
-			"bitcoin::secp256k1::Scalar" if is_ref  => Some("*const crate::c_types::BigEndianScalar"),
-			"bitcoin::secp256k1::Scalar" if !is_ref => Some("crate::c_types::BigEndianScalar"),
-			"bitcoin::secp256k1::ecdh::SharedSecret" if !is_ref => Some("crate::c_types::ThirtyTwoBytes"),
-
-			"bitcoin::Amount"|"bitcoin::amount::Amount" => Some("u64"),
-			"bitcoin::SignedAmount"|"bitcoin::amount::SignedAmount" => Some("i64"),
-			"bitcoin::FeeRate"|"bitcoin::fee_rate::FeeRate" => Some("u64"),
-			"bitcoin::Weight" => Some("u64"),
-			"bitcoin::Sequence" => Some("u32"),
-
-			"bitcoin::script::Script"|"bitcoin::Script" => Some("crate::c_types::u8slice"),
-			"bitcoin::script::ScriptBuf"|"bitcoin::ScriptBuf" => Some("crate::c_types::derived::CVec_u8Z"),
-			"bitcoin::OutPoint"|"bitcoin::transaction::OutPoint" => Some("crate::lightning::chain::transaction::OutPoint"),
-			"bitcoin::transaction::Transaction"|"bitcoin::Transaction" => Some("crate::c_types::Transaction"),
-			"bitcoin::Witness" => Some("crate::c_types::Witness"),
-			"bitcoin::TxIn"|"bitcoin::transaction::TxIn" if !is_ref => Some("crate::c_types::TxIn"),
-			"bitcoin::TxOut"|"bitcoin::transaction::TxOut" => Some("crate::c_types::TxOut"),
-			"bitcoin::network::constants::Network"|"bitcoin::network::Network"|"bitcoin::Network" => Some("crate::bitcoin::network::Network"),
-			"bitcoin::WitnessVersion"|"bitcoin::address::WitnessVersion" => Some("crate::c_types::WitnessVersion"),
-			"bitcoin::WitnessProgram"|"bitcoin::address::WitnessProgram" => Some("crate::c_types::WitnessProgram"),
-			"bitcoin::block::Header" if is_ref  => Some("*const [u8; 80]"),
-			"bitcoin::block::Block" if is_ref  => Some("crate::c_types::u8slice"),
-
-			"bitcoin::locktime::absolute::LockTime" => Some("u32"),
-
-			"bitcoin::Psbt"|"bitcoin::psbt::PartiallySignedTransaction" if !is_ref => Some("crate::c_types::derived::CVec_u8Z"),
-
-			"bitcoin::PubkeyHash"|"bitcoin::hash_types::PubkeyHash"|
-			"bitcoin::WPubkeyHash"|"bitcoin::hash_types::WPubkeyHash"|
-			"bitcoin::ScriptHash"|"bitcoin::ScriptHash"
-				if !is_ref => Some("crate::c_types::TwentyBytes"),
-			"bitcoin::PubkeyHash"|"bitcoin::hash_types::PubkeyHash"|
-			"bitcoin::WPubkeyHash"|"bitcoin::hash_types::WPubkeyHash"|
-			"bitcoin::ScriptHash"|"bitcoin::ScriptHash"
-				if is_ref => Some("*const [u8; 20]"),
-			"bitcoin::WScriptHash"|"bitcoin::WScriptHash"
-				if is_ref => Some("*const [u8; 32]"),
-
-			// Newtypes that we just expose in their original form.
-			"bitcoin::Txid"|"bitcoin::hash_types::Txid"|"bitcoin::BlockHash"|"bitcoin::hash_types::BlockHash"|"bitcoin::hashes::sha256::Hash"|"bitcoin::constants::ChainHash"
-				if is_ref  => Some("*const [u8; 32]"),
-			"bitcoin::Txid"|"bitcoin::hash_types::Txid"|"bitcoin::BlockHash"|"bitcoin::hash_types::BlockHash"|"bitcoin::hashes::sha256::Hash"|"bitcoin::constants::ChainHash"|"bitcoin::hashes::sha256::Hash"
-				if !is_ref => Some("crate::c_types::ThirtyTwoBytes"),
-			"bitcoin::secp256k1::Message" if !is_ref => Some("crate::c_types::ThirtyTwoBytes"),
-			"bitcoin::secp256k1::Message" if is_ref => Some("*const [u8; 32]"),
-			"lightning::types::payment::PaymentHash"|"lightning_types::payment::PaymentHash"
-			|"lightning::types::payment::PaymentPreimage"|"lightning_types::payment::PaymentPreimage"
-			|"lightning::types::payment::PaymentSecret"|"lightning_types::payment::PaymentSecret"
-			|"lightning::ln::channelmanager::PaymentId"|"lightning::ln::channelmanager::InterceptId"
-			|"lightning::sign::KeyMaterial"|"lightning::chain::ClaimId"
-				if is_ref => Some("*const [u8; 32]"),
-			"lightning::types::payment::PaymentHash"|"lightning_types::payment::PaymentHash"
-			|"lightning::types::payment::PaymentPreimage"|"lightning_types::payment::PaymentPreimage"
-			|"lightning::types::payment::PaymentSecret"|"lightning_types::payment::PaymentSecret"
-			|"lightning::ln::channelmanager::PaymentId"|"lightning::ln::channelmanager::InterceptId"
-			|"lightning::sign::KeyMaterial"|"lightning::chain::ClaimId"
-				if !is_ref => Some("crate::c_types::ThirtyTwoBytes"),
-
-			"lightning::util::ser::LengthLimitedRead"|"lightning::io::Read" => Some("crate::c_types::u8slice"),
-
-			_ => None,
-		}
-	}
-
-	// *************************************************
-	// *** Type definition during main.rs processing ***
-	// *************************************************
-
-	pub fn maybe_resolve_path(&self, p_arg: &syn::Path, generics: Option<&GenericTypes>) -> Option<String> {
-		self.types.maybe_resolve_path(p_arg, generics)
-	}
-	pub fn resolve_path(&self, p: &syn::Path, generics: Option<&GenericTypes>) -> String {
-		self.maybe_resolve_path(p, generics).unwrap()
 	}
 }
