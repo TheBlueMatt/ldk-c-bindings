@@ -501,6 +501,25 @@ optionally with the channel signers themselves implemented in the foreign langua
    (`CurrencyCode::as_bytes`, the native method winning as always) or of one of the object's
    `as_{trait}` views, where the impl is reflexive (`AsRef<TaggedHash> for TaggedHash`), or
    where the type is a mirrored enum (which has no object).
+ * `Deref` impls on objects are one more way to borrow a value, and map by the same rule:
+   `impl Deref for X { type Target = T }` becomes an `as_{t}` accessor returning the `T` as an
+   owned copy, which is named, mapped and reported exactly like an `AsRef<T>` accessor:
+   `holder_commitment_tx.as_commitment_transaction()` (the `CommitmentTransaction` which a
+   `HolderCommitmentTransaction` wraps, and exposes in no other way),
+   `signed_raw_invoice.as_raw_bolt11_invoice()`, `private_route.as_route_hint()`,
+   `payee_pub_key.as_public_key()`, `invoice_signature.as_recoverable_signature()` and
+   `hostname.as_string()`. A type which is both `AsRef<T>` and `Deref<Target = T>` gets the
+   one accessor (`as_string()` on `LSPS5AppName` and `LSPS5WebhookUrl`, which are `str`s
+   either way). View objects carry the accessor of what their guard derefs to as well
+   (`trusted_tx.as_commitment_transaction()`, `trusted_closing_tx.as_closing_transaction()`),
+   though none for `AsRef` impls. Not mapped, and listed in `UNMAPPED.md`: reflexive impls
+   (`Target = Self`, by which a type fills a `Deref`-bounded parameter itself:
+   `DefaultTimeProvider`, `ChangeDestinationSourceSyncWrapper`), which have nothing to hand
+   out; impls of generic types whose target is spelled with the impl's type parameters
+   without being the instantiation that target's object is mapped at; the impls of a type
+   which has several; and those of generic structs mapped per instantiation (see above).
+   Lock guards which deref to the value they protect are not objects, and
+   are handled as described for the guard types above and the lock wrappers below.
  * `FromStr`/`Display` impls in private modules (`Bolt11Invoice`'s, in `lightning_invoice::de`)
    are found too, so BOLT11 invoices parse from and print to strings.
  * The **`Features` methods** (`supports_*`/`requires_*`/`set_*_optional`/`set_*_required`,

@@ -2108,6 +2108,15 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 						}
 						continue;
 					}
+					if trait_name == "Deref" || trait_name == "DerefMut" {
+						// `impl Deref for X` -> an as_t accessor like `AsRef`'s (see DerefImpl)
+						if let syn::Type::Path(p) = &*i.self_ty {
+							if let Some(resolved) = resolver.maybe_resolve_path(&p.path) {
+								note_deref_impl(i, trait_name == "DerefMut", resolved, module, resolver);
+							}
+						}
+						continue;
+					}
 					match &trait_name as &str {
 						"FromStr"|"Display"|"Debug"|"PartialEq"|"Hash" => {},
 						_ => continue,
@@ -7135,6 +7144,8 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 		writeln!(&mut methods, "\t\tdrop(freed);").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
+	// (What the guard derefs to, as a copy)
+	write_as_ref_accessors(&mut methods, &s.ident, &native_path, &self_native_ty, false, None, false, Some(&recv), module, resolver, crate_types, uniffi);
 	if !methods.is_empty() {
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} {{", s.ident).unwrap();
@@ -8564,7 +8575,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 
 	methods.extend_from_slice(&native_methods);
 	write_try_from_ctors(&mut methods, ident, &native_path, plain, shared, locked, held, resolver, crate_types, uniffi);
-	write_as_ref_accessors(&mut methods, ident, &native_path, &self_native_ty, shared, locked, held, module, resolver, crate_types, uniffi);
+	write_as_ref_accessors(&mut methods, ident, &native_path, &self_native_ty, shared, locked, held, None, module, resolver, crate_types, uniffi);
 
 	if !methods.is_empty() {
 		writeln!(w, "#[uniffi::export]").unwrap();
@@ -8579,6 +8590,133 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	write_object_trait_impls(w, ident, &native_path, shared, held, module, &all_used_names, libast, crate_types, uniffi, None);
 }
 
+thread_local! {
+	/// The `impl Deref for X` impls on local types, by X's path (see DerefImpl). These are
+	/// collected alongside UniffiTypes::as_ref_impls, and mapped by the same code.
+	static DEREF_IMPLS: std::cell::RefCell<HashMap<String, Vec<DerefImpl>>> = std::cell::RefCell::new(HashMap::new());
+	/// The paths of the local types which implement `DerefMut`
+	static DEREF_MUT_IMPLS: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
+}
+
+/// An `impl Deref for X { type Target = T; }` on a local type X: what native code holding an X
+/// gets by dereferencing it, mapped as an `as_{t}` accessor on X's object like an `impl AsRef<T>
+/// for X` is (see write_as_ref_accessors).
+#[derive(Clone)]
+struct DerefImpl {
+	/// T as written
+	target: syn::Type,
+	/// T as spelled for X's module, where the accessor is written (see
+	/// UniffiTypes::as_ref_impls), or None if it cannot be spelled there
+	spelled: Option<syn::Type>,
+	/// The impl's generics, where it is written in X's own module (whose resolver resolves
+	/// their bounds) - an impl elsewhere can only name a target without type parameters
+	generics: Option<syn::Generics>,
+}
+
+/// Records an `impl Deref for X` (or, if `mutable`, an `impl DerefMut for X`) found in the given
+/// module, for the type which X resolved to there.
+fn note_deref_impl(i: &syn::ItemImpl, mutable: bool, self_path: String, module: &str, resolver: &ImportResolver) {
+	if mutable {
+		DEREF_MUT_IMPLS.with(|impls| { impls.borrow_mut().insert(self_path); });
+		return;
+	}
+	let target = match i.items.iter().find_map(|item| match item {
+		syn::ImplItem::Type(t) if t.ident == "Target" => Some(&t.ty),
+		_ => None,
+	}) { Some(target) => target, None => return };
+	let same_module = split_type_path(&self_path).0 == module;
+	let spelled = if same_module { Some(target.clone()) } else { absolute_ty(target, resolver) };
+	let generics = if same_module { Some(i.generics.clone()) } else { None };
+	DEREF_IMPLS.with(|impls| impls.borrow_mut().entry(self_path).or_insert_with(Vec::new)
+		.push(DerefImpl { target: target.clone(), spelled, generics }));
+}
+
+/// The `Deref` impl of the type at the given path, if it has one: an error (the reason it is not
+/// mapped) if it has several, which are impls for different specializations of a generic type.
+fn deref_impl_of(path: &str) -> Option<Result<DerefImpl, String>> {
+	DEREF_IMPLS.with(|impls| impls.borrow().get(path).map(|impls| if impls.len() == 1 {
+		Ok(impls[0].clone())
+	} else {
+		Err("the type has several `Deref` impls (for different specializations), of which the object could only stand for one".to_owned())
+	}))
+}
+
+/// Returns true if the given type names one of the given identifiers (eg type parameters)
+/// anywhere.
+fn ty_mentions_ident(ty: &syn::Type, idents: &[String]) -> bool {
+	use quote::ToTokens;
+	fn scan(tokens: proc_macro2::TokenStream, idents: &[String]) -> bool {
+		tokens.into_iter().any(|tt| match tt {
+			TokenTree::Ident(i) => idents.contains(&format!("{}", i)),
+			TokenTree::Group(g) => scan(g.stream(), idents),
+			_ => false,
+		})
+	}
+	scan(ty.to_token_stream(), idents)
+}
+
+/// The mapped object which the object (or view object) at `native_path` derefs to through the
+/// given impl, as (the object's path, the native type it wraps), or why there is none: the
+/// target is not a mapped object, or it is another instantiation of a generic type than the one
+/// that type's object is mapped at (and so not a value the object could stand for).
+fn deref_target_object(d: &DerefImpl, native_path: &str, self_native_ty: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Result<(String, String), String> {
+	let no_mapping = || format!("the target type `{}` has no mapping", src_str(&d.target));
+	let target_ty = subst_self(d.spelled.as_ref().ok_or_else(no_mapping)?, self_native_ty);
+	let target_p = match &target_ty {
+		syn::Type::Path(p) if p.qself.is_none() => p,
+		_ => return Err(format!("the target type `{}` is not a mapped object", src_str(&d.target))),
+	};
+	// (The impl's own type parameters stand for what the object's are substituted with)
+	let param_substs: HashMap<String, ParamSubst> = match &d.generics {
+		Some(generics) if type_param_names(generics).next().is_some() => {
+			let generics = with_inferred_bounds(generics, uniffi.inferred_param_bounds.get(native_path));
+			resolve_generic_params(&generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), true)
+				.ok_or_else(|| format!("the generic parameters `{}` of the `Deref` impl cannot be resolved", src_str(&generics.params)))?
+				.into_iter().collect()
+		},
+		_ => HashMap::new(),
+	};
+	let target_native = substituted_native_ty(&target_ty, resolver, &param_substs).ok_or_else(no_mapping)?;
+	let resolved = resolver.maybe_resolve_path(&target_p.path).ok_or_else(no_mapping)?;
+	let obj_path = if uniffi.objects.contains_key(&resolved) {
+		resolved
+	} else if let Some(obj_path) = uniffi.instantiation_obj(&target_p.path, &resolved, resolver) {
+		obj_path
+	} else {
+		return Err(format!("the target type `{}` is not a mapped object", src_str(&d.target)));
+	};
+	let obj_native = match uniffi.objects.get(&obj_path) {
+		Some((Some(instantiation), _)) => instantiation.clone(),
+		_ => value_inst_ty(&obj_path).unwrap_or_else(|| obj_path.clone()),
+	};
+	if target_native.replace(" ", "") != obj_native.replace(" ", "") {
+		return Err(format!("the target type `{}` is not the instantiation which the `{}` object is mapped at", src_str(&d.target), path_ident(&obj_path)));
+	}
+	Ok((obj_path, obj_native))
+}
+
+/// Writes out (into the given method block buffer) the statements binding the native value of
+/// the object - or, given `view`, the native guard of the view object (see
+/// UniffiTypes::views) - whose method is being written, for reading, and returns the expression
+/// referring to it.
+fn write_self_ref(methods: &mut Vec<u8>, indent: &str, ident: &str, native_path: &str, shared: bool, locked: Option<&HeldIn>, held: bool, view: Option<&ViewRecv>, uniffi: &UniffiTypes) -> String {
+	if let Some(view) = view {
+		for stmt in view.bind_stmts(native_path, "self", "this_guard") {
+			writeln!(methods, "{}{}", indent, stmt).unwrap();
+		}
+		view.guard_ref("this_guard")
+	} else if let Some(held_in) = locked {
+		// (The native value of an object held inside a lock wrapper is reached through its lock)
+		writeln!(methods, "{}let this_guard = {};", indent, held_in.read_guard("self")).unwrap();
+		held_in.variant_ref("&*this_guard")
+	} else if shared {
+		"&*self.inner".to_owned()
+	} else {
+		writeln!(methods, "{}let this_guard = self.inner.read().unwrap();", indent).unwrap();
+		value_ref_expr(held, uniffi.cow_objects.contains(native_path), ident, "this_guard")
+	}
+}
+
 /// Writes out (into the given method block buffer, which already holds the object's other
 /// methods) an `as_{t}` accessor for each `impl AsRef<T> for` the object's native type whose
 /// target `T` is mapped, returning the (cloned) `T` - the name being derived from the mapped
@@ -8587,20 +8725,64 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 /// accessor are reported as unmapped: those whose target is not mapped, or is the type itself,
 /// and those whose accessor's name is taken by another method or by one of the object's
 /// `as_{trait}` views (see write_object_trait_impls).
-fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path: &str, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
-	let cow = uniffi.cow_objects.contains(native_path);
-	let as_ref_impls = match uniffi.as_ref_impls.get(native_path) { Some(impls) => impls, None => return };
+///
+/// An `impl Deref for` the native type (see DerefImpl) is one more way to borrow it as its
+/// `Target`, and maps as just such an accessor (`as_commitment_transaction` on a
+/// HolderCommitmentTransaction): a type which is both `AsRef<T>` and `Deref<Target = T>` gets
+/// the one accessor. View objects (for which `view` is given) carry the accessor of what their
+/// guard derefs to, but none for `AsRef` impls.
+fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path: &str, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, view: Option<&ViewRecv>, module: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	// The impls to map, as (target, target as spelled for this module, the Deref impl if it is one)
+	let mut borrow_impls: Vec<(syn::Type, Option<syn::Type>, Option<DerefImpl>)> = Vec::new();
+	if view.is_none() {
+		if let Some(as_ref_impls) = uniffi.as_ref_impls.get(native_path) {
+			borrow_impls.extend(as_ref_impls.iter().map(|(target, spelled)| (target.clone(), spelled.clone(), None)));
+		}
+	}
+	match deref_impl_of(native_path) {
+		Some(Ok(d)) => borrow_impls.push((d.target.clone(), d.spelled.clone(), Some(d))),
+		Some(Err(reason)) => note_unmapped(module, format!("{} as Deref", ident), reason),
+		None => {},
+	}
 	// The names of the views the object may get, whether or not each ends up written
 	let view_names: HashMap<String, &String> = crate_types.trait_impls.get(native_path).map(|traits|
 		traits.iter().filter(|t| uniffi.traits.contains_key(*t))
 			.map(|t| (format!("as_{}", snake_case(path_ident(t))), t)).collect()).unwrap_or_default();
-	for (target, spelled) in as_ref_impls.iter() {
-		let unmapped = |reason: String| note_unmapped(module, format!("{} as AsRef<{}>", ident, src_str(target)), reason);
+	// The accessors written here, by name, with the native type each returns
+	let mut written: HashMap<String, String> = HashMap::new();
+	for (target, spelled, deref) in borrow_impls.iter() {
+		let label = match deref {
+			Some(_) => format!("{} as Deref<Target = {}>", ident, src_str(target)),
+			None => format!("{} as AsRef<{}>", ident, src_str(target)),
+		};
+		let unmapped = |reason: String| note_unmapped(module, label.clone(), reason);
+		// A target spelled with the type parameters of its (generic) `Deref` impl is only what
+		// its mapping stands for if it is the very instantiation that object is mapped at
+		if let Some(d) = deref {
+			let type_params: Vec<String> = d.generics.iter().flat_map(|generics| type_param_names(generics)).collect();
+			if ty_mentions_ident(target, &type_params) {
+				if let Err(reason) = deref_target_object(d, native_path, self_native_ty, resolver, crate_types, uniffi) {
+					unmapped(reason);
+					continue;
+				}
+			}
+		}
 		let spelled = match spelled {
 			Some(spelled) => spelled,
 			None => { unmapped(format!("the target type `{}` has no mapping", src_str(target))); continue; },
 		};
 		let target_ty = subst_self(spelled, self_native_ty);
+		// (`Target = Self`, which lets a type stand in for a `Deref` to itself, whether or not a
+		// copy of it could be returned)
+		let derefs_to_self = deref.is_some() && match (spelled, &target_ty) {
+			(syn::Type::Path(spelled_p), syn::Type::Path(target_p)) => spelled_p.path.is_ident("Self") ||
+				(target_p.qself.is_none() && resolver.maybe_resolve_path(&target_p.path).as_deref() == Some(native_path)),
+			_ => false,
+		};
+		if derefs_to_self {
+			unmapped("the impl is reflexive: the accessor would return a copy of the object itself".to_owned());
+			continue;
+		}
 		let ref_ty: syn::Type = syn::parse_quote!(&#target_ty);
 		let ret = map_ret_ty_intern(&ref_ty, resolver, crate_types, uniffi, false);
 		// (The mapped type's name, and the native spelling of the target)
@@ -8627,6 +8809,8 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 		}
 		let ret = ret.expect("unmapped targets were skipped above");
 		let name = keyword_safe(format!("as_{}", snake_case(&token)));
+		// (One accessor serves an `AsRef<T>` and a `Deref<Target = T>` impl alike)
+		if written.get(&name) == Some(&native_target) { continue; }
 		if methods_has_fn(methods, &name) {
 			unmapped(format!("its accessor would be named `{}`, which another method of the object is already named", name));
 			continue;
@@ -8635,22 +8819,23 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 			unmapped(format!("its accessor would be named `{}`, the name of the object's view as a `{}`", name, path_ident(trait_path)));
 			continue;
 		}
-		writeln!(methods, "\t/// The `{}` which this {} can be borrowed as (the native type's", src_str(target), ident).unwrap();
-		writeln!(methods, "\t/// `AsRef<{}>` implementation), returned as a copy.", src_str(target)).unwrap();
-		writeln!(methods, "\tpub fn {}(&self) -> {} {{", name, ret.uniffi_ok_ty().expect("reference returns have a type")).unwrap();
-		let receiver_expr = if let Some(held_in) = locked {
-			// (The native value of an object held inside a lock wrapper is reached through its lock)
-			writeln!(methods, "\t\tlet this_guard = {};", held_in.read_guard("self")).unwrap();
-			held_in.variant_ref("&*this_guard")
-		} else if shared {
-			"&*self.inner".to_owned()
+		if deref.is_some() {
+			writeln!(methods, "\t/// The `{}` which this {} dereferences to (the native type's `Deref`", src_str(target), ident).unwrap();
+			writeln!(methods, "\t/// implementation), returned as a copy.").unwrap();
 		} else {
-			writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
-			value_ref_expr(held, cow, &format!("{}", ident), "this_guard")
-		};
-		writeln!(methods, "\t\tlet mut ret = <{} as core::convert::AsRef<{}>>::as_ref({});", self_native_ty, native_target, receiver_expr).unwrap();
+			writeln!(methods, "\t/// The `{}` which this {} can be borrowed as (the native type's", src_str(target), ident).unwrap();
+			writeln!(methods, "\t/// `AsRef<{}>` implementation), returned as a copy.", src_str(target)).unwrap();
+		}
+		writeln!(methods, "\tpub fn {}(&self) -> {} {{", name, ret.uniffi_ok_ty().expect("reference returns have a type")).unwrap();
+		let receiver_expr = write_self_ref(methods, "\t\t", &format!("{}", ident), native_path, shared, locked, held, view, uniffi);
+		if deref.is_some() {
+			writeln!(methods, "\t\tlet mut ret = <{} as core::ops::Deref>::deref({});", self_native_ty, receiver_expr).unwrap();
+		} else {
+			writeln!(methods, "\t\tlet mut ret = <{} as core::convert::AsRef<{}>>::as_ref({});", self_native_ty, native_target, receiver_expr).unwrap();
+		}
 		ret.write_ret_conv(methods, "\t\t", false, None);
 		writeln!(methods, "\t}}").unwrap();
+		written.insert(name, native_target);
 	}
 }
 
@@ -11524,13 +11709,26 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		let reason = if uniffi.mirror_enums.contains(path) || uniffi.unit_enums.contains_key(path) {
 			"the type is mirrored as a plain enum, which has no object to carry the accessor"
 		} else if uniffi.views.contains_key(path) {
-			"the type is exported as a view object, which carries the guard's own `&self` methods only"
+			"the type is exported as a view object, which carries the guard's `&self` methods and what it `Deref`s to only"
 		} else { continue; };
 		let (module, ident) = split_type_path(path);
 		for (target, _) in as_ref_impls.iter() {
 			note_unmapped(module, format!("{} as AsRef<{}>", ident, src_str(target)), reason.to_owned());
 		}
 	}
+	// (Likewise for the `Deref` impls of mirrored enums, see DerefImpl, and of generic structs
+	// mapped as one object per instantiation, whose objects carry inherent methods only)
+	DEREF_IMPLS.with(|deref_impls| for (path, deref_impls) in deref_impls.borrow().iter() {
+		let reason = if uniffi.mirror_enums.contains(path) || uniffi.unit_enums.contains_key(path) {
+			"the type is mirrored as a plain enum, which has no object to carry the accessor"
+		} else if uniffi.instantiations.contains_key(path) {
+			"the type is a generic struct mapped as one object per instantiation, which carry the methods of its inherent impl blocks only"
+		} else { continue; };
+		let (module, ident) = split_type_path(path);
+		for d in deref_impls.iter() {
+			note_unmapped(module, format!("{} as Deref<Target = {}>", ident, src_str(&d.target)), reason.to_owned());
+		}
+	});
 
 	note_unplaced_try_from_impls(uniffi);
 
@@ -11544,8 +11742,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "written by the bindings generator alongside the generated sources; do not edit it by hand.").unwrap();
 		writeln!(out, "").unwrap();
 		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other").unwrap();
-		writeln!(out, "than `AsRef` and `TryFrom` implementations, which map as accessor methods and as fallible constructors").unwrap();
-		writeln!(out, "respectively, where one could not be mapped).").unwrap();
+		writeln!(out, "than `AsRef`/`Deref` and `TryFrom` implementations, which map as accessor methods and as fallible").unwrap();
+		writeln!(out, "constructors respectively, where one could not be mapped).").unwrap();
 		writeln!(out, "Lifetime-bound builders do not appear as types of their own where their methods are folded into").unwrap();
 		writeln!(out, "the methods returning them (only those of their methods which could not be are listed).").unwrap();
 		writeln!(out, "The methods of generic structs which are mapped as one object per concrete instantiation are listed").unwrap();
