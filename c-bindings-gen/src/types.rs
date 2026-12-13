@@ -1291,6 +1291,7 @@ fn initial_clonable_types() -> HashSet<String> {
 	res.insert("crate::c_types::TweakedPublicKey".to_owned());
 	res.insert("crate::c_types::Transaction".to_owned());
 	res.insert("crate::c_types::Witness".to_owned());
+	res.insert("crate::c_types::Address".to_owned());
 	res.insert("crate::c_types::WitnessVersion".to_owned());
 	res.insert("crate::c_types::WitnessProgram".to_owned());
 	res.insert("crate::c_types::TxIn".to_owned());
