@@ -32,7 +32,9 @@ iteratively. Currently mapped:
    docstrings scaled down to fit uniffi's fixed-size metadata buffers), so event handling is
    plain pattern matching with direct field access.
  * Types with `FromStr` implementations get `from_str` constructors (eg `Offer.from_str(s)`,
-   the bech32 `lno1...` encoding), raising the impl's `Err` type. Objects export their native
+   the bech32 `lno1...` encoding), raising the impl's `Err` type as any other function raises
+   its error (see the typed errors below: `LSPSDateTime.from_str("2035-05-20T08:30:45Z")`,
+   whose `Err` is `()`, raises `UnitError`). Objects export their native
    `Display`/`Debug`/`PartialEq`/`Hash` impls (derived or manual, where an impl's bounds are
    satisfied by the substituted adapters) as uniffi's `Display`/`Debug`/`Eq`/`Hash` traits,
    so `str(offer)` prints the encoding and `ChannelId`s, `NodeId`s, `OutPoint`s etc. compare
@@ -258,7 +260,11 @@ optionally with the channel signers themselves implemented in the foreign langua
    never escape (`channel_manager.create_offer(amount_msats=..., description=..., ...)` and
    `create_refund(...)`). By-value arguments of non-`Clone` value objects (eg
    `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
-   wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`. `bitcoin::Amount` is
+   wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`, as are the elements of a
+   `Vec` or an `Option` of such objects taken by value (the
+   `Vec<LSPS2RawOpeningFeeParams>` of `opening_fee_params_generated`); the wrappers remain
+   usable, unlike those of objects which are moved out of them (see the consuming methods
+   below). `bitcoin::Amount` is
    named `SatAmount` (a plain sat count over the FFI) so the offers `Amount` enum can mirror.
  * **Provided trait methods** (those with a default body natively): uniffi traits cannot carry
    default method bodies, so there is one rule for all of them, whatever the default does. A
@@ -402,6 +408,23 @@ optionally with the channel signers themselves implemented in the foreign langua
      returned plain by a single argument-less `&self` method map this way (that method being
      what each call re-runs).
 
+   Guards may have type parameters besides their lifetime, and a *reference* which a method
+   hands out to a generic struct that is not mapped as an object in its own right is a guard
+   all the same - the reference itself, a borrow-only view. Either is exported at the one
+   instantiation the methods producing it return, spelled with what the producing object's
+   own parameters are substituted with: `LiquidityManagerSync::lsps2_client_handler` returns
+   an `Option<&LSPS2ClientHandler<ES, KVStoreSyncWrapper<KS>>>` and `lsps2_service_handler` an
+   `Option<LSPS2ServiceHandlerSync<'a, CM, KVStoreSyncWrapper<KS>, T>>`, so
+   `liquidity_manager.lsps2_client_handler()` returns (an optional) `LSPS2ClientHandler` view
+   holding that very reference next to its share of the manager, although the handler could
+   never be an object of its own (it is generic over the unmapped `async` `KVStore`, which
+   only the manager instantiates). The view's methods are mapped with the struct's
+   parameters substituted as the producer has them; arguments typed as a parameter which the
+   producer instantiates with something other than one of its object's own substitutions
+   (`KVStoreSyncWrapper<KS>`) do not map. Producers returning different instantiations of
+   one struct leave it unmapped, and a method returning such a struct by value rather than
+   by reference is not a producer (nor mapped).
+
    A guard is exported when the methods returning it all belong to one mapped object (which,
    for a borrow-only view, must be `Clone` or `Arc`-held), at least one of those methods maps,
    and the guard has `&self` methods to offer - builders, whose methods all mutate or consume
@@ -519,8 +542,44 @@ optionally with the channel signers themselves implemented in the foreign langua
    interfaces, plus `OnionMessenger::send_onion_message`. `MessageHandler`'s and
    `OnionMessenger`'s custom-handler slots take an `Option`-al handler, defaulting to the
    native `IgnoringMessageHandler` (through its own, unexported, impls of the uniffi traits),
-   whether the slot's parameter is bounded through `Deref` or directly by the trait. Verified from
-   Python: two nodes exchange an application-defined p2p message type.
+   whether the slot's parameter is bounded through `Deref` or directly by the trait. Only
+   the implementors in the trait's own crate decide whether a slot has such a default: that
+   lightning-liquidity's `LiquidityManagerSync` is a `CustomMessageHandler`, too, does not
+   take `MessageHandler`'s away. Verified from Python: two nodes exchange an
+   application-defined p2p message type.
+
+ * **`lightning-liquidity`** (the LSPS0/1/2/5 client and LSP-side protocols) is mapped by the
+   rules above plus the following, none of which are specific to it:
+   - Items a module publicly re-exports from one of its own private modules (`mod manager;
+     pub use manager::{LiquidityManagerSync, ..};`), or types it re-exports from a private
+     sibling module (`pub use super::peer_state::PaymentMethod;`), are mapped as if they
+     were declared in the re-exporting module - the only path by which downstream code (ie
+     these bindings) can name them. This applies to the C bindings as well. Glob and renaming
+     re-exports are not followed.
+   - The protocol handlers, which `LiquidityManagerSync` only hands out by reference or as
+     lifetime-bound wrappers, are views of it (see the guard types above): the
+     `LSPS{0,1,2,5}ClientHandler`s, the `LSPS5ServiceHandler`, and the synchronous
+     `LSPS1ServiceHandlerSync`/`LSPS2ServiceHandlerSync`.
+   - Where an object's native trait impl binds an associated type to a concrete mapped type
+     (`LiquidityManagerSync`'s `CustomMessage = RawLSPSMessage`) while the uniffi trait names
+     the associated type's bounding trait (`Type`), the object's view of the trait hands
+     native values out as the mapped object viewed as that trait, and converts trait objects
+     passed in by serializing them (through the trait's `write`) and reading the concrete
+     type back - there being no way to downcast a trait object. Passing an object which does
+     not serialize as the concrete type panics, like any other mistyped foreign value. So
+     `liquidity_manager.as_custom_message_handler()` fills `MessageHandler`'s custom message
+     slot, and `BackgroundProcessor.start` takes the `LiquidityManagerSync` itself.
+   - Inherent impl blocks written against a specialization of a generic type other than the
+     instantiation the object is mapped at are skipped (and listed in `UNMAPPED.md`), as
+     their functions do not exist on the mapped type: `LiquidityManagerSync::new` is only
+     implemented for the `DefaultTimeProvider`, while the object takes any `TimeProvider`.
+     `new_with_custom_time_provider` covers it: its `TimeProvider` slot is `Option`-al and
+     defaults to the native `DefaultTimeProvider`, by the empty-implementor rule above.
+
+   Verified from Python: an LSP and a client node negotiate a JIT channel (LSPS2
+   `GetInfo`/`Buy`), a webhook registration (LSPS5) and a channel order (LSPS1) over two
+   in-memory `PeerManager`s, with the LSP's state persisted by the `BackgroundProcessor` and
+   restored on restart.
 
 Smaller shape rules worth knowing when reading the generated API:
 
@@ -564,7 +623,15 @@ became mapped or unmapped). In summary, as of LDK 0.3:
  * Method generics bounded by `IntoIterator` (`Sleeper::from_futures`, which is
    `Sleeper::new`) or by `AsRef` of a type without a tabulated owned form (`sign_message`,
    over `T: AsRef<TaggedHash>`), and `NodeId::from_str` (see the typed errors above).
- * `async` API. Every such API has a synchronous twin which is mapped.
+ * `async` API. Every such API has a synchronous twin which is mapped. In
+   `lightning-liquidity` this means the `LiquidityManager`, `LSPS1ServiceHandler` and
+   `LSPS2ServiceHandler` types as a whole (whose every entry point is `async` or generic over
+   the `async` `KVStore`): `LiquidityManagerSync` and the `LSPS{1,2}ServiceHandlerSync`
+   wrappers it hands out are their mapped twins.
+ * `LiquidityManagerSync::new` (see the specialization rule above; pass `None` as
+   `new_with_custom_time_provider`'s time provider instead) and
+   `LiquidityManagerSync::lsps0_service_handler`, which returns a reference to a non-`Clone`
+   object with no public API of its own (the LSPS0 service answers requests by itself).
 
 ## What the generator knows about the mapped code
 

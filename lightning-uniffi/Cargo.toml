@@ -14,7 +14,7 @@ crate-type = ["lib", "staticlib", "cdylib"]
 
 [features]
 default = ["std"]
-std = ["bitcoin/std", "lightning/std", "lightning/dnssec", "lightning-invoice/std", "lightning-background-processor/std", "lightning-rapid-gossip-sync/std"]
+std = ["bitcoin/std", "lightning/std", "lightning/dnssec", "lightning-invoice/std", "lightning-background-processor/std", "lightning-rapid-gossip-sync/std", "lightning-liquidity/std", "lightning-liquidity/time"]
 
 [dependencies]
 uniffi = { version = "0.29.5", default-features = false }
@@ -30,3 +30,4 @@ lightning-persister = { git = "https://github.com/lightningdevkit/rust-lightning
 lightning-invoice = { git = "https://github.com/lightningdevkit/rust-lightning", branch = "0.2-bindings", default-features = false }
 lightning-background-processor = { git = "https://github.com/lightningdevkit/rust-lightning", branch = "0.2-bindings", default-features = false }
 lightning-rapid-gossip-sync = { git = "https://github.com/lightningdevkit/rust-lightning", branch = "0.2-bindings", default-features = false }
+lightning-liquidity = { git = "https://github.com/lightningdevkit/rust-lightning", branch = "0.2-bindings", default-features = false }
