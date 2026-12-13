@@ -126,9 +126,8 @@ iteratively. Currently mapped:
    deep-copy), so signer implementations must tolerate concurrent shared use. (An object
    implementing several chain members has a view for each: `in_memory_signer
    .as_ecdsa_channel_signer()` and `.as_channel_signer()`.)
-   Trait methods with default implementations are generally not exposed to foreign
-   implementations - the native default is used (but see the stateless-default exception
-   below).
+   Trait methods with default implementations are regular methods of the uniffi interface
+   (see the provided methods below).
  * Traits with associated types bounded by a mapped trait project the associated type to that
    trait's adapter, and methods returning such an associated type return the `dyn` uniffi
    trait itself. This (along with `Scalar`/`SharedSecret`/`RecoverableSignature`/`u128` custom
@@ -200,13 +199,39 @@ optionally with the channel signers themselves implemented in the foreign langua
    `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
    wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`. `bitcoin::Amount` is
    named `SatAmount` (a plain sat count over the FFI) so the offers `Amount` enum can mirror.
- * Default-implemented trait methods are normally hidden (foreign implementations get the
-   native default, which composes correctly through the adapter when the default delegates to
-   other trait methods). But stateless defaults which implementations override (eg
-   `OffersMessageHandler::release_pending_messages`, whose default returns an empty `Vec`
-   while `ChannelManager` releases its queued invoice requests) are exposed (on the trait, and
-   so on objects' views of it) whenever a mapped object implements the trait natively. Without this, a `ChannelManager` passed as an
-   `OnionMessenger`'s offers handler would never send its BOLT12 messages.
+ * **Provided trait methods** (those with a default body natively): uniffi traits cannot carry
+   default method bodies, so there is one rule for all of them, whatever the default does. A
+   provided method whose signature maps is a regular method of the uniffi trait: callable on
+   any implementation (`channel_manager.as_listen().block_connected(block, height)`,
+   `default_router.as_router().find_route_with_id(...)`), forwarded to the native
+   implementation by objects implementing the trait natively (so native overrides are kept
+   when the object is passed as a trait object, eg a `ChannelManager` releasing its queued
+   BOLT12 messages as an `OnionMessenger`'s offers handler), and **required of foreign
+   implementations**. For each, the native default is exported as a free function named
+   `{trait}_{method}_default`, taking the implementation followed by the method's arguments,
+   which a foreign implementation calls when it wants the default behaviour:
+
+   ```python
+   class MyListener(ldk.Listen):
+       def block_connected(self, block, height):
+           ldk.listen_block_connected_default(self, block, height)
+       ...
+   ```
+
+   The function runs rust-lightning's actual default body against the implementation, without
+   calling the implementation's own version of that method again: the other trait methods the
+   default calls reach the implementation as usual (`listen_block_connected_default` calls
+   back into its `filtered_block_connected`). It does so through a private implementation of
+   the native trait which forwards every other method to the implementation and leaves just
+   that one method to its default. Currently these are `Listen::block_connected`,
+   `Persist::get_and_clear_completed_updates`, `Router::find_route_with_id`, and the
+   `release_pending_messages`/`provided_node_features` methods of the onion message handler
+   traits. Traits which foreign code cannot implement get no default functions (nothing could
+   call them). A provided method whose signature does not map stays hidden - every
+   implementation then uses the native default - without affecting the rest of the trait, and
+   is listed in `UNMAPPED.md` with the reason, as is any default function which cannot be
+   generated. `bitcoin::Block` is a custom type (consensus encoding) for
+   `Listen::block_connected`.
 
  * **Typed errors**: `Result`-returning functions, methods and trait methods raise the native
    error type (`APIError`, `DecodeError`, `RetryableSendFailure`, `Bolt12SemanticError`,
@@ -408,9 +433,6 @@ became mapped or unmapped). In summary, as of LDK 0.3:
    by-value collections of non-`Clone` objects (`Sleeper::new`), method generics bounded by
    `AsRef` (`ShutdownScript::new_op_return`), and `NodeId::from_str` (see the typed errors above).
  * `async` API. Every such API has a synchronous twin which is mapped.
- * Provided trait methods whose default uses `self` stay hidden (see above), so they can be
-   neither overridden nor called through the trait (`Listen::block_connected`,
-   `Router::find_route_with_id`).
 
 ## What the generator knows about the mapped code
 

@@ -35,8 +35,8 @@ thread_local! {
 	/// (not) mapped show up in the diff of each regeneration.
 	static UNMAPPED: std::cell::RefCell<std::collections::BTreeMap<(String, String), String>> =
 		std::cell::RefCell::new(std::collections::BTreeMap::new());
-	/// Items which were mapped in some way after all (eg a guard's method which one of several
-	/// methods returning the guard hoisted), and thus never belong in `UNMAPPED`.
+	/// Items which were mapped in some way after all (eg a builder type whose methods are folded
+	/// into the methods returning it), and thus never belong in `UNMAPPED`.
 	static MAPPED: std::cell::RefCell<HashSet<(String, String)>> = std::cell::RefCell::new(HashSet::new());
 	/// Why trait candidates could not be mapped (as of the last attempt), by trait path.
 	static TRAIT_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
@@ -320,6 +320,10 @@ pub struct MappedTrait<'a> {
 	pub has_writeable: bool,
 	/// The chain member (path) declaring each entry of assoc_substs
 	pub assoc_owners: Vec<String>,
+	/// The provided (default-bodied) methods of the chain which are not part of the uniffi
+	/// trait, by chain index and method name, with the reason (see decide_provided_methods).
+	/// Every other provided method is a regular method of the uniffi trait.
+	pub hidden_provided: HashMap<(usize, String), String>,
 }
 
 /// Well-known (mostly rust-bitcoin) types which we map into uniffi as "custom types" wrapping a
@@ -350,6 +354,8 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 			Some(("bitcoin::transaction::Transaction", "Transaction")),
 		"bitcoin::block::Header"|"bitcoin::blockdata::block::Header" =>
 			Some(("bitcoin::block::Header", "Header")),
+		"bitcoin::Block"|"bitcoin::block::Block"|"bitcoin::blockdata::block::Block" =>
+			Some(("bitcoin::block::Block", "Block")),
 		"bitcoin::Psbt"|"bitcoin::psbt::Psbt" =>
 			Some(("bitcoin::psbt::Psbt", "Psbt")),
 		"bitcoin::TxIn"|"bitcoin::transaction::TxIn"|"bitcoin::blockdata::transaction::TxIn" =>
@@ -427,7 +433,7 @@ fn well_known_custom_type(resolved_path: &str) -> Option<(&'static str, &'static
 /// The names which well_known_custom_type types are exposed under in uniffi's flat namespace.
 /// Mapped types with conflicting names must be skipped.
 fn well_known_custom_type_names() -> &'static [&'static str] {
-	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash", "Header", "Psbt",
+	&["PublicKey", "SecretKey", "ECDSASignature", "SchnorrSignature", "Txid", "BlockHash", "Header", "Block", "Psbt",
 	  "Sha256Hash", "ChainHash", "ScriptBuf", "PaymentHash", "PaymentPreimage", "PaymentSecret",
 	  "PaymentId", "InterceptId", "ClaimId", "Transaction", "TxIn", "TxOut", "BitcoinOutPoint",
 	  "Network", "SatAmount", "Weight", "FeeRate", "LockTime", "PathBuf", "Scalar", "SharedSecret",
@@ -1543,28 +1549,15 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					let chain_items = &ast_storage.modules.get(chain_module).unwrap().items;
 					let chain_crate = chain_module.splitn(2, "::").next().unwrap();
 					let chain_resolver = ImportResolver::new(chain_crate, ast_storage, chain_module, chain_items);
-					let chain_path = format!("{}::{}", chain_module, chain_t.ident);
 					for item in chain_t.items.iter() {
 						match item {
 							syn::TraitItem::Method(m) => {
-								// Methods with default implementations are (mostly, see
-								// defaulted_method_inclusion) not exposed to foreign
-								// implementations - the native default is used instead.
+								// Provided methods never decide whether a trait maps: those
+								// which map are exposed like any other method and the rest stay
+								// hidden, which is settled once every type is decided (see
+								// decide_provided_methods).
 								if m.default.is_some() {
-									match defaulted_method_inclusion(m, &chain_path, &assoc_substs, &chain_resolver, ast_storage, crate_types, &uniffi, &pending_structs) {
-										Ok(Some(_)) => {},
-										Ok(None) => {
-											if export_status(&m.attrs) == ExportStatus::Export {
-												note_unmapped(chain_module, format!("{}::{}", chain_t.ident, m.sig.ident),
-													"is a provided method which stays hidden: implementations (foreign ones included) use the native default".to_owned());
-											}
-											continue;
-										},
-										Err(()) => {
-											trait_skip = format!("its provided method `{}::{}` must be exposed but cannot be mapped", chain_t.ident, m.sig.ident);
-											mappable = false; break 'chain;
-										},
-									}
+									continue;
 								} else if export_status(&m.attrs) != ExportStatus::Export {
 									trait_skip = format!("its required method `{}::{}` is marked no-export", chain_t.ident, m.sig.ident);
 									mappable = false; break 'chain;
@@ -1594,7 +1587,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				let subst_tys = substs.unwrap().iter().map(|(_, subst)| subst.native_ty()).collect();
 				uniffi.traits.insert(path, MappedTrait {
 					t, subst_tys, assoc_substs, assoc_owners, has_adapter, foreign_implementable, chain,
-					has_debug, has_eq, has_hash, has_writeable,
+					has_debug, has_eq, has_hash, has_writeable, hidden_provided: HashMap::new(),
 				});
 				progressed = true;
 			} else {
@@ -1701,6 +1694,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			}
 		}
 	}
+
+	decide_provided_methods(ast_storage, crate_types, &mut uniffi);
 
 	// Record which mapped traits' adapters appear in some substitution: generic
 	// instantiations (both Deref-bound Arc<Adapter>s and direct by-value adapters) or
@@ -3905,81 +3900,91 @@ fn is_enum_error_conv(conv: &FieldConv) -> bool {
 	}
 }
 
-/// Decides whether a default-implemented trait method is exposed in the mapped uniffi trait
-/// anyway, returning its uniffi-side method name if so (or Err(()) if the decision must wait
-/// for a pending generic-struct candidate).
+/// Decides, for every mapped trait, which of its provided (default-bodied) methods are part of
+/// the uniffi trait (see MappedTrait::hidden_provided for the rest). Runs once every trait and
+/// type is decided, so that the outcome does not depend on the order they were decided in.
 ///
-/// Default bodies which use self (eg MessageRouter's create_compact_blinded_paths, which
-/// delegates to another trait method) compose correctly through the trait's adapter and stay
-/// hidden - foreign implementations get the native default's behavior. But default bodies
-/// which ignore self entirely (eg OffersMessageHandler's release_pending_messages, returning
-/// an empty Vec) are stateless constants which implementations override statefully: hiding
-/// those loses the override whenever a native implementation is passed through the adapter
-/// (eg a ChannelManager serving as an OnionMessenger's offers handler would never release its
-/// queued invoice requests). So such methods are exposed - but only when some mapped object
-/// actually implements the trait natively (ie an override exists to preserve; foreign-only
-/// traits like Persist keep their defaults hidden so foreign implementations need not
-/// implement them).
-fn defaulted_method_inclusion(m: &syn::TraitItemMethod, trait_path: &str, assoc_substs: &[(String, String)], resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_structs: &HashSet<String>) -> Result<Option<String>, ()> {
-	use quote::ToTokens;
-	let block = match &m.default {
-		Some(block) => block,
-		None => return Ok(None),
-	};
-	if block.to_token_stream().to_string().contains("self") { return Ok(None); }
-	if export_status(&m.attrs) != ExportStatus::Export { return Ok(None); }
-	let implementors = match crate_types.traits_impld.get(trait_path) {
-		Some(implementors) => implementors,
-		None => return Ok(None),
-	};
-	// Returns true if the given implementor's own trait impl block overrides this method
-	// (blanket impls, whose self type is a type parameter, never match)
-	let overrides = |imp: &String| -> bool {
-		let mut imp_it = imp.rsplitn(2, "::");
-		let imp_ident = imp_it.next().unwrap();
-		let imp_module = match imp_it.next() { Some(imp_module) => imp_module, None => return false };
-		let imp_items = match libast.modules.get(imp_module) { Some(astmod) => &astmod.items, None => return false };
-		let imp_crate = imp_module.splitn(2, "::").next().unwrap();
-		let imp_resolver = ImportResolver::new(imp_crate, libast, imp_module, imp_items);
-		for item in imp_items.iter() {
-			if let syn::Item::Impl(i) = item {
-				let trait_p = match &i.trait_ { Some((_, trait_p, _)) => trait_p, None => continue };
-				if imp_resolver.maybe_resolve_path(trait_p, None).as_deref() != Some(trait_path) { continue; }
-				match &*i.self_ty {
-					syn::Type::Path(self_p)
-						if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == imp_ident).unwrap_or(false) => {},
-					_ => continue,
+/// uniffi traits cannot carry default method bodies, so there is one rule for all of them: a
+/// provided method whose signature maps is a regular method of the uniffi trait - callable on
+/// any implementation, forwarded to the native implementation (override or default) by objects
+/// implementing the trait natively, and required of foreign implementations, which get the
+/// native default by calling the method's `{trait}_{method}_default` function (see
+/// write_provided_default_fn). A provided method whose signature does not map stays hidden
+/// (every implementation then uses the native default), which never costs the trait its
+/// mapping.
+fn decide_provided_methods<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, uniffi: &mut UniffiTypes<'a>) {
+	let mut decisions: Vec<(String, HashMap<(usize, String), String>)> = Vec::new();
+	for (trait_path, mt) in uniffi.traits.iter() {
+		// The names taken in the flattened uniffi trait: required methods (of the whole chain)
+		// and injected ones come first
+		let mut names: HashSet<String> = HashSet::new();
+		if mt.foreign_implementable {
+			if mt.has_eq { names.insert("eq".to_owned()); }
+			if mt.has_hash { names.insert("hash".to_owned()); }
+			if mt.has_writeable { names.insert("write".to_owned()); }
+		}
+		for (_, _, chain_t) in mt.chain.iter() {
+			for item in chain_t.items.iter() {
+				if let syn::TraitItem::Method(m) = item {
+					if m.default.is_none() { names.insert(format!("{}", m.sig.ident)); }
 				}
-				if i.items.iter().any(|impl_item| match impl_item {
-					syn::ImplItem::Method(im) => im.sig.ident == m.sig.ident,
-					_ => false,
-				}) { return true; }
 			}
 		}
-		false
-	};
-	let mut any_pending = false;
-	let mut any_mapped_override = false;
-	for imp in implementors.iter() {
-		if uniffi.objects.contains_key(imp) {
-			if overrides(imp) { any_mapped_override = true; break; }
-		} else if pending_structs.contains(imp) && overrides(imp) {
-			any_pending = true;
+		let mut hidden = HashMap::new();
+		for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+			let chain_items = &ast_storage.modules.get(chain_module).unwrap().items;
+			let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+			let chain_resolver = ImportResolver::new(chain_crate, ast_storage, chain_module, chain_items);
+			for item in chain_t.items.iter() {
+				let m = if let syn::TraitItem::Method(m) = item { m } else { continue; };
+				if m.default.is_none() { continue; }
+				let name = format!("{}", m.sig.ident);
+				let reason = if export_status(&m.attrs) != ExportStatus::Export {
+					// (Not part of the API exported to bindings at all, and so not reported)
+					Some(String::new())
+				} else {
+					match map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, uniffi) {
+						None => Some(format!("is a provided method whose signature has no mapping (`{}`), so it stays hidden: every implementation uses the native default", src_str(&m.sig))),
+						// (A method generic over a substituted parameter could not be passed on
+						// to foreign implementations, see TraitArgConv::Param)
+						Some((_, _, _, true, _)) if mt.has_adapter =>
+							Some(format!("is a provided method generic over `{}`, which cannot be passed on to foreign implementations, so it stays hidden: every implementation uses the native default", src_str(&m.sig.generics.params))),
+						Some(_) if names.contains(&name) =>
+							Some(format!("is a provided method whose name another method of the flattened `{}` interface already has, so it stays hidden: every implementation uses the native default", path_ident(trait_path))),
+						Some(_) => None,
+					}
+				};
+				match reason {
+					Some(reason) => { hidden.insert((chain_idx, name), reason); },
+					None => { names.insert(name); },
+				}
+			}
+		}
+		decisions.push((trait_path.clone(), hidden));
+	}
+	// Report what stays hidden: as decided for the trait declaring the method itself where that
+	// is mapped, else as decided for the (alphabetically first) trait it is flattened into
+	decisions.sort_by(|a, b| a.0.cmp(&b.0));
+	let mut reported: HashSet<(String, String)> = HashSet::new();
+	for own in [true, false] {
+		for (trait_path, hidden) in decisions.iter() {
+			let mt = uniffi.traits.get(trait_path).unwrap();
+			let mut entries: Vec<(&(usize, String), &String)> = hidden.iter().collect();
+			entries.sort();
+			for ((chain_idx, name), reason) in entries {
+				if reason.is_empty() { continue; }
+				let (chain_path, chain_module, chain_t) = &mt.chain[*chain_idx];
+				if (chain_path == trait_path) != own { continue; }
+				if !own && uniffi.traits.contains_key(chain_path) { continue; }
+				let item = format!("{}::{}", chain_t.ident, name);
+				if !reported.insert((chain_module.clone(), item.clone())) { continue; }
+				let via = if own { String::new() } else { format!(" (as flattened into `{}`)", path_ident(trait_path)) };
+				note_unmapped(chain_module, item, format!("{}{}", reason, via));
+			}
 		}
 	}
-	if !any_mapped_override {
-		if any_pending {
-			// An overriding implementor may still be mapped in a later round - wait for it,
-			// so decisions and emission-time re-derivations never disagree
-			return Err(());
-		}
-		return Ok(None);
-	}
-	match map_trait_method(&m.sig, assoc_substs, resolver, crate_types, uniffi) {
-		// Param-generic methods would prevent generating the adapter, and unmappable ones
-		// simply fall back to the native default
-		Some((_, _, _, false, _)) => Ok(Some(format!("{}", m.sig.ident))),
-		_ => Ok(None),
+	for (trait_path, hidden) in decisions {
+		uniffi.traits.get_mut(&trait_path).unwrap().hidden_provided = hidden;
 	}
 }
 
@@ -6464,6 +6469,59 @@ fn delegate_arg_expr(conv: &TraitArgConv, arg: &str) -> String {
 	}
 }
 
+/// Returns true if arguments of the given conversions can be converted from their uniffi
+/// values into what the native trait method takes (see delegate_arg_expr), ie if a uniffi-side
+/// caller can be forwarded to a native implementation of the method.
+fn delegable_trait_args(args: &[(String, TraitArgConv)]) -> bool {
+	!args.iter().any(|(_, conv)| match conv {
+		TraitArgConv::RefSliceOfRefs(_) => false,
+		TraitArgConv::OptRef(inner) => match inner {
+			FieldConv::Obj(_, _)|FieldConv::SharedObj(_, _, false)|
+			FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
+			_ => true,
+		},
+		_ => false,
+	})
+}
+
+/// Writes the body of a function forwarding a uniffi-side call of a mapped trait's method to a
+/// native implementation of it: calls `{native_call_path}::{method}` on `receiver_expr` with
+/// the (uniffi-typed, same-named) arguments converted, and converts what it returns back.
+/// `ret_obj_conv` wraps the native implementation's own associated type for methods returning
+/// a projected one (TraitRet::TraitObj).
+fn write_native_trait_call<W: Write>(w: &mut W, native_call_path: &str, method_ident: &syn::Ident, receiver_expr: &str, impl_args: &[(String, TraitArgConv)], impl_ret: &TraitRet, ret_obj_conv: Option<&FieldConv>) {
+	// Reference-holding enum arguments are built from an owned holder which must outlive
+	// the call
+	for (arg_name, conv) in impl_args.iter() {
+		if let TraitArgConv::Owned(FieldConv::MirrorEnum(_, true)) = conv {
+			writeln!(w, "\t\tlet owned_{} = {}.into_native_owned();", arg_name, arg_name).unwrap();
+		}
+	}
+	write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident, receiver_expr).unwrap();
+	for (arg_name, conv) in impl_args.iter() {
+		write!(w, ", {}", delegate_arg_expr(conv, arg_name)).unwrap();
+	}
+	writeln!(w, ");").unwrap();
+	match impl_ret {
+		TraitRet::Unit => writeln!(w, "\t\tret").unwrap(),
+		TraitRet::Plain(conv) => writeln!(w, "\t\t{}", conv.to_owned_expr("ret")).unwrap(),
+		TraitRet::TraitObj(obj_trait_path, _) => {
+			writeln!(w, "\t\t{} as std::sync::Arc<dyn crate::{}>",
+				ret_obj_conv.expect("TraitObj methods have an assoc conv").to_owned_expr("ret"),
+				obj_trait_path).unwrap();
+		},
+		TraitRet::ResultRet(ok, err) => {
+			writeln!(w, "\t\tmatch ret {{").unwrap();
+			match ok {
+				Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.to_owned_expr("res")).unwrap(),
+				None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
+			}
+			writeln!(w, "\t\t\t{}", err.from_native_arm()).unwrap();
+			writeln!(w, "\t\t}}").unwrap();
+		},
+	}
+}
+
 /// Writes out (unexported) implementations of the mapped uniffi traits whose native traits the
 /// native type at native_path implements, delegating to the native implementation, along with
 /// an exported `as_{trait}` view method for each, returning the object as that trait's object
@@ -6504,7 +6562,7 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 		let mut methods = Vec::new();
 		let mut mappable = true;
 		// The chain members' method signatures must be mapped with their own modules' imports
-		'chain: for (chain_idx, (chain_path, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+		'chain: for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
 			let chain_items = &libast.modules.get(chain_module).unwrap().items;
 			let chain_crate = chain_module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
@@ -6512,28 +6570,16 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 			for item in chain_t.items.iter() {
 				if let syn::TraitItem::Type(_) = item { continue; }
 				if let syn::TraitItem::Method(m) = item {
-					let uniffi_name = if m.default.is_some() {
-						match defaulted_method_inclusion(m, &chain_path, &mt.assoc_substs, &resolver, libast, crate_types, uniffi, &HashSet::new()) {
-							Ok(Some(uniffi_name)) => uniffi_name,
-							_ => continue,
-						}
-					} else {
-						format!("{}", m.sig.ident)
-					};
+					// (Provided methods which are part of the uniffi trait forward to the native
+					// implementation like any other, be that an override or the default)
+					let uniffi_name = format!("{}", m.sig.ident);
+					if m.default.is_some() && mt.hidden_provided.contains_key(&(chain_idx, uniffi_name.clone())) { continue; }
 					match map_trait_method(&m.sig, &mt.assoc_substs, &resolver, crate_types, uniffi) {
 						Some((args, ret, _, _, mut_self)) => {
 							// Mutating methods require a write lock, which plain-shared (generic
 							// machinery) objects don't have
 							if mut_self && shared && !locked { mappable = false; break 'chain; }
-							if args.iter().any(|(_, conv)| match conv {
-								TraitArgConv::RefSliceOfRefs(_) => false,
-								TraitArgConv::OptRef(inner) => match inner {
-									FieldConv::Obj(_, _)|FieldConv::SharedObj(_, _, false)|
-									FieldConv::Prim(_)|FieldConv::CloneNative(_) => false,
-									_ => true,
-								},
-								_ => false,
-							}) {
+							if !delegable_trait_args(&args) {
 								mappable = false;
 								break 'chain;
 							}
@@ -6635,37 +6681,8 @@ fn write_object_trait_impls<W: Write>(w: &mut W, ident: &syn::Ident, native_path
 					(true, false, false) => &write_ref,
 					(true, false, true) => unreachable!("mutating methods on plain-shared objects are unmappable"),
 				};
-				// Reference-holding enum arguments are built from an owned holder which must
-				// outlive the call
-				for (arg_name, conv) in impl_args.iter() {
-					if let TraitArgConv::Owned(FieldConv::MirrorEnum(_, true)) = conv {
-						writeln!(w, "\t\tlet owned_{} = {}.into_native_owned();", arg_name, arg_name).unwrap();
-					}
-				}
-				write!(w, "\t\tlet mut ret = {}::{}({}", native_call_path, method_ident, receiver_expr).unwrap();
-				for (arg_name, conv) in impl_args.iter() {
-					write!(w, ", {}", delegate_arg_expr(conv, arg_name)).unwrap();
-				}
-				writeln!(w, ");").unwrap();
 				let _ = ret;
-				match impl_ret {
-					TraitRet::Unit => writeln!(w, "\t\tret").unwrap(),
-					TraitRet::Plain(conv) => writeln!(w, "\t\t{}", conv.to_owned_expr("ret")).unwrap(),
-					TraitRet::TraitObj(obj_trait_path, _) => {
-						writeln!(w, "\t\t{} as std::sync::Arc<dyn crate::{}>",
-							ret_obj_conv.as_ref().expect("TraitObj methods have an assoc conv").to_owned_expr("ret"),
-							obj_trait_path).unwrap();
-					},
-					TraitRet::ResultRet(ok, err) => {
-						writeln!(w, "\t\tmatch ret {{").unwrap();
-						match ok {
-							Some(conv) => writeln!(w, "\t\t\tOk(res) => Ok({}),", conv.to_owned_expr("res")).unwrap(),
-							None => writeln!(w, "\t\t\tOk(res) => Ok(res),").unwrap(),
-						}
-						writeln!(w, "\t\t\t{}", err.from_native_arm()).unwrap();
-						writeln!(w, "\t\t}}").unwrap();
-					},
-				}
+				write_native_trait_call(w, &native_call_path, method_ident, receiver_expr, impl_args, impl_ret, ret_obj_conv.as_ref());
 				writeln!(w, "\t}}").unwrap();
 			}
 			writeln!(w, "}}").unwrap();
@@ -6723,7 +6740,7 @@ fn impl_assoc_conv(obj_ident: &syn::Ident, trait_path: &str, assoc_name: &str, o
 /// Writes out a uniffi callback interface trait mirroring the native trait at module::(t.ident)
 /// (implementable in foreign languages), plus an adapter struct implementing the native trait
 /// for (possibly-foreign) implementations of the uniffi trait.
-fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
 	let trait_name = format!("{}", t.ident);
 	let native_path = format!("{}::{}", module, trait_name);
 	let mt = uniffi.traits.get(&native_path).expect("mapped traits are tracked");
@@ -6731,25 +6748,43 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 	// Collect the methods of the whole flatten chain (see MappedTrait::chain), resolving each
 	// chain member's signatures with its own defining module's imports
 	let mut methods = Vec::new();
-	for (chain_idx, (chain_path, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+	// Whether each of `methods` is a provided method, and the name of its default function (see
+	// write_provided_default_fn), if one can be written
+	let mut provided: Vec<Option<Option<String>>> = Vec::new();
+	let default_fns = mt.has_adapter && mt.foreign_implementable;
+	for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
 		let chain_items = &libast.modules.get(chain_module).unwrap().items;
 		let chain_crate = chain_module.splitn(2, "::").next().unwrap();
 		let chain_resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
 		for item in chain_t.items.iter() {
 			match item {
 				syn::TraitItem::Method(m) => {
-					// Default-implemented methods are (mostly) not exposed - the native
-					// default is used. See defaulted_method_inclusion for the exceptions.
-					let uniffi_name = if m.default.is_some() {
-						match defaulted_method_inclusion(m, chain_path, &mt.assoc_substs, &chain_resolver, libast, crate_types, uniffi, &HashSet::new()) {
-							Ok(Some(uniffi_name)) => uniffi_name,
-							_ => continue,
-						}
-					} else {
-						format!("{}", m.sig.ident)
-					};
+					// Provided methods are regular methods of the uniffi trait unless their
+					// signature does not map (see decide_provided_methods)
+					let uniffi_name = format!("{}", m.sig.ident);
+					if m.default.is_some() && mt.hidden_provided.contains_key(&(chain_idx, uniffi_name.clone())) { continue; }
 					let (args, ret, generics_str, _, mut_self) = map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, uniffi)
 						.expect("mapped traits have mappable methods");
+					provided.push(if m.default.is_none() {
+						None
+					} else if !default_fns {
+						// (Traits foreign code cannot implement have no use for default functions)
+						Some(None)
+					} else {
+						let fn_name = format!("{}_{}_default", snake_case(&trait_name), uniffi_name);
+						let missing = if !delegable_trait_args(&args) {
+							Some("its arguments cannot be converted back into what the native default takes".to_owned())
+						} else if !claimed_fn_names.insert(fn_name.clone()) {
+							Some("another function of the same name is already exported".to_owned())
+						} else { None };
+						match missing {
+							Some(reason) => {
+								note_unmapped(module, fn_name, format!("the default of `{}::{}` cannot be exported for foreign implementations to call: {}", chain_t.ident, uniffi_name, reason));
+								Some(None)
+							},
+							None => Some(Some(fn_name)),
+						}
+					});
 					methods.push((chain_idx, &m.sig.ident, uniffi_name, &m.attrs, args, ret, generics_str, mut_self));
 				},
 				syn::TraitItem::Type(_) => {},
@@ -6766,8 +6801,13 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		writeln!(w, "#[uniffi::export]").unwrap();
 	}
 	writeln!(w, "pub trait {}: Send + Sync {{", trait_name).unwrap();
-	for (_, _, uniffi_name, attrs, args, ret, _, _) in methods.iter() {
+	for ((_, _, uniffi_name, attrs, args, ret, _, _), provided) in methods.iter().zip(provided.iter()) {
 		writeln_docs_capped(w, attrs, "\t", 1000);
+		if let Some(Some(default_fn)) = provided {
+			writeln!(w, "\t///").unwrap();
+			writeln!(w, "\t/// (rust-lightning provides a default for this method: an implementation which does not").unwrap();
+			writeln!(w, "\t/// need its own calls `{}` with itself and its arguments.)", default_fn).unwrap();
+		}
 		write!(w, "\tfn {}(&self", uniffi_name).unwrap();
 		for (arg_name, conv) in args.iter() {
 			if let TraitArgConv::SkipSecp(_) = conv { continue; }
@@ -6924,6 +6964,109 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		}
 		writeln!(w, "}}").unwrap();
 	}
+	}
+
+	// The native default of each provided method, for foreign implementations to call
+	for (target_idx, provided) in provided.iter().enumerate() {
+		let fn_name = if let Some(Some(fn_name)) = provided { fn_name } else { continue; };
+		let (target_chain_idx, target_ident, target_name, target_attrs, target_args, target_ret, _, target_mut_self) = &methods[target_idx];
+		let this = if target_args.iter().any(|(arg_name, _)| arg_name == "this") { "this_impl" } else { "this" };
+		writeln!(w, "").unwrap();
+		writeln!(w, "/// rust-lightning's default implementation of `{}::{}`, for implementations of {} which", mt.chain[*target_chain_idx].2.ident, target_name, trait_name).unwrap();
+		writeln!(w, "/// do not need their own: it runs the native default against `{}` (whatever other methods", this).unwrap();
+		writeln!(w, "/// of the trait the default calls reach `{}` as usual, while its own `{}` is not called).", this, target_name).unwrap();
+		writeln!(w, "///").unwrap();
+		writeln_docs_capped(w, target_attrs, "", 1000);
+		writeln!(w, "#[uniffi::export]").unwrap();
+		write!(w, "pub fn {}({}: std::sync::Arc<dyn {}>", fn_name, this, trait_name).unwrap();
+		for (arg_name, conv) in target_args.iter() {
+			if let TraitArgConv::SkipSecp(_) = conv { continue; }
+			write!(w, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+		}
+		write!(w, ")").unwrap();
+		if let Some(ty) = target_ret.uniffi_ty() {
+			write!(w, " -> {}", ty).unwrap();
+		}
+		writeln!(w, " {{").unwrap();
+		// The native default is reached through a private implementation of the native trait(s)
+		// which forwards every other method to `this` (via its adapter) and leaves just this one
+		// method to its default
+		writeln!(w, "\t// Implements the native trait (and its supertraits) by forwarding everything but").unwrap();
+		writeln!(w, "\t// `{}` to `{}`, leaving that one method to the native default", target_name, this).unwrap();
+		writeln!(w, "\t#[derive(Clone)]").unwrap();
+		writeln!(w, "\tstruct DefaultOnly({}Adapter);", trait_name).unwrap();
+		if mt.has_debug {
+			writeln!(w, "\timpl core::fmt::Debug for DefaultOnly {{").unwrap();
+			writeln!(w, "\t\tfn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {{ core::fmt::Debug::fmt(&self.0, f) }}").unwrap();
+			writeln!(w, "\t}}").unwrap();
+		}
+		if mt.has_eq {
+			writeln!(w, "\timpl core::cmp::PartialEq for DefaultOnly {{").unwrap();
+			writeln!(w, "\t\tfn eq(&self, other: &Self) -> bool {{ self.0.eq(&other.0) }}").unwrap();
+			writeln!(w, "\t}}").unwrap();
+			writeln!(w, "\timpl core::cmp::Eq for DefaultOnly {{}}").unwrap();
+		}
+		if mt.has_hash {
+			writeln!(w, "\timpl core::hash::Hash for DefaultOnly {{").unwrap();
+			writeln!(w, "\t\tfn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {{ self.0.hash(hasher) }}").unwrap();
+			writeln!(w, "\t}}").unwrap();
+		}
+		let native_target = |chain_idx: usize| {
+			let chain_path = &mt.chain[chain_idx].0;
+			if chain_idx == mt.chain.len() - 1 && !mt.subst_tys.is_empty() {
+				format!("{}<{}>", chain_path, mt.subst_tys.join(", "))
+			} else {
+				chain_path.clone()
+			}
+		};
+		// (The chain is in supertraits-first order, so the members up to the one declaring the
+		// method include all of its supertraits)
+		for chain_idx in 0..=*target_chain_idx {
+			let chain_path = &mt.chain[chain_idx].0;
+			let is_root = chain_idx == mt.chain.len() - 1;
+			writeln!(w, "\timpl {} for DefaultOnly {{", native_target(chain_idx)).unwrap();
+			for ((assoc_name, concrete), owner) in mt.assoc_substs.iter().zip(mt.assoc_owners.iter()) {
+				if owner == chain_path {
+					writeln!(w, "\t\ttype {} = {};", assoc_name, concrete).unwrap();
+				}
+			}
+			for (method_idx, (m_chain_idx, ident, _, _, args, ret, generics_str, mut_self)) in methods.iter().enumerate() {
+				if *m_chain_idx != chain_idx || method_idx == target_idx { continue; }
+				write!(w, "\t\tfn {}{}(&{}self", ident, generics_str, if *mut_self { "mut " } else { "" }).unwrap();
+				for (arg_name, conv) in args.iter() {
+					write!(w, ", {}: {}", arg_name, conv.native_ty()).unwrap();
+				}
+				write!(w, ")").unwrap();
+				if let Some(ty) = ret.native_ty() {
+					write!(w, " -> {}", ty).unwrap();
+				}
+				writeln!(w, " {{").unwrap();
+				write!(w, "\t\t\t<{}Adapter as {}>::{}(&{}self.0", trait_name, native_target(chain_idx), ident, if *mut_self { "mut " } else { "" }).unwrap();
+				for (arg_name, _) in args.iter() {
+					write!(w, ", {}", arg_name).unwrap();
+				}
+				writeln!(w, ")").unwrap();
+				writeln!(w, "\t\t}}").unwrap();
+			}
+			writeln!(w, "\t}}").unwrap();
+			if is_root && mt.has_writeable {
+				writeln!(w, "\timpl lightning::util::ser::Writeable for DefaultOnly {{").unwrap();
+				writeln!(w, "\t\tfn write<W: lightning::util::ser::Writer>(&self, w: &mut W) -> Result<(), lightning::io::Error> {{").unwrap();
+				writeln!(w, "\t\t\tlightning::util::ser::Writeable::write(&self.0, w)").unwrap();
+				writeln!(w, "\t\t}}").unwrap();
+				writeln!(w, "\t}}").unwrap();
+			}
+		}
+		writeln!(w, "\tlet mut default_only = DefaultOnly({}Adapter {{ inner: {} }});", trait_name, this).unwrap();
+		let receiver_expr = if *target_mut_self { "&mut default_only" } else { "&default_only" };
+		let ret_obj_conv = if let TraitRet::TraitObj(obj_trait_path, _) = target_ret { Some(FieldConv::TraitObj(obj_trait_path.clone())) } else { None };
+		let mut body = Vec::new();
+		write_native_trait_call(&mut body, &format!("<DefaultOnly as {}>", native_target(*target_chain_idx)), target_ident, receiver_expr, target_args, target_ret, ret_obj_conv.as_ref());
+		// (write_native_trait_call indents for a method body)
+		for line in String::from_utf8(body).unwrap().lines() {
+			writeln!(w, "{}", line.strip_prefix("\t").unwrap_or(line)).unwrap();
+		}
+		writeln!(w, "}}").unwrap();
 	}
 }
 
@@ -7740,6 +7883,14 @@ uniffi::custom_type!(Header, Vec<u8>, {{
 	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
 }});
 
+/// A bitcoin block, passed across the FFI in its consensus encoding.
+pub use bitcoin::block::Block;
+uniffi::custom_type!(Block, Vec<u8>, {{
+	remote,
+	lower: |block| bitcoin::consensus::encode::serialize(&block),
+	try_lift: |v| Ok(bitcoin::consensus::encode::deserialize(&v[..])?),
+}});
+
 /// A partially-signed bitcoin transaction, passed across the FFI in its PSBT (BIP 174) binary
 /// encoding.
 pub use bitcoin::psbt::Psbt;
@@ -8394,7 +8545,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 					syn::Item::Trait(t) => {
 						let path = format!("{}::{}", module, t.ident);
 						if uniffi.traits.contains_key(&path) {
-							writeln_uniffi_trait(&mut out, &t, module, libast, crate_types, uniffi);
+							writeln_uniffi_trait(&mut out, &t, module, libast, crate_types, uniffi, claimed_fn_names);
 						}
 					},
 					syn::Item::Fn(f) => {
