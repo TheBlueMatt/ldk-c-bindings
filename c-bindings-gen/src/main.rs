@@ -6,17 +6,14 @@
 // You may not use this file except in accordance with one or both of these
 // licenses.
 
-//! Converts a rust crate into a rust crate containing a number of C-exported wrapper functions and
-//! classes (which is exportable using cbindgen).
-//! In general, supports convering:
-//!  * structs as a pointer to the underlying type (either owned or not owned),
-//!  * traits as a void-ptr plus a jump table,
-//!  * enums as an equivalent enum with all the inner fields mapped to the mapped types,
-//!  * certain containers (tuples, slices, Vecs, Options, and Results currently) to a concrete
-//!    version of a defined container template.
+//! Converts a rust crate (rust-lightning, macro-expanded into a single file read from stdin)
+//! into a rust crate containing uniffi-exported wrappers around it, from which uniffi generates
+//! bindings for Kotlin, Swift, Python and other languages.
 //!
-//! It also generates relevant memory-management functions and free-standing functions with
-//! parameters mapped.
+//! This file loads the crate's AST and walks it to build the crate-wide tables in [`CrateTypes`]
+//! (which traits and aliases exist, which types implement which traits and which are `Clone`).
+//! The mapping itself - deciding how each item is exported and writing the wrappers - happens in
+//! `uniffi_gen.rs`.
 
 use std::collections::hash_map;
 use std::env;
@@ -27,10 +24,6 @@ mod types;
 mod blocks;
 mod uniffi_gen;
 use types::*;
-
-// ********************************
-// *** File/Crate Walking Logic ***
-// ********************************
 
 /// Checks whether the given impl block (whose self type is the generic parameter `self_ident`)
 /// requires `self_ident` to deref to an implementation of the trait named by `trait_path` -
@@ -115,10 +108,10 @@ fn walk_ast_second_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crate
 						ExportStatus::NotImplementable => panic!("(C-not implementable) must only appear on traits"),
 					}
 					// Detect blanket implementations of a trait for any type which derefs to an
-					// implementation of the trait. When one exists, the concrete trait structs we
-					// generate get their implementation of the trait via the blanket impl (through
-					// their `Deref` to the `*Ref` type), so we must not generate our own
-					// (conflicting) implementation.
+					// implementation of the trait. When one exists, the adapter structs we
+					// generate for the trait get their implementation of it via the blanket impl
+					// (through their `Deref` to the `*AdapterRef` type), so we must not generate
+					// our own (conflicting) implementation.
 					if let Some(trait_path) = i.trait_.as_ref() {
 						if let &syn::Type::Path(ref p) = &*i.self_ty {
 							if let Some(self_ident) = p.path.get_ident() {
@@ -295,7 +288,7 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 fn main() {
 	let args: Vec<String> = env::args().collect();
 	if args.len() != 2 {
-		eprintln!("Usage: uniffi/src/dir");
+		eprintln!("Usage: {} path/to/lightning-uniffi/src/ < expanded-crate-source.rs", args.get(0).map(|s| s.as_str()).unwrap_or("c-bindings-gen"));
 		process::exit(1);
 	}
 
@@ -306,16 +299,15 @@ fn main() {
 	let lib_syntax = syn::parse_file(&lib_src).expect("Unable to parse file");
 	let libast = FullLibraryAST::load_lib(lib_syntax);
 
-	// ...then walk the ASTs tracking what types we will map, and how, so that we can resolve them
-	// when parsing other file ASTs...
+	// ...then walk the ASTs tracking the traits, aliases, trait impls and clonable types they
+	// contain...
 	let mut libtypes = CrateTypes::new(&libast);
 	walk_ast_first_pass(&libast, &mut libtypes);
 
-	// ... using the generated data, determine a few additional fields, specifically which type
-	// aliases are to be clone-able...
+	// ... and which traits are blanket-implemented for anything which derefs to an implementor...
 	walk_ast_second_pass(&libast, &libtypes);
 
-	// ... finally, build the uniffi-exported crate.
+	// ... finally, decide how everything is mapped and write the uniffi-exported crate.
 	let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
 	uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &args[1]);
 }

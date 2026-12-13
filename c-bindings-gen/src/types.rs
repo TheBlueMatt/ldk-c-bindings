@@ -6,6 +6,11 @@
 // You may not use this file except in accordance with one or both of these
 // licenses.
 
+//! The shared infrastructure the generator maps the crate(s) with: the full library AST (with
+//! the items public modules re-export from private ones hoisted into them), per-module resolution
+//! of paths through imports, the export status of items, and the crate-wide tables of traits,
+//! aliases, trait impls and clonable types.
+
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash;
@@ -13,9 +18,6 @@ use std::hash;
 use proc_macro2::{TokenTree, Span};
 use quote::format_ident;
 use syn::parse_quote;
-
-// The following utils are used purely to build our known types maps - they break down all the
-// types we need to resolve to include the given object, and no more.
 
 pub fn first_seg_is_stdlib(first_seg_str: &str) -> bool {
 	first_seg_str == "std" || first_seg_str == "core" || first_seg_str == "alloc"
@@ -44,7 +46,7 @@ pub enum ExportStatus {
 	/// This is used only for traits to indicate that users should not be able to implement their
 	/// own version of a trait, but we should export Rust implementations of the trait (and the
 	/// trait itself).
-	/// Concretly, this means that we do not implement the Rust trait for the C trait struct.
+	/// Concretly, this means that the trait is not implementable by foreign code.
 	NotImplementable,
 }
 /// Gets the ExportStatus of an object (struct, fn, etc) given its attributes.
@@ -106,8 +108,9 @@ pub fn export_status(attrs: &[syn::Attribute]) -> ExportStatus {
 	ExportStatus::Export
 }
 
-/// Returns true if the enum will be mapped as an opaue (ie struct with a pointer to the underlying
-/// type), otherwise it is mapped into a transparent, C-compatible version of itself.
+/// Returns true if the enum has variant fields which are not exported, and thus can only be
+/// mapped as an opaque object wrapping the native enum, rather than being mirrored variant by
+/// variant.
 pub fn is_enum_opaque(e: &syn::ItemEnum) -> bool {
 	for var in e.variants.iter() {
 		if let syn::Fields::Named(fields) = &var.fields {
@@ -131,22 +134,15 @@ pub fn is_enum_opaque(e: &syn::ItemEnum) -> bool {
 	false
 }
 
-#[derive(Clone, PartialEq)]
-// The type of declaration and the object itself
-pub enum DeclType<'a> {
-	MirroredEnum,
-	Trait(&'a syn::ItemTrait),
-	StructImported { generics: &'a syn::Generics  },
-	StructIgnored,
-	EnumIgnored { generics: &'a syn::Generics },
-}
-
+/// Resolves the paths used in one module to the full paths of what they name, through the
+/// module's imports and declarations (following public re-exports).
 pub struct ImportResolver<'mod_lifetime, 'crate_lft: 'mod_lifetime> {
-	pub crate_name: &'mod_lifetime str,
+	crate_name: &'mod_lifetime str,
 	library: &'crate_lft FullLibraryAST,
 	module_path: &'mod_lifetime str,
 	imports: HashMap<syn::Ident, (String, syn::Path)>,
-	declared: HashMap<syn::Ident, DeclType<'crate_lft>>,
+	/// The public types and traits the module declares itself
+	declared: HashSet<syn::Ident>,
 	priv_modules: HashSet<syn::Ident>,
 }
 impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'crate_lft> {
@@ -257,13 +253,12 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 		Self::insert_primitive(&mut imports, "str");
 		Self::insert_primitive(&mut imports, "String");
 
-		// These are here to allow us to print native Rust types in trait fn impls even if we don't
-		// have C mappings:
+		// These prelude types resolve as themselves as well:
 		Self::insert_primitive(&mut imports, "Result");
 		Self::insert_primitive(&mut imports, "Vec");
 		Self::insert_primitive(&mut imports, "Option");
 
-		let mut declared = HashMap::new();
+		let mut declared = HashSet::new();
 		let mut priv_modules = HashSet::new();
 
 		for item in contents.iter() {
@@ -272,8 +267,7 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 				syn::Item::Struct(s) => {
 					if let syn::Visibility::Public(_) = s.vis {
 						match export_status(&s.attrs) {
-							ExportStatus::Export => { declared.insert(s.ident.clone(), DeclType::StructImported { generics: &s.generics }); },
-							ExportStatus::NoExport => { declared.insert(s.ident.clone(), DeclType::StructIgnored); },
+							ExportStatus::Export|ExportStatus::NoExport => { declared.insert(s.ident.clone()); },
 							ExportStatus::TestOnly => continue,
 							ExportStatus::NotImplementable => panic!("(C-not implementable) should only appear on traits!"),
 						}
@@ -281,14 +275,13 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 				},
 				syn::Item::Type(t) if export_status(&t.attrs) == ExportStatus::Export => {
 					if let syn::Visibility::Public(_) = t.vis {
-						declared.insert(t.ident.clone(), DeclType::StructImported { generics: &t.generics });
+						declared.insert(t.ident.clone());
 					}
 				},
 				syn::Item::Enum(e) => {
 					if let syn::Visibility::Public(_) = e.vis {
 						match export_status(&e.attrs) {
-							ExportStatus::Export if is_enum_opaque(e) => { declared.insert(e.ident.clone(), DeclType::EnumIgnored { generics: &e.generics }); },
-							ExportStatus::Export => { declared.insert(e.ident.clone(), DeclType::MirroredEnum); },
+							ExportStatus::Export => { declared.insert(e.ident.clone()); },
 							ExportStatus::NotImplementable => panic!("(C-not implementable) should only appear on traits!"),
 							_ => continue,
 						}
@@ -296,7 +289,7 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 				},
 				syn::Item::Trait(t) => {
 					if let syn::Visibility::Public(_) = t.vis {
-						declared.insert(t.ident.clone(), DeclType::Trait(t));
+						declared.insert(t.ident.clone());
 					}
 				},
 				syn::Item::Mod(m) => {
@@ -312,7 +305,7 @@ impl<'mod_lifetime, 'crate_lft: 'mod_lifetime> ImportResolver<'mod_lifetime, 'cr
 	pub fn maybe_resolve_ident(&self, id: &syn::Ident) -> Option<String> {
 		if let Some((imp, _)) = self.imports.get(id) {
 			Some(imp.clone())
-		} else if self.declared.get(id).is_some() {
+		} else if self.declared.contains(id) {
 			Some(self.module_path.to_string() + "::" + &format!("{}", id))
 		} else { None }
 	}

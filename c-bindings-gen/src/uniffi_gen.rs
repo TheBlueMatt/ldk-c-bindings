@@ -7,10 +7,10 @@
 // licenses.
 
 //! Converts a rust crate into a rust crate containing a number of uniffi-exported wrapper
-//! objects, in parallel to the C-exported wrappers built in main.rs.
+//! objects, using the AST and the crate-wide tables built in main.rs.
 //!
-//! This is currently substantially less complete than the C bindings, mapping (working towards
-//! full coverage iteratively):
+//! In broad strokes (see lightning-uniffi/README.md for the full set of mapping rules, and the
+//! generated lightning-uniffi/UNMAPPED.md for what is not mapped), this maps:
 //!  * structs (and enums which are not mapped as plain uniffi enums) as uniffi `Object`s wrapping
 //!    the underlying native Rust type,
 //!  * enums where all variants have no fields as plain (mirrored) uniffi `Enum`s,
@@ -2060,8 +2060,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
 	// paths are unresolvable, so match the trait by name. Private modules are not walked into
-	// by FullLibraryAST but (like the C bindings' convert_priv_mod) their impls of exported
-	// types are still relevant, so descend into them with a resolver built from their `use`s.
+	// by FullLibraryAST but their impls of exported types are still relevant, so descend into
+	// them with a resolver built from their `use`s.
 	fn collect_str_impls(items: &[syn::Item], module: &str, resolver: &ImportResolver, ast_storage: &FullLibraryAST, uniffi: &mut UniffiTypes) {
 		let orig_crate = module.splitn(2, "::").next().unwrap();
 		for item in items.iter() {
@@ -4501,9 +4501,9 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 			if let syn::Type::Path(elem_p) = &*arr.elem {
 				if elem_p.qself.is_none() {
 					if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path) {
-						// Lengths are resolved to literals (well-known constants via the table
-						// shared with the C generator), as the array type is printed outside
-						// the context where the length was defined.
+						// Lengths are resolved to literals (well-known constants via the
+						// well_known_array_len_const table), as the array type is printed
+						// outside the context where the length was defined.
 						let len = const_array_len(&arr.len, resolver).map(|len| len.to_string());
 						if let Some(len) = len {
 							let len = &len;
@@ -7390,7 +7390,7 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 }
 
 /// Evaluates an array length to a literal: an integer literal, a well-known constant (via the
-/// table shared with the C generator), or simple arithmetic over those (eg `20 * 65`).
+/// well_known_array_len_const table), or simple arithmetic over those (eg `20 * 65`).
 fn const_array_len(expr: &syn::Expr, resolver: &ImportResolver) -> Option<u64> {
 	match expr {
 		syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(len), .. }) => len.base10_parse().ok(),
@@ -7898,8 +7898,8 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 /// Collects the methods of a generic impl block on a generic struct with exported type aliases
 /// (eg `impl<T: sealed::DataLossProtect> Features<T>`, possibly inside a private submodule like
 /// Features' `mod sealed`) into each alias (InitFeatures = Features<InitContext>) whose
-/// arguments implement the impl's bounds, like the C bindings' create_alias_for_impl. `module`
-/// is the (public) module the aliases live in; `resolver` resolves paths in the impl's scope.
+/// arguments implement the impl's bounds. `module` is the (public) module the aliases live in;
+/// `resolver` resolves paths in the impl's scope.
 fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: &str, resolver: &ImportResolver, alias_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, impl_methods: &mut HashMap<String, Vec<(&'a syn::ImplItemMethod, HashMap<String, ParamSubst>)>>) {
 	if !where_clause_trivial(&i.generics) { return; }
 	let aliases = match crate_types.reverse_alias_map.get(resolved) { Some(aliases) => aliases, None => return };

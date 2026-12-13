@@ -6,8 +6,8 @@
 // You may not use this file except in accordance with one or both of these
 // licenses.
 
-//! Printing logic for basic blocks of Rust-mapped code - parts of functions and declarations but
-//! not the full mapping logic.
+//! Printing logic for basic blocks of Rust-mapped code which do not depend on how things are
+//! mapped.
 
 use proc_macro2::TokenTree;
 
