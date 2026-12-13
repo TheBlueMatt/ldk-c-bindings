@@ -468,6 +468,34 @@ optionally with the channel signers themselves implemented in the foreign langua
    `offer.request_invoice(...)`), and free functions and constructors may mix secp-context
    generics with substitutable `Deref` parameters (`BlindedMessagePath.new(...)`,
    `BuiltCommitmentTransaction::sign_holder_commitment`).
+ * **Generic structs mapped per instantiation**: a generic struct (without lifetimes) whose
+   parameters do not resolve like the generic objects' above - typically because they are
+   type-state markers rather than `Deref`s to something mapped - is not one type from a
+   foreign language's point of view but several. Each concrete instantiation
+   `Generic<Concrete>` appearing in the signature (argument or return type) of an exported
+   function, or of a method of a mapped type (including those of other instantiations), is
+   mapped as a value object of its own, named after the struct and its type arguments:
+   `PaidBolt12Invoice::prove_payer` returns a `PayerProofBuilderExplicitSigningPubkey` and
+   `prove_payer_derived` a `PayerProofBuilderDerivedSigningPubkey` (the native
+   `PayerProofBuilder<ExplicitSigningPubkey>` and `PayerProofBuilder<DerivedSigningPubkey>`).
+   Each object has the methods of the impl blocks written for all instantiations
+   (`impl<S: SigningPubkeyStrategy> PayerProofBuilder<S>`: the `include_*` setters and
+   `with_proof_note`, where the instantiation's argument implements the bounds) plus those
+   written for that instantiation alone (`impl PayerProofBuilder<ExplicitSigningPubkey>`:
+   `build`; `impl PayerProofBuilder<DerivedSigningPubkey>`: `build_and_sign`), so only the
+   finishing method which exists natively can be called on each. This maps **payer proofs**:
+   `paid_bolt12_invoice_prove_payer_derived(invoice, preimage, expanded_key, payment_id)
+   .include_offer_description().build_and_sign()`. The type arguments must be concrete,
+   non-generic structs or enums of the mapped crates; they may be ones LDK does not export
+   to bindings (the signing strategies are not), as they only ever appear inside the native
+   type's path and are never themselves exposed. A derived name which is already taken (the
+   namespace is flat) leaves that instantiation unmapped and listed in `UNMAPPED.md`.
+   Instantiation objects are value objects like any other (builder-style methods update them
+   in place; being neither `Clone` here, a failing `include_type` consumes the builder), but
+   currently carry only inherent methods: trait impls of the generic struct (serialization,
+   `Display`, `as_{trait}` views) are not mapped onto them, nor are constructors from public
+   fields. Generic structs with exported type aliases (`Features`) are mapped through their
+   aliases instead, see above.
 
  * **Custom messages**: `Writeable` supertraits are satisfied by injecting a `write` method
    (the adapter's native `Writeable` impl calls it), trait methods generic over a reader take
@@ -520,8 +548,7 @@ became mapped or unmapped). In summary, as of LDK 0.3:
  * Custom scorers (`ScoreLookUp`/`Score`, whose `CandidateRouteHop` argument holds references
    into the graph, and the `LockableScore` machinery around them), and with them `find_route`
    and most of `CombinedScorer`.
- * Payer proofs (`PayerProofBuilder` is generic over strategy types LDK does not export to
-   bindings), and stand-alone `OfferWithExplicitMetadataBuilder`s.
+ * Stand-alone `OfferWithExplicitMetadataBuilder`s.
  * Method generics bounded by `IntoIterator` (`Sleeper::from_futures`, which is
    `Sleeper::new`) or by `AsRef` of a type without a tabulated owned form (`sign_message`,
    over `T: AsRef<TaggedHash>`), and `NodeId::from_str` (see the typed errors above).

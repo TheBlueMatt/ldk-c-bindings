@@ -289,6 +289,54 @@ pub struct UniffiTypes<'a> {
 	/// The parameter substitutions in scope while mapping a generic enum's fields (see
 	/// FieldConv::ParamObj)
 	pub current_param_substs: std::cell::RefCell<HashMap<String, ParamSubst>>,
+	/// The concrete instantiations (eg `PayerProofBuilder<ExplicitSigningPubkey>`) of generic
+	/// structs which are not mapped as generic objects (their parameters do not resolve to
+	/// substitutions) found in exported signatures, by the generic struct's path. Each is
+	/// mapped as a value object of its own (also present in `objects`, with its native type
+	/// available from [`value_inst_ty`]), in the struct's module and named after the struct
+	/// and its type arguments. Contains each instantiation's (resolved) type arguments and
+	/// its object's path.
+	pub instantiations: HashMap<String, Vec<(Vec<String>, String)>>,
+}
+
+impl<'a> UniffiTypes<'a> {
+	/// If `resolved` (which `path` resolved to) is a generic struct mapped per concrete
+	/// instantiation (see UniffiTypes::instantiations) and `path` spells one of those
+	/// instantiations, returns the path of that instantiation's object.
+	fn instantiation_obj(&self, path: &syn::Path, resolved: &str, resolver: &ImportResolver) -> Option<String> {
+		let instantiations = self.instantiations.get(resolved)?;
+		let args = concrete_type_args(path, resolver, &self.current_type_substs.borrow())?;
+		instantiations.iter().find(|(inst_args, _)| *inst_args == args).map(|(_, obj_path)| obj_path.clone())
+	}
+}
+
+/// The (resolved) paths of the type arguments of the given path's last segment, if they are all
+/// plain paths without arguments of their own. Type parameters being substituted (see
+/// UniffiTypes::current_type_substs) resolve to their substitution.
+fn concrete_type_args(path: &syn::Path, resolver: &ImportResolver, type_substs: &HashMap<String, syn::Type>) -> Option<Vec<String>> {
+	let args = match &path.segments.last()?.arguments {
+		syn::PathArguments::AngleBracketed(args) => args,
+		_ => return None,
+	};
+	let mut res = Vec::new();
+	for arg in args.args.iter() {
+		let mut arg_ty = match arg {
+			syn::GenericArgument::Type(ty) => ty,
+			_ => return None,
+		};
+		if let syn::Type::Path(arg_p) = arg_ty {
+			if let Some(subst) = arg_p.path.get_ident().and_then(|ident| type_substs.get(&format!("{}", ident))) {
+				arg_ty = subst;
+			}
+		}
+		match arg_ty {
+			syn::Type::Path(arg_p) if arg_p.qself.is_none() &&
+					arg_p.path.segments.iter().all(|seg| seg.arguments.is_empty()) =>
+				res.push(resolver.maybe_resolve_path(&arg_p.path, None)?),
+			_ => return None,
+		}
+	}
+	Some(res)
 }
 
 /// How a lifetime-bound guard struct is exported as a view object, decided purely by the
@@ -1220,6 +1268,138 @@ fn arc_shared_objects(ast_storage: &FullLibraryAST, crate_types: &CrateTypes, un
 	shared
 }
 
+/// Returns true if the given (resolved) path names a public, non-generic struct or enum of the
+/// mapped crates - a concrete type, usable as the type argument of a generic struct mapped per
+/// instantiation (see UniffiTypes::instantiations). It need not be exported to bindings: as a
+/// type argument it only ever appears inside the native type's path.
+fn is_concrete_local_type(resolved: &str, ast_storage: &FullLibraryAST) -> bool {
+	let (module, ident) = split_type_path(resolved);
+	let items = match ast_storage.modules.get(module) { Some(astmod) => &astmod.items, None => return false };
+	items.iter().any(|item| match item {
+		syn::Item::Struct(s) => s.ident == ident && matches!(s.vis, syn::Visibility::Public(_)) &&
+			s.generics.params.is_empty() && export_status(&s.attrs) != ExportStatus::TestOnly,
+		syn::Item::Enum(e) => e.ident == ident && matches!(e.vis, syn::Visibility::Public(_)) &&
+			e.generics.params.is_empty() && export_status(&e.attrs) != ExportStatus::TestOnly,
+		_ => false,
+	})
+}
+
+/// Collects the concrete instantiations of the given candidate generic structs appearing in
+/// the given type (eg the `PayerProofBuilder<ExplicitSigningPubkey>` in a method's `Result`
+/// return): paths resolving to a candidate whose type arguments are all concrete types (see
+/// is_concrete_local_type) rather than generic parameters in scope.
+fn find_instantiations(ty: &syn::Type, resolver: &ImportResolver, ast_storage: &FullLibraryAST, candidates: &HashMap<String, &syn::ItemStruct>, in_scope_params: &HashSet<String>, found: &mut Vec<(String, Vec<String>)>) {
+	match ty {
+		syn::Type::Path(p) => {
+			if p.qself.is_some() { return; }
+			for seg in p.path.segments.iter() {
+				if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+					for arg in args.args.iter() {
+						if let syn::GenericArgument::Type(arg_ty) = arg {
+							find_instantiations(arg_ty, resolver, ast_storage, candidates, in_scope_params, found);
+						}
+					}
+				}
+			}
+			let resolved = match resolver.maybe_resolve_path(&p.path, None) { Some(r) => r, None => return };
+			let candidate = match candidates.get(&resolved) { Some(s) => s, None => return };
+			let args = match concrete_type_args(&p.path, resolver, &HashMap::new()) { Some(args) => args, None => return };
+			if args.len() != candidate.generics.params.len() { return; }
+			let arg_tys = if let syn::PathArguments::AngleBracketed(a) = &p.path.segments.last().unwrap().arguments { a } else { return; };
+			let names_param = arg_tys.args.iter().any(|arg| if let syn::GenericArgument::Type(syn::Type::Path(ap)) = arg {
+				ap.path.get_ident().map(|ident| in_scope_params.contains(&format!("{}", ident))).unwrap_or(false)
+			} else { false });
+			if names_param || !args.iter().all(|arg| is_concrete_local_type(arg, ast_storage)) { return; }
+			if !found.iter().any(|(path, found_args)| *path == resolved && *found_args == args) {
+				found.push((resolved, args));
+			}
+		},
+		syn::Type::Reference(r) => find_instantiations(&r.elem, resolver, ast_storage, candidates, in_scope_params, found),
+		syn::Type::Slice(s) => find_instantiations(&s.elem, resolver, ast_storage, candidates, in_scope_params, found),
+		syn::Type::Array(a) => find_instantiations(&a.elem, resolver, ast_storage, candidates, in_scope_params, found),
+		syn::Type::Paren(p) => find_instantiations(&p.elem, resolver, ast_storage, candidates, in_scope_params, found),
+		syn::Type::Tuple(t) => {
+			for elem in t.elems.iter() {
+				find_instantiations(elem, resolver, ast_storage, candidates, in_scope_params, found);
+			}
+		},
+		_ => {},
+	}
+}
+
+/// The names of the type parameters the given generics declare
+fn type_param_names(generics: &syn::Generics) -> impl Iterator<Item = String> + '_ {
+	generics.params.iter().filter_map(|param| if let syn::GenericParam::Type(tp) = param { Some(format!("{}", tp.ident)) } else { None })
+}
+
+/// The inherent impl blocks (among a generic struct's module's items) whose methods the
+/// instantiation of the struct with the given (resolved) type arguments has, each with the
+/// concrete type its impl-level type parameters stand for:
+///  * blocks implemented for all instantiations, `impl<S: Bound> Generic<S>`, where the
+///    instantiation's arguments implement the bounds (unconditionally, as trait impls are
+///    recorded by type path alone), and
+///  * blocks implemented for the instantiation itself, `impl Generic<Concrete>`.
+/// A block may mix the two per argument. Blocks of any other shape (further parameters, or
+/// arguments which are neither) are not considered.
+fn instantiation_impls<'a>(items: &'a [syn::Item], struct_path: &str, args: &[String], resolver: &ImportResolver, crate_types: &CrateTypes) -> Vec<(&'a syn::ItemImpl, Vec<(String, String)>)> {
+	let mut res = Vec::new();
+	'impls: for item in items.iter() {
+		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+		if i.trait_.is_some() || !where_clause_trivial(&i.generics) { continue; }
+		let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+		if resolver.maybe_resolve_path(&self_p.path, None).as_deref() != Some(struct_path) { continue; }
+		let self_args: Vec<&syn::Type> = match &self_p.path.segments.last().unwrap().arguments {
+			syn::PathArguments::AngleBracketed(a) => a.args.iter().filter_map(|arg|
+				if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }).collect(),
+			_ => continue,
+		};
+		if self_args.len() != args.len() { continue; }
+		if i.generics.params.iter().any(|param| !matches!(param, syn::GenericParam::Type(_))) { continue; }
+		let mut bindings: Vec<(String, String)> = Vec::new();
+		for (self_arg, concrete) in self_args.iter().zip(args.iter()) {
+			let arg_p = match self_arg {
+				syn::Type::Path(arg_p) if arg_p.qself.is_none() => arg_p,
+				_ => continue 'impls,
+			};
+			let param = arg_p.path.get_ident().and_then(|ident| i.generics.params.iter().find_map(|param| match param {
+				syn::GenericParam::Type(tp) if tp.ident == *ident => Some(tp),
+				_ => None,
+			}));
+			if let Some(tp) = param {
+				let name = format!("{}", tp.ident);
+				if bindings.iter().any(|(bound_name, bound_to)| *bound_name == name && bound_to != concrete) { continue 'impls; }
+				for bound in tp.bounds.iter() {
+					let tb = if let syn::TypeParamBound::Trait(tb) = bound { tb } else { continue; };
+					// (`?Sized` and the auto traits are not implemented by impl blocks)
+					if matches!(tb.modifier, syn::TraitBoundModifier::Maybe(_)) ||
+							["Sized", "Send", "Sync", "Unpin"].iter().any(|auto| tb.path.is_ident(auto)) {
+						continue;
+					}
+					let impls = match crate_types.trait_impls.get(concrete) { Some(impls) => impls, None => continue 'impls };
+					// (Paths of prelude traits do not resolve; match those by name)
+					let by_name = tb.path.get_ident().map(|id| {
+						let suffix = format!("::{}", id);
+						impls.iter().any(|t| t.ends_with(&suffix))
+					}).unwrap_or(false);
+					let implemented = match resolver.maybe_resolve_path(&tb.path, None) {
+						Some(bound_resolved) => impls.contains(&bound_resolved) || by_name,
+						None => by_name,
+					};
+					if !implemented { continue 'impls; }
+				}
+				bindings.push((name, concrete.clone()));
+			} else if resolver.maybe_resolve_path(&arg_p.path, None).as_deref() != Some(concrete.as_str()) ||
+					arg_p.path.segments.iter().any(|seg| !seg.arguments.is_empty()) {
+				continue 'impls;
+			}
+		}
+		// (Every parameter of the block must be one of the struct's arguments)
+		if type_param_names(&i.generics).any(|name| !bindings.iter().any(|(bound_name, _)| *bound_name == name)) { continue; }
+		res.push((i, bindings));
+	}
+	res
+}
+
 /// Returns true if the given method signature returns `Self` - spelled as such, or as the
 /// (resolved) path of the type the method is implemented on - or a `Result` of it.
 fn sig_returns_self(sig: &syn::Signature, self_path: &str, resolver: &ImportResolver) -> bool {
@@ -1435,7 +1615,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_shared: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -1923,6 +2103,112 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	}
 	uniffi.slot_traits = slot_traits;
 
+	// Generic structs whose parameters could not be substituted above (typically type-state
+	// markers, eg PayerProofBuilder's signing strategy) are mapped per concrete instantiation
+	// instead: each `Generic<Concrete>` which appears in the signature of an exported function
+	// or of a method of a mapped type (eg `prove_payer`'s return) becomes a value object of
+	// its own, named after the struct and its arguments (PayerProofBuilderExplicitSigningPubkey),
+	// with the methods of the impl blocks applying to it (see instantiation_impls). The
+	// methods of the instantiations found are searched in turn.
+	let mut instantiation_candidates: HashMap<String, &syn::ItemStruct> = HashMap::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		for item in astmod.items.iter() {
+			let s = if let syn::Item::Struct(s) = item { s } else { continue; };
+			if !matches!(s.vis, syn::Visibility::Public(_)) || export_status(&s.attrs) != ExportStatus::Export { continue; }
+			if s.generics.params.is_empty() || s.generics.params.iter().any(|param| !matches!(param, syn::GenericParam::Type(_))) { continue; }
+			let path = format!("{}::{}", module, s.ident);
+			// (Generic structs with exported aliases have their aliases mapped instead)
+			if uniffi.objects.contains_key(&path) || crate_types.reverse_alias_map.contains_key(&path) { continue; }
+			instantiation_candidates.insert(path, s);
+		}
+	}
+	let mut found_instantiations: Vec<(String, Vec<String>)> = Vec::new();
+	loop {
+		let found_before = found_instantiations.len();
+		let instantiated: HashSet<String> = found_instantiations.iter().map(|(path, _)| path.clone()).collect();
+		for (module, astmod) in ast_storage.modules.iter() {
+			let orig_crate = module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+			let mut search_sig = |sig: &syn::Signature, outer_generics: Option<&syn::Generics>| {
+				let mut in_scope: HashSet<String> = type_param_names(&sig.generics).collect();
+				if let Some(outer) = outer_generics { in_scope.extend(type_param_names(outer)); }
+				for inp in sig.inputs.iter() {
+					if let syn::FnArg::Typed(arg) = inp {
+						find_instantiations(&arg.ty, &resolver, ast_storage, &instantiation_candidates, &in_scope, &mut found_instantiations);
+					}
+				}
+				if let syn::ReturnType::Type(_, ty) = &sig.output {
+					find_instantiations(ty, &resolver, ast_storage, &instantiation_candidates, &in_scope, &mut found_instantiations);
+				}
+			};
+			for item in astmod.items.iter() {
+				match item {
+					syn::Item::Fn(f) => {
+						if matches!(f.vis, syn::Visibility::Public(_)) && export_status(&f.attrs) == ExportStatus::Export {
+							search_sig(&f.sig, None);
+						}
+					},
+					syn::Item::Impl(i) => {
+						if i.trait_.is_some() { continue; }
+						let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+						let self_resolved = match resolver.maybe_resolve_path(&self_p.path, None) { Some(r) => r, None => continue };
+						let reachable = uniffi.objects.contains_key(&self_resolved) || uniffi.mirror_enums.contains(&self_resolved) ||
+							uniffi.unit_enums.contains_key(&self_resolved) || instantiated.contains(&self_resolved);
+						if !reachable { continue; }
+						for impl_item in i.items.iter() {
+							if let syn::ImplItem::Method(m) = impl_item {
+								if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
+									search_sig(&m.sig, Some(&i.generics));
+								}
+							}
+						}
+					},
+					_ => {},
+				}
+			}
+		}
+		if found_instantiations.len() == found_before { break; }
+	}
+	// (Sorted, so that which of two instantiations wins a name they would share is stable)
+	found_instantiations.sort();
+	for (struct_path, args) in found_instantiations {
+		let (module, struct_ident) = split_type_path(&struct_path);
+		let arg_idents: Vec<&str> = args.iter().map(|arg| split_type_path(arg).1).collect();
+		let name = format!("{}{}", struct_ident, arg_idents.join(""));
+		// uniffi's namespace is flat, so the derived name must not be that of any other type
+		if !claimed_idents.insert(name.clone()) {
+			note_unmapped(module, format!("{}<{}>", struct_ident, arg_idents.join(", ")),
+				format!("its object would be named `{}`, which another type is already named", name));
+			continue;
+		}
+		let obj_path = format!("{}::{}", module, name);
+		let native_ty = format!("{}<{}>", struct_path, args.join(", "));
+		let items = &ast_storage.modules.get(module).unwrap().items;
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, items);
+		// The object is Clone if the struct is (which, for a derived Clone, takes its
+		// arguments being so). Otherwise it is held in an Option which its consuming methods,
+		// if it has any, take its native value out of, as does passing it to a function taking
+		// (an instantiation of) the struct by value (see UniffiTypes::option_held).
+		if crate_types.is_clonable(&format!("crate::{}", struct_path)) &&
+				args.iter().all(|arg| crate_types.is_clonable(&format!("crate::{}", arg))) {
+			crate_types.set_clonable(format!("crate::{}", obj_path));
+		} else {
+			let consumes = instantiation_impls(items, &struct_path, &args, &resolver, crate_types).iter().any(|(i, _)|
+				i.items.iter().any(|ii| if let syn::ImplItem::Method(m) = ii {
+					matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export &&
+						m.sig.inputs.iter().any(|inp| receiver_of(inp) == Some((false, false)))
+				} else { false }));
+			if consumes || taken_by_value.contains(&struct_path) { uniffi.option_held.insert(obj_path.clone()); }
+		}
+		set_value_inst_ty(&obj_path, native_ty);
+		// (Object idents are borrowed from the AST, which has none for a synthesized name. The
+		// handful of idents made up here live as long as the generator runs.)
+		let ident: &'static syn::Ident = Box::leak(Box::new(syn::Ident::new(&name, proc_macro2::Span::call_site())));
+		uniffi.objects.insert(obj_path.clone(), (None, ident));
+		uniffi.instantiations.entry(struct_path).or_insert_with(Vec::new).push((args, obj_path));
+	}
+
 	// Lifetime-bound guard structs which Deref to a mapped object (eg ChainMonitor::get_monitor's
 	// LockedChannelMonitor): methods returning them return a clone of the deref'd object. Runs
 	// last, once generic objects (like ChannelMonitor) have been decided.
@@ -2006,6 +2292,12 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	}
 	for err in uniffi.fromstr_impls.values() {
 		if let Some(err) = err { error_types.insert(err.clone()); }
+	}
+	// (Types are recorded by path, which all the instantiations of a generic struct share)
+	for (struct_path, instantiations) in uniffi.instantiations.iter() {
+		if error_types.contains(struct_path) {
+			for (_, obj_path) in instantiations.iter() { error_types.insert(obj_path.clone()); }
+		}
 	}
 	uniffi.error_types = error_types;
 
@@ -3306,6 +3598,8 @@ fn map_field_ty(ty: &syn::Type, resolver: &ImportResolver, crate_types: &CrateTy
 				}
 			}
 			let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+			// (An instantiation of a generic struct mapped per instantiation is its own object)
+			let resolved = uniffi.instantiation_obj(&p.path, &resolved, resolver).unwrap_or(resolved);
 			match &resolved as &str {
 				// Note that u128 is passed over the FFI as 16 LE bytes (see custom_types.rs)
 				"u8"|"u16"|"u32"|"u64"|"u128"|"i8"|"i16"|"i32"|"i64"|"f32"|"f64"|"bool" =>
@@ -3852,6 +4146,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				},
 				syn::Type::Path(p) if p.qself.is_none() => {
 					let resolved = resolver.maybe_resolve_path(&p.path, None)?;
+					let resolved = uniffi.instantiation_obj(&p.path, &resolved, resolver).unwrap_or(resolved);
 					if is_secp_ctx_path(&resolved) {
 						return Some(ArgConv::SkipSecp(false));
 					}
@@ -3975,6 +4270,7 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				return Some(ArgConv::Owned(conv));
 			}
 			if let Some(resolved) = resolver.maybe_resolve_path(&p.path, None) {
+				let resolved = uniffi.instantiation_obj(&p.path, &resolved, resolver).unwrap_or(resolved);
 				if uniffi.option_held.contains(&resolved) {
 					return Some(ArgConv::Owned(FieldConv::TakeableObj(resolved)));
 				}
@@ -5893,7 +6189,8 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		if p.qself.is_some() { return None; }
 		resolver.maybe_resolve_path(&p.path, None)?
 	} else { return None; };
-	if uniffi.objects.contains_key(&builder_path) { return None; }
+	// (...nor mapped as one object per instantiation, the builder being returned as one)
+	if uniffi.objects.contains_key(&builder_path) || uniffi.instantiations.contains_key(&builder_path) { return None; }
 	let builder_type_path = builder_path.clone();
 	// The builder may have (concrete) type arguments, eg InvoiceBuilder<ExplicitSigningPubkey>
 	let mut builder_args: Vec<String> = Vec::new();
@@ -7095,8 +7392,11 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		struct_param_substs(ident, module, libast, resolver, crate_types, uniffi)
 	} else { HashMap::new() };
 	if let Some(fields) = fields {
-		// (Lock-shared scorers are only ever built by their native constructors)
-		if !locked && !used_names.contains("new") {
+		// (Lock-shared scorers are only ever built by their native constructors, and the object
+		// of one instantiation of a generic struct - see UniffiTypes::instantiations - is not at
+		// the struct's path, which the constructor would name)
+		let instantiation_obj = shared_instantiation.is_some() && matches!(uniffi.objects.get(&native_path), Some((None, _)));
+		if !locked && !instantiation_obj && !used_names.contains("new") {
 			*uniffi.current_param_substs.borrow_mut() = field_substs.clone();
 			write_constructor(&mut methods, ident, attrs, fields, &native_path, held, resolver, crate_types, uniffi);
 			uniffi.current_param_substs.borrow_mut().clear();
@@ -7202,6 +7502,50 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let mut all_used_names = used_names.clone();
 	for name in generated_fn_names(&methods) { all_used_names.insert(name); }
 	write_object_trait_impls(w, ident, &native_path, shared, held, module, &all_used_names, libast, crate_types, uniffi, None);
+}
+
+/// Writes out the object of one concrete instantiation of a generic struct mapped per
+/// instantiation (see UniffiTypes::instantiations): a value object like that of a non-generic
+/// struct, with the methods of the impl blocks which apply to the instantiation (see
+/// instantiation_impls). Types spelled with the struct's (or an impl block's) type parameters
+/// map as the instantiation's arguments.
+fn writeln_uniffi_instantiation<W: Write>(w: &mut W, s: &syn::ItemStruct, args: &[String], obj_path: &str, items: &[syn::Item], module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let struct_path = format!("{}::{}", module, s.ident);
+	let ident = uniffi.objects.get(obj_path).expect("instantiations are mapped as objects").1;
+	let native_ty = value_inst_ty(obj_path).expect("instantiations have a native type");
+	let arg_ty = |arg: &String| -> syn::Type { syn::parse_str(arg).expect("resolved paths are valid types") };
+	let mut type_substs: HashMap<String, syn::Type> = type_param_names(&s.generics).zip(args.iter().map(arg_ty)).collect();
+	let mut methods = Vec::new();
+	for (i, bindings) in instantiation_impls(items, &struct_path, args, resolver, crate_types) {
+		// Types are substituted by parameter name for the object as a whole, so an impl block
+		// using one of the names for a different argument cannot be mapped alongside the rest
+		let renames = bindings.iter().any(|(name, concrete)|
+			type_substs.get(name).map(|bound| src_str(bound) != *concrete).unwrap_or(false));
+		for impl_item in i.items.iter() {
+			let m = if let syn::ImplItem::Method(m) = impl_item { m } else { continue; };
+			if renames {
+				if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
+					note_unmapped(module, format!("{}::{}", ident, m.sig.ident),
+						"its impl block reuses the name of another of the type's parameters for a different argument".to_owned());
+				}
+				continue;
+			}
+			methods.push((m, HashMap::new()));
+		}
+		if !renames {
+			for (name, concrete) in bindings.iter() { type_substs.insert(name.clone(), arg_ty(concrete)); }
+		}
+	}
+	let mut attrs = s.attrs.clone();
+	let arg_idents: Vec<&str> = args.iter().map(|arg| split_type_path(arg).1).collect();
+	let note = format!(" (This is the native `{}<{}>`: each instantiation of the generic", s.ident, arg_idents.join(", "));
+	let note_cont = format!(" `{}` in use is mapped as an object of its own.)", s.ident);
+	attrs.push(syn::parse_quote!(#[doc = ""]));
+	attrs.push(syn::parse_quote!(#[doc = #note]));
+	attrs.push(syn::parse_quote!(#[doc = #note_cont]));
+	*uniffi.current_type_substs.borrow_mut() = type_substs;
+	writeln_uniffi_object(w, ident, &attrs, Some(&s.fields), None, &methods, None, false, &HashSet::new(), Some(&native_ty), module, libast, resolver, crate_types, uniffi);
+	uniffi.current_type_substs.borrow_mut().clear();
 }
 
 /// An expression converting the owned uniffi argument `arg` into what a native trait method
@@ -9364,6 +9708,10 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
 								write_object_maybe_read_fn(&mut out, &s.ident, &path, crate_types, uniffi, claimed_fn_names);
 							}
+						} else if let Some(instantiations) = uniffi.instantiations.get(&path) {
+							for (args, obj_path) in instantiations.iter() {
+								writeln_uniffi_instantiation(&mut out, &s, args, obj_path, items, module, libast, &resolver, crate_types, uniffi);
+							}
 						}
 					},
 					syn::Item::Enum(e) => {
@@ -9476,6 +9824,7 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 				uniffi.unit_structs.contains_key(&path) || uniffi.mirror_structs.contains_key(&path) ||
 				uniffi.value_fields.contains_key(&path) || uniffi.generic_enums.contains_key(&path) ||
 				uniffi.guard_derefs.contains_key(&path) || uniffi.views.contains_key(&path) ||
+				uniffi.instantiations.contains_key(&path) ||
 				// (Lifetime-bound structs with a Display impl are returned as their string form)
 				(uniffi.lifetime_structs.contains(&path) && uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false)) ||
 				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some();
@@ -9512,6 +9861,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations.").unwrap();
 		writeln!(out, "Lifetime-bound builders do not appear as types of their own where their methods are folded into").unwrap();
 		writeln!(out, "the methods returning them (only those of their methods which could not be are listed).").unwrap();
+		writeln!(out, "The methods of generic structs which are mapped as one object per concrete instantiation are listed").unwrap();
+		writeln!(out, "under those objects' names (the struct's name followed by those of the type arguments).").unwrap();
 		let mut last_module = None;
 		for ((module, item), reason) in unmapped.iter() {
 			if last_module != Some(module) {
