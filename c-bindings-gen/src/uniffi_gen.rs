@@ -4158,6 +4158,11 @@ enum ArgConv {
 	/// field-by-field from the wrapper (eg OptionalOfferPaymentParams). Contains the type's
 	/// path and its field names (which are all public, see UniffiTypes::value_fields).
 	OwnedRebuild(String, Vec<String>),
+	/// The native function takes a Vec (true) or an Option (false) of such non-Clone value
+	/// objects by value (eg `opening_fee_params_generated`'s `Vec<LSPS2RawOpeningFeeParams>`),
+	/// each rebuilt like OwnedRebuild - as objects which are moved out of their wrappers
+	/// instead (see UniffiTypes::option_held) are taken alone or in a Vec or an Option.
+	OwnedRebuildIn(String, Vec<String>, bool),
 	/// The native function takes a reference to an Option of a generic parameter (eg
 	/// NetworkGraph::update_channel_from_announcement's utxo lookup), converted per the
 	/// parameter's substitution and passed via a call-scoped temporary.
@@ -4270,6 +4275,7 @@ impl ArgConv {
 			ArgConv::RefParam(subst, _) => subst.arg_uniffi_ty(),
 			ArgConv::Consume(path, _, _) => format!("std::sync::Arc<crate::{}>", path),
 			ArgConv::OwnedRebuild(path, _) => format!("std::sync::Arc<crate::{}>", path),
+			ArgConv::OwnedRebuildIn(path, _, vec) => format!("{}<std::sync::Arc<crate::{}>>", if *vec { "Vec" } else { "Option" }, path),
 			ArgConv::RefOptParam(subst) => format!("Option<{}>", subst.arg_uniffi_ty()),
 			ArgConv::VecRef(conv)|ArgConv::RefSliceRef(conv) => format!("Vec<{}>", conv.uniffi_ty()),
 			ArgConv::View(path, _) => format!("std::sync::Arc<crate::{}>", path),
@@ -4289,6 +4295,7 @@ impl ArgConv {
 			ArgConv::RefParam(_, _)|ArgConv::RefOptParam(_)|ArgConv::SkipSecp(_)|ArgConv::VecRef(_)|ArgConv::RefSliceRef(_)|ArgConv::View(_, _)|ArgConv::InOutBytes(_) => None,
 			ArgConv::Consume(_, _, instantiation) => Some(instantiation.clone()),
 			ArgConv::OwnedRebuild(path, _) => Some(path.clone()),
+			ArgConv::OwnedRebuildIn(path, _, vec) => Some(format!("{}<{}>", if *vec { "Vec" } else { "Option" }, path)),
 		}
 	}
 	/// A statement which must precede the native call for arguments whose conversion must
@@ -4358,12 +4365,17 @@ impl ArgConv {
 			ArgConv::InOutBytes(true) => format!("inout_{}.as_deref_mut()", arg),
 			ArgConv::Consume(_, ident, _) =>
 				format!("{}.inner.lock().unwrap().take().expect(\"{} was already moved into a consumer\")", arg, ident),
-			ArgConv::OwnedRebuild(path, fields) => {
+			ArgConv::OwnedRebuild(path, fields)|ArgConv::OwnedRebuildIn(path, fields, _) => {
 				let mut init = String::new();
 				for field in fields.iter() {
 					init.push_str(&format!("{}: Clone::clone(&obj_lock.{}), ", field, field));
 				}
-				format!("{{ let obj_lock = {}.inner.read().unwrap(); {} {{ {}}} }}", arg, path, init)
+				let rebuild = |obj: &str| format!("{{ let obj_lock = {}.inner.read().unwrap(); {} {{ {}}} }}", obj, path, init);
+				match self {
+					ArgConv::OwnedRebuildIn(_, _, true) => format!("{}.into_iter().map(|inner_arg| {}).collect()", arg, rebuild("inner_arg")),
+					ArgConv::OwnedRebuildIn(_, _, false) => format!("{}.map(|inner_arg| {})", arg, rebuild("inner_arg")),
+					_ => rebuild(arg),
+				}
 			},
 			// The global context stands in for skipped secp context arguments
 			ArgConv::SkipSecp(false) => "&bitcoin::secp256k1::global::SECP256K1".to_owned(),
@@ -4597,6 +4609,18 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 				if let Some((None, _)) = uniffi.objects.get(&resolved) {
 					if let Some(fields) = uniffi.value_fields.get(&resolved) {
 						return Some(ArgConv::OwnedRebuild(resolved, fields.clone()));
+					}
+				}
+				// ... as are the elements of a Vec or an Option of such objects
+				if resolved == "Vec" || resolved == "Option" {
+					if let Some(syn::Type::Path(elem_p)) = first_type_arg(&p.path) {
+						if let Some(elem_resolved) = resolver.maybe_resolve_path(&elem_p.path, None).filter(|_| elem_p.qself.is_none()) {
+							if let (Some((None, _)), false) = (uniffi.objects.get(&elem_resolved), uniffi.option_held.contains(&elem_resolved)) {
+								if let Some(fields) = uniffi.value_fields.get(&elem_resolved) {
+									return Some(ArgConv::OwnedRebuildIn(elem_resolved, fields.clone(), resolved == "Vec"));
+								}
+							}
+						}
 					}
 				}
 			}
