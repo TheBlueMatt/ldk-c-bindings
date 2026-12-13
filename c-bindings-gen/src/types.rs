@@ -1342,9 +1342,6 @@ pub struct CrateTypes<'a> {
 	///
 	/// This is used at the end of processing to make C++ wrapper classes
 	pub templates_defined: RefCell<HashMap<String, bool, NonRandomHash>>,
-	/// The output file for any created template container types, written to as we find new
-	/// template containers which need to be defined.
-	template_file: RefCell<&'a mut File>,
 	/// Set of containers which are clonable
 	clonable_types: RefCell<HashSet<String>>,
 	/// Traits whose C trait structs must be Clone although the trait itself does not require
@@ -1380,7 +1377,7 @@ pub struct CrateTypes<'a> {
 }
 
 impl<'a> CrateTypes<'a> {
-	pub fn new(template_file: &'a mut File, libast: &'a FullLibraryAST) -> Self {
+	pub fn new(libast: &'a FullLibraryAST) -> Self {
 		CrateTypes {
 			opaques: HashMap::new(), mirrored_enums: HashMap::new(), traits: HashMap::new(),
 			type_aliases: HashMap::new(), reverse_alias_map: HashMap::new(),
@@ -1392,7 +1389,7 @@ impl<'a> CrateTypes<'a> {
 			inferred_param_bounds: HashMap::new(), inferred_param_bounds_by_path: HashMap::new(),
 			deref_impld_traits: RefCell::new(HashSet::new()),
 			trait_impls: HashMap::new(), traits_impld: HashMap::new(),
-			template_file: RefCell::new(template_file), lib_ast: &libast,
+			lib_ast: &libast,
 		}
 	}
 	pub fn set_clonable(&self, object: String) {
@@ -1418,8 +1415,7 @@ impl<'a> CrateTypes<'a> {
 	pub fn is_clonable(&self, object: &str) -> bool {
 		self.clonable_types.borrow().contains(object)
 	}
-	pub fn write_new_template(&self, mangled_container: String, has_destructor: bool, created_container: &[u8]) {
-		self.template_file.borrow_mut().write(created_container).unwrap();
+	pub fn write_new_template(&self, mangled_container: String, has_destructor: bool, _created_container: &[u8]) {
 		self.templates_defined.borrow_mut().insert(mangled_container, has_destructor);
 	}
 }

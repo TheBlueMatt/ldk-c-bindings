@@ -3287,36 +3287,10 @@ fn walk_ast_first_pass<'a>(ast_storage: &'a FullLibraryAST, crate_types: &mut Cr
 
 fn main() {
 	let args: Vec<String> = env::args().collect();
-	if args.len() != 5 && args.len() != 6 {
-		eprintln!("Usage: target/dir derived_templates.rs extra/includes.h extra/cpp/includes.hpp [uniffi/src/dir]");
+	if args.len() != 2 {
+		eprintln!("Usage: uniffi/src/dir");
 		process::exit(1);
 	}
-
-	let mut derived_templates = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
-		.open(&args[2]).expect("Unable to open new header file");
-	writeln!(&mut derived_templates, "{}", DEFAULT_IMPORTS).unwrap();
-	let mut header_file = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
-		.open(&args[3]).expect("Unable to open new header file");
-	let mut cpp_header_file = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
-		.open(&args[4]).expect("Unable to open new header file");
-
-	writeln!(header_file, "#if defined(__GNUC__)").unwrap();
-	writeln!(header_file, "#define MUST_USE_STRUCT __attribute__((warn_unused))").unwrap();
-	writeln!(header_file, "#define MUST_USE_RES __attribute__((warn_unused_result))").unwrap();
-	writeln!(header_file, "#else").unwrap();
-	writeln!(header_file, "#define MUST_USE_STRUCT").unwrap();
-	writeln!(header_file, "#define MUST_USE_RES").unwrap();
-	writeln!(header_file, "#endif").unwrap();
-	writeln!(header_file, "#if defined(__clang__)").unwrap();
-	writeln!(header_file, "#define NONNULL_PTR _Nonnull").unwrap();
-	writeln!(header_file, "#else").unwrap();
-	writeln!(header_file, "#define NONNULL_PTR").unwrap();
-	writeln!(header_file, "#endif").unwrap();
-	writeln!(cpp_header_file, "#include <string.h>\nnamespace LDK {{").unwrap();
-
-	// Write a few manually-defined types into the C++ header file
-	write_cpp_wrapper(&mut cpp_header_file, "Str", true, None);
-	write_cpp_wrapper(&mut cpp_header_file, "ECDSASignature", false, None);
 
 	// First parse the full crate's ASTs, caching them so that we can hold references to the AST
 	// objects in other datastructures:
@@ -3327,42 +3301,14 @@ fn main() {
 
 	// ...then walk the ASTs tracking what types we will map, and how, so that we can resolve them
 	// when parsing other file ASTs...
-	let mut libtypes = CrateTypes::new(&mut derived_templates, &libast);
+	let mut libtypes = CrateTypes::new(&libast);
 	walk_ast_first_pass(&libast, &mut libtypes);
 
 	// ... using the generated data, determine a few additional fields, specifically which type
 	// aliases are to be clone-able...
 	walk_ast_second_pass(&libast, &libtypes);
 
-	// ... finally, do the actual file conversion/mapping, writing out types as we go.
-	convert_file(&libast, &libtypes, &args[1], &mut header_file, &mut cpp_header_file);
-
-	// The hand-written parts of the bindings crate (c_types/mod.rs) use a few derived
-	// container types which the mapped code may not otherwise require, so derive them
-	// regardless.
-	const HANDWRITTEN_CONTAINER_USES: &[&str] = &["Option<bitcoin::Address>"];
-	{
-		let types = get_module_type_resolver!("lightning::lib", &libtypes);
-		for ty in HANDWRITTEN_CONTAINER_USES {
-			let parsed: syn::Type = syn::parse_str(ty).unwrap();
-			types.write_c_type(&mut std::io::sink(), &parsed, None, false);
-		}
-	}
-
-	// If we were given a uniffi output directory, build the parallel uniffi-exported crate.
-	if args.len() == 6 {
-		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
-		uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &args[5]);
-	}
-
-	// For container templates which we created while walking the crate, make sure we add C++
-	// mapped types so that C++ users can utilize the auto-destructors available.
-	for (ty, has_destructor) in libtypes.templates_defined.borrow().iter() {
-		write_cpp_wrapper(&mut cpp_header_file, ty, *has_destructor, None);
-	}
-	writeln!(cpp_header_file, "}}").unwrap();
-
-	header_file.flush().unwrap();
-	cpp_header_file.flush().unwrap();
-	derived_templates.flush().unwrap();
+	// ... finally, build the uniffi-exported crate.
+	let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
+	uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &args[1]);
 }
