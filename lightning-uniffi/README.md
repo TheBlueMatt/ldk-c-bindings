@@ -239,19 +239,26 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    `Option` where it is not `Clone` and has consuming methods), wherever that makes one of
    its `&mut self` or builder-style methods mappable or gives it a setter. That updates
    `SyncFundingBuilder` in place (`builder.add_value(amount)`), maps
-   `OffersMessageFlow::with_async_payments_offers_cache` (the flow, which is not `Clone`, is
-   held in an `Option` like other objects with consuming methods) and gives
+   `OffersMessageFlow::with_async_payments_offers_cache` and gives
    `KVStoreSyncWrapper` its `set_a`. Objects which are shared (`NetworkGraph`,
    `ChannelManager`, ...) keep the `Arc`: any `&mut self` or builder-style method of theirs
    is listed in `UNMAPPED.md` (currently there are none). Objects whose native value lives
    inside a lock wrapper - the scorers, `CombinedScorer` with its `merge`/`set_scores`
    included, see "Scorers and lock wrappers" below - are neither: the wrapper is what is
    shared, and its lock is what their `&mut self` methods take. Views (see the guard types below) take part like for any
-   other object: a generic object held by value which a borrow-only view borrows from is held
-   copy-on-write (and so must be `Clone`), one whose guard is re-acquired per call simply
-   lends itself to the view; a generic object whose views would need more than that - it is
-   not `Clone` but shares its value with a borrow-only view, or would have to be held in an
-   `Option` - keeps its `Arc`, which its views share.
+   other object: a generic object held by value which a borrow-only view borrows from shares
+   its value with the view (`RwLock<Arc<Native>>`), and one whose guard is re-acquired per
+   call simply lends itself to the view. If the sharing object is `Clone` it is changed
+   copy-on-write, like a non-generic one. If it is not, it has no copy to move on to, so it
+   **refuses to be changed while anything borrows from it**: a `&mut self` method, in-place
+   builder method or setter called while a view (or builder) it handed out is alive panics -
+   an `InternalError` naming the object - before changing anything and without poisoning the
+   object's lock, so the object and its views go on working, and the call succeeds once those
+   views are consumed, `free()`d or destroyed. `OffersMessageFlow`, whose builders borrow its
+   signing context, is such an object: `flow.with_async_payments_offers_cache(cache)` belongs
+   before the first builder is requested, or after the last one is built or freed. Only a
+   generic object which would have to be held in an `Option` (it is not `Clone` and has
+   consuming methods) while views reach into it keeps its `Arc`, which its views share.
  * Native tuple types map as generated uniffi Records (in the `tuples` module) with lettered
    fields (`a`, `b`, `c`...), named after their element types - the safe analog of the C
    bindings' `C2Tuple_*` structs. This covers eg `create_inbound_payment`
@@ -659,8 +666,11 @@ optionally with the channel signers themselves implemented in the foreign langua
 
    A guard is exported when it has methods to offer - of its own, or of a mapped object it
    derefs to - and something mappable produces it: a method of a mapped object whose value a
-   view can share (for a borrow-only view the object must be `Arc`-held, `Clone`, or a struct
-   of public `Clone` fields), which must take `&self`, or a constructor as described above. Guards and producers which do not
+   view can share (for a borrow-only view the object must wrap a generic native type - held
+   in an `Arc`, or by value as described for generic objects above - or be `Clone`, or a
+   struct of public `Clone` fields; one held in an `Option` until consumed or inside a lock
+   wrapper cannot be shared), which must take `&self`, or a constructor as described above.
+   Guards and producers which do not
    qualify are listed in `UNMAPPED.md` with the reason. Views carry the guard's own methods,
    and what the guard has through `Deref` (see the methods reached through `Deref` below);
    the guard's own methods returning another guard are not on the view. A view whose guard

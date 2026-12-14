@@ -3537,15 +3537,17 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	// Clone and has consuming methods or is taken by value by some function, like the
 	// non-generic objects decided above) and/or copy-on-write (if a borrow-only view borrows
 	// from it, see UniffiTypes::cow_objects). None if its views rule that out: they reach the
-	// value in place (so not in an Option), and those sharing it need it to be Clone for the
-	// object to move on to a copy when it is mutated.
+	// value in place, so not in an Option. (An object which a view shares the value of but
+	// which is not Clone has nothing to move on to when it is mutated: it is held the same
+	// way, and refuses to be changed for as long as a view borrows from it, see
+	// value_mut_expr.)
 	let holding = |path: &String, uniffi: &UniffiTypes| -> Option<(bool, bool)> {
 		let clonable = crate_types.is_clonable(&format!("crate::{}", path));
 		let held = (consumed.contains(path) || taken_by_value.contains(path)) && !clonable;
 		let mut views = uniffi.views.values().filter(|info| info.parents.contains(path)).peekable();
 		if views.peek().is_none() { return Some((held, false)); }
 		let cow = views.any(|info| info.kind == ViewKind::Borrow);
-		if held || (cow && !clonable) { None } else { Some((false, cow)) }
+		if held { None } else { Some((false, cow)) }
 	};
 	// Only hold an object by value if that makes something mappable: one of those methods,
 	// which a trial mapping of the method as a value object's decides (its other types may not
@@ -7820,23 +7822,57 @@ fn value_deref(cow: bool) -> &'static str {
 	if cow { "&**" } else { "&*" }
 }
 
+/// How an object which views borrow from (see UniffiTypes::cow_objects) comes by a value of its
+/// own to change while a view still shares its current one
+#[derive(PartialEq, Eq)]
+enum Unshare {
+	/// The native type is Clone: the object moves on to a clone (`Arc::make_mut`)
+	Clone,
+	/// The native type is a struct which is not Clone but whose fields are all public and Clone
+	/// (see copyable_by_fields): the object moves on to a value built from a clone of each field
+	Fields,
+	/// The native value cannot be copied (a generic object held by value which is not Clone,
+	/// see walk_ast_uniffi): the object cannot be changed while a view borrows from it, and
+	/// panics - before changing anything, and without poisoning its lock - if that is tried
+	Refuse,
+}
+
+/// How the copy-on-write object at the given path un-shares its value (see Unshare)
+fn unshare_kind(native_path: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Unshare {
+	if crate_types.is_clonable(&format!("crate::{}", native_path)) {
+		Unshare::Clone
+	} else if copyable_by_fields(native_path, crate_types, uniffi) {
+		Unshare::Fields
+	} else {
+		Unshare::Refuse
+	}
+}
+
 /// The expression yielding a mutable reference to the native value of a (non-option-held) value
-/// object from the write guard of its `inner` field (the expression `guard`). Objects held
-/// copy-on-write (see UniffiTypes::cow_objects) are un-shared first: if a view still borrows
-/// from the current value, the object moves on to a copy of it - a clone, or, for a struct
-/// which is not Clone but whose fields are all public (see copyable_by_fields), a value built
-/// from a clone of each field.
+/// object from the write guard of its `inner` field (the expression `guard`, which takes the
+/// lock itself: `{obj}.inner.write().unwrap()`). Objects held copy-on-write (see
+/// UniffiTypes::cow_objects) are un-shared first: if a view still borrows from the current
+/// value, the object moves on to a copy of it - a clone, or, for a struct which is not Clone
+/// but whose fields are all public (see copyable_by_fields), a value built from a clone of each
+/// field - or, if its value cannot be copied, refuses to be changed (see Unshare; the lock is
+/// then taken by the generated lib.rs' write_unshared, which panics without holding it).
 fn value_mut_expr(native_path: &str, guard: &str, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> String {
 	if !uniffi.cow_objects.contains(native_path) {
-		format!("&mut *{}", guard)
-	} else if crate_types.is_clonable(&format!("crate::{}", native_path)) || !uniffi.value_fields.contains_key(native_path) {
-		format!("std::sync::Arc::make_mut(&mut *{})", guard)
-	} else {
-		let mut init = String::new();
-		for field in uniffi.value_fields.get(native_path).unwrap().iter() {
-			init.push_str(&format!("{}: Clone::clone(&cow_val.{}), ", field, field));
-		}
-		format!("crate::make_mut_with(&mut *{}, |cow_val| {} {{ {}}})", guard, native_path, init)
+		return format!("&mut *{}", guard);
+	}
+	match unshare_kind(native_path, crate_types, uniffi) {
+		Unshare::Clone => format!("std::sync::Arc::make_mut(&mut *{})", guard),
+		Unshare::Fields => {
+			let mut init = String::new();
+			for field in uniffi.value_fields.get(native_path).unwrap().iter() {
+				init.push_str(&format!("{}: Clone::clone(&cow_val.{}), ", field, field));
+			}
+			format!("crate::make_mut_with(&mut *{}, |cow_val| {} {{ {}}})", guard, native_path, init)
+		},
+		Unshare::Refuse => {
+			let lock = guard.strip_suffix(".write().unwrap()").expect("the guard expression takes the lock");
+			format!("(&mut *crate::write_unshared(&{}, \"{}\"))", lock, path_ident(native_path))
+		},
 	}
 }
 
@@ -9166,8 +9202,14 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		},
 		2 if cow => {
 			// (If a view still borrows from the current value, the object moves on to a copy of it)
-			writeln!(out, "\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
-			writeln!(out, "\t\tlet mut this_lock = {};", value_mut_expr(native_path, "this_guard", crate_types, uniffi)).unwrap();
+			if unshare_kind(native_path, crate_types, uniffi) == Unshare::Refuse {
+				// (The value cannot be copied: the object refuses to change while a view shares it)
+				writeln!(out, "\t\tlet mut this_guard = crate::write_unshared(&self.inner, \"{}\");", path_ident(native_path)).unwrap();
+				writeln!(out, "\t\tlet mut this_lock = &mut *this_guard;").unwrap();
+			} else {
+				writeln!(out, "\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
+				writeln!(out, "\t\tlet mut this_lock = {};", value_mut_expr(native_path, "this_guard", crate_types, uniffi)).unwrap();
+			}
 		},
 		2 => writeln!(out, "\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap(),
 		3 if shared => writeln!(out, "\t\tlet mut this = Clone::clone(&*self.inner);").unwrap(),
@@ -9761,9 +9803,15 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: 
 	} else if cow {
 		// Value objects which views borrow from (see UniffiTypes::cow_objects) share their
 		// native value with those views, and replace it copy-on-write when mutated
-		writeln!(w, "\t/// The underlying native Rust object, shared with the views borrowing from it: whatever").unwrap();
-		writeln!(w, "\t/// mutates this object replaces the value (`Arc::make_mut`) rather than changing it under").unwrap();
-		writeln!(w, "\t/// a live view").unwrap();
+		if unshare_kind(&native_path, crate_types, uniffi) == Unshare::Refuse {
+			writeln!(w, "\t/// The underlying native Rust object, shared with the views borrowing from it. It cannot").unwrap();
+			writeln!(w, "\t/// be copied, so what mutates this object needs the value to itself: it panics while a").unwrap();
+			writeln!(w, "\t/// view of this object is alive (see `crate::write_unshared`)").unwrap();
+		} else {
+			writeln!(w, "\t/// The underlying native Rust object, shared with the views borrowing from it: whatever").unwrap();
+			writeln!(w, "\t/// mutates this object replaces the value (`Arc::make_mut`) rather than changing it under").unwrap();
+			writeln!(w, "\t/// a live view").unwrap();
+		}
 		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<std::sync::Arc<{}>>,", self_native_ty).unwrap();
 	} else {
 		// Value objects are held behind a lock so that native &mut self methods (and field
@@ -14209,6 +14257,32 @@ fn write_lib_common<W: Write>(out: &mut W) {
 	writeln!(out, "\t\t*arc = std::sync::Arc::new(copied);").unwrap();
 	writeln!(out, "\t}}").unwrap();
 	writeln!(out, "\tstd::sync::Arc::get_mut(arc).expect(\"nothing else can share an Arc which was just created or found to be unshared\")").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "").unwrap();
+	// ... and what one does whose value cannot be copied at all (see Unshare::Refuse)
+	writeln!(out, "/// Takes the write lock of an object which views borrow from but whose value cannot be copied,").unwrap();
+	writeln!(out, "/// for changing that value in place - which takes the value being the object's alone. If a view").unwrap();
+	writeln!(out, "/// (or builder) borrowing from it is still alive this panics, having released the lock again so").unwrap();
+	writeln!(out, "/// that it is not poisoned and the object stays usable. While the returned guard is held nothing").unwrap();
+	writeln!(out, "/// can start sharing the value: that takes the lock.").unwrap();
+	writeln!(out, "pub(crate) fn write_unshared<'a, T>(lock: &'a std::sync::RwLock<std::sync::Arc<T>>, what: &str) -> UnsharedWrite<'a, T> {{").unwrap();
+	writeln!(out, "\tlet mut guard = lock.write().unwrap();").unwrap();
+	writeln!(out, "\tif std::sync::Arc::get_mut(&mut *guard).is_none() {{").unwrap();
+	writeln!(out, "\t\tdrop(guard);").unwrap();
+	writeln!(out, "\t\tpanic!(\"{{}} cannot be changed while an object borrowing from it (a view or builder which one of its methods returned) is alive: free that first\", what);").unwrap();
+	writeln!(out, "\t}}").unwrap();
+	writeln!(out, "\tUnsharedWrite(guard)").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "/// The write guard [`write_unshared`] returns, dereferencing to the value itself").unwrap();
+	writeln!(out, "pub(crate) struct UnsharedWrite<'a, T>(std::sync::RwLockWriteGuard<'a, std::sync::Arc<T>>);").unwrap();
+	writeln!(out, "impl<'a, T> core::ops::Deref for UnsharedWrite<'a, T> {{").unwrap();
+	writeln!(out, "\ttype Target = T;").unwrap();
+	writeln!(out, "\tfn deref(&self) -> &T {{ &**self.0 }}").unwrap();
+	writeln!(out, "}}").unwrap();
+	writeln!(out, "impl<'a, T> core::ops::DerefMut for UnsharedWrite<'a, T> {{").unwrap();
+	writeln!(out, "\tfn deref_mut(&mut self) -> &mut T {{").unwrap();
+	writeln!(out, "\t\tstd::sync::Arc::get_mut(&mut *self.0).expect(\"the value was found unshared under the write lock this holds\")").unwrap();
+	writeln!(out, "\t}}").unwrap();
 	writeln!(out, "}}").unwrap();
 	writeln!(out, "").unwrap();
 }
