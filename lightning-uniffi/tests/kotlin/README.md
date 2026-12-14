@@ -12,7 +12,7 @@ It is a plain `main`-based runner (no test framework): every test prints `PASS`,
 `XFAIL` (a known bindings bug or gap: the test states the desired behaviour, is run, and must
 fail - passing is reported as `XPASS` and fails the run, so the marker gets removed) or
 `DISABLED` (kept in the suite but not run, because running it would hang or crash the JVM; the
-reason is printed). At present nothing is expected to fail or disabled: all 235 tests pass.
+reason is printed). At present nothing is expected to fail or disabled: all 240 tests pass.
 
 ## Running
 
@@ -61,7 +61,7 @@ and `kotlin-stdlib` comes with the compiler.
 
 ## The generated Kotlin does not compile or load as generated
 
-At this API size (6950 FFI functions, 5016 checksummed items, a 324k-line / 13.3MB `ldk.kt`)
+At this API size (6929 FFI functions, 4999 checksummed items, a 325k-line / 13.4MB `ldk.kt`)
 uniffi 0.29.5's Kotlin output runs into the JVM's limit of 64KB of bytecode per method twice.
 `tools/FixupBindings.kt` repairs both on the generated text; it works from the shape of the
 generated code only (no type names), reports what it changed, and does nothing to output which
@@ -74,9 +74,9 @@ does not have a given problem.
    every method up in its static initializer, which again exceeds 64KB
    (`IllegalArgumentException: Code length 77571 is outside the allowed range in <clinit>()void` on
    the first call into the library). uniffi already splits the checksum functions off into a
-   second interface for this reason; here both halves are too big. Split into 6 + 12 further
-   interfaces (5 + 11 before trait handles and the real builders, 4 + 9 before lightning-liquidity
-   was mapped: the tool sizes them by itself).
+   second interface for this reason; here both halves are too big. Split into 5 + 12 further
+   interfaces (6 + 12 while the bindings had builder types of their own beside the generic ones,
+   4 + 9 before lightning-liquidity was mapped: the tool sizes them by itself).
 
 Four naming problems which the tool used to repair as well are now avoided by the bindings
 generator, by how it names what it exports (see "Names" in the bindings' `README.md`; the names
@@ -255,10 +255,10 @@ For the current library:
 check: 0 enum variant(s) hiding a type their enum uses, 0 named like their enum (111 sealed classes checked)
 check: 0 error object(s) with named constructors (6 error objects checked)
 check: 0 method(s) named like one every JVM or uniffi object already has
-fixup: split the API checksum checks and their JNA interface into 6 part(s)
-fixup: UniffiLib: moved 6846 FFI functions into 12 further JNA interfaces (104 stay)
-harden: 412 object lower() functions now refuse destroyed objects and fence their argument (48 callback-interface lowers need neither)
-harden: 460 callWithPointer functions fence their receiver
+fixup: split the API checksum checks and their JNA interface into 5 part(s)
+fixup: UniffiLib: moved 6825 FFI functions into 12 further JNA interfaces (104 stay)
+harden: 410 object lower() functions now refuse destroyed objects and fence their argument (48 callback-interface lowers need neither)
+harden: 458 callWithPointer functions fence their receiver
 harden: 2 callback glue functions catch every Throwable (2 error descriptions guarded)
 threads: 263 callbacks of 48 callback interfaces attach native threads once, as daemons, and leave them attached
 ```
@@ -298,12 +298,13 @@ src/tests/BackgroundTests.kt  BackgroundProcessor, restart from persisted state 
 src/tests/NetTests.kt       real sockets; many threads on the same objects
 src/tests/NewApiTests.kt    view objects, provided trait methods and their defaults, in-place builders,
                             consumed objects, Kotlin scorers, lightning-liquidity
-src/tests/HandleTests.kt    trait handles of native objects and of Kotlin implementations, builders
-                            and what they borrow, the live monitor view, clone()
+src/tests/HandleTests.kt    trait handles of native objects and of Kotlin implementations, the live
+                            monitor view, clone()
 src/tests/NativeThreadTests.kt  threads started by native code: attached once, as daemons, gone when they
                             exit; callbacks inside callbacks on them; threads which are not LDK's
-src/tests/FinisherTests.kt  the stand-alone BOLT 12 builders: finishing twice, changing in between,
-                            clones, what stays borrowed
+src/tests/BuilderTests.kt   the BOLT 12 builders, from a constructor, a ChannelManager and an
+                            OffersMessageFlow alike: chained setters, finishing twice, clones, what
+                            stays borrowed
 src/tests/WeakReferenceTests.kt  implementations which hold LDK objects through a WeakReference: no
                             cycle, and what the reference does not tell
 ```
@@ -355,8 +356,7 @@ New with the API as of `fe04d5d`: `views/*` (view objects kept past their parent
 New with the API as of `86e948e`: `handles/*` (handles of native objects and of Kotlin implementations held
 only by one side, many handles of one object, destroyed handles, an implementation holding its own handle, and a
 stack-sampling check that native objects in slots are no longer called through Kotlin), the BOLT 12 builder
-tests under `values/`, `builders/flow-*` and `builders/builders-after-*` (what builders borrow and keep alive,
-`free()`, reuse), `monitor/*` (the live `LockedChannelMonitor` view across updates and after the monitor is
+tests under `values/`, `monitor/*` (the live `LockedChannelMonitor` view across updates and after the monitor is
 archived), `clone/*`.
 
 With the fix-up step attaching native threads: `native-threads/*` (a BackgroundProcessor's thread is one Java
@@ -364,10 +364,13 @@ daemon thread from its first callback until it exits; 200 processors leave no th
 behind; callbacks inside callbacks, an `Error` three callbacks deep and destroyed objects on JVM threads and on
 a native thread alike; a native thread of the application's own keeps the attach policy the application gave it).
 
-With finishers which leave the stand-alone BOLT 12 builders as they were (`e155601`): `builders/finishers-*`
-(build, change, build again for an offer without and with a path, a refund and an invoice request, each result
-verified by the other side), `builders/clones-of-*`, `builders/an-unsigned-invoice-*` (signed more than once),
-`builders/finished-builders-*` (a finished builder still holds its `ChannelManager` until freed or collected).
+With one kind of BOLT 12 builder, whoever makes it (`71982d9`): `builders/*`, each test over builders from a
+stand-alone constructor, a `ChannelManager` and an `OffersMessageFlow` - setters as statements and chained
+(`setters-*`, `chained-setters-under-gc-*`), a failed setter (`a-failed-setter-*`), build, change, build again
+with every result verified by the other side (`finishers-*`), `clones-*`, what stays borrowed
+(`finished-builders-*`, `flow-refuses-changes-*`), `free()` and `destroy()` (`freed-and-destroyed-*`), the
+builders which borrow nothing (`builders-with-explicit-metadata-*`), the flow's `static-invoice-builder-*`,
+and `an-unsigned-invoice-*` (signed more than once).
 
 `weak/*`: see "Avoiding cycles with weak references".
 
@@ -405,20 +408,32 @@ Not failures, but behaviour the tests document:
   number of them block nothing, and once the monitor is archived every call on them throws
   `InternalException` ("... is gone"). `view.asChannelMonitor()` and the monitors a `Persist`
   implementation is given are snapshots (`monitor/*`, `gc/objects-received-in-callbacks-*`).
-* Builders keep what they borrow from alive, down to a whole `OffersMessageFlow` whose Kotlin
-  object is gone, and release it when they are consumed or `free()`d; the flow refuses to be
-  changed meanwhile (`InternalException`, "cannot be changed while ..."). A finisher consumes its
-  builder natively. For the builders an `OffersMessageFlow` hands out that is what Kotlin sees:
-  `build()` leaves the flow's `OfferBuilder`/`RefundBuilder` consumed ("consumed" on reuse). The
-  stand-alone builders (`OfferWith...MetadataBuilder`, `RefundMaybeWithDerivedMetadataBuilder`,
-  `InvoiceRequestWithDerivedPayerSigningPubkeyBuilder`, the two `InvoiceWith...SigningPubkeyBuilder`s)
-  are `Clone`, and the bindings run their finisher on a copy: the builder can be finished again,
-  or changed and finished again, and every result is derived from what the builder holds at that
-  moment - two offers, refunds or invoice requests built around a change are both accepted by the
-  other side. What such a builder borrows (its `ChannelManager`, say) it goes on borrowing until
-  it is `free()`d or collected, however often it was finished; a `clone()` of it borrows for
-  itself. An unsigned invoice can likewise be signed more than once
-  (`builders/*`, the BOLT 12 tests under `values/`).
+* The BOLT 12 builders behave alike whoever made them - a constructor, a `ChannelManager`, an
+  `OffersMessageFlow` (`builders/*`, each test over all three; the BOLT 12 tests under `values/`):
+  * A setter changes the builder and returns it, so `builder.amountMsats(1000uL)` works as a
+    statement and in a chain. What it returns is *another Kotlin object for the same builder*,
+    not the receiver: a change through either shows through both.
+  * A fallible setter which fails throws and leaves the builder as it was; in a chain, what came
+    before it has happened.
+  * A finisher (`build()`, `buildAndSign()`) runs on a copy: the builder can be finished again,
+    or changed and finished again, and every result is derived from what the builder holds at
+    that moment - two offers, refunds or invoice requests built around a change are both accepted
+    by the other side. An unsigned invoice can likewise be signed more than once.
+  * `clone()` gives an independent builder.
+  * A builder keeps what it borrows alive - its `ChannelManager`, or a whole `OffersMessageFlow`
+    whose Kotlin object is gone - however often it was finished, until it is `free()`d or
+    collected; a clone borrows for itself. A flow refuses to be changed for as long
+    (`InternalException`, "cannot be changed while ...").
+  * **`free()` is what gives the borrow back, not `destroy()`, `close()` or `use { }`.** Those end
+    one Kotlin object, and every setter call has made another one for the same builder: after
+    `builder.amountMsats(1000uL)`, even written as a statement, closing `builder` leaves the
+    builder - and the flow it borrows - to an object nobody has a name for, until the collector
+    gets to it. `free()` ends the builder itself, through whichever of its objects it is called,
+    and the others then say "was freed and can no longer be used". For the same reason a
+    one-liner (`flow.createOfferBuilder(..).amountMsats(..).build()`) leaves the flow borrowed
+    until the next collection: keep the builder in a variable and `free()` it where the flow is
+    to be changed afterwards. (`OfferBuilderExplicitMetadata` and `RefundBuilderSignOnly`, which
+    only their constructors make, borrow nothing and have no `free()`.)
 * A panic inside a `ChannelManager` call poisons it (`errors/panic-inside-*`).
 
 ### Avoiding cycles with weak references
@@ -528,16 +543,13 @@ With the API of `86e948e`:
   implementation *receives* and *returns* are handles too (`deriveChannelSigner` returns
   `AnyEcdsaChannelSigner`, `CustomMessageHandler.read` returns `AnyType?`); the exceptions are the
   generated `...Default` functions and `SocketDescriptor.eq(other)`, which take the bare interface.
-* Builders are objects with the native methods, in two styles which follow rust-lightning's two
-  kinds of builder. The concrete ones (`OfferWithDerivedMetadataBuilder`,
-  `InvoiceRequestWithDerivedPayerSigningPubkeyBuilder`, `InvoiceWith...SigningPubkeyBuilder`)
-  have setters which change the builder and return nothing, so they do not chain. The ones an
-  `OffersMessageFlow` hands out (`OfferBuilder`, `RefundBuilder`, `InvoiceRequestBuilder`) have
-  setters which return a builder: another Kotlin object for the *same* builder, so chaining works
-  and the receiver stays usable. Fallible setters throw and leave the builder usable
-  (`request.chain(Network.BITCOIN)` on a testnet offer). The finishers of the concrete ones leave
-  the builder usable, too (they run on a copy); those of the flow's consume it. `free()` gives
-  back what a builder borrows without waiting for the collector.
+* Builders are objects with the native methods: rust-lightning's generic builders, one Kotlin type
+  for each instantiation in use, named after the builder and its type arguments
+  (`OfferBuilderDerivedMetadata`, `OfferBuilderExplicitMetadata`, `RefundBuilderAll`,
+  `RefundBuilderSignOnly`, `InvoiceRequestBuilder`, `InvoiceBuilderExplicitSigningPubkey`,
+  `InvoiceBuilderDerivedSigningPubkey`, `StaticInvoiceBuilder`). A `ChannelManager` and an
+  `OffersMessageFlow` hand out the same types. How they behave is under "Known issues the suite
+  pins down".
 * `X.tryFromString`/`X.tryFromBytes` where rust-lightning has `TryFrom` (`Hostname.tryFromString`),
   `clone()` on everything which is `Clone` natively (an independent copy; assignment is an alias).
 
