@@ -12,7 +12,7 @@ It is a plain `main`-based runner (no test framework): every test prints `PASS`,
 `XFAIL` (a known bindings bug or gap: the test states the desired behaviour, is run, and must
 fail - passing is reported as `XPASS` and fails the run, so the marker gets removed) or
 `DISABLED` (kept in the suite but not run, because running it would hang or crash the JVM; the
-reason is printed). At present nothing is expected to fail or disabled: all 222 tests pass.
+reason is printed). At present nothing is expected to fail or disabled: all 226 tests pass.
 
 ## Running
 
@@ -29,6 +29,7 @@ export UNIFFI_BINDGEN=/path/to/uniffi-bindgen      # same uniffi version as the 
 ./run.sh --ldk-logs lifecycle/default              # ... and LDK's own log output
 ./run.sh --trace some/test                         # full stack traces for failures
 ./run.sh --run-disabled some/test                  # run a DISABLED test anyway (expect a hang or a crash)
+./run.sh --native-threads bench                    # the measurements of "Native threads calling Kotlin" below
 ```
 
 `run.sh` generates the bindings from the library (`uniffi-bindgen generate --library ... --language
@@ -36,6 +37,12 @@ kotlin`), fixes them up and hardens them (see below), compiles them once into
 `build/ldk-bindings.jar` (redone only when the library, the bindgen binary or the fix-up tool
 change), compiles the tests against that jar and runs them. Everything it writes goes under
 `build/` (override with `BUILD_DIR`; about 40MB, so keep it on disk where `/tmp` is RAM-backed).
+
+Two things fail a run besides a failing test: a `JNA: could not detach thread` line anywhere in
+the suite's stderr, and - checked after every run of the whole suite, by a small program of its
+own (`src/NativeThreadCheck.kt`) - a JVM which does not exit when its `main` returns while a
+`BackgroundProcessor`'s thread is still running and calling Kotlin. Both are explained under
+"Native threads calling Kotlin".
 
 Expected panics are part of several tests (the bindings turn an unexpected exception from a
 Kotlin trait implementation into a native panic): their `thread '<unnamed>' panicked at ...`
@@ -145,7 +152,104 @@ class with a native pointer must have had its `lower()` rewritten or be a callba
 (which lowers through the handle map), every `callWithPointer` must have been fenced, exactly two
 glue functions must have been widened, and none of the old shapes may be left. If any of that
 does not hold the tool fails with a message saying which shape is missing - a uniffi upgrade
-cannot silently drop the protection. Its report for the current library:
+cannot silently drop the protection.
+
+### Native threads calling Kotlin
+
+LDK starts threads of its own (the `BackgroundProcessor`'s) and calls Kotlin trait
+implementations on them. The JVM has to be told about a thread before Java code can run on it,
+which JNA does when a callback arrives on a thread the JVM does not know. What it does then, in
+JNA 5.19.1 (`native/callback.c`: `dispatch_callback`, `dispose_thread_data`; `native/dispatch.c`:
+`initializeThread`; `Native.java`: `detach`; `CallbackReference.java`: `getFunctionPointer`), each
+point confirmed by the programs named below:
+
+* Left to itself it attaches the thread - not as a daemon - and detaches it again when the
+  callback returns: a Java thread is created and destroyed around every callback.
+* Whether to detach is remembered per *thread*, not per callback. A callback made from inside
+  another one on such a thread therefore tries to detach as well, the JVM refuses while Java
+  frames are on the stack, and JNA prints `JNA: could not detach thread` to stderr. A build of the
+  bindings which reports every such nesting counted 318 in a run of this suite, and JNA printed
+  318 lines: 297 were a Kotlin `Persist` answering `getAndClearCompletedUpdates` with its generated
+  default (`persistGetAndClearCompletedUpdatesDefault(this)`: native code wraps `this` in a
+  temporary trait object for that call, and releasing it is a callback inside the one being
+  answered), 21 a `SocketDescriptor.eq` asking the other descriptor for its `hash()`.
+* The usual advice, to call `Native.detach(false)` from inside the callback, clears that flag: the
+  thread stays attached until it exits, when a thread-local destructor of JNA's detaches it. But
+  it stays attached as it was attached - *not* a daemon - and so keeps the JVM alive for as long
+  as the native thread runs. Every implementation which may be the first to run on a thread has
+  to make the call, and each call is a lookup in a synchronized map.
+* `Native.setCallbackThreadInitializer(callback, CallbackThreadInitializer(daemon, detach))` says
+  per callback object how a thread is to be attached when that callback is what attaches it. JNA
+  consults it then and only then - and only if it was set before the callback was first turned
+  into a function pointer.
+
+The fix-up step uses the last. At the top of every callback interface's `register()`, before its
+vtable is first handed to native code, it gives each callback in the vtable the same initializer:
+
+```kotlin
+internal object UniffiNativeThreadInitializer : com.sun.jna.CallbackThreadInitializer(true, false)   // daemon, no detach
+internal fun uniffiKeepNativeThreadsAttached(vararg callbacks: com.sun.jna.Callback) {
+    for (callback in callbacks) com.sun.jna.Native.setCallbackThreadInitializer(callback, UniffiNativeThreadInitializer)
+}
+// ... in uniffiCallbackInterfaceLogger:
+    internal fun register(lib: UniffiLib) {
+        uniffiKeepNativeThreadsAttached(`log`, uniffiFree)
+        lib.uniffi_ldk_uniffi_fn_init_callback_vtable_logger(vtable)
+    }
+```
+
+So a native thread is attached once, by its first callback, as a daemon, and stays attached until
+it exits; nothing is added to the callbacks themselves (no call, no lock, no lookup: JNA looks
+the initializer up when it attaches a thread); and applications, like this suite's harness, do
+nothing at all. The tool checks that every object implementing a JNA callback is in a vtable
+which is registered this way, and that `register()` is the only place a vtable reaches native code.
+
+What that changes, measured with `src/NativeThreadCheck.kt` (`./run.sh --native-threads ...`)
+against three builds: the glue as uniffi generates it (a bindings jar made with the tool's
+`keepNativeThreadsAttached(lines)` call taken out), the same with every Kotlin implementation
+calling `Native.detach(false)` (`TEST_JVM_OPTS=-Dldktest.detachFalse=1`), and the fix-up's:
+
+| | as generated | `Native.detach(false)` | fix-up |
+|---|---|---|---|
+| JVM exits when `main` returns while a `BackgroundProcessor` runs (`exit`) | yes (the program takes 0.8 s) | **no** (killed after 30 s): its thread is attached and not a daemon | yes (the program takes 0.9 s; 25 runs of 25) |
+| `JNA: could not detach thread` lines in a run of the suite | 318 | 0 | 0 |
+| Java threads started for 200 processors making 600 `KVStore` writes and as many log calls (`threads 200`) | 1800 | 200 | 400 |
+| threads in JNA's `Native.detach` bookkeeping after 20000 processors, before / after a collection | 0 / 0 | 19930 / 242 | 0 / 0 |
+| native memory in use (glibc `mallinfo2`) after 20000 processors, 41-44 MB before | 14 MB | 14 MB | 13 MB |
+| `BackgroundProcessor` start + stop | 0.75-0.90 ms | 0.58-0.71 ms | 0.61-0.73 ms |
+| `EventHandler` callbacks per second, made in a row by the background thread | 1,400-2,600 | 20,100-23,100 | 16,000-23,100 |
+| the same made by `processPendingEvents` on a JVM thread | 21,600-23,800 | 20,700-22,100 | 21,200-22,200 |
+| `FeeEstimator` call and callback per second, from inside a callback on the background thread | 40,200-42,900 | 41,700-44,600 | 40,300-43,000 |
+| the same on a JVM thread | 42,500-45,400 | 45,400-48,300 | 41,300-47,600 |
+
+(Callback rates are medians of 5 to 11 rounds - a second of calls, or 10000 queued events - and
+the ranges those of three to seven runs of the program per build, on a 32-core machine which was
+running other jobs at a load of 2 to 7; single rounds vary by a third. `bench` prints them.)
+Callbacks which native code makes from its own thread are an order of magnitude faster once the
+thread stays attached - attaching and detaching costs 0.4 to 0.7 ms per callback - and as fast as
+on a JVM thread. Everything else is the same within the noise, including against
+`Native.detach(false)`: its map lookup does not show at 20 to 50 microseconds per callback, and
+neither does JNA's failed detach after each nested callback. The fix-up's way starts two Java
+threads per native thread (JNA attaches the thread once to ask the initializer, then for good),
+which does not show in the time to start and stop a `BackgroundProcessor` either.
+
+Threads the JVM knows already are not touched: for its own threads, and for threads an
+application attached itself, JNA never consults the initializer
+(`native-threads/nested-callbacks-and-errors-on-jvm-and-native-threads`,
+`native-threads/application-owned-native-thread-keeps-its-own-attach-policy`). That has one
+consequence worth knowing. A native thread which JNA attached for a callback *of the
+application's own* (some other library calling back into Kotlin), with JNA's default of detaching
+when that callback returns, and from which LDK is then used, still gets one `could not detach
+thread` line per LDK callback made on it (`./run.sh --native-threads app-thread`: 5 callbacks, 5
+lines, with the glue as generated and with the fix-up's alike). Nothing in LDK's glue can prevent
+that short of changing how the application's thread is attached - which is what
+`Native.detach(false)` inside the LDK callback does, silencing the line by leaving the
+application's thread attached for good. It is for the application to say how the threads of its
+callback are attached, in the same way as here: with a `CallbackThreadInitializer` of its own.
+
+### What the tool reports
+
+For the current library:
 
 ```
 check: 0 enum variant(s) hiding a type their enum uses, 0 named like their enum (111 sealed classes checked)
@@ -156,6 +260,7 @@ fixup: UniffiLib: moved 6843 FFI functions into 12 further JNA interfaces (104 s
 harden: 412 object lower() functions now refuse destroyed objects and fence their argument (48 callback-interface lowers need neither)
 harden: 460 callWithPointer functions fence their receiver
 harden: 2 callback glue functions catch every Throwable (2 error descriptions guarded)
+threads: 263 callbacks of 48 callback interfaces attach native threads once, as daemons, and leave them attached
 ```
 
 ### Build figures
@@ -164,16 +269,19 @@ Compiling the fixed-up file with kotlinc 2.5.0 takes about 23 s of wall time on 
 with the default heap limit of 2g (`KOTLINC_HEAP`; the compilation is not memory-hungry - an
 earlier, somewhat smaller version of the file compiled with 768m). The result is a 10.8MB jar
 (10.3MB without the hardening: `callWithPointer` is inlined into every `lower()`).
-Compiling the tests against it takes about 6 s, and the whole suite runs in about two minutes
-(two thirds of it the GC-hammered matrix): a complete `./run.sh` from an empty build directory
-takes a little over two and a half minutes.
+Compiling the tests against it takes about 7 s, and the whole suite runs in a little over two
+minutes (two thirds of it the GC-hammered matrix): a complete `./run.sh` from an empty build
+directory takes a little over two and a half minutes.
 
 ## Layout
 
 ```
 run.sh                      generate, fix up, compile, run
-tools/FixupBindings.kt      the two repairs and three hardenings above, and the checks for the naming problems
+tools/FixupBindings.kt      the two repairs, three hardenings and the thread attachment above, and the
+                            checks for the naming problems
 src/Main.kt                 registers the test groups
+src/NativeThreadCheck.kt    a program of its own: the JVM-exit check run.sh makes, and the
+                            measurements of "Native threads calling Kotlin"
 src/harness/Harness.kt      test registry and runner, checks, GC helpers
 src/harness/Bitcoin.kt      hand-rolled transactions, block headers, a fake chain
 src/harness/Node.kt         TestNode: a complete node from the bindings, every component
@@ -192,6 +300,8 @@ src/tests/NewApiTests.kt    view objects, provided trait methods and their defau
                             consumed objects, Kotlin scorers, lightning-liquidity
 src/tests/HandleTests.kt    trait handles of native objects and of Kotlin implementations, builders
                             and what they borrow, the live monitor view, clone()
+src/tests/NativeThreadTests.kt  threads started by native code: attached once, as daemons, gone when they
+                            exit; callbacks inside callbacks on them; threads which are not LDK's
 ```
 
 ## What is ported from where
@@ -245,6 +355,11 @@ tests under `values/`, `builders/flow-*` and `builders/builders-after-*` (what b
 `free()`, reuse), `monitor/*` (the live `LockedChannelMonitor` view across updates and after the monitor is
 archived), `clone/*`.
 
+With the fix-up step attaching native threads: `native-threads/*` (a BackgroundProcessor's thread is one Java
+daemon thread from its first callback until it exits; 200 processors leave no thread and no JNA bookkeeping
+behind; callbacks inside callbacks, an `Error` three callbacks deep and destroyed objects on JVM threads and on
+a native thread alike; a native thread of the application's own keeps the attach policy the application gave it).
+
 Beyond the old suites, from their bug history: `values/*` (strings, unsigned maxima, u128, empty
 and optional values, enums), `errors/*`, `gc/*`, `threads/*`, `tcp/partial-writes-*`,
 `tcp/failed-connects-*`, `tcp/connection-survives-timer-ticks`.
@@ -291,18 +406,12 @@ Not failures, but behaviour the tests document:
 
 Two things about threads and slots an application will want to know as well:
 
-* Kotlin trait implementations call `com.sun.jna.Native.detach(false)` (see
-  `keepNativeThreadAttached`): threads spawned by native code (the BackgroundProcessor's) are
-  otherwise attached to and detached from the JVM around every callback, and whenever a callback
-  is made from inside another one JNA's detach fails with `JNA: could not detach thread` on
-  stderr. Callbacks between native components no longer nest (next point), but one common pattern
-  still does: a Kotlin implementation which answers a provided method with its generated default
-  (`override fun getAndClearCompletedUpdates() = persistGetAndClearCompletedUpdatesDefault(this)`).
-  Native code wraps `this` in a temporary trait object for that call, and releasing it is a
-  callback inside the one being answered. Without `Native.detach(false)` the ten `background/`,
-  `scorer/background` and `liquidity/` tests print the line some 330 times
-  (`TEST_JVM_OPTS=-Dldktest.jnaDetach=1 ./run.sh background/ scorer/background liquidity/`), 13
-  times if the harness's `Persist` returns an empty list itself instead, and never with it.
+* Threads which native code starts (the BackgroundProcessor's) are attached to the JVM by their
+  first callback, as daemon threads, and stay attached until they exit: the fix-up step sees to
+  it (see "Native threads calling Kotlin"), and neither the harness nor an application has to
+  call `com.sun.jna.Native.detach(false)` any more. Such a thread never keeps the JVM alive, so
+  whatever must be on disk before the process ends has to be asked for: `stop()` the
+  `BackgroundProcessor` (it persists a last time) before returning from `main`.
 * A native object in a slot is called natively. Trait slots take handles (`AnyRouter`, ...), and
   the handle of a native object (`keysManager.asEntropySource()`,
   `channelManager.asChannelMessageHandler()`) is that object, not a Kotlin wrapper around it:
