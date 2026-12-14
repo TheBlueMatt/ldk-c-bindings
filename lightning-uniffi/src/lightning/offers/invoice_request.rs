@@ -367,8 +367,8 @@ impl UnsignedInvoiceRequest {
 	///
 	/// Note: The hash computation may have included unknown, odd TLV records.
 	pub fn sign(&self, sign: std::sync::Arc<crate::lightning::offers::invoice_request::AnySignInvoiceRequestFn>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::merkle::SignError> {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.sign(Clone::clone(&*sign));
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.sign(Clone::clone(&*sign));
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
 			Err(e) => Err(crate::lightning::offers::merkle::SignError::from_native(&e)),
