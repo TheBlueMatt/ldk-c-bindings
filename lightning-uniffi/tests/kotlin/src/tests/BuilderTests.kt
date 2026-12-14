@@ -135,6 +135,43 @@ private fun borrowFinishAndDrop(flow: OffersMessageFlow, party: Party) {
 }
 private fun changeFlow(flow: OffersMessageFlow) = flow.withAsyncPaymentsOffersCache(AsyncReceiveOfferCache())
 
+/** A MessageRouter which makes a one-hop blinded path to the recipient. */
+private class OnePathRouter(val party: Party) : MessageRouter {
+    override fun findPath(sender: PublicKey, peers: List<PublicKey>, destination: Destination): OnionMessagePath = throw UnitException.Unit()
+    override fun createBlindedPaths(recipient: PublicKey, localNodeReceiveKey: ReceiveAuthKey, context: MessageContext, peers: List<MessageForwardNode>): List<BlindedMessagePath> =
+        listOf(BlindedMessagePath.oneHop(recipient, localNodeReceiveKey, context, false, party.keys.asEntropySource()))
+}
+/** A Router which only makes blinded payment paths (one hop, to the recipient). */
+private class PaymentPathRouter(val party: Party) : Router {
+    override fun findRoute(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs): Route = throw StrException.Str("no routes here")
+    override fun findRouteWithId(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs, paymentHash: PaymentHash, paymentId: PaymentId): Route =
+        throw StrException.Str("no routes here")
+    override fun createBlindedPaymentPaths(recipient: PublicKey, localNodeReceiveKey: ReceiveAuthKey, firstHops: List<ChannelDetails>, tlvs: ReceiveTlvs, amountMsats: ULong?): List<BlindedPaymentPath> =
+        listOf(BlindedPaymentPath.oneHop(recipient, localNodeReceiveKey, tlvs, 40u, party.keys.asEntropySource()))
+}
+
+/** One line, on a maker nothing references: the maker has to live until the offer is built. */
+private fun offerInOneLineFromATemporaryMaker(make: () -> OrphanBuilders, n: Int): Offer =
+    make().offer.amountMsats(n.toULong()).description("offer $n").issuer("a temporary").supportedQuantity(Quantity.Unbounded).build()
+/** Calls setters `n` times, keeping none of the objects they return - only weak references to some. */
+private fun manySetterCalls(b: OrphanBuilders, n: Int): List<WeakReference<*>> {
+    val seen = ArrayList<WeakReference<*>>()
+    for (i in 0 until n) {
+        val returned = b.offer.description("call $i")
+        if (i % 100 == 0) seen.add(WeakReference(returned))
+        val chained = b.refund.payerNote("call $i").description("call $i")
+        if (i % 100 == 0) seen.add(WeakReference(chained))
+    }
+    return seen
+}
+private fun manySetterCallsThenDropped(make: () -> OrphanBuilders, n: Int): WeakReference<*> {
+    val b = make()
+    manySetterCalls(b, n)
+    checkEq(b.offer.build().description(), "call ${n - 1}", "the offer after $n setter calls")
+    return b.maker
+}
+
+
 fun registerBuilderTests() = Registry.group("builders") {
     val logs = AtomicLong()
 
@@ -372,5 +409,153 @@ fun registerBuilderTests() = Registry.group("builders") {
             destroyed.destroy()
             expectThrows<IllegalStateException>("${p.name}: a destroyed request builder") { destroyed.payerNote("x") }
         }
+    }
+
+    Registry.test("setters-change-the-builder-and-return-it") {
+        for (p in producers(logs)) {
+            // As statements, chained, or both: one builder.
+            val b = p.offerBuilder()
+            val r1 = b.amountMsats(1_000uL)
+            val r2 = r1.description("chained").issuer("somebody")
+            b.supportedQuantity(Quantity.Unbounded)
+            // (What a setter returns is another Kotlin object for the same builder, not the receiver.)
+            check(r1 !== b && r2 !== r1) { "${p.name}: a setter returned its receiver (fine: then this test can say so)" }
+            val offers = listOf(b, r1, r2).map { it.build() }
+            checkEq(offers.map { it.toString() }.toSet().size, 1, "${p.name}: different offers through the objects of one builder")
+            check(offers[0].let { it.amount() == Amount.Bitcoin(1_000uL) && it.description() == "chained" && it.issuer() == "somebody" && it.supportedQuantity() == Quantity.Unbounded }) { "${p.name}: the offer set up by statements and a chain" }
+            r2.amountMsats(2_000uL)
+            checkEq(b.build().amount(), Amount.Bitcoin(2_000uL), "${p.name}: a change made through what a setter returned, seen through the builder")
+            val offer = b.build()
+
+            // The other builders, in one expression each.
+            val refund = p.refundBuilder(newPaymentId()).description("in one line").payerNote("a note").quantity(3uL).issuer("somebody").build()
+            check(refund.description() == "in one line" && refund.payerNote() == "a note" && refund.quantity() == 3uL && refund.issuer() == "somebody" && refund.amountMsats() == 5_000uL) { "${p.name}: the refund of a chain" }
+            val request = p.requestBuilder(offer, newPaymentId()).quantity(2uL).amountMsats(4_500uL).payerNote("two, please").buildAndSign()
+            check(request.quantity() == 2uL && request.amountMsats() == 4_500uL && request.payerNote() == "two, please") { "${p.name}: the request of a chain" }
+            verifiedByMetadata(request, p.issuer, "${p.name}: the request of a chain")
+
+            // destroy() ends one Kotlin object; the builder lives on in the others ...
+            r1.destroy()
+            expectThrows<IllegalStateException>("${p.name}: a destroyed object of a builder") { r1.build() }
+            checkEq(r2.description("still there").build().description(), "still there", "${p.name}: the builder after one of its objects was destroyed")
+            // ... while free() ends the builder itself, whichever of its objects is asked.
+            r2.free()
+            check(expectThrows<InternalException>("${p.name}: a builder freed through what a setter returned") { b.build() }.message!!.contains("freed"))
+        }
+    }
+
+    // Each setter call returns a Kotlin object which shares the builder. None of them may be
+    // needed to keep the builder's maker alive, and none may keep it alive once the builder is
+    // freed or everything is dropped.
+    Registry.test("chained-setters-under-gc-keep-the-maker-and-leave-nothing-behind") {
+        for ((what, make) in listOf<Pair<String, () -> OrphanBuilders>>("ChannelManager" to { buildersOfTemporaryManager(logs) }, "OffersMessageFlow" to { buildersOfTemporaryFlow(logs) })) {
+            Gc.Hammer().use {
+                for (n in 1..40) {
+                    val offer = offerInOneLineFromATemporaryMaker(make, n)
+                    check(offer.amount() == Amount.Bitcoin(n.toULong()) && offer.description() == "offer $n" && offer.issuer() == "a temporary" && offer.supportedQuantity() == Quantity.Unbounded) { "offer $n in one line from a temporary $what" }
+                }
+            }
+            val b = make()
+            val returned = manySetterCalls(b, 2_000)
+            check(Gc.awaitCleared(returned)) { "objects returned by the setters of a $what's builder are still referenced" }
+            check(Gc.staysAlive(b.maker, 300)) { "the $what was freed although its builders are still there" }
+            check(b.offer.build().description() == "call 1999" && b.refund.build().let { it.payerNote() == "call 1999" && it.description() == "call 1999" }) { "the builders of a $what after 2000 setter calls each" }
+            // An object a setter returned, held on to: free() through the builder gives the maker
+            // back all the same - and that object is as freed as the builder.
+            val kept = b.offer.amountMsats(7uL)
+            val keptRefund = b.refund.quantity(2uL)
+            b.offer.free(); b.refund.free()
+            check(Gc.awaitCleared(b.maker)) { "freed builders of a $what hold it through objects their setters returned" }
+            expectThrows<InternalException>("an object of a freed builder") { kept.build() }
+            expectThrows<InternalException>("an object of a freed builder") { keptRefund.build() }
+            // And without free(): 2000 setter calls on builders which are then dropped.
+            check(Gc.awaitCleared(manySetterCallsThenDropped(make, 2_000))) { "dropped builders of a $what, or what their setters returned, still hold it" }
+        }
+
+        // destroy()/close()/use { } end one Kotlin object, not the builder: with an object some
+        // setter returned still around, the flow stays borrowed. free() is what gives it back.
+        val party = Party(74)
+        val flow = party.flow(logs)
+        val builder = flow.createOfferBuilderUsingRouter(noPaths(), party.keys.asEntropySource(), emptyList())
+        val returned = builder.amountMsats(1_000uL)
+        builder.use { checkEq(it.build().amount(), Amount.Bitcoin(1_000uL), "the offer built inside use { }") }
+        expectThrows<IllegalStateException>("a builder after use { }") { builder.build() }
+        expectThrows<InternalException>("changing a flow whose builder was closed, but not freed") { changeFlow(flow) }
+        returned.free()
+        changeFlow(flow)
+    }
+
+    Registry.test("a-failed-setter-leaves-the-builder-as-it-was") {
+        for (p in producers(logs)) {
+            val offer = p.offerBuilder().amountMsats(5_000uL).description("one item").build()
+            val b = p.requestBuilder(offer, newPaymentId()).payerNote("kept")
+            expectThrows<Bolt12SemanticException.UnsupportedChain>("${p.name}: a chain the offer is not for") { b.chain("bitcoin") }
+            expectThrows<Bolt12SemanticException.InsufficientAmount>("${p.name}: an amount below the offer's") { b.amountMsats(4_999uL) }
+            expectThrows<Bolt12SemanticException.UnexpectedQuantity>("${p.name}: a quantity for an offer of one item") { b.quantity(2uL) }
+            // In a chain, what came before the failing call has happened.
+            expectThrows<Bolt12SemanticException.UnexpectedQuantity>("${p.name}: a failing setter in a chain") { b.amountMsats(6_000uL).quantity(2uL).payerNote("never set") }
+            val request = b.buildAndSign()
+            check(request.payerNote() == "kept" && request.amountMsats() == 6_000uL && request.quantity() == null && request.chain().contentEquals(offer.chains().single())) {
+                "${p.name}: the request after failed setters: note ${request.payerNote()}, ${request.amountMsats()} msat, quantity ${request.quantity()}" }
+            verifiedByMetadata(request, p.issuer, "${p.name}: the request after failed setters")
+            checkEq(b.payerNote("and still usable").buildAndSign().payerNote(), "and still usable", "${p.name}: a setter after failed ones")
+        }
+    }
+
+    // The two builders which only their constructors make borrow nothing: ordinary objects, without free().
+    Registry.test("builders-with-explicit-metadata-round-trip") {
+        val issuer = Party(67); val payer = Party(68)
+        check(listOf(OfferBuilderExplicitMetadata::class.java, RefundBuilderSignOnly::class.java).none { c -> c.methods.any { it.name == "free" } }) { "a builder which borrows nothing has free() now: say so in the README" }
+
+        val offerBuilder = OfferBuilderExplicitMetadata(issuer.id).metadata(byteArrayOf(1, 2, 3)).chain(NETWORK).amountMsats(4_000uL).description("explicit").supportedQuantity(Quantity.Bounded(3uL))
+        val offer = offerBuilder.build()
+        check(offer.metadata().contentEquals(byteArrayOf(1, 2, 3)) && offer.issuerSigningPubkey().contentEquals(issuer.id) && offer.amount() == Amount.Bitcoin(4_000uL) && offer.supportedQuantity() == Quantity.Bounded(3uL)) { "the offer with explicit metadata" }
+        checkEq(Offer.fromStr(offer.toString()), offer, "offer string round trip")
+        checkEq(offerBuilder.build().toString(), offer.toString(), "the same offer from the finisher called twice")
+        val offerCopy = offerBuilder.clone().description("the copy")
+        check(offerCopy.build().description() == "the copy" && offerBuilder.description("the original").build().description() == "the original") { "offers of a builder and its clone" }
+        // Its metadata means nothing to the issuer's keys; the request is answered as it is, and the payer recognises the invoice.
+        val requestId = newPaymentId()
+        val request = InvoiceRequest.tryFromBytes(Offer.fromStr(offer.toString()).requestInvoice(payer.key, payer.nonce(), requestId).chain(NETWORK).quantity(2uL).buildAndSign().write())
+        expectThrows<UnitException.Unit>("a request for an offer with metadata of its own, verified with the issuer's keys") { request.verifyUsingMetadata(issuer.key) }
+        val invoice = Bolt12Invoice.tryFromBytes(request.respondWith(listOf(issuer.paymentPath()), PAYMENT_HASH).relativeExpiry(600u).build().sign(issuer.invoiceSigner()).write())
+        check(invoice.amountMsats() == 8_000uL && invoice.relativeExpiry() == Duration.ofSeconds(600) && invoice.signingPubkey().contentEquals(issuer.id)) { "the invoice for two items" }
+        checkEq(invoice.verifyUsingMetadata(payer.key), requestId, "payment id from the invoice")
+
+        val metadata = ByteArray(16) { (it + 1).toByte() }
+        val refundBuilder = RefundBuilderSignOnly(metadata, payer.id, 5_000uL).chain(NETWORK).description("explicit").payerNote("by hand").quantity(2uL)
+        val refund = refundBuilder.build()
+        check(refund.payerMetadata().contentEquals(metadata) && refund.payerSigningPubkey().contentEquals(payer.id) && refund.amountMsats() == 5_000uL && refund.description() == "explicit" && refund.payerNote() == "by hand" && refund.quantity() == 2uL) { "the refund with explicit metadata" }
+        checkEq(Refund.fromStr(refund.toString()).toString(), refund.toString(), "refund string round trip")
+        checkEq(refundBuilder.build().toString(), refund.toString(), "the same refund from the finisher called twice")
+        val refundCopy = refundBuilder.clone().payerNote("the copy")
+        check(refundCopy.build().payerNote() == "the copy" && refundBuilder.build().payerNote() == "by hand") { "refunds of a builder and its clone" }
+        val refundInvoice = invoiceForRefund(refund, issuer)
+        check(refundInvoice.amountMsats() == 5_000uL && refundInvoice.payerMetadata().contentEquals(metadata) && refundInvoice.payerSigningPubkey().contentEquals(payer.id) && refundInvoice.signingPubkey().contentEquals(issuer.id)) { "the invoice for the refund" }
+        // (Nothing was derived from the payer's keys: it is for the payer to recognise its own metadata.)
+        expectThrows<UnitException.Unit>("an invoice for a refund with metadata of its own, verified with the payer's keys") { refundInvoice.verifyUsingMetadata(payer.key) }
+    }
+
+    // The flow's static invoice builder borrows the flow and the offer it is given.
+    Registry.test("static-invoice-builder-from-the-flow") {
+        val party = Party(69)
+        val flow = party.flow(logs, OnePathRouter(party))
+        val entropy = party.keys.asEntropySource()
+        val made = flow.createAsyncReceiveOfferBuilder(entropy, listOf(party.messagePath(party.nonce())))
+        val offer = made.a.description("async").build()
+        check(offer.paths().size == 1 && offer.issuerSigningPubkey() != null && !offer.issuerSigningPubkey().contentEquals(party.id)) { "the async-receive offer" }
+        val builder = flow.createStaticInvoiceBuilder(AnyRouter(PaymentPathRouter(party)), offer, made.b, ByteArray(32) { 23 }, 3600u, emptyList(), emptyList(), null)
+        val invoice = builder.relativeExpiry(7200u).buildAndSign()
+        check(invoice.relativeExpiry() == Duration.ofSeconds(7200) && invoice.description() == "async" && invoice.paymentPaths().size == 1 && invoice.heldHtlcAvailablePaths().size == 1) { "the static invoice" }
+        checkEq(builder.buildAndSign().relativeExpiry(), Duration.ofSeconds(7200), "expiry of a second static invoice from the same builder")
+        val copy = builder.clone().relativeExpiry(100u)
+        check(copy.buildAndSign().relativeExpiry() == Duration.ofSeconds(100) && builder.buildAndSign().relativeExpiry() == Duration.ofSeconds(7200)) { "static invoices of a builder and its clone" }
+        // Three builders borrow the flow: the offer's, the invoice's, and the clone.
+        made.a.free(); builder.free()
+        expectThrows<InternalException>("changing a flow which the clone of a static invoice builder borrows from") { changeFlow(flow) }
+        check(expectThrows<InternalException>("a freed static invoice builder") { builder.buildAndSign() }.message!!.contains("was freed and can no longer be used"))
+        checkEq(copy.buildAndSign().relativeExpiry(), Duration.ofSeconds(100), "the clone after its original was freed")
+        copy.free()
+        changeFlow(flow)
     }
 }
