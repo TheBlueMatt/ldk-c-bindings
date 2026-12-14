@@ -13,23 +13,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Threads spawned by native code (the BackgroundProcessor's) are attached to the JVM by JNA for
- * each callback and detached when it returns - which fails, with "JNA: could not detach thread"
- * on stderr, whenever a callback is made from inside another one. The commonest case here is a
- * Kotlin implementation calling the `...Default` function of one of its own methods: native code
- * wraps the implementation in a temporary trait object for the call, and releasing that is a
- * callback (`uniffiFree`) inside the one being answered. Telling JNA to leave the thread attached
- * avoids both the noise and the cost. An application wants the same.
- */
-fun keepNativeThreadAttached() {
-    if (KEEP_ATTACHED) com.sun.jna.Native.detach(false)
-}
-val KEEP_ATTACHED: Boolean = System.getProperty("ldktest.jnaDetach") == null
-
 class TestLogger(private val name: String, private val count: AtomicLong) : Logger {
     override fun log(record: Record) {
-        keepNativeThreadAttached()
         count.incrementAndGet()
         if (Log.ldkLogs) println("        [$name] ${record.getLevel()} ${record.getModulePath()}: ${record.getArgs()}")
         else if (record.getLevel() == Level.ERROR) Log.v { "[$name] ERROR ${record.getModulePath()}: ${record.getArgs()}" }
@@ -343,7 +328,6 @@ class TestCustomMessageHandler(private val state: CustomMessages) : CustomMessag
 class BackgroundEventHandler(private val out: java.util.concurrent.ConcurrentLinkedQueue<Event>) : EventHandler {
     val threads: MutableSet<String> = ConcurrentHashMap.newKeySet()
     override fun handleEvent(event: Event) {
-        keepNativeThreadAttached()
         threads.add(Thread.currentThread().name)
         out.add(event)
     }
