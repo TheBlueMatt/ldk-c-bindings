@@ -120,6 +120,96 @@ fn write_copy_in_docs<W: Write>(w: &mut W, prefix: &str, ident: &str) {
 /// The title of the crate-level (and README) section on object lifetimes
 const LIFETIMES_SECTION: &str = "Object lifetimes and reference cycles";
 
+/// The crate-level section on object lifetimes, which the docs of the generated crate start
+/// with: paragraph by paragraph (a paragraph starting with "```" is a code block, written out
+/// as it is). The README has the same paragraphs under the same title.
+const LIFETIMES_DOC: &[&str] = &[
+	"Every object of these bindings refers to a native object, and native objects are shared: one is kept alive by every \
+	 foreign-language object referring to it (each call returning it makes a new one) and by every native object holding it, \
+	 and is freed when the last of them has released it. A foreign-language object releases the native one when it is freed \
+	 itself - collected, or destroyed explicitly where the language has that, as with Kotlin's `destroy()`/`close()`. That \
+	 does not free a native object which native code still holds, and such an object goes on working: the application need \
+	 not hold on to anything it has passed to native code.",
+	"The same goes for the implementations of traits written in a foreign language. Whatever was given an implementation \
+	 (wrapped in its `Any{Trait}` handle) keeps it alive for as long as it holds it, whether or not the application still \
+	 refers to it: a `ChainMonitor` its `Persist`, a `PeerManager` the socket descriptors of its connected peers. The \
+	 constructors, setters and methods which keep what they are passed say so in their documentation; everything else only \
+	 uses an implementation for the duration of the call.",
+	"**Cycles are never freed.** An implementation which keeps alive - directly, through other objects, or through one of \
+	 their handles - an object which holds that implementation forms a cycle through native memory, which no garbage \
+	 collector sees: neither is ever freed, nor is anything either of them holds. A `Persist` implementation with a \
+	 reference to the `ChainMonitor` it persists for (to call `channel_monitor_updated`), a socket with a reference to the \
+	 `PeerManager` it delivers data to, or an event handler with a reference to the `BackgroundProcessor` it was given to \
+	 (usually through an application object which has everything; the processor's thread then never stops) keeps most of \
+	 a node alive after the application has dropped all of it. What makes a cycle is the object holding the \
+	 implementation: an event handler which holds only the `ChannelManager` forms none, as nothing the `ChannelManager` \
+	 holds leads back to the handler.",
+	"The shortest cycle is an implementation which stores a handle of itself (`val handle = AnySocketDescriptor(this)`). \
+	 Make handles where they are passed instead (or keep one in a weak reference, and make a new one when that is empty): \
+	 they are cheap, and all handles of one implementation are the same implementation to native code (compared by the \
+	 implementation's own `eq`/`hash` where the trait has them).",
+	"**Hold weakly in the implementation, strongly in the application - the same object.** The way to avoid a cycle is the \
+	 language's own weak reference (`WeakReference` in Kotlin and Java, `weak var` in Swift, `weakref.ref` in Python): the \
+	 implementation holds a weak reference to the foreign-language object it needs, and the application holds that very \
+	 object for as long as the node runs. When the application drops its objects, everything is freed.",
+	"```kotlin\n\
+	 class NodePersister : Persist {\n\
+	 \x20   // (`var chainMonitor: ChainMonitor?` would be the cycle: the ChainMonitor keeps this\n\
+	 \x20   // persister alive, and this persister would keep the ChainMonitor alive.)\n\
+	 \x20   var chainMonitor: WeakReference<ChainMonitor>? = null\n\
+	 \n\
+	 \x20   // Called once an update which was reported as in progress is safely stored\n\
+	 \x20   fun stored(channelId: ChannelId, updateId: ULong) {\n\
+	 \x20       chainMonitor?.get()?.channelMonitorUpdated(channelId, updateId)\n\
+	 \x20   }\n\
+	 \x20   // ... persistNewChannel, updatePersistedChannel, ...\n\
+	 }\n\
+	 \n\
+	 class Node(broadcaster: AnyBroadcasterInterface, logger: AnyLogger, fees: AnyFeeEstimator,\n\
+	 \x20       keys: KeysManager) {\n\
+	 \x20   private val persister = NodePersister()\n\
+	 \x20   // Held here for as long as the node runs: the very object the persister refers to weakly\n\
+	 \x20   val chainMonitor = ChainMonitor(null, broadcaster, logger, fees, AnyPersist(persister),\n\
+	 \x20       keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)\n\
+	 \x20   init { persister.chainMonitor = WeakReference(chainMonitor) }\n\
+	 }\n\
+	 ```",
+	"The weak reference is to that one foreign-language object, not to the native object behind it. If the application \
+	 does not keep the very object the weak reference points at - keeping, say, only the `ChannelManager`, which holds the \
+	 `ChainMonitor` natively - the weak reference is cleared while the native object is still in use (at once where objects \
+	 are reference counted, at some later collection otherwise), and what the implementation does through it silently stops \
+	 happening. A `Persist` implementation which completes its writes later then still receives every update but can \
+	 report none as complete: the channel stays paused without any error - payments simply never leave - and nothing can \
+	 complete the update afterwards, as no call returns a `ChainMonitor` object again. An implementation which finds its \
+	 weak reference empty should fail loudly rather than skip the call. An object received as an argument of a callback or \
+	 returned from a call is a new foreign-language object each time, so a weak reference to one of those does not last \
+	 either.",
+	"**Or release at shutdown.** A cycle is also gone once the implementation releases what it holds: clears its reference, \
+	 or destroys the object where the language has that. To shut down a node whose implementations hold its objects: stop \
+	 the `BackgroundProcessor` (which joins its thread, after which native code calls implementations only from within \
+	 calls the application makes), disconnect the peers (a `PeerManager` releases a socket descriptor when its peer is \
+	 disconnected), then have every implementation release the objects it holds.",
+];
+
+/// Writes out the crate-level section on object lifetimes (see LIFETIMES_DOC)
+fn writeln_crate_lifetime_docs<W: Write>(w: &mut W) {
+	writeln!(w, "//!").unwrap();
+	writeln!(w, "//! # {}", LIFETIMES_SECTION).unwrap();
+	for paragraph in LIFETIMES_DOC.iter() {
+		writeln!(w, "//!").unwrap();
+		let mut docs = Vec::new();
+		if paragraph.starts_with("```") {
+			for line in paragraph.lines() { writeln!(&mut docs, "/// {}", line).unwrap(); }
+		} else {
+			writeln_doc_text(&mut docs, "", paragraph);
+		}
+		// (Written as item docs, turned into the crate's own)
+		for line in String::from_utf8(docs).unwrap().lines() {
+			writeln!(w, "//!{}", line[3..].trim_end()).unwrap();
+		}
+	}
+}
+
 /// The sentence pointing from an item's docs to the section on object lifetimes
 fn lifetimes_pointer() -> String {
 	format!("See \"{}\" in the documentation of these bindings.", LIFETIMES_SECTION)
@@ -9132,16 +9222,16 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 				(Some(_), 1) => {
 					writeln!(w, "/// This is a view of the {} whose method returned it, as that object was at the time:", parent_ident).unwrap();
 					writeln!(w, "/// later changes to the {} do not show through it. It keeps that value alive until it is", parent_ident).unwrap();
-					writeln!(w, "/// destroyed or `free`d, after which calling it panics.").unwrap();
+					writeln!(w, "/// freed or its `free` method is called, after which calling it panics.").unwrap();
 				},
 				(Some(borrowed), _) => {
 					writeln!(w, "/// This borrows from {},", borrowed).unwrap();
 					writeln!(w, "/// as that object was at the time: later changes to it do not show through. It keeps that").unwrap();
-					writeln!(w, "/// value alive until it is destroyed or `free`d, after which calling it panics.").unwrap();
+					writeln!(w, "/// value alive until it is freed or its `free` method is called, after which calling it panics.").unwrap();
 				},
 				(None, _) => {
-					writeln!(w, "/// (This holds its native value until it is destroyed or `free`d, after which calling it").unwrap();
-					writeln!(w, "/// panics.)").unwrap();
+					writeln!(w, "/// (This holds its native value until it is freed or its `free` method is called, after which").unwrap();
+					writeln!(w, "/// calling it panics.)").unwrap();
 				},
 			}
 			if constructed && borrowed.is_some() {
@@ -9201,7 +9291,7 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 			(Some(_), _) => writeln!(&mut methods, "\t/// Releases the native {} and its share of the object it borrows from,", s.ident).unwrap(),
 			(None, _) => writeln!(&mut methods, "\t/// Releases the native {},", s.ident).unwrap(),
 		}
-		writeln!(&mut methods, "\t/// without waiting for this object to be destroyed. Calling anything else on this object").unwrap();
+		writeln!(&mut methods, "\t/// without waiting for this object to be freed. Calling anything else on this object").unwrap();
 		writeln!(&mut methods, "\t/// afterwards panics.").unwrap();
 		writeln!(&mut methods, "\tpub fn free(&self) {{").unwrap();
 		// (A view can be freed even if a native method panicked while it held the view's write
@@ -14313,6 +14403,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 
 		if module == "" {
 			writeln!(out, "//! Multi-language bindings to the LDK, exported via uniffi.").unwrap();
+			writeln_crate_lifetime_docs(&mut out);
 			writeln!(out, "#![allow(unknown_lints)]").unwrap();
 			writeln!(out, "#![allow(non_camel_case_types)]").unwrap();
 			writeln!(out, "#![allow(non_snake_case)]").unwrap();
@@ -15220,5 +15311,87 @@ mod handle_tests {
 			("AnyLogger".to_owned(), vec![field.clone()]), ("Logger".to_owned(), vec![field]),
 		], true);
 		assert_eq!(names, vec!["AnyLoggerVariant".to_owned(), "Logger".to_owned()]);
+	}
+}
+
+#[cfg(test)]
+mod lifetime_tests {
+	use super::*;
+
+	fn only_used(sig: &str) -> Vec<String> {
+		let sig: syn::Signature = syn::parse_str(sig).unwrap();
+		let ret = match &sig.output { syn::ReturnType::Type(_, ty) => Some(&**ty), _ => None };
+		let mut names: Vec<String> = unretainable_params(&sig.generics, ret).into_iter().collect();
+		names.sort();
+		names
+	}
+
+	#[test]
+	fn retention_follows_the_shape_of_the_signature() {
+		// A parameter of the function alone, which the returned type does not hold, is only used
+		assert_eq!(only_used("fn from_entropy_source<ES: Deref>(entropy_source: ES) -> Self"), vec!["ES"]);
+		assert_eq!(only_used("fn new<ES: Deref, T: secp256k1::Signing>(path: &[Node], entropy_source: ES, ctx: &Secp256k1<T>) -> Result<Self, ()>"), vec!["ES", "T"]);
+		// ... unless it is bounded by a lifetime (it can then be stored as a trait object)
+		assert_eq!(only_used("fn start<K: 'static + Deref, EH: 'static + EventHandler + Send, L: Deref>(kv_store: K, event_handler: EH, logger: L) -> Self"), vec!["L"]);
+		assert_eq!(only_used("fn register<F>(&self, callback: F) where F: FutureCallback + 'static"), Vec::<String>::new());
+		// ... or the returned type holds a value of it - as a type by itself, not as what an
+		// associated type is projected from
+		assert_eq!(only_used("fn with_wallet<W: CoinSelectionSourceSync>(self, wallet: W) -> SyncFundingBuilder<W>"), Vec::<String>::new());
+		assert_eq!(only_used("fn read<G: Deref<Target = NetworkGraph<L>>, L: Deref>(r: &mut R, args: (Params, G, L)) -> Result<ProbabilisticScorer<G, L>, DecodeError>"), Vec::<String>::new());
+		assert_eq!(only_used("fn read<ES: EntropySource, SP: SignerProvider>(entropy_source: &ES, signer_provider: &SP) -> (BlockHash, ChannelMonitor<SP::EcdsaSigner>)"), vec!["ES", "SP"]);
+		assert_eq!(only_used("fn read<SP: Deref>(signer_provider: SP) -> Vec<ChannelMonitor<<SP::Target as SignerProvider>::EcdsaSigner>>"), vec!["SP"]);
+		// (A method's own parameters are all there is to ask about: those of its type are held by
+		// the object)
+		assert_eq!(only_used("fn new_outbound_connection(&self, their_node_id: PublicKey, descriptor: Descriptor) -> Result<Vec<u8>, PeerHandleError>"), Vec::<String>::new());
+
+		let names: HashSet<String> = std::iter::once("ES".to_owned()).collect();
+		let names_it = |ty: &str| ty_names_param(&syn::parse_str::<syn::Type>(ty).unwrap(), &names);
+		assert!(names_it("ES") && names_it("&ES") && names_it("Option<ES>") && names_it("ES::Target") && names_it("<ES::Target as EntropySource>::Seed") && names_it("(u8, &[ES])"));
+		assert!(!names_it("L") && !names_it("crate::ES") && !names_it("Foo<L>") && !names_it("ESX"));
+	}
+
+	#[test]
+	fn lifetime_texts_are_short_and_in_one_vocabulary() {
+		let text = |write: &dyn Fn(&mut Vec<u8>)| { let mut out = Vec::new(); write(&mut out); String::from_utf8(out).unwrap() };
+		let kept = text(&|out| writeln_kept_alive_docs(out, "\t", "The returned ChainMonitor", &["persister".to_owned()], true));
+		assert_eq!(kept, "\t/// The returned ChainMonitor keeps the implementation passed as `persister` alive for as long as it\n\t/// holds it.\n");
+		let kept = text(&|out| writeln_kept_alive_docs(out, "", "This X", &["a".to_owned(), "b".to_owned(), "c".to_owned()], false));
+		assert_eq!(kept, "/// This X keeps the implementations passed as `a`, `b` and `c` alive for as long as it holds them.\n");
+		assert_eq!(text(&|out| writeln_kept_alive_docs(out, "", "This X", &[], true)), "");
+
+		let paragraphs = [
+			text(&|out| writeln_impl_lifetime_docs(out, "Persist")),
+			text(&|out| writeln_handle_lifetime_docs(out, "AnyPersist", true, false)),
+			text(&|out| writeln_handle_lifetime_docs(out, "AnyEventsProvider", false, false)),
+			text(&|out| writeln_handle_ctor_lifetime_docs(out, "AnyPersist", "implementation", false)),
+			text(&|out| writeln_holder_lifetime_docs(out, "OnionMessenger")),
+			text(&|out| writeln_handle_lifetime_docs(out, "AnyScore", true, true)),
+		];
+		for (idx, paragraph) in paragraphs.iter().enumerate() {
+			// Wrapped like the docs around them, a few sentences each
+			assert!(paragraph.lines().all(|line| line.len() <= 104 && line.trim_start().starts_with("/// ")), "{}", paragraph);
+			let flat = paragraph.lines().map(|line| line.trim_start()[4..].to_owned()).collect::<Vec<_>>().join(" ");
+			assert!(flat.matches(". ").count() <= 4, "{}", flat);
+			assert!(!flat.contains("Note that") && !flat.contains("destroyed"), "{}", flat);
+			// Each but the constructor's (which sits under its type's) points to the section; the
+			// ones stating the cycle rule give the weak reference first, releasing second
+			assert_eq!(flat.ends_with(&lifetimes_pointer()), idx != 3, "{}", flat);
+			let weak = flat.find("holds a weak reference (of its language) to the very object the application keeps");
+			assert_eq!(weak.is_some(), [0, 1, 4, 5].contains(&idx), "{}", flat);
+			if let Some(weak) = weak { assert!(flat[weak..].contains("or releases its reference at shutdown"), "{}", flat); }
+		}
+		assert!(paragraphs[1].starts_with("/// An `AnyPersist` keeps") && paragraphs[4].starts_with("/// An OnionMessenger keeps"));
+		// A handle is made where it is passed - but a lock wrapper's, whose lock its users share, is kept
+		let flat = |paragraph: &String| paragraph.lines().map(|line| line.trim_start()[4..].to_owned()).collect::<Vec<_>>().join(" ");
+		assert!(flat(&paragraphs[1]).contains("Make the `AnyPersist` where it is passed instead.") && !flat(&paragraphs[5]).contains("where it is passed instead"));
+		assert!(flat(&paragraphs[5]).contains("The application keeps the `AnyScore` instead, and passes that one object wherever it is needed (which then shares its lock)."));
+		assert!(flat(&text(&|out| writeln_handle_ctor_lifetime_docs(out, "AnyScore", "score", true))).ends_with("never be freed: the application keeps it."));
+		assert!(text(&|out| writeln_holder_lifetime_docs(out, "ChainMonitor")).starts_with("/// A ChainMonitor keeps"));
+
+		let crate_docs = text(&|out| writeln_crate_lifetime_docs(out));
+		assert!(crate_docs.starts_with("//!\n//! # Object lifetimes and reference cycles\n//!\n//! Every object"));
+		assert!(crate_docs.lines().all(|line| line == "//!" || (line.starts_with("//! ") && line.len() <= 120)), "{}", crate_docs);
+		assert!(crate_docs.contains("//! ```kotlin\n//! class NodePersister : Persist {\n//!     // (`var chainMonitor"));
+		assert!(lifetimes_pointer().contains(&format!("\"{}\"", LIFETIMES_SECTION)));
 	}
 }
