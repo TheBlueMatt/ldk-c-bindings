@@ -1127,6 +1127,110 @@ fn split_error_object_ctors(methods: &mut Vec<u8>, ident: &str, module: &str, cl
 	(plain, fns)
 }
 
+#[cfg(test)]
+mod name_tests {
+	use super::*;
+
+	fn variants(variants: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
+		variants.iter().map(|(name, tys)| ((*name).to_owned(), tys.iter().map(|ty| (*ty).to_owned()).collect())).collect()
+	}
+
+	#[test]
+	fn camel_case_matches_uniffi() {
+		// (Each of these is what uniffi-bindgen 0.29.5 names the item in Kotlin)
+		for (native, target) in [("DNSSECQuery", "DnssecQuery"), ("ECDSASignature", "EcdsaSignature"),
+			("LSPS0ClientEvent", "Lsps0ClientEvent"), ("LSPS5ClientError", "Lsps5ClientError"),
+			("UTXOLookupError", "UtxoLookupError"), ("Bolt11InvoiceDescription", "Bolt11InvoiceDescription"),
+			("HTLCDescriptor", "HtlcDescriptor"), ("PubKeyHash", "PubKeyHash"), ("PubkeyHash", "PubkeyHash"),
+			("notify_all", "NotifyAll"), ("wait_native", "WaitNative"), ("wait_", "Wait")] {
+			assert_eq!(target_camel_case(native), target);
+		}
+	}
+
+	#[test]
+	fn variants_hiding_types_are_renamed() {
+		let obj = "std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>";
+		// A variant named like the type of its own field, and nothing else
+		let names = exported_variant_names("OffersMessage", &variants(&[("InvoiceRequest", &[obj]), ("Invoice", &["crate::a::Bolt12Invoice"])]), true);
+		assert_eq!(names, ["InvoiceRequestVariant", "Invoice"]);
+		// ... like the type of another variant's field, inside containers, or as a custom type
+		let names = exported_variant_names("E", &variants(&[("InvoiceRequest", &[]), ("Other", &[&format!("Option<Vec<{}>>", obj)]),
+			("ScriptHash", &[]), ("PubKeyHash", &["bitcoin::PubkeyHash", "bitcoin::ScriptHash"])]), true);
+		assert_eq!(names, ["InvoiceRequestVariant", "Other", "ScriptHashVariant", "PubKeyHash"]);
+		// ... compared as the target languages spell names
+		let names = exported_variant_names("E", &variants(&[("DnssecQuery", &["crate::m::DNSSECQuery"])]), true);
+		assert_eq!(names, ["DnssecQueryVariant"]);
+		// ... like the enum itself, like what uniffi declares in the enum's class, or like the
+		// unqualified name of a built-in used by a field (only)
+		let names = exported_variant_names("Foo", &variants(&[("Foo", &[]), ("Companion", &[]), ("List", &["Vec<u8>"]), ("Map", &[])]), true);
+		assert_eq!(names, ["FooVariant", "CompanionVariant", "ListVariant", "Map"]);
+		// The new name must be free as well
+		let names = exported_variant_names("E", &variants(&[("A", &["crate::m::A", "crate::m::AVariant"]), ("AVariantVariant", &[])]), true);
+		assert_eq!(names, ["AVariantVariantVariant", "AVariantVariant"]);
+		// Enums whose variants are plain constants keep every name
+		let names = exported_variant_names("Foo", &variants(&[("Foo", &[]), ("Companion", &[])]), false);
+		assert_eq!(names, ["Foo", "Companion"]);
+		// The synthetic variant of a mirrored struct
+		let names = exported_variant_names("LightningError", &variants(&[(MIRROR_STRUCT_VARIANT, &["String", "crate::m::ErrorAction"])]), true);
+		assert_eq!(names, ["Struct"]);
+		let names = exported_variant_names("Struct", &variants(&[(MIRROR_STRUCT_VARIANT, &[])]), true);
+		assert_eq!(names, ["StructVariant"]);
+	}
+
+	#[test]
+	fn error_object_ctors_become_functions() {
+		// A primary constructor, a fallible conversion (as `TryFrom` impls are mapped) with
+		// nested generic arguments, a plain named constructor and a method
+		let block = [
+			"\t/// Makes one", "\t#[uniffi::constructor]", "\tpub fn new(a: u8) -> Self {", "\t\tSelf { a }", "\t}",
+			"\t/// Converts", "\t#[uniffi::constructor]",
+			"\tpub fn try_from_bytes(value: Vec<u8>, map: std::collections::HashMap<u8, Vec<(u8, u8)>>) -> Result<Self, crate::m::E> {",
+			"\t\tconvert(value, map)", "\t}",
+			"\t#[uniffi::constructor]", "\tpub fn bad_prefix() -> Self {", "\t\tSelf { a: 0 }", "\t}",
+			"\tpub fn variant_name(&self) -> String {", "\t\tname(self)", "\t}", "",
+		].join("\n");
+		let mut methods = block.into_bytes();
+		let mut claimed = HashSet::new();
+		claimed.insert("parse_error_bad_prefix".to_owned());
+		let (plain, fns) = split_error_object_ctors(&mut methods, "ParseError", "m", &mut claimed);
+		let (methods, plain, fns) = (String::from_utf8(methods).unwrap(), String::from_utf8(plain).unwrap(), String::from_utf8(fns).unwrap());
+		// `new` and the method stay exported on the object
+		assert!(methods.contains("#[uniffi::constructor]\n\tpub fn new(a: u8) -> Self {") && methods.contains("pub fn variant_name(&self)"));
+		assert!(!methods.contains("try_from_bytes") && !methods.contains("bad_prefix"));
+		// The named constructors become plain associated functions ...
+		assert!(plain.contains("\t/// Converts\n\tpub fn try_from_bytes(value: Vec<u8>, map: std::collections::HashMap<u8, Vec<(u8, u8)>>) -> Result<Self, crate::m::E> {"));
+		assert!(plain.contains("\tpub fn bad_prefix() -> Self {") && !plain.contains("uniffi::constructor"));
+		// ... with an exported function each, unless a function of that name exists already
+		assert!(fns.contains("/// Converts\n"));
+		assert!(fns.contains("#[uniffi::export]\npub fn parse_error_try_from_bytes(value: Vec<u8>, map: std::collections::HashMap<u8, Vec<(u8, u8)>>) -> Result<std::sync::Arc<ParseError>, crate::m::E> {\n\tParseError::try_from_bytes(value, map).map(std::sync::Arc::new)\n}"));
+		assert!(claimed.contains("parse_error_try_from_bytes") && !fns.contains("parse_error_bad_prefix"));
+	}
+
+	#[test]
+	fn reserved_methods_are_renamed() {
+		let none = HashSet::new();
+		assert_eq!(exported_method_name("wait", 0, false, &none), "wait_native");
+		assert_eq!(exported_method_name("notify_all", 0, false, &none), "notify_all_native");
+		assert_eq!(exported_method_name("finalize", 0, false, &none), "finalize_native");
+		// Only with the reserved argument count, and - constructors being static - only if those
+		// are affected too
+		assert_eq!(exported_method_name("notify", 1, false, &none), "notify");
+		assert_eq!(exported_method_name("wait_timeout", 1, false, &none), "wait_timeout");
+		assert_eq!(exported_method_name("close", 0, true, &none), "close");
+		assert_eq!(exported_method_name("to_string", 0, true, &none), "to_string_native");
+		assert_eq!(exported_method_name("get_class", 0, false, &none), "get_class");
+		// The new name must not be another method's
+		let mut taken = HashSet::new();
+		taken.insert("wait_native".to_owned());
+		assert_eq!(exported_method_name("wait", 0, false, &taken), "wait_native_native");
+		assert_eq!(exported_method_name("wait_native", 0, false, &taken), "wait_native");
+		// Every suffixed name survives uniffi's case conversions as a different name
+		for (name, _, _) in TARGET_RESERVED_METHOD_NAMES.iter() {
+			assert_ne!(target_camel_case(&format!("{}{}", name, RENAMED_METHOD_SUFFIX)), target_camel_case(name));
+		}
+	}
+}
+
 /// Writes the note added to the docs of a variant exported under another name than its native
 /// one (see exported_variant_names).
 fn writeln_renamed_variant_docs<W: Write>(w: &mut W, native_name: &str, name: &str) {
