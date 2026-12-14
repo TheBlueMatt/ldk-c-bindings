@@ -9383,6 +9383,21 @@ fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: 
 		}
 		for impl_item in i.items.iter() {
 			if let syn::ImplItem::Method(m) = impl_item {
+				// A method returning the impl's own type spelled out rather than as `Self`
+				// (`fn from_le_bytes(flags: Vec<u8>) -> Features<T>`) returns the alias it is
+				// collected into, which only `Self` names here (`T` is not in scope where the
+				// alias' methods are mapped). The rewritten method has to outlive the AST
+				// borrow the collected methods are tied to, so it is leaked (this is a
+				// short-lived process, and there are a handful of such methods).
+				let m: &'a syn::ImplItemMethod = match &m.sig.output {
+					syn::ReturnType::Type(arrow, ty) if **ty == *i.self_ty => {
+						let mut returning_self = m.clone();
+						returning_self.sig.output = syn::ReturnType::Type(arrow.clone(),
+							Box::new(syn::parse_str("Self").expect("`Self` is a type")));
+						Box::leak(Box::new(returning_self))
+					},
+					_ => m,
+				};
 				impl_methods.entry(alias_resolved.clone()).or_insert_with(Vec::new).push((m, HashMap::new()));
 			}
 		}

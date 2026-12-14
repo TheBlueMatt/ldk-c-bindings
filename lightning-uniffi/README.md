@@ -825,7 +825,11 @@ optionally with the channel signers themselves implemented in the foreign langua
  * The **`Features` methods** (`supports_*`/`requires_*`/`set_*_optional`/`set_*_required`,
    `empty()`, etc.), which rust-lightning defines in generic impl blocks bounded by its sealed
    per-feature traits (expanded inside the private `sealed` module), are mapped onto each
-   `Features` alias whose context implements the bound - like the C bindings do.
+   `Features` alias whose context implements the bound - like the C bindings do. A method of
+   such a block which returns the block's own type spelled out rather than as `Self`
+   (`fn from_le_bytes(flags: Vec<u8>) -> Features<T>`) returns the alias it is mapped onto,
+   so each feature set has `from_le_bytes`/`from_be_bytes` constructors
+   (`InitFeatures.from_le_bytes(flags)`).
  * Native `Result<T, E>` fields/arguments map as synthesized uniffi enums
    (`ResultTxOutUtxoLookupError { Ok { value }, Err { error } }` in the `tuples` module), which
    lets `UtxoResult` mirror and maps `UtxoFuture::resolve` - foreign `UtxoLookup`
