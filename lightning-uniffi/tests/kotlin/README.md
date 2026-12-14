@@ -12,7 +12,7 @@ It is a plain `main`-based runner (no test framework): every test prints `PASS`,
 `XFAIL` (a known bindings bug or gap: the test states the desired behaviour, is run, and must
 fail - passing is reported as `XPASS` and fails the run, so the marker gets removed) or
 `DISABLED` (kept in the suite but not run, because running it would hang or crash the JVM; the
-reason is printed). At present nothing is expected to fail or disabled: all 240 tests pass.
+reason is printed). At present nothing is expected to fail or disabled: all 242 tests pass.
 
 ## Running
 
@@ -296,8 +296,8 @@ src/tests/ErrorTests.kt     typed errors; exceptions thrown from Kotlin trait im
 src/tests/ValueTests.kt     value conversions, serialization, stand-alone BOLT 11/12 tests
 src/tests/BackgroundTests.kt  BackgroundProcessor, restart from persisted state (ChannelManagerConstructor)
 src/tests/NetTests.kt       real sockets; many threads on the same objects
-src/tests/NewApiTests.kt    view objects, provided trait methods and their defaults, in-place builders,
-                            consumed objects, Kotlin scorers, lightning-liquidity
+src/tests/NewApiTests.kt    view objects, provided trait methods and their defaults, consumed objects,
+                            Kotlin scorers, lightning-liquidity
 src/tests/HandleTests.kt    trait handles of native objects and of Kotlin implementations, the live
                             monitor view, clone()
 src/tests/NativeThreadTests.kt  threads started by native code: attached once, as daemons, gone when they
@@ -305,6 +305,8 @@ src/tests/NativeThreadTests.kt  threads started by native code: attached once, a
 src/tests/BuilderTests.kt   the BOLT 12 builders, from a constructor, a ChannelManager and an
                             OffersMessageFlow alike: chained setters, finishing twice, clones, what
                             stays borrowed
+src/tests/SetterTests.kt    the other builder-style setters (RecipientOnionFields, payer proof and
+                            splice funding builders): statements, chains, failures, what a call leaves
 src/tests/WeakReferenceTests.kt  implementations which hold LDK objects through a WeakReference: no
                             cycle, and what the reference does not tell
 ```
@@ -350,7 +352,7 @@ forcing garbage collections throughout, as the original did.
 | `node-net/test/test.mts` | `tcp/bare-peer-managers-connect-and-disconnect` (address parsing: `values/enums`) |
 
 New with the API as of `fe04d5d`: `views/*` (view objects kept past their parents, mutated parents, `free()`), `defaults/*`
-(provided trait methods in Kotlin and the `...Default` functions), `builders/*`, `consumed/*`, `scorer/*`,
+(provided trait methods in Kotlin and the `...Default` functions), `consumed/*`, `scorer/*`,
 `liquidity/*` (an LSPS0 + LSPS2 round trip through `LiquidityManagerSync`, also inside the BackgroundProcessor).
 
 New with the API as of `86e948e`: `handles/*` (handles of native objects and of Kotlin implementations held
@@ -371,6 +373,12 @@ with every result verified by the other side (`finishers-*`), `clones-*`, what s
 (`finished-builders-*`, `flow-refuses-changes-*`), `free()` and `destroy()` (`freed-and-destroyed-*`), the
 builders which borrow nothing (`builders-with-explicit-metadata-*`), the flow's `static-invoice-builder-*`,
 and `an-unsigned-invoice-*` (signed more than once).
+
+With every builder-style setter returning its object (`5a0aea5`): `setters/*` - `RecipientOnionFields.withCustomTlvs`
+(also chained in the argument of a payment whose recipient then sees the TLVs), the two payer proof builders
+(over an invoice paid by hand) and the splice funding builders (`FundingBuilder`, and `SyncFundingBuilder` with
+a wallet in Kotlin, as far as they go without negotiating a splice): as statements, chained, through what a
+setter returned, after a failing setter, and for what thousands of calls leave behind in native memory.
 
 `weak/*`: see "Avoiding cycles with weak references".
 
@@ -527,7 +535,13 @@ through one file. With the API of `fe04d5d` that indirection is gone; the tests 
   default function (`routerFindRouteWithIdDefault`, `persistGetAndClearCompletedUpdatesDefault`,
   `listenBlockConnectedDefault`, `dnsResolverMessageHandler...Default`), or delegation to a native
   implementation (`OneHopRouter`, `MonitorKeepingPersister`).
-* Builder-style methods update in place and return nothing in Kotlin (`onion.withCustomTlvs(tlvs)`).
+* Builder-style methods update the object and return it, everywhere: `onion.withCustomTlvs(tlvs)`,
+  the `include...`/`withProofNote` setters of the payer proof builders, `addOutput`/`addInput`/
+  `addValue`/... of the splice funding builders, like the BOLT 12 builders' setters. They work as
+  statements and chained (`RecipientOnionFields.secretOnly(secret, amount).withCustomTlvs(tlvs)`
+  as an argument); what they return is another Kotlin object for the same object, so a change
+  through either shows through both; a fallible one which fails throws and leaves the object as
+  it was, with what came before it in a chain applied (`setters/*`).
 * Scorers reach routers and the BackgroundProcessor as an `AnyScore` handle
   (`TestNode`'s `Parts.scorerHandle`: `scorer.asScore()`, or `AnyScore(KotlinScore(..))`);
   `BackgroundProcessor.start` takes the node's `LiquidityManagerSync` when it has one
