@@ -750,6 +750,8 @@ fn concrete_type_args(path: &syn::Path, resolver: &ImportResolver, type_substs: 
 	for arg in args.args.iter() {
 		let mut arg_ty = match arg {
 			syn::GenericArgument::Type(ty) => ty,
+			// (An instantiation is one whatever lifetimes it is used at)
+			syn::GenericArgument::Lifetime(_) => continue,
 			_ => return None,
 		};
 		if let syn::Type::Path(arg_p) = arg_ty {
@@ -993,6 +995,10 @@ pub struct ViewInfo {
 	pub type_substs: Vec<Option<ParamSubst>>,
 	/// For a lock-holding view (see ViewKind::Lock), how each call re-acquires the guard
 	pub lock: LockProducer,
+	/// For a view of a struct which stands for one instantiation of a generic struct (see
+	/// FullLibraryAST::monomorphs), the generic struct's path and the instantiation's type
+	/// arguments, which the guard's native type is spelled with
+	pub native: Option<(String, Vec<String>)>,
 }
 
 impl ViewInfo {
@@ -1000,6 +1006,9 @@ impl ViewInfo {
 	/// given lifetime
 	fn guard_ty(&self, path: &str, lifetime: &str) -> String {
 		let lifetimes = vec![lifetime; self.lifetimes.max(1)].join(", ");
+		if let Some((struct_path, args)) = &self.native {
+			return format!("{}<{}, {}>", struct_path, lifetimes, args.join(", "));
+		}
 		if self.by_ref {
 			format!("&{} {}<{}>", lifetime, path, self.type_args.join(", "))
 		} else if self.type_args.is_empty() {
@@ -1202,10 +1211,16 @@ const SER_LENGTH_READABLE: &str = "lightning::util::ser::LengthReadable";
 const SER_MAYBE_READABLE: &str = "lightning::util::ser::MaybeReadable";
 const SER_READABLE_ARGS: &str = "lightning::util::ser::ReadableArgs";
 
+/// The type parameter of the process-global secp256k1 context, which is what is passed for
+/// context arguments (see is_secp_ctx_path): a context argument typed with any other concrete
+/// context type cannot be filled, and a function generic over the context it is passed and
+/// returns in a type gives back that type at this one.
+pub(crate) const GLOBAL_SECP_CTX_TY: &str = "bitcoin::secp256k1::All";
+
 /// Returns true if the given (resolved) path is a secp256k1 context marker trait (Signing or
 /// Verification), ie bounds a context-type parameter. Context arguments are not exposed over
 /// the FFI at all (the global context is passed instead), see is_secp_ctx_path.
-fn is_secp_ctx_bound(resolved_path: &str) -> bool {
+pub(crate) fn is_secp_ctx_bound(resolved_path: &str) -> bool {
 	match resolved_path {
 		"bitcoin::secp256k1::Signing"|"secp256k1::Signing"|
 		"bitcoin::secp256k1::Verification"|"secp256k1::Verification" => true,
@@ -4672,8 +4687,16 @@ fn decide_lifetime_objects<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Cr
 			} else { false });
 			if consumes { uniffi.option_held.insert(path.clone()); }
 		}
-		let native_ty = format!("{}<{}>", path, vec!["'static"; *lifetimes].join(", "));
+		// (A struct standing for one instantiation of a generic struct is that instantiation)
+		let native_ty = match ast_storage.monomorphs.get(path) {
+			Some((struct_path, args)) => format!("{}<{}, {}>", struct_path, vec!["'static"; *lifetimes].join(", "), args.join(", ")),
+			None => format!("{}<{}>", path, vec!["'static"; *lifetimes].join(", ")),
+		};
 		set_value_inst_ty(path, native_ty.clone());
+		// (Its native type as spelled - `Self` in its own methods, say - is this object)
+		if let Some((struct_path, args)) = ast_storage.monomorphs.get(path) {
+			uniffi.instantiations.entry(struct_path.clone()).or_insert_with(Vec::new).push((args.clone(), path.clone()));
+		}
 		uniffi.objects.insert(path.clone(), (Some(native_ty), &s.ident));
 	}
 }
@@ -5037,6 +5060,7 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			kind, parent: parents.first().map(|parent| (*parent).clone()).unwrap_or_default(),
 			parents: parents.iter().map(|parent| (*parent).clone()).collect(), arg_owners,
 			lifetimes, clonable, consumed, mutable, by_ref, type_args, type_substs, lock: LockProducer::default(),
+			native: ast_storage.monomorphs.get(guard_path).cloned(),
 		});
 	}
 
@@ -6853,6 +6877,11 @@ fn map_arg_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 					let resolved = resolver.maybe_resolve_path(&p.path)?;
 					let resolved = uniffi.instantiation_obj(&p.path, &resolved, resolver).unwrap_or(resolved);
 					if is_secp_ctx_path(&resolved) {
+						// (The global context is passed, which is of one type: a context
+						// argument fixed to another concrete one cannot be filled)
+						if let Some(syn::Type::Path(ctx_p)) = first_type_arg(&p.path) {
+							if resolver.maybe_resolve_path(&ctx_p.path).map(|ctx| ctx != GLOBAL_SECP_CTX_TY).unwrap_or(false) { return None; }
+						}
 						return Some(ArgConv::SkipSecp(false));
 					}
 					if uniffi.views.contains_key(&resolved) {
@@ -9092,7 +9121,7 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "\t\t{}", stmt).unwrap(); }
 	}
 	// (A generic struct's function is that of the instantiation its view is exported at)
-	let native_ty = if info.type_args.is_empty() { native_path.to_owned() } else { info.guard_ty(native_path, "'_") };
+	let native_ty = if info.type_args.is_empty() && info.native.is_none() { native_path.to_owned() } else { info.guard_ty(native_path, "'_") };
 	if !owners.is_empty() {
 		// The native value borrows from objects it was passed: the view owns their values (each
 		// shared as it is now) as a tuple of `Arc`s, which it borrows from through references

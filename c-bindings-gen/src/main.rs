@@ -23,6 +23,7 @@ use std::process;
 mod types;
 mod blocks;
 mod uniffi_gen;
+mod uniffi_mono;
 use types::*;
 
 /// Checks whether the given impl block (whose self type is the generic parameter `self_ident`)
@@ -297,7 +298,11 @@ fn main() {
 	let mut lib_src = String::new();
 	std::io::stdin().lock().read_to_string(&mut lib_src).unwrap();
 	let lib_syntax = syn::parse_file(&lib_src).expect("Unable to parse file");
-	let libast = FullLibraryAST::load_lib(lib_syntax);
+	let mut libast = FullLibraryAST::load_lib(lib_syntax);
+	// ...have each concrete instantiation of a generic struct with lifetime parameters read as a
+	// struct of its own (uniffi has no generics)...
+	uniffi_mono::monomorphize(&mut libast);
+	let libast = libast;
 
 	// ...then walk the ASTs tracking the traits, aliases, trait impls and clonable types they
 	// contain...

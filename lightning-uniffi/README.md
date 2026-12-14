@@ -138,7 +138,7 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    have no state of their own to copy (a borrow-only view of a guard which none of its
    methods change is an immutable snapshot, a lock-holding one holds nothing but its parent).
    A view holding a `Clone` struct which its methods do change or consume - each of the
-   BOLT12 builders rust-lightning defines for bindings - has `clone()` like the objects above: the
+   BOLT12 builders - has `clone()` like the objects above: the
    copy holds a clone of the struct, which borrows from what the original borrows from and
    keeps a share of its own of that alive. Mirrored enums and Records are plain
    values in every foreign language already. A native method named `clone` would win, as for
@@ -357,60 +357,57 @@ optionally with the channel signers themselves implemented in the foreign langua
    `create_phantom_offer_builder(...)`, the `*_using_router` variants,
    `offer.request_invoice(...)`, `invoice_request.respond_with(...)` and
    `verified_request.respond_using_derived_keys(...)` - or constructed on their own
-   (`OfferWithExplicitMetadataBuilder(signing_pubkey)`,
-   `OfferWithDerivedMetadataBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`,
-   `RefundMaybeWithDerivedMetadataBuilder(metadata, signing_pubkey, amount_msats)`), so that
-   eg the recipient side of BOLT12 works without a `ChannelManager`. (Builder-returning
-   methods used to be collapsed into single calls taking the infallible setters as optional
-   arguments, eg `create_offer(amount_msats=...)`. Those are gone: there is one mechanism.)
-   rust-lightning has two families of builders, and each method returns what it returns
-   natively when built for bindings. The `ChannelManager`, `Offer::request_invoice` and the
-   `respond_with`/`respond_using_derived_keys` methods of `InvoiceRequest`,
-   `VerifiedInvoiceRequest` and `Refund` return the builders rust-lightning defines for
-   bindings (`OfferWithDerivedMetadataBuilder`, `RefundMaybeWithDerivedMetadataBuilder`,
-   `InvoiceRequestWithDerivedPayerSigningPubkeyBuilder`,
-   `InvoiceWithExplicitSigningPubkeyBuilder`, `InvoiceWithDerivedSigningPubkeyBuilder`),
-   whose setters take `&mut self`: they update the builder in place and return nothing.
-   `OffersMessageFlow` returns the builders of the Rust API (`OfferBuilder`,
-   `RefundBuilder`, `InvoiceRequestBuilder`, `StaticInvoiceBuilder`), whose setters consume
-   the builder and return it: they update the object in place and can be chained -
+   (`OfferBuilderExplicitMetadata(signing_pubkey)`,
+   `OfferBuilderDerivedMetadata.deriving_signing_pubkey(node_id, expanded_key, nonce)`,
+   `RefundBuilderSignOnly(metadata, signing_pubkey, amount_msats)`,
+   `RefundBuilderAll.deriving_signing_pubkey(node_id, expanded_key, nonce, amount_msats,
+   payment_id)`), so that eg the recipient side of BOLT12 works without a `ChannelManager`.
+   (Builder-returning methods used to be collapsed into single calls taking the infallible
+   setters as optional arguments, eg `create_offer(amount_msats=...)`. Those are gone: there
+   is one mechanism.)
+
+   The builders are rust-lightning's own, generic ones (it used to define a second set
+   without type parameters for bindings, which is gone), so the `ChannelManager` and
+   `OffersMessageFlow` return the very same types. uniffi having no generics, each
+   instantiation of a generic builder which is in use is a type of its own (see "one type
+   per instantiation" under the lifetime-bound structs below), named after the builder and -
+   where there are several - its type arguments:
+
+   | native type | exported as | made by |
+   |---|---|---|
+   | `OfferBuilder<'a, DerivedMetadata, secp256k1::All>` | `OfferBuilderDerivedMetadata` | `ChannelManager`/`OffersMessageFlow::create_offer_builder` and friends, `deriving_signing_pubkey` |
+   | `OfferBuilder<'a, ExplicitMetadata, secp256k1::SignOnly>` | `OfferBuilderExplicitMetadata` | its constructor (`OfferBuilder::new`) |
+   | `RefundBuilder<'a, secp256k1::All>` | `RefundBuilderAll` | `ChannelManager`/`OffersMessageFlow::create_refund_builder` and friends, `deriving_signing_pubkey` |
+   | `RefundBuilder<'a, secp256k1::SignOnly>` | `RefundBuilderSignOnly` | its constructor (`RefundBuilder::new`) |
+   | `InvoiceRequestBuilder<'a, 'b, secp256k1::All>` | `InvoiceRequestBuilder` | `Offer`/`OfferFromHrn::request_invoice`, `OffersMessageFlow::create_invoice_request_builder` |
+   | `InvoiceBuilder<'a, ExplicitSigningPubkey>` | `InvoiceBuilderExplicitSigningPubkey` | `respond_with`/`respond_with_no_std` of `InvoiceRequest`, `VerifiedInvoiceRequest` and `Refund` |
+   | `InvoiceBuilder<'a, DerivedSigningPubkey>` | `InvoiceBuilderDerivedSigningPubkey` | `respond_using_derived_keys`/`_no_std` of `VerifiedInvoiceRequest` and `Refund` |
+   | `StaticInvoiceBuilder<'a>` | `StaticInvoiceBuilder` | `OffersMessageFlow::create_static_invoice_builder`, `for_offer_using_derived_keys` |
 
    ```python
-   offer = flow.create_offer_builder(entropy_source, peers).amount_msats(1000).description("coffee").build()
-   request = flow.create_invoice_request_builder(offer, nonce, payment_id).quantity(2).build_and_sign()
+   offer = channel_manager.create_offer_builder().amount_msats(1000).description("coffee").build()
+   request = offer.request_invoice(expanded_key, nonce, payment_id).chain("testnet").quantity(2).build_and_sign()
    res = flow.create_async_receive_offer_builder(entropy_source, paths)   # (a Record: the builder and its nonce)
    static_invoice = flow.create_static_invoice_builder(router, res.a.build(), res.b, payment_secret,
        relative_expiry_secs, usable_channels, peers, None).build_and_sign()
    ```
 
-   Nothing in the generator tells the families apart: both are lifetime-bound structs, mapped
-   by the rules for those (see below). The generic `OfferBuilder<'a, M, T>` and
-   `RefundBuilder<'a, T>` are exported at the one instantiation the flow returns (derived
-   metadata, with a full signing context), with the stand-alone constructor of that
-   instantiation (`OfferBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`); what
-   is written for the explicit-metadata instantiation is what
-   `OfferWithExplicitMetadataBuilder` and `RefundMaybeWithDerivedMetadataBuilder` offer.
-
-   The finishers (`build`, `build_and_sign`) of every builder of either family consume the
-   builder natively, and are mapped by the one rule for methods taking `self`: **such a
-   method runs on a copy of an object whose type is `Clone`, which stays usable, while an
-   object which cannot be copied is consumed.** The builders rust-lightning defines for
-   bindings are all `Clone`, so a finisher builds from a copy and leaves the builder as it
-   was: it can be finished again (giving the same result), changed and finished again
-   (each result is derived - metadata, signing keys - from the builder's contents as they
-   are at that point, so both are valid), and a finisher which fails
-   (`Bolt12SemanticError.InvalidAmount`, `.UnsupportedChain`, ...) leaves it to be corrected
-   and finished. `builder.clone()` gives a second, independent builder with the same
-   contents, borrowing from the same object. The generic builders `OffersMessageFlow` returns
-   are not `Clone`, so a finisher consumes the builder: whether it succeeds or fails, any
-   later use raises an `InternalError` ("OfferBuilder was freed, or consumed by an earlier
-   call, and can no longer be used"), there is no `clone()`, and - their setters consuming the
-   builder natively as well - a fallible setter which fails has consumed it too
-   (`InvoiceRequestBuilder.chain` for a chain the offer does not support). That is the whole
-   difference between the two families: whether a setter returns the builder, and whether
-   the builder can be copied - which decides whether its finishers, and a failing fallible
-   setter, leave it usable. A builder which stays usable also keeps borrowing: call `free()`
-   on one you are done with, where a consumed builder has released what it borrowed.
+   Every builder behaves the same way. Natively its setters and finishers consume it, and
+   each builder is `Clone`, so they are mapped by the one rule for methods taking `self`:
+   **such a method runs on a copy of an object whose type is `Clone`, which stays usable,
+   while an object which cannot be copied is consumed.** A setter - a builder-style method,
+   which returns the builder - stores the updated copy back and returns the same object, so it
+   works as a statement or chained; a fallible one which fails
+   (`Bolt12SemanticError.UnsupportedChain` from `InvoiceRequestBuilder.chain`, ...) raises and
+   leaves the builder as it was. A finisher (`build`, `build_and_sign`) builds from a copy and
+   leaves the builder as it was: it can be finished again (giving the same result), changed
+   and finished again (each result is derived - metadata, signing keys - from the builder's
+   contents as they are at that point, so both are valid), and a finisher which fails
+   (`Bolt12SemanticError.InvalidAmount`, ...) leaves it to be corrected and finished.
+   `builder.clone()` gives a second, independent builder with the same contents, borrowing
+   from the same object. A builder keeps what it borrows from alive for as long as it exists:
+   call `free()` on one you are done with (the two builders which only their constructors
+   make, from nothing borrowed, are ordinary objects without it).
    By-value arguments of non-`Clone` value objects (eg
    `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
    wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`, as are the elements of a
@@ -607,8 +604,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    they have on any other object. `&mut self` methods run on the guard itself under the view's
    write lock: a fallible setter raises its error and leaves the builder as the native method
    left it. Methods consuming `self` run on a copy where the struct is `Clone` (like those of
-   other objects held by value), leaving the view as it was - the finishers of the builders
-   LDK defines for bindings, which thus build from the builder without using it up - and
+   other objects held by value), leaving the view as it was - the finishers of the BOLT12
+   builders, which thus build from the builder without using it up - and
    otherwise take the guard out of the view,
    which is then consumed: later calls panic, as on any consumed object, and what it borrowed
    from is released. Builder-style methods (`self -> Self`) update the view in place.
@@ -650,8 +647,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    named), in which case the view borrows from, and holds a share of, that object; or be one
    nothing but `'static` data can pin down: `'static` itself, a lifetime no argument
    mentions, or one mentioned only by arguments the generated code fills from `'static` data.
-   `Offer::request_invoice<'a, 'b>(&'a self, .., secp_ctx: &'b Secp256k1<All>, ..) ->
-   Result<InvoiceRequestWithDerivedPayerSigningPubkeyBuilder<'a, 'b>, _>` thus borrows from
+   `Offer::request_invoice<'a, 'b, T>(&'a self, .., secp_ctx: &'b Secp256k1<T>, ..) ->
+   Result<InvoiceRequestBuilder<'a, 'b, T>, _>` thus borrows from
    the `Offer` alone (a guard with several lifetime parameters is held with all of them set
    to the one lifetime of its borrow). A guard may also carry the lifetime of **an argument**,
    if that is a shared reference to a mapped object whose value a view can share (see below):
@@ -667,15 +664,14 @@ optionally with the channel signers themselves implemented in the foreign langua
    argument - a reference to something which is not a mapped object, or to an object held in
    a way a view cannot share - is not mapped, as nothing would keep that alive. As a
    view just needs *some* object kept alive, methods of several types of objects may return
-   the same guard - `InvoiceWithExplicitSigningPubkeyBuilder` comes from
+   the same guard - `InvoiceBuilderExplicitSigningPubkey` comes from
    `InvoiceRequest::respond_with` and from `VerifiedInvoiceRequest::respond_with`, each
    view holding the request it answers; the invoice request builder from an `Offer` or an
    `OfferFromHrn` - and the
    struct's own associated functions returning `Self` are constructors of the view where
    every lifetime is `'static` by the rules above
-   (`OfferWithDerivedMetadataBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`,
-   `RefundMaybeWithDerivedMetadataBuilder(metadata, signing_pubkey, amount_msats)`): a view
-   built that way borrows from, and keeps alive, nothing. A constructor may borrow from
+   (`OfferBuilderDerivedMetadata.deriving_signing_pubkey(node_id, expanded_key, nonce)`): a
+   view built that way borrows from, and keeps alive, nothing. A constructor may borrow from
    mapped objects it is passed like a method may, the view keeping just those alive:
    `StaticInvoiceBuilder.for_offer_using_derived_keys(offer, ..)`. (Lock-holding guards, guards with
    type parameters and references standing as guards, see below, are still produced by a
@@ -692,16 +688,16 @@ optionally with the channel signers themselves implemented in the foreign langua
    functions - gets each of the struct's lifetimes from `'static` data by the rules above, no
    value of the struct which the bindings can come by borrows from anything that could go
    away. Such a struct is mapped as an ordinary object holding the native struct by value
-   with its lifetimes set to `'static` (`RwLock<OfferWithExplicitMetadataBuilder<'static>>`),
+   with its lifetimes set to `'static` (`RwLock<OfferBuilder<'static, ExplicitMetadata, SignOnly>>`),
    and everything said of objects held by value goes for it: `&mut self` methods take the
    object's write lock, consuming methods run on a copy if the struct is `Clone` and leave
    the object consumed otherwise, it can be passed wherever the struct is taken, and there is
-   nothing to `free()`. `OfferWithExplicitMetadataBuilder`, which only its `new` constructs,
-   is one: `builder = ldk.OfferWithExplicitMetadataBuilder(signing_pubkey)`. As the object's
+   nothing to `free()`. `OfferBuilderExplicitMetadata`, which only its `new` constructs,
+   is one: `builder = ldk.OfferBuilderExplicitMetadata(signing_pubkey)`. As the object's
    type spells out the `'static`, the compiler checks every value put into one; the analysis
    only predicts that the generated code compiles, and is conservative about it. A single
    mapped method returning the struct with the lifetime of its `&self` makes it a view
-   instead (`OfferWithDerivedMetadataBuilder` has a `'static` constructor,
+   instead (`OfferBuilderDerivedMetadata` has a `'static` constructor,
    `deriving_signing_pubkey`, but `ChannelManager::create_offer_builder` returns one
    borrowing the manager's own signing context), as does the struct appearing as a field of
    another type or in a trait method's signature. The argument rule above applies to such
@@ -723,18 +719,41 @@ optionally with the channel signers themselves implemented in the foreign langua
    parameters substituted as the producer has them; arguments typed as a parameter which the
    producer instantiates with something other than one of its object's own substitutions
    (`KVStoreSyncWrapper<KS>`) do not map. An impl block written for concrete type arguments
-   applies to the view if those are the arguments the view is exported at -
-   `impl<'a, T: secp256k1::Signing> OfferBuilder<'a, DerivedMetadata, T>` to the
-   `OfferBuilder<'_, DerivedMetadata, secp256k1::All>` which `OffersMessageFlow` returns, so
-   the view has that block's `deriving_signing_pubkey` as a constructor next to the setters
-   of the block written for every instantiation. The functions of a block for another
-   instantiation (`OfferBuilder::new` and `metadata`, of `OfferBuilder<'a, ExplicitMetadata,
-   secp256k1::SignOnly>`) do not exist on the view's native type, and are listed in
-   `UNMAPPED.md` as such; a generic guard is never exported for its own constructors alone.
-   Producers returning different instantiations of one struct leave it unmapped (the native
-   BOLT12 `InvoiceBuilder`, which `OffersMessageFlow` returns for derived and for explicit
-   signing keys), and a method returning a struct mapped as a reference-view by value rather
-   than by reference is not a producer (nor mapped).
+   applies to the view if those are the arguments the view is exported at, and a method
+   returning a struct mapped as a reference-view by value rather than by reference is not a
+   producer (nor mapped).
+
+   **One type per instantiation.** A generic struct with lifetime parameters which exported
+   signatures only ever mention at *concrete* type arguments - `OfferBuilder<'a, M:
+   MetadataStrategy, T: secp256k1::Signing>`, returned as `OfferBuilder<'_, DerivedMetadata,
+   secp256k1::All>` and constructed by `impl<'a> OfferBuilder<'a, ExplicitMetadata,
+   secp256k1::SignOnly>` - is mapped as one type per instantiation in use, exactly as if the
+   crate had written a struct without type parameters for each: the generator rewrites the
+   crate's AST that way before deciding anything (`uniffi_mono.rs`), and everything said here
+   of lifetime-bound structs then applies to each of them - a view of whatever its producers
+   borrow from, or an ordinary object if nothing but `'static` data is ever borrowed. An
+   instantiation is in use if an exported function, method or field names it, or if an impl
+   block written for it has an associated function returning `Self`. Each has the methods of
+   every impl block which applies to it, the block's parameters substituted: `impl<'a, M, T>
+   OfferBuilder<'a, M, T>` (the setters and `build`) applies to both of the above, `impl<'a,
+   T: secp256k1::Signing> OfferBuilder<'a, DerivedMetadata, T>` (`deriving_signing_pubkey`)
+   to the first, `impl<'a> OfferBuilder<'a, ExplicitMetadata, secp256k1::SignOnly>` (`new`,
+   `metadata`) to the second. The types are named after the struct: by its name alone if a
+   single instantiation is in use (`InvoiceRequestBuilder`), and otherwise with the names of
+   the type arguments appended (`InvoiceBuilderExplicitSigningPubkey`,
+   `InvoiceBuilderDerivedSigningPubkey`), leaving out those for secp256k1 context parameters
+   where the remaining arguments tell the instantiations apart (`OfferBuilderDerivedMetadata`
+   and `OfferBuilderExplicitMetadata`, but `RefundBuilderAll` and `RefundBuilderSignOnly`).
+   secp256k1 contexts are never passed over the FFI - the process-global context, a
+   `Secp256k1<All>`, is passed for every context argument - which decides two things here: a
+   function generic over the context it is passed, which returns a struct at that parameter
+   (`Offer::request_invoice<T: Signing>(.., &Secp256k1<T>, ..) -> InvoiceRequestBuilder<'a,
+   'b, T>`), returns the `All` instantiation, and a function taking a context of another
+   concrete type cannot be called (`RefundBuilder<'a, SignOnly>` has the
+   `deriving_signing_pubkey` of the block written for every `T`, which would take a
+   `&Secp256k1<SignOnly>`: it is listed in `UNMAPPED.md`, and is what `RefundBuilderAll`'s is
+   for). A generic struct which is (also) mentioned at the type parameters of whatever
+   mentions it is not treated this way, but as described above.
 
    A guard is exported when it has methods to offer - of its own, or of a mapped object it
    derefs to - and something mappable produces it: a method of a mapped object whose value a
@@ -1368,14 +1387,11 @@ listed in `UNMAPPED.md` with the actual reason. In summary, as of LDK 0.3:
    the `async` `KVStore`): `LiquidityManagerSync` and the `LSPS{1,2}ServiceHandlerSync`
    wrappers it hands out are their mapped twins.
  * Of the BOLT12 builders: the three `create_invoice_builder_from_*` methods of
-   `OffersMessageFlow`, which are generic over a closure (closures have no mapping) - and
-   with them the native `InvoiceBuilder`, which only they return, at two instantiations
-   (invoices are built through the `InvoiceWithExplicitSigningPubkeyBuilder` and
-   `InvoiceWithDerivedSigningPubkeyBuilder` which `respond_with`/`respond_using_derived_keys`
-   of `InvoiceRequest`, `VerifiedInvoiceRequest` and `Refund` return) - and the functions of
-   the native `OfferBuilder` and `RefundBuilder` written for the instantiation with explicit
-   metadata (`OfferBuilder::new`/`metadata`, `RefundBuilder::new`), which
-   `OfferWithExplicitMetadataBuilder` and `RefundMaybeWithDerivedMetadataBuilder` stand for.
+   `OffersMessageFlow`, which are generic over a closure (closures have no mapping; invoices
+   are built through the `respond_with`/`respond_using_derived_keys` methods of
+   `InvoiceRequest`, `VerifiedInvoiceRequest` and `Refund`), and
+   `RefundBuilderSignOnly::deriving_signing_pubkey` (see "one type per instantiation" above;
+   `RefundBuilderAll.deriving_signing_pubkey` is that constructor).
  * Of `lightning-invoice`: the BOLT11 `InvoiceBuilder` (six type-state parameters, every
    setter returning another instantiation), `RawBolt11Invoice::sign` (generic over a signing
    closure), what is typed in bech32's `Fe32`/`Hrp` (`RawBolt11Invoice::to_raw`/`from_raw`,

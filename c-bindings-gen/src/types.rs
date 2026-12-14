@@ -506,6 +506,11 @@ pub struct FullLibraryAST {
 	/// items are now declared. Also maps the original paths of individual types hoisted into
 	/// a sibling module to their new paths, see `hoist_sibling_reexports`.
 	pub hoisted_mods: HashMap<String, String>,
+	/// The structs which stand for one concrete instantiation of a generic struct with lifetime
+	/// parameters each (see `uniffi_mono.rs`, which writes them into the AST): maps the path of
+	/// each to the generic struct's path and the (resolved) type arguments of the instantiation,
+	/// which together are the struct's native type.
+	pub monomorphs: HashMap<String, (String, Vec<String>)>,
 }
 
 /// Collects the names a use tree imports from the private module `priv_mod` of the current
@@ -783,7 +788,7 @@ impl FullLibraryAST {
 
 	pub fn load_lib(lib: syn::File) -> Self {
 		assert_eq!(export_status(&lib.attrs), ExportStatus::Export);
-		let mut res = Self { modules: HashMap::default(), dependencies: HashSet::new(), hoisted_mods: HashMap::new() };
+		let mut res = Self { modules: HashMap::default(), dependencies: HashSet::new(), hoisted_mods: HashMap::new(), monomorphs: HashMap::new() };
 		res.load_module("".to_owned(), lib.attrs, lib.items);
 		res
 	}
