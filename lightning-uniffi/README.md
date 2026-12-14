@@ -88,7 +88,7 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    function taking an object by value, unless it is documented to consume the object). The
    same holds for everything else which returns part of an object's state: the
    `{variant}_{field}` accessors of enums mapped as objects, the `as_{t}` accessors made from
-   `AsRef` impls, and native methods returning references (`&T`, `Option<&T>`, `&[T]`,
+   `AsRef` and `Deref` impls, and native methods returning references (`&T`, `Option<&T>`, `&[T]`,
    `Vec<&T>`, iterators over references, on objects and on views alike), all of which return
    owned copies. The generated docs say so on each such method, after the native docs and
    always in the same words, wherever the value handed out holds a mapped object - alone or
@@ -470,13 +470,30 @@ optionally with the channel signers themselves implemented in the foreign langua
      confined to one small helper in the generated `lib.rs` (`OwnedGuard`, which holds the
      only `unsafe` involved, along with the argument for its soundness); the views are
      `Send + Sync` because the native guards are, without any `unsafe impl`.
-   - *Lock-holding guards* - some field is a lock guard (`ReadOnlyNetworkGraph`) - must never
-     be kept alive by a foreign object: std lock guards are not `Send`, and a forgotten object
-     would hold an LDK lock indefinitely. Their view holds only the producing object, and
-     acquires the native guard inside each call, releasing it before returning: **every call
-     takes the lock afresh, so consecutive calls are not a consistent snapshot**. Only guards
-     returned plain by a single argument-less `&self` method map this way (that method being
-     what each call re-runs).
+   - *Lock-holding guards* - some field is a lock guard (`ReadOnlyNetworkGraph`,
+     `LockedChannelMonitor`) - must never be kept alive by a foreign object: std lock guards
+     are not `Send`, and a forgotten object would hold an LDK lock indefinitely. Their view
+     holds only the producing object and an owned copy of each argument its producing method
+     was called with, and acquires the native guard inside each call by running that method
+     again, releasing it before returning: **every call takes the lock afresh, so consecutive
+     calls are not a consistent snapshot** - and no number of outstanding views blocks
+     anything, while each call holds the lock for as long as it runs (whatever it calls back
+     into included). A guard maps this way when a single `&self` method returns it - plain,
+     in an `Option` and/or in a `Result`, but not in a tuple - and each of that method's
+     arguments is a value the view can keep and pass again: one taken by value or by shared
+     reference, of a type known to be `Clone` (integers, strings, bytes, custom types,
+     `Clone` objects and enums, and `Option`s, lists, maps and tuples of those; secp contexts
+     are supplied as everywhere). A producer returning an `Option` or a `Result` is run once
+     when it is called, so that its failing is that call's failure, raised or returned as
+     natively (`chain_monitor.get_monitor(unknown_channel_id)` raises `UnitError.Unit`); the
+     guard it returns otherwise is dropped right away. Should the producer later no longer
+     return the guard for those arguments - the `ChainMonitor` has archived the monitor of a
+     long-closed channel, say - **a call on the view panics** (an `InternalError` saying
+     "LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the
+     arguments this view was created with"), like a call on a freed view or a consumed object:
+     nothing is ever answered from an earlier state. The panic happens before any guard
+     exists, so it poisons nothing: the parent and its other views go on working, and so does
+     the view itself if the producer finds its guard again.
 
    Guards may have type parameters besides their lifetime, and a *reference* which a method
    hands out to a generic struct that is not mapped as an object in its own right is a guard
@@ -497,15 +514,31 @@ optionally with the channel signers themselves implemented in the foreign langua
 
    A guard is exported when the methods returning it all belong to one mapped object (which,
    for a borrow-only view, must be `Clone` or `Arc`-held), at least one of those methods maps,
-   and the guard has `&self` methods to offer - builders, whose methods all mutate or consume
+   and the guard has `&self` methods to offer, of its own or of a mapped object it derefs to
+   - builders, whose methods all mutate or consume
    them, are collapsed instead (see above). A producer must take `&self` and return a guard
    which borrows from nothing else. Guards and producers which do not qualify are listed in
    `UNMAPPED.md` with the reason. Views carry the guard's own `&self` methods, and what the
    guard has through `Deref` (see the methods reached through `Deref` below): the guard's
    own methods which mutate or consume it or return another guard are not on the view. Lifetime-bound
-   structs with a `Display` impl are returned as strings rather than views, and pure guards
-   which `Deref` to a mapped object and have no methods of their own
-   (`ChainMonitor::get_monitor`'s `LockedChannelMonitor`) return a clone of that object.
+   structs with a `Display` impl are returned as strings rather than views.
+
+   A *pure guard* - one without methods of its own, which only `Deref`s to a mapped object -
+   is a view like any other, of whichever kind its fields make it, lending out the object it
+   derefs to. **`ChainMonitor::get_monitor`** thus returns a `LockedChannelMonitor` (a
+   lock-holding view keeping the `ChainMonitor` and the channel id), not a deep copy of the
+   whole `ChannelMonitor` as it used to: `monitor = chain_monitor.get_monitor(channel_id)`,
+   then `monitor.get_latest_update_id()`, `monitor.get_claimable_balances()` and the rest of
+   `ChannelMonitor`'s `&self` API act on the live monitor inside the `ChainMonitor`, taking
+   its monitor lock for just that call, and keep doing so as the monitor is updated.
+   `monitor.write()` serializes it (what `channel_monitor_read` reads): a view serializes
+   the object its guard derefs to, as natively `guard.encode()` does through auto-deref.
+   Where a `ChannelMonitor` is needed as a value of its own - to keep a snapshot, or to pass
+   to something taking a `ChannelMonitor` - `monitor.as_channel_monitor()` (the `Deref`
+   accessor, see below) returns a copy as an independent `ChannelMonitor` object, which in
+   turn has `clone()`. Only where a pure guard cannot be a view (several methods return it,
+   or its one producer does not qualify) do the methods returning it still return a clone of
+   the object it derefs to, as all of them used to; none in LDK currently do.
  * Enums mapped as objects get per-variant constructors (`DecodeError.short_read()`,
    `MonitorEvent.completed(...)`); mirrored and unit enums get `{snake}_from_str`/`_to_str`
    free functions where native `FromStr`/`Display` impls exist (`socket_address_from_str`), plus
@@ -593,7 +626,12 @@ optionally with the channel signers themselves implemented in the foreign langua
      consuming the target and associated functions (constructors) are not, and neither is
      anything which is not a native method of the target but part of its mapping: field
      getters and setters, `write`/`read`, accessors and `as_{trait}` views. Those are one
-     call away, on the copy of the target which the `as_{t}` accessor returns.
+     call away, on the copy of the target which the `as_{t}` accessor returns. (The one
+     exception: a *view* has a `write` serializing the object its guard derefs to where that
+     is serializable and the view has no `write` otherwise - `locked_monitor.write()`,
+     `trusted_tx.write()` - as natively `guard.encode()` reaches the target's serialization
+     through auto-deref, and a guard has no identity of its own which that could be mistaken
+     for. An object which derefs to another does have one, and gets none.)
    - Inherited methods run on the object's own native value, in place and under the
      object's own lock, exactly as its own methods do: nothing is copied, and a `&mut self`
      method reached through `DerefMut` changes the object itself.
@@ -632,7 +670,8 @@ optionally with the channel signers themselves implemented in the foreign langua
 
    Currently this exports 7 methods of `CommitmentTransaction` on each of
    `HolderCommitmentTransaction` and `TrustedCommitmentTransaction`, 6 of `ClosingTransaction`
-   on `TrustedClosingTransaction`, and 12 of `RawBolt11Invoice` on `SignedRawBolt11Invoice`
+   on `TrustedClosingTransaction`, 12 of `RawBolt11Invoice` on `SignedRawBolt11Invoice`,
+   and 29 of `ChannelMonitor` on `LockedChannelMonitor`
    (`PrivateRoute` derefs to a `RouteHint`, which has fields but no methods). Verified from
    Python: a channel signer written in Python verifies and signs the holder commitment
    transaction of a force-closed channel through `verify()`/`trust()`.

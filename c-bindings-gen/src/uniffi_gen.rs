@@ -331,9 +331,11 @@ pub struct UniffiTypes<'a> {
 	/// methods can take it out. Any use of the wrapper after a consuming method panics (an
 	/// InternalError on the foreign side), as the C bindings' moved objects do.
 	pub option_held: HashSet<String>,
-	/// Lifetime-bound guard structs (eg LockedChannelMonitor) which Deref to a mapped object,
-	/// mapped to the object's path. Methods returning such a guard return a clone of the
-	/// deref'd object (see FieldConv::DerefClone).
+	/// Lifetime-bound guard structs (eg LockedChannelMonitor) without methods of their own which
+	/// Deref to a mapped object, mapped to the object's path. Such a pure guard is exported as a
+	/// view object lending that object out wherever it can be (see decide_views); methods
+	/// returning one which cannot return a clone of the deref'd object instead (see
+	/// FieldConv::DerefClone).
 	pub guard_derefs: HashMap<String, String>,
 	/// Native `Result<T, E>` types appearing in mapped fields/arguments, mapped as synthesized
 	/// uniffi enums (`Ok { value }`/`Err { error }`) in the generated tuples module, keyed by
@@ -552,10 +554,41 @@ pub enum ViewKind {
 	/// borrows from (see the generated lib.rs' OwnedGuard), created by running the producing
 	/// method exactly once.
 	Borrow,
-	/// Some field is a lock guard (eg ReadOnlyNetworkGraph): the view object holds only the
-	/// producing object, and acquires the native guard anew within each call, so that no lock
-	/// is ever held between calls. Contains the name of the (argument-less) producing method.
+	/// Some field is a lock guard (eg ReadOnlyNetworkGraph, LockedChannelMonitor): the view
+	/// object holds only the producing object (and the arguments its producing method was
+	/// called with, see ViewInfo::lock), and acquires the native guard anew within each call
+	/// by running that method again, so that no lock is ever held between calls. Contains the
+	/// name of the producing method.
 	Lock(String),
+}
+
+/// How a lock-holding view (see ViewKind::Lock) re-acquires its native guard within each call:
+/// by running the method which produced it again, with the arguments it was first given
+/// (which the view object keeps, as owned native values), and taking the guard out of what the
+/// method returns. Decided by lock_producer.
+#[derive(Clone, Default)]
+pub struct LockProducer {
+	/// The producing method's arguments which the view keeps, in order: the native type each is
+	/// stored as, and whether the method takes it by reference (rather than by value, for which
+	/// the stored value is cloned on each call).
+	args: Vec<(String, bool)>,
+	/// The expressions passed for each of the method's arguments, in order, with `{obj}` standing
+	/// for the view object
+	call_args: Vec<String>,
+	/// What takes the guard out of the method's return value: empty for a method returning the
+	/// plain guard, and one step per `Option` (false) or `Result` (true) around it otherwise.
+	/// If a step finds no guard - the method, which returned one when the view was created, no
+	/// longer does - the call on the view panics.
+	unwraps: Vec<bool>,
+}
+
+impl LockProducer {
+	/// Whether re-running the producing method can fail to yield the guard
+	fn fallible(&self) -> bool { !self.unwraps.is_empty() }
+	/// The type of the view object's field holding the kept arguments
+	fn args_ty(&self) -> String {
+		format!("({})", self.args.iter().map(|(ty, _)| format!("{},", ty)).collect::<Vec<_>>().join(" "))
+	}
 }
 
 /// A lifetime-bound guard struct exported as a view object (see UniffiTypes::views)
@@ -582,6 +615,8 @@ pub struct ViewInfo {
 	/// from them (eg `KVStoreSyncWrapper<KS>`) are None: they are part of the native type, but
 	/// arguments of such a type are not mappable.
 	pub type_substs: Vec<Option<ParamSubst>>,
+	/// For a lock-holding view (see ViewKind::Lock), how each call re-acquires the guard
+	pub lock: LockProducer,
 }
 
 impl ViewInfo {
@@ -2841,8 +2876,9 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	}
 
 	// Lifetime-bound guard structs which Deref to a mapped object (eg ChainMonitor::get_monitor's
-	// LockedChannelMonitor): methods returning them return a clone of the deref'd object. Runs
-	// last, once generic objects (like ChannelMonitor) have been decided.
+	// LockedChannelMonitor): these have that object's methods to offer as view objects (see
+	// decide_views), and where one cannot be a view, methods returning it return a clone of the
+	// deref'd object. Runs last, once generic objects (like ChannelMonitor) have been decided.
 	let mut guard_derefs = HashMap::new();
 	for (module, astmod) in ast_storage.modules.iter() {
 		let orig_crate = module.splitn(2, "::").next().unwrap();
@@ -3460,7 +3496,9 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 						m.sig.inputs.iter().any(|inp| receiver_of(inp) == Some((true, false)))
 				} else { false })
 			} else { false });
-			if !has_ref_method {
+			// ... unless it derefs to a mapped object (see UniffiTypes::guard_derefs), whose `&self`
+			// methods the guard then lends out
+			if !has_ref_method && !uniffi.guard_derefs.contains_key(&path) {
 				// (A generic struct is only a guard at all if some method hands out a
 				// reference to it, which is found out below)
 				if by_ref {
@@ -3532,25 +3570,12 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			continue;
 		}
 		let kind = if *holds_lock {
-			// A lock-holding guard is re-acquired within each call, which only a method taking
-			// nothing but `&self` and returning the plain guard allows
-			let bare_argless = |module: &String, m: &syn::ImplItemMethod| {
-				let orig_crate = module.splitn(2, "::").next().unwrap();
-				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(module).unwrap().items);
-				let returns_guard = match &m.sig.output {
-					syn::ReturnType::Type(_, ty) => match &**ty {
-						syn::Type::Path(p) if p.qself.is_none() =>
-							resolver.maybe_resolve_path(&p.path).as_ref() == Some(guard_path),
-						_ => false,
-					},
-					syn::ReturnType::Default => false,
-				};
-				returns_guard && m.sig.inputs.len() == 1 && receiver_of(&m.sig.inputs[0]) == Some((true, false)) &&
-					m.sig.generics.params.iter().all(|param| matches!(param, syn::GenericParam::Lifetime(_)))
-			};
-			if guard_producers.len() != 1 || !bare_argless(guard_producers[0].1, guard_producers[0].2) {
+			// A lock-holding guard is re-acquired within each call by running the method which
+			// produced it again, so there must be exactly one such method (what it may take and
+			// return is checked with the rest of it, see lock_producer)
+			if guard_producers.len() != 1 {
 				let names: Vec<String> = guard_producers.iter().map(|(_, _, m, _)| format!("{}::{}", parent_ident, m.sig.ident)).collect();
-				skip_view(guard_path, format!("it holds a lock, which is only re-acquired per call when a single argument-less `&self` method returns the plain guard (`{}` return it)", names.join("`, `")));
+				skip_view(guard_path, format!("it holds a lock, which is only re-acquired per call when a single method returns the guard (`{}` return it)", names.join("`, `")));
 				continue;
 			}
 			ViewKind::Lock(format!("{}", guard_producers[0].2.sig.ident))
@@ -3641,7 +3666,7 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			continue;
 		}
 		let (type_args, type_substs) = type_args.unwrap_or_default();
-		uniffi.views.insert(guard_path.clone(), ViewInfo { kind, parent: parent.clone(), by_ref, type_args, type_substs });
+		uniffi.views.insert(guard_path.clone(), ViewInfo { kind, parent: parent.clone(), by_ref, type_args, type_substs, lock: LockProducer::default() });
 	}
 
 	// A view which no mapped method produces would be dead weight: drop such views until none
@@ -3676,6 +3701,59 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			skip_view(&guard_path, format!("none of the methods returning it can be mapped: {}", reasons.join("; ")));
 		}
 	}
+
+	// How each lock-holding view re-acquires its guard (see LockProducer), from its one producer
+	let mut lock_producers = Vec::new();
+	for (guard_path, info) in uniffi.views.iter() {
+		if !matches!(info.kind, ViewKind::Lock(_)) { continue; }
+		let (parent, module, m, param_substs) = &producers.get(guard_path).expect("views have producers")[0];
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
+		let self_native_ty = match uniffi.objects.get(*parent) {
+			Some((Some(instantiation), _)) => instantiation.clone(),
+			_ => (*parent).clone(),
+		};
+		let producer = analyze_view_producer(m, parent, &self_native_ty, param_substs, &resolver, crate_types, uniffi)
+			.expect("views without a mappable producer were dropped");
+		let lock = lock_producer(&producer.args, &producer.shape, crate_types).expect("lock-holding views' producers were checked");
+		lock_producers.push((guard_path.clone(), lock));
+	}
+	for (guard_path, lock) in lock_producers {
+		uniffi.views.get_mut(&guard_path).expect("just iterated").lock = lock;
+	}
+}
+
+/// Decides how a lock-holding view re-acquires its guard (see LockProducer) given the mapped
+/// arguments and return shape of the method producing it, or why it cannot: the view must be
+/// able to keep each argument and to pass it again on every call, and must find the guard in
+/// what the method returns.
+fn lock_producer(args: &[(String, ArgConv)], shape: &ViewShape, crate_types: &CrateTypes) -> Result<LockProducer, String> {
+	let mut lock = LockProducer::default();
+	for (arg_name, conv) in args.iter() {
+		let idx = lock.args.len();
+		match conv {
+			ArgConv::SkipSecp(_) => lock.call_args.push(conv.conv_expr(arg_name)),
+			ArgConv::Owned(field_conv) if field_conv.native_is_clone(crate_types) => {
+				lock.args.push((field_conv.native_ty(), false));
+				lock.call_args.push(format!("Clone::clone(&{{obj}}.lock_args.{})", idx));
+			},
+			ArgConv::Ref(field_conv) if field_conv.native_is_clone(crate_types) => {
+				lock.args.push((field_conv.native_ty(), true));
+				lock.call_args.push(format!("&{{obj}}.lock_args.{}", idx));
+			},
+			_ => return Err(format!("argument `{}` is not a (`Clone`) value which the view could keep and pass again each time it re-acquires the lock", arg_name)),
+		}
+	}
+	let mut shape = shape;
+	loop {
+		match shape {
+			ViewShape::Leaf(_) => break,
+			ViewShape::Opt(inner) => { lock.unwraps.push(false); shape = &**inner; },
+			ViewShape::Res(inner, _) => { lock.unwraps.push(true); shape = &**inner; },
+			ViewShape::Tuple(_, _, _, _) => return Err("it is returned in a tuple, out of which the view could not re-acquire it".to_owned()),
+		}
+	}
+	Ok(lock)
 }
 
 /// Where the view sits in the return type of a method producing it (see analyze_view_producer):
@@ -3970,11 +4048,10 @@ fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native
 	if !have_receiver {
 		return skip(format!("returns a `{}` without taking `&self` for it to borrow from", view_ident));
 	}
-	if let ViewKind::Lock(producer) = &info.kind {
-		// (decide_views only maps lock-holding guards with a single such producer)
-		let bare = matches!(shape, ViewShape::Leaf(_));
-		if !bare || !args.is_empty() || m.sig.ident != producer {
-			return skip(format!("returns the lock-holding `{}` other than as the plain result of the argument-less method re-acquiring it", view_ident));
+	if let ViewKind::Lock(_) = &info.kind {
+		// (decide_views only maps lock-holding guards with a single producer)
+		if let Err(reason) = lock_producer(&args, &shape, crate_types) {
+			return skip(format!("returns the lock-holding `{}`, which is re-acquired within each call on its view by running the method again: {}", view_ident, reason));
 		}
 	}
 	Some(ViewProducer { name: format!("{}", m.sig.ident), args, shape })
@@ -4040,9 +4117,9 @@ enum FieldConv {
 	/// TransactionData's `(usize, &Transaction)`), converted like the referent. Values are
 	/// only built for such tuples via call-scoped temporaries (see ArgConv::RefSliceRef).
 	ByRef(Box<FieldConv>),
-	/// A lifetime-bound guard which Derefs to a mapped object (see UniffiTypes::guard_derefs),
-	/// mapped by cloning the deref'd object out. The string is the guard's path. Only appears in
-	/// return positions.
+	/// A lifetime-bound guard which Derefs to a mapped object (see UniffiTypes::guard_derefs)
+	/// and is not exported as a view object, mapped by cloning the deref'd object out. The
+	/// string is the guard's path. Only appears in return positions.
 	DerefClone(String, Box<FieldConv>),
 	/// A native Result<T, E> with mappable T and E, mapped as a synthesized uniffi enum (see
 	/// UniffiTypes::results) with `Ok { value }` and `Err { error }` variants. The string is the
@@ -4203,6 +4280,22 @@ impl FieldConv {
 			FieldConv::Map(k, v) => k.holds_borrowed_object() || v.holds_borrowed_object(),
 			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.holds_borrowed_object()),
 			FieldConv::Result(ok, err, _) => ok.holds_borrowed_object() || err.holds_borrowed_object(),
+			_ => false,
+		}
+	}
+	/// Whether the native type is known to be `Clone` (and converting to it leaves the mapped
+	/// value it was converted from intact), so that a native value can be kept and passed by
+	/// value any number of times (see LockProducer). Conservative: false where that is not
+	/// known from the conversion alone.
+	fn native_is_clone(&self, crate_types: &CrateTypes) -> bool {
+		match self {
+			FieldConv::Prim(_)|FieldConv::UsizeAsU64|FieldConv::Str|FieldConv::ByteArr(_)|FieldConv::Bytes|
+			FieldConv::CloneNative(_)|FieldConv::PrimArr(_, _)|FieldConv::OptUnit|FieldConv::StaticStr => true,
+			FieldConv::Obj(path, _)|FieldConv::SharedObj(path, _, None)|FieldConv::UnitEnum(path)|FieldConv::MirrorEnum(path, false) =>
+				crate_types.is_clonable(&format!("crate::{}", path)),
+			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.native_is_clone(crate_types),
+			FieldConv::Map(k, v) => k.native_is_clone(crate_types) && v.native_is_clone(crate_types),
+			FieldConv::Tuple(elems, _) => elems.iter().all(|e| e.native_is_clone(crate_types)),
 			_ => false,
 		}
 	}
@@ -4513,7 +4606,8 @@ fn map_resolved_simple(resolved: &str, crate_types: &CrateTypes, uniffi: &Uniffi
 		}
 	} else if uniffi.lifetime_structs.contains(&resolved) && uniffi.std_impls.get(&resolved).map(|t| t.contains("Display")).unwrap_or(false) {
 		Some(FieldConv::DisplayStr(resolved))
-	} else if let Some(target) = uniffi.guard_derefs.get(&resolved) {
+	} else if let Some(target) = uniffi.guard_derefs.get(&resolved).filter(|_| !uniffi.views.contains_key(&resolved)) {
+		// (A guard exported as a view object is returned as that, see write_view_producer)
 		// The guard's deref target is cloned out, so it must be clonable
 		if !crate_types.is_clonable(&format!("crate::{}", target)) { return None; }
 		let (shared_instantiation, _) = uniffi.objects.get(target)?;
@@ -7076,9 +7170,9 @@ enum ViewRecv {
 	Borrow,
 	/// The view holds only its parent, whose producing method re-acquires the guard per call.
 	/// Contains the parent's native type, whether the parent is a shared (Arc-held) object
-	/// rather than a value object, whether a value parent is held copy-on-write, and the
-	/// producing method.
-	Lock(String, bool, bool, String),
+	/// rather than a value object, whether a value parent is held copy-on-write, the
+	/// producing method, and how it is run again (with the arguments the view keeps).
+	Lock(String, bool, bool, String, LockProducer),
 }
 
 /// How the native guard behind the view at the given path is reached
@@ -7092,7 +7186,7 @@ fn view_recv(view_path: &str, uniffi: &UniffiTypes) -> ViewRecv {
 				Some((Some(instantiation), _)) => (instantiation.clone(), value_inst_ty(&info.parent).is_none()),
 				_ => (info.parent.clone(), false),
 			};
-			ViewRecv::Lock(parent_ty, shared, uniffi.cow_objects.contains(&info.parent), producer.clone())
+			ViewRecv::Lock(parent_ty, shared, uniffi.cow_objects.contains(&info.parent), producer.clone(), info.lock.clone())
 		},
 	}
 }
@@ -7107,20 +7201,35 @@ impl ViewRecv {
 				format!("let {}_lock = {}.inner.read().unwrap();", var, obj),
 				format!("let {} = {}_lock.as_ref().expect(\"{} was freed and can no longer be used\").get();", var, var, path_ident(view_path)),
 			],
-			ViewRecv::Lock(parent_ty, true, _, producer) => vec![
-				format!("let {} = <{}>::{}(&*{}.parent);", var, parent_ty, producer, obj),
+			ViewRecv::Lock(parent_ty, true, _, producer, lock) => vec![
+				format!("let {} = <{}>::{}(&*{}.parent{}){};", var, parent_ty, producer, obj,
+					Self::lock_call_args(lock, obj), Self::lock_unwrap(lock, view_path, parent_ty, producer)),
 			],
-			ViewRecv::Lock(parent_ty, false, cow, producer) => vec![
+			ViewRecv::Lock(parent_ty, false, cow, producer, lock) => vec![
 				format!("let {}_lock = {}.parent.inner.read().unwrap();", var, obj),
-				format!("let {} = <{}>::{}({}{}_lock);", var, parent_ty, producer, value_deref(*cow), var),
+				format!("let {} = <{}>::{}({}{}_lock{}){};", var, parent_ty, producer, value_deref(*cow), var,
+					Self::lock_call_args(lock, obj), Self::lock_unwrap(lock, view_path, parent_ty, producer)),
 			],
 		}
+	}
+	/// The arguments (after the receiver) with which the view object `obj` runs its producing
+	/// method again
+	fn lock_call_args(lock: &LockProducer, obj: &str) -> String {
+		lock.call_args.iter().map(|arg| format!(", {}", arg.replace("{obj}", obj))).collect()
+	}
+	/// What takes the guard out of the producing method's return value (see
+	/// LockProducer::unwraps), panicking - before any guard exists, so with no native lock held -
+	/// if the method no longer returns one
+	fn lock_unwrap(lock: &LockProducer, view_path: &str, parent_ty: &str, producer: &str) -> String {
+		let msg = format!("{} is gone: {}::{} no longer returns it for the arguments this view was created with",
+			path_ident(view_path), path_ident(parent_ty), producer);
+		lock.unwraps.iter().map(|is_result| format!("{}.expect(\"{}\")", if *is_result { ".ok()" } else { "" }, msg)).collect()
 	}
 	/// The expression referring to the native guard bound by bind_stmts
 	fn guard_ref(&self, var: &str) -> String {
 		match self {
 			ViewRecv::Borrow => var.to_owned(),
-			ViewRecv::Lock(_, _, _, _) => format!("&{}", var),
+			ViewRecv::Lock(_, _, _, _, _) => format!("&{}", var),
 		}
 	}
 }
@@ -7147,15 +7256,54 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 
 	writeln_docs_capped(out, &m.attrs, "\t", 1500);
 	match view_recv(&view_path, uniffi) {
-		ViewRecv::Lock(_, parent_shared, _, _) => {
+		ViewRecv::Lock(parent_ty, parent_shared, parent_cow, _, lock) => {
 			writeln!(out, "\t///").unwrap();
-			writeln!(out, "\t/// The returned {} holds no lock: each call on it takes the lock for just that call.", view_ident).unwrap();
-			if parent_shared {
-				writeln!(out, "\tpub fn {}(&self) -> {} {{", name, shape.uniffi_ty()).unwrap();
-				writeln!(out, "\t\tstd::sync::Arc::new(crate::{} {{ parent: std::sync::Arc::clone(&self.inner) }})", view_path).unwrap();
+			writeln!(out, "\t/// The returned {} holds no lock: each call on it takes the lock for just that call{}", view_ident,
+				if lock.args.is_empty() && !lock.fallible() { "." } else { "," }).unwrap();
+			if !lock.args.is_empty() || lock.fallible() {
+				writeln!(out, "\t/// by running this method again{}.", if lock.args.is_empty() { "" } else { " with the arguments given here (of which it keeps a copy)" }).unwrap();
+			}
+			if lock.fallible() {
+				writeln!(out, "\t/// Should this method by then no longer return a {}{}, that call panics.", view_ident,
+					if lock.args.is_empty() { "" } else { " for them" }).unwrap();
+			}
+			write!(out, "\tpub fn {}({}", name, if parent_shared { "&self" } else { "self: std::sync::Arc<Self>" }).unwrap();
+			for (arg_name, conv) in args.iter() {
+				if let ArgConv::SkipSecp(_) = conv { continue; }
+				write!(out, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
+			}
+			write!(out, ")").unwrap();
+			if let ViewShape::Res(_, err) = &shape {
+				writeln!(out, " -> Result<{}, {}> {{", shape.uniffi_ty(), err.uniffi_ty()).unwrap();
 			} else {
-				writeln!(out, "\tpub fn {}(self: std::sync::Arc<Self>) -> {} {{", name, shape.uniffi_ty()).unwrap();
-				writeln!(out, "\t\tstd::sync::Arc::new(crate::{} {{ parent: self }})", view_path).unwrap();
+				writeln!(out, " -> {} {{", shape.uniffi_ty()).unwrap();
+			}
+			// The arguments are kept as owned native values, for the view to pass each time it
+			// re-acquires the guard
+			let kept: Vec<String> = args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_)))
+				.map(|(arg_name, conv)| match conv {
+					ArgConv::Owned(field_conv)|ArgConv::Ref(field_conv) => format!("{},", field_conv.from_conv_expr(arg_name)),
+					_ => unreachable!("lock_producer only accepts arguments the view can keep"),
+				}).collect();
+			writeln!(out, "\t\tlet lock_args: {} = ({});", lock.args_ty(), kept.join(" ")).unwrap();
+			let parent_expr = if parent_shared { "std::sync::Arc::clone(&self.inner)" } else { "self" };
+			if !lock.fallible() {
+				// (Nothing is acquired here at all)
+				writeln!(out, "\t\tstd::sync::Arc::new(crate::{} {{ parent: {}, lock_args }})", view_path, parent_expr).unwrap();
+			} else {
+				// The method is run once here, so that its failing is this call's failure (raised
+				// or returned as natively). The guard it returns otherwise is dropped at once.
+				writeln!(out, "\t\tlet view_res = {{").unwrap();
+				let recv_expr = if parent_shared { "&*self.inner".to_owned() } else {
+					writeln!(out, "\t\t\tlet view_lock = self.inner.read().unwrap();").unwrap();
+					format!("{}view_lock", value_deref(parent_cow))
+				};
+				let call_args: String = lock.call_args.iter().map(|arg| format!(", {}", arg.replace("{obj}.", ""))).collect();
+				writeln!(out, "\t\t\tlet mut ret = <{}>::{}({}{});", parent_ty, m.sig.ident, recv_expr, call_args).unwrap();
+				writeln!(out, "\t\t\t{}.map(|(view_guard, view_extra)| {{ drop(view_guard); view_extra }})", shape.split_expr("ret")).unwrap();
+				writeln!(out, "\t\t}};").unwrap();
+				writeln!(out, "\t\tlet view_res = view_res.map(|view_extra| (std::sync::Arc::new(crate::{} {{ parent: {}, lock_args }}), view_extra));", view_path, parent_expr).unwrap();
+				writeln!(out, "\t\t{}", shape.join_expr("view_res")).unwrap();
 			}
 			writeln!(out, "\t}}").unwrap();
 			return Some(name);
@@ -7219,6 +7367,12 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &s.attrs, "", 4000);
 	writeln!(w, "///").unwrap();
+	if let Some(target) = uniffi.guard_derefs.get(&native_path) {
+		writeln!(w, "/// Like the native guard, which dereferences to it, this object lends out the {} it", path_ident(target)).unwrap();
+		writeln!(w, "/// stands for: the methods which that type has natively for a `&self` are methods of this").unwrap();
+		writeln!(w, "/// object, too.").unwrap();
+		writeln!(w, "///").unwrap();
+	}
 	match &info.kind {
 		ViewKind::Borrow => {
 			writeln!(w, "/// This is a view of the {} whose method returned it, as that object was at the time:", parent_ident).unwrap();
@@ -7242,6 +7396,13 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 			writeln!(w, "/// This object holds no lock: every call on it takes the lock (via the native").unwrap();
 			writeln!(w, "/// `{}::{}`) for the duration of that call alone. Consecutive calls are thus not", parent_ident, producer).unwrap();
 			writeln!(w, "/// a consistent snapshot - the {} may change between them.", parent_ident).unwrap();
+			if info.lock.fallible() {
+				writeln!(w, "///").unwrap();
+				let (with_args, for_args) = if info.lock.args.is_empty() { ("", "") } else { (" with the arguments this object was created with", " for them") };
+				writeln!(w, "/// Each call runs `{}::{}` again{}. If", parent_ident, producer, with_args).unwrap();
+				writeln!(w, "/// that no longer returns a {}{} (as it did when this object was created), the", s.ident, for_args).unwrap();
+				writeln!(w, "/// call panics: nothing is ever answered from an earlier state.").unwrap();
+			}
 			writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 			writeln!(w, "pub struct {} {{", s.ident).unwrap();
 			writeln!(w, "\t/// The object whose `{}` guard each call acquires", producer).unwrap();
@@ -7250,6 +7411,8 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 			} else {
 				writeln!(w, "\tpub(crate) parent: std::sync::Arc<crate::{}>,", info.parent).unwrap();
 			}
+			writeln!(w, "\t/// The arguments `{}` is called with to do so", producer).unwrap();
+			writeln!(w, "\tpub(crate) lock_args: {},", info.lock.args_ty()).unwrap();
 			writeln!(w, "}}").unwrap();
 		},
 	}
@@ -7283,12 +7446,41 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 	// What the guard derefs to, as a copy, and the methods it has through that
 	write_as_ref_accessors(&mut methods, &s.ident, &native_path, &self_native_ty, false, None, false, Some(&recv), module, resolver, crate_types, uniffi);
 	write_deref_methods(&mut methods, &format!("{}", s.ident), &native_path, &self_native_ty, false, None, false, Some(&recv), module, libast, crate_types, uniffi);
+	write_deref_serialization(&mut methods, &s.ident, &native_path, &self_native_ty, &recv, resolver, crate_types, uniffi);
 	if !methods.is_empty() {
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} {{", s.ident).unwrap();
 		w.write_all(&methods).unwrap();
 		writeln!(w, "}}").unwrap();
 	}
+}
+
+/// Writes out (into the method block buffer of the view object of the guard at view_path, which
+/// already holds its other methods) a `write` method serializing the mapped object the guard
+/// derefs to (see DerefImpl), where that object's native type is serializable and the view has
+/// no `write` of its own: natively `guard.write(..)`/`guard.encode()` reach the target's
+/// serialization through auto-deref like any of its methods (see write_deref_methods, which
+/// passes on the target's inherent methods only), and serializing what a guard gives access to
+/// is often the very reason to fetch one (a ChainMonitor's ChannelMonitor). Only views get
+/// this: an object which derefs to another has an identity - and possibly a serialization - of
+/// its own, which that of its target must not be mistaken for.
+fn write_deref_serialization(methods: &mut Vec<u8>, ident: &syn::Ident, view_path: &str, self_native_ty: &str, recv: &ViewRecv, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let (target_path, _) = match deref_impl_of(view_path) {
+		Some(Ok(d)) => match deref_target_object(&d, view_path, self_native_ty, resolver, crate_types, uniffi) {
+			Ok(target) => target,
+			Err(_) => return,
+		},
+		_ => return,
+	};
+	let impls_writeable = crate_types.trait_impls.get(&target_path).map(|traits| traits.iter().any(|t| t == SER_WRITEABLE)).unwrap_or(false);
+	if !impls_writeable || methods_has_fn(methods, "write") { return; }
+	let target_ident = path_ident(&target_path);
+	writeln!(methods, "\t/// Serialize the {} this {} dereferences to into a byte array, exactly as", target_ident, ident).unwrap();
+	writeln!(methods, "\t/// {}::write does", target_ident).unwrap();
+	writeln!(methods, "\tpub fn write(&self) -> Vec<u8> {{").unwrap();
+	let guard_ref = write_self_ref(methods, "\t\t", &format!("{}", ident), view_path, false, None, false, Some(recv), uniffi);
+	writeln!(methods, "\t\tlightning::util::ser::Writeable::encode(<{} as core::ops::Deref>::deref({}))", self_native_ty, guard_ref).unwrap();
+	writeln!(methods, "\t}}").unwrap();
 }
 
 /// Attempts to map a method returning a lifetime-bound builder (eg

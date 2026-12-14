@@ -339,7 +339,7 @@ class TestNode(
     }
 
     fun monitors(): List<ChannelMonitor> =
-        if (chainMonitor != null) chainMonitor.listMonitors().map { chainMonitor.getMonitor(it) } else manualWatch!!.all()
+        if (chainMonitor != null) chainMonitor.listMonitors().map { chainMonitor.getMonitor(it).asChannelMonitor() } else manualWatch!!.all()
 
     /** Serializes the node the way a persisting application would have it on disk. */
     fun snapshot(viaObjects: Boolean = false): Restore {

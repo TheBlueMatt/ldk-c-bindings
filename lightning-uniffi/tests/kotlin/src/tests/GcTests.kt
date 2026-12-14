@@ -384,13 +384,15 @@ fun registerGcTests() = Registry.group("gc") {
         checkEq(monitors.first().getFundingTxo().getTxid(), s.fundingTx.txid(), "funding txid of the first kept monitor")
         val live = a.chainMonitor!!.getMonitor(s.channelId)
         checkEq(live.getLatestUpdateId(), ids.last(), "the ChainMonitor's monitor vs the last one persisted")
-        // Likewise `getMonitor` hands out a snapshot:
-        val before = a.chainMonitor.getMonitor(s.channelId)
+        // `getMonitor`, in contrast, hands out a live view of the monitor inside the ChainMonitor
+        // (`live` above is one), of which `asChannelMonitor()` takes a snapshot:
+        val before = live.asChannelMonitor()
         val invoice2 = s.createInvoice("second", 1_000_000)
         a.cm.payForBolt11Invoice(invoice2, ByteArray(32) { 5 }, null, OptionalBolt11PaymentParams.default())
         s.net.settle()
-        check(a.chainMonitor.getMonitor(s.channelId).getLatestUpdateId() > before.getLatestUpdateId()) { "no monitor update for a new payment" }
-        checkEq(before.getLatestUpdateId(), ids.last(), "a monitor obtained earlier does not follow later updates")
+        check(live.getLatestUpdateId() > before.getLatestUpdateId()) { "the view obtained earlier did not follow a new payment's monitor update" }
+        checkEq(a.chainMonitor.getMonitor(s.channelId).getLatestUpdateId(), live.getLatestUpdateId(), "a view obtained now vs the one obtained earlier")
+        checkEq(before.getLatestUpdateId(), ids.last(), "a copy of the monitor made earlier does not follow later updates")
         // The custom message the handler received (a native handle on the Kotlin object `read` returned).
         checkEq(b.custom.received.peek().payload, byteArrayOf(1, 2, 3), "custom message")
         s.teardown()
