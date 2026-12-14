@@ -252,7 +252,7 @@ fun registerValueTests() = Registry.group("values") {
     fun buildOffer(nonce: Nonce, network: String, withPath: Boolean): Offer {
         val keys = recipientKeys()
         val nodeId = keys.asNodeSigner().getNodeId(Recipient.NODE)
-        val builder = OfferWithDerivedMetadataBuilder.derivingSigningPubkey(nodeId, keys.asNodeSigner().getExpandedKey(), nonce)
+        val builder = OfferBuilderDerivedMetadata.derivingSigningPubkey(nodeId, keys.asNodeSigner().getExpandedKey(), nonce)
         builder.chain(network)
         builder.amountMsats(5_000uL)
         builder.description("step by step")
@@ -261,7 +261,7 @@ fun registerValueTests() = Registry.group("values") {
         return builder.build()
     }
     // Each of these returns a builder whose source no Kotlin code references any more.
-    fun requestBuilderOfTemporaryOffer(nonce: Nonce, network: String, paymentId: ByteArray, withPath: Boolean = true): InvoiceRequestWithDerivedPayerSigningPubkeyBuilder {
+    fun requestBuilderOfTemporaryOffer(nonce: Nonce, network: String, paymentId: ByteArray, withPath: Boolean = true): InvoiceRequestBuilder {
         val keys = payerKeys()
         return buildOffer(nonce, network, withPath).requestInvoice(keys.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(keys.asEntropySource()), paymentId)
     }
@@ -269,7 +269,7 @@ fun registerValueTests() = Registry.group("values") {
         val keys = recipientKeys()
         return BlindedPaymentPath.oneHop(keys.asNodeSigner().getNodeId(Recipient.NODE), keys.asNodeSigner().getReceiveAuthKey(), dummyReceiveTlvs(), 40u, keys.asEntropySource())
     }
-    fun invoiceBuilderOfTemporaryRequest(requestBytes: ByteArray, nonce: Nonce, paymentHash: ByteArray): InvoiceWithDerivedSigningPubkeyBuilder {
+    fun invoiceBuilderOfTemporaryRequest(requestBytes: ByteArray, nonce: Nonce, paymentHash: ByteArray): InvoiceBuilderDerivedSigningPubkey {
         // The recipient recognises the request by the nonce from its path and its own keys.
         val verified = InvoiceRequest.tryFromBytes(requestBytes).verifyUsingRecipientData(nonce, recipientKeys().asNodeSigner().getExpandedKey())
             as? InvoiceRequestVerifiedFromOffer.DerivedKeys ?: throw CheckFailed("a request for an offer with a path did not verify with derived keys")
@@ -376,7 +376,7 @@ fun registerValueTests() = Registry.group("values") {
     // An offer with explicit metadata, signed by an explicit key: the stand-alone builder.
     Registry.test("bolt12-offer-from-the-stand-alone-builder") {
         val keys = recipientKeys()
-        val builder = OfferWithExplicitMetadataBuilder(keys.asNodeSigner().getNodeId(Recipient.NODE))
+        val builder = OfferBuilderExplicitMetadata(keys.asNodeSigner().getNodeId(Recipient.NODE))
         builder.metadata(byteArrayOf(1, 2, 3))
         builder.description("explicit")
         builder.supportedQuantity(Quantity.Bounded(3uL))

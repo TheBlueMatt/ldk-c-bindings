@@ -11,7 +11,7 @@ fun main(args: Array<String>) {
     registerNewApiTests()
     registerHandleTests()
     registerNativeThreadTests()
-    registerFinisherTests()
+    registerBuilderTests()
     registerWeakReferenceTests()
     val rc = runTests(args)
     System.out.flush()

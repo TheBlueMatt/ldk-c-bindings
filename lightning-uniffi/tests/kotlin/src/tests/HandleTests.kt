@@ -1,5 +1,5 @@
-// Trait handles (`AnyX`), builders which borrow, the live monitor view and `clone()`: who keeps
-// what alive, what is shared, and what a use after the fact looks like.
+// Trait handles (`AnyX`), the live monitor view and `clone()`: who keeps what alive, what is
+// shared, and what a use after the fact looks like. (Builders and what they borrow: BuilderTests.kt.)
 package ldktest
 
 import uniffi.ldk.*
@@ -78,27 +78,6 @@ private fun sampleCallbacksDuringPayments(cfg: NodeConfig): Pair<Map<String, Lon
     s.teardown()
     return Pair(callbacks.entries.associate { it.key to it.value.get() }.toSortedMap(), throughKotlinWrappers.toSet())
 }
-private fun flowOfRouter(impl: MessageRouter, logs: AtomicLong): OffersMessageFlow {
-    val signer = keys(31).asNodeSigner()
-    return OffersMessageFlow(BlockLocator.fromNetwork(NETWORK).getBlockHash(), BlockLocator.fromNetwork(NETWORK), signer.getNodeId(Recipient.NODE),
-        (System.currentTimeMillis() / 1000).toUInt(), signer.getExpandedKey(), signer.getReceiveAuthKey(), AnyMessageRouter(impl), AnyLogger(TestLogger("flow", logs)))
-}
-private class FlowBuilders(val offer: OfferBuilder, val refund: RefundBuilder, val router: WeakReference<NoPathsRouter>)
-private fun buildersOfTemporaryFlow(logs: AtomicLong): FlowBuilders {
-    val impl = NoPathsRouter()
-    val flow = flowOfRouter(impl, logs)
-    val entropy = keys(31).asEntropySource()
-    val offer = flow.createOfferBuilderUsingRouter(AnyMessageRouter(NoPathsRouter()), entropy, emptyList())
-    val refund = flow.createRefundBuilderUsingRouter(AnyMessageRouter(NoPathsRouter()), entropy, 7000uL,
-        Duration.ofSeconds(System.currentTimeMillis() / 1000 + 3600), ByteArray(32) { 20 }, emptyList())
-    // The flow cannot be copied, so while builders borrow from it it refuses to be changed.
-    val e = expectThrows<InternalException>("changing a flow which builders borrow from") { flow.withAsyncPaymentsOffersCache(AsyncReceiveOfferCache()) }
-    check(e.message!!.contains("cannot be changed while")) { "message: ${e.message}" }
-    return FlowBuilders(offer, refund, WeakReference(impl))
-}
-private fun buildFlowOffer(b: FlowBuilders): String = b.offer.description("outlived its flow").build().description()!!
-private fun buildFlowRefund(b: FlowBuilders): Refund = b.refund.description("flow refund").payerNote("sorry").quantity(2uL).build()
-
 fun registerHandleTests() {
     val logs = AtomicLong()
 
@@ -185,66 +164,6 @@ fun registerHandleTests() {
             val wrapped = sampleCallbacksDuringPayments(NodeConfig(keys = KeysMode.WRAPPED)).first
             Log.v { "callbacks sampled with Kotlin key wrappers: $wrapped" }
             check("NodeSigner" in wrapped.keys || "EntropySource" in wrapped.keys) { "the sampler does not see Kotlin key wrappers being called: $wrapped" }
-        }
-    }
-
-    Registry.group("builders") {
-        Registry.test("flow-builders-keep-their-flow-alive-and-it-refuses-changes-meanwhile") {
-            val b = buildersOfTemporaryFlow(logs)
-            // The flow's Kotlin wrapper is gone; its router implementation shows whether the flow is.
-            check(Gc.staysAlive(b.router, 400)) { "the flow was freed while builders still borrow from it" }
-            checkEq(buildFlowOffer(b), "outlived its flow", "offer built after the flow's wrapper was collected")
-            check(Gc.staysAlive(b.router, 300)) { "the flow was freed while the refund builder still borrows from it" }
-            val refund = buildFlowRefund(b)
-            check(refund.amountMsats() == 7000uL && refund.description() == "flow refund" && refund.payerNote() == "sorry" && refund.quantity() == 2uL) { "refund from the flow's builder" }
-            // Both builders are consumed: nothing borrows the flow any more.
-            check(Gc.awaitCleared(b.router)) { "consumed builders did not release the flow" }
-            check(expectThrows<InternalException>("a builder after its build()") { b.offer.description("again") }.message!!.contains("consumed"))
-
-            // free() gives the borrow back early; the flow can then be changed again.
-            val flow = flowOfRouter(NoPathsRouter(), logs)
-            val builder = flow.createOfferBuilderUsingRouter(AnyMessageRouter(NoPathsRouter()), keys(31).asEntropySource(), emptyList())
-            expectThrows<InternalException>("changing a borrowed flow") { flow.withAsyncPaymentsOffersCache(AsyncReceiveOfferCache()) }
-            builder.free()
-            flow.withAsyncPaymentsOffersCache(AsyncReceiveOfferCache())
-            check(expectThrows<InternalException>("a freed builder") { builder.description("x") }.message!!.contains("freed"))
-            builder.free()   // twice is fine
-            checkEq(flow.createOfferBuilderUsingRouter(AnyMessageRouter(NoPathsRouter()), keys(31).asEntropySource(), emptyList()).amountMsats(9uL).build().amount(), Amount.Bitcoin(9uL), "an offer from the changed flow")
-            val first = flow.createOfferBuilderUsingRouter(AnyMessageRouter(NoPathsRouter()), keys(31).asEntropySource(), emptyList())
-            // What a chaining setter returns is another Kotlin object for the same builder: the
-            // receiver stays usable, both see each other's changes, and build() through either
-            // consumes the builder for both.
-            val second = first.description("one")
-            check(first !== second) { "a setter returned its receiver (fine, but then update this test)" }
-            first.description("two")
-            checkEq(second.build().description(), "two", "the builder as seen through what a setter returned")
-            check(expectThrows<InternalException>("a builder consumed through what its setter returned") { first.build() }.message!!.contains("consumed"))
-        }
-
-        Registry.test("builders-after-free-and-after-their-finisher") {
-            val nonce = Nonce.fromEntropySource(keys(32).asEntropySource())
-            val signer = keys(32).asNodeSigner()
-            val offerBuilder = OfferWithDerivedMetadataBuilder.derivingSigningPubkey(signer.getNodeId(Recipient.NODE), signer.getExpandedKey(), nonce)
-            offerBuilder.amountMsats(1_000uL)
-            val offer = offerBuilder.build()
-            // The finisher of a stand-alone builder runs on a copy of it (natively it consumes the
-            // builder, which is `Clone`): the builder can be changed and finished again.
-            offerBuilder.description("second")
-            checkEq(offerBuilder.build().description(), "second", "a second offer from the same builder")
-            checkEq(offer.description(), "", "the first offer (an offer with an amount always has a description)")
-            // A request builder borrows the offer, and is as reusable: a second buildAndSign() gives
-            // a request with what was set in between. (What such results are worth to the other side
-            // is tested in FinisherTests.kt.)
-            val payer = keys(33)
-            val request = offer.requestInvoice(payer.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(payer.asEntropySource()), ByteArray(32) { 1 })
-            checkEq(request.buildAndSign().payerNote(), null, "the first request")
-            request.payerNote("late")
-            checkEq(request.buildAndSign().payerNote(), "late", "a second request from the same builder")
-            val request2 = offer.requestInvoice(payer.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(payer.asEntropySource()), ByteArray(32) { 2 })
-            request2.free()
-            check(expectThrows<InternalException>("a freed request builder") { request2.buildAndSign() }.message!!.contains("freed"))
-            request2.destroy()
-            expectThrows<IllegalStateException>("a destroyed request builder") { request2.payerNote("x") }
         }
     }
 
