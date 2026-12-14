@@ -195,6 +195,148 @@ fn writeln_handle_ctor_lifetime_docs<W: Write>(w: &mut W, handle: &str, arg: &st
 		handle, arg, arg, if shares_lock { "the application keeps it" } else { "make one wherever it is passed" }));
 }
 
+thread_local! {
+	/// How many sentences on an object keeping an argument alive were written (see
+	/// writeln_kept_alive_docs), which is how an object's writer learns that one was written
+	/// on one of the object's own constructors, setters or methods.
+	static KEPT_ALIVE_NOTES: std::cell::Cell<usize> = std::cell::Cell::new(0);
+}
+fn kept_alive_notes() -> usize {
+	KEPT_ALIVE_NOTES.with(|notes| notes.get())
+}
+
+/// The sentence on a constructor, setter, method or function documenting that `holder` ("The
+/// returned X", "This X") keeps the trait implementations passed as the given arguments alive.
+/// It is written exactly where the shape of the native signature leaves the holder a way to
+/// hold on to the argument (see unretainable_params) - and worded so that it stays true of a
+/// holder which lets go of an implementation sooner than it could. `by_object` tells whether
+/// the holder is the object whose constructor, setter or method is being written (rather than
+/// something else the function returns), which makes that object one holding implementations.
+fn writeln_kept_alive_docs<W: Write>(w: &mut W, prefix: &str, holder: &str, args: &[String], by_object: bool) {
+	if args.is_empty() { return; }
+	if by_object { KEPT_ALIVE_NOTES.with(|notes| notes.set(notes.get() + 1)); }
+	let names: Vec<String> = args.iter().map(|arg| format!("`{}`", arg)).collect();
+	let (list, plural) = match names.len() {
+		1 => (names[0].clone(), false),
+		n => (format!("{} and {}", names[..n - 1].join(", "), names[n - 1]), true),
+	};
+	writeln_doc_text(w, prefix, &format!("{} keeps the implementation{} passed as {} alive for as long as it holds {}.",
+		holder, if plural { "s" } else { "" }, list, if plural { "them" } else { "it" }));
+}
+
+/// The paragraph on an object which holds trait implementations (one whose native type has a
+/// parameter filled with a trait's handle, or which has a constructor, setter or method keeping
+/// what it is passed alive, see writeln_kept_alive_docs): the cycle rule from the object's side.
+fn writeln_holder_lifetime_docs<W: Write>(w: &mut W, ident: &str) {
+	writeln_doc_text(w, "", &format!("{} {} keeps the trait implementations it is given alive for as long as it holds them. \
+		An implementation given to {} {} must not, in turn, keep that {} alive - directly or through other objects: neither \
+		would ever be freed. {} {}", capitalized(article(ident)), ident, article(ident), ident, ident,
+		weak_reference_rule(&format!("the {}", ident)), lifetimes_pointer()));
+}
+
+/// The type parameters declared in `generics` which nothing a function returns can hold a
+/// value of, by the shape of the signature alone: a parameter which is not itself part of the
+/// returned type `ret` (if anything which may hold values is returned) and is not bounded by
+/// a lifetime cannot have been stored anywhere which outlives the call - there is no type to
+/// store it as. (A parameter of the *type* a method belongs to is not declared by the method,
+/// and may be held by the object.) Arguments whose type names such a parameter are only used.
+fn unretainable_params(generics: &syn::Generics, ret: Option<&syn::Type>) -> HashSet<String> {
+	let mut free = HashSet::new();
+	for param in generics.params.iter() {
+		let tp = if let syn::GenericParam::Type(tp) = param { tp } else { continue; };
+		let name = format!("{}", tp.ident);
+		let is_lifetime = |bound: &syn::TypeParamBound| matches!(bound, syn::TypeParamBound::Lifetime(_));
+		let mut lifetime_bound = tp.bounds.iter().any(is_lifetime);
+		if let Some(where_clause) = &generics.where_clause {
+			for pred in where_clause.predicates.iter() {
+				if let syn::WherePredicate::Type(pred) = pred {
+					if matches!(&pred.bounded_ty, syn::Type::Path(p) if p.qself.is_none() && p.path.is_ident(&tp.ident)) && pred.bounds.iter().any(is_lifetime) {
+						lifetime_bound = true;
+					}
+				}
+			}
+		}
+		if lifetime_bound || ret.map(|ret| ty_holds_param(ret, &name)).unwrap_or(false) { continue; }
+		free.insert(name);
+	}
+	free
+}
+
+/// What to call the value of the given return type in a sentence ("The returned X"): the name
+/// of the type (of what a `Result` or `Option` of it holds), `self_ident` standing in for `Self`.
+fn returned_value_name(ret: &syn::Type, self_ident: Option<&str>) -> String {
+	let mut ty = ret;
+	loop {
+		match ty {
+			syn::Type::Path(p) if p.qself.is_none() => {
+				let last = p.path.segments.last().unwrap();
+				let ident = format!("{}", last.ident);
+				if ident == "Result" || ident == "Option" {
+					if let Some(inner) = first_type_arg(&p.path) { ty = inner; continue; }
+				}
+				if ident == "Self" {
+					if let Some(self_ident) = self_ident { return format!("The returned {}", self_ident); }
+				} else if last.arguments.is_empty() || matches!(last.arguments, syn::PathArguments::AngleBracketed(_)) {
+					return format!("The returned {}", ident);
+				}
+				return "What this returns".to_owned();
+			},
+			_ => return "What this returns".to_owned(),
+		}
+	}
+}
+
+/// Whether a value of the given type may hold a value of the type parameter `name`: the
+/// parameter appears in it as a type by itself (a projection like `P::Signer` is not a `P`).
+fn ty_holds_param(ty: &syn::Type, name: &str) -> bool {
+	match ty {
+		syn::Type::Path(p) => {
+			if p.qself.is_none() && p.path.is_ident(name) { return true; }
+			p.path.segments.iter().any(|seg| match &seg.arguments {
+				syn::PathArguments::AngleBracketed(args) => args.args.iter().any(|arg|
+					matches!(arg, syn::GenericArgument::Type(t) if ty_holds_param(t, name))),
+				_ => false,
+			})
+		},
+		syn::Type::Reference(r) => ty_holds_param(&r.elem, name),
+		syn::Type::Tuple(t) => t.elems.iter().any(|elem| ty_holds_param(elem, name)),
+		syn::Type::Array(a) => ty_holds_param(&a.elem, name),
+		syn::Type::Slice(s) => ty_holds_param(&s.elem, name),
+		syn::Type::Paren(t) => ty_holds_param(&t.elem, name),
+		syn::Type::Group(t) => ty_holds_param(&t.elem, name),
+		_ => false,
+	}
+}
+
+/// Whether the given type names one of the given type parameters anywhere, as a type by
+/// itself or as what an associated type is projected from.
+fn ty_names_param(ty: &syn::Type, names: &HashSet<String>) -> bool {
+	match ty {
+		syn::Type::Path(p) => {
+			if let Some(qself) = &p.qself {
+				if ty_names_param(&qself.ty, names) { return true; }
+			} else if p.path.leading_colon.is_none() && names.contains(&format!("{}", p.path.segments[0].ident)) {
+				return true;
+			}
+			p.path.segments.iter().any(|seg| match &seg.arguments {
+				syn::PathArguments::AngleBracketed(args) => args.args.iter().any(|arg| match arg {
+					syn::GenericArgument::Type(t) => ty_names_param(t, names),
+					syn::GenericArgument::Binding(binding) => ty_names_param(&binding.ty, names),
+					_ => false,
+				}),
+				_ => false,
+			})
+		},
+		syn::Type::Reference(r) => ty_names_param(&r.elem, names),
+		syn::Type::Tuple(t) => t.elems.iter().any(|elem| ty_names_param(elem, names)),
+		syn::Type::Array(a) => ty_names_param(&a.elem, names),
+		syn::Type::Slice(s) => ty_names_param(&s.elem, names),
+		syn::Type::Paren(t) => ty_names_param(&t.elem, names),
+		syn::Type::Group(t) => ty_names_param(&t.elem, names),
+		_ => false,
+	}
+}
+
 /// The given word with its first letter in upper case
 fn capitalized(word: &str) -> String {
 	let mut chars = word.chars();
@@ -5510,6 +5652,19 @@ impl FieldConv {
 			_ => false,
 		}
 	}
+	/// Whether a value of the mapped type holds a trait's handle - some implementation of the
+	/// trait, which whatever stores the value keeps alive (see writeln_kept_alive_docs).
+	fn holds_trait_handle(&self) -> bool {
+		match self {
+			FieldConv::TraitObj(_) => true,
+			FieldConv::ParamObj(subst) => subst.is_trait_handle(),
+			FieldConv::Opt(inner)|FieldConv::List(inner)|FieldConv::ListRef(inner)|FieldConv::DerefClone(_, inner)|FieldConv::ByRef(inner) => inner.holds_trait_handle(),
+			FieldConv::Map(k, v) => k.holds_trait_handle() || v.holds_trait_handle(),
+			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.holds_trait_handle()),
+			FieldConv::Result(ok, err, _) => ok.holds_trait_handle() || err.holds_trait_handle(),
+			_ => false,
+		}
+	}
 	/// Whether a value of the mapped type holds a mapped object (see holds_object) which was
 	/// cloned out of a reference the native value held: the elements of a `Vec<&T>`, reference
 	/// elements of a tuple, or the target of a guard.
@@ -6133,6 +6288,12 @@ impl ParamSubst {
 	fn is_unit(&self) -> bool {
 		matches!(self, ParamSubst::Unit)
 	}
+	/// Whether the parameter is filled with a trait's handle: some implementation of the trait,
+	/// which a value of the parameter's type keeps alive
+	fn is_trait_handle(&self) -> bool {
+		matches!(self, ParamSubst::TraitHandle(_)|ParamSubst::DirectHandle(_)|
+			ParamSubst::TraitHandleOrEmpty(_, _, _)|ParamSubst::DirectHandleOrEmpty(_, _, _))
+	}
 }
 
 /// The path (within the generated crate, without the leading crate::) of the adapter struct
@@ -6367,6 +6528,15 @@ impl ParamSubst {
 }
 
 impl ArgConv {
+	/// Whether the native function is handed a trait's handle to keep: one passed by value
+	/// (alone or inside what is passed), which is what a function must be given to store it.
+	fn passes_trait_handle(&self) -> bool {
+		match self {
+			ArgConv::Owned(conv) => conv.holds_trait_handle(),
+			ArgConv::Param(subst)|ArgConv::OptParam(subst) => subst.is_trait_handle(),
+			_ => false,
+		}
+	}
 	/// The uniffi-exportable Rust type of the argument
 	fn uniffi_ty(&self) -> String {
 		match self {
@@ -7980,6 +8150,12 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 		syn::Fields::Unit => named = false,
 	}
 	writeln!(methods, "\t/// Constructs a new {} given each field", ident).unwrap();
+	// (A field holding a trait implementation keeps it alive)
+	let kept: Vec<String> = field_convs.iter().filter(|(_, _, conv)| conv.holds_trait_handle()).map(|(arg_name, _, _)| arg_name.clone()).collect();
+	if !kept.is_empty() {
+		writeln!(methods, "\t///").unwrap();
+		writeln_kept_alive_docs(methods, "\t", &format!("The returned {}", ident), &kept, true);
+	}
 	writeln!(methods, "\t#[uniffi::constructor]").unwrap();
 	write!(methods, "\tpub fn new(").unwrap();
 	for (idx, (arg_name, _, conv)) in field_convs.iter().enumerate() {
@@ -8008,7 +8184,7 @@ fn write_constructor(methods: &mut Vec<u8>, ident: &syn::Ident, attrs: &[syn::At
 /// Writes out a `read` constructor (into the given method block buffer) deserializing the
 /// native type via its ReadableArgs implementation, taking each of the (tuple) args as a
 /// constructor argument, if all args are mappable.
-fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, cow: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, cow: bool, args_ty: &syn::Type, param_substs: &HashMap<String, ParamSubst>, only_used: &HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let arg_tys: Vec<&syn::Type> = if let syn::Type::Tuple(tup) = args_ty {
 		tup.elems.iter().collect()
 	} else {
@@ -8027,6 +8203,13 @@ fn write_readable_args_ctor(methods: &mut Vec<u8>, ident: &syn::Ident, self_nati
 
 	writeln!(methods, "\t/// Read a {} from a byte array, created by {}::write, given the", ident, ident).unwrap();
 	writeln!(methods, "\t/// additional arguments its deserialization requires.").unwrap();
+	// (What is read holds on to the arguments it can hold a value of, like any constructor's)
+	let kept: Vec<String> = args.iter().zip(arg_tys.iter()).filter(|((_, conv), ty)| conv.passes_trait_handle() && !ty_names_param(ty, only_used))
+		.map(|((arg_name, _), _)| arg_name.clone()).collect();
+	if !kept.is_empty() {
+		writeln!(methods, "\t///").unwrap();
+		writeln_kept_alive_docs(methods, "\t", &format!("The returned {}", ident), &kept, true);
+	}
 	writeln!(methods, "\t#[uniffi::constructor]").unwrap();
 	write!(methods, "\tpub fn read(ser: Vec<u8>").unwrap();
 	for (arg_name, conv) in args.iter() {
@@ -8348,6 +8531,11 @@ fn write_enum_variant_ctors(methods: &mut Vec<u8>, attrs: &[syn::Attribute], nat
 		};
 		let name = exported_method_name(&name, field_convs.len(), true, used_names);
 		writeln!(methods, "\t/// Constructs a new {}-variant {}", var.ident, native_path.rsplitn(2, "::").next().unwrap()).unwrap();
+		let kept: Vec<String> = field_convs.iter().filter(|(_, _, conv)| conv.holds_trait_handle()).map(|(arg_name, _, _)| arg_name.clone()).collect();
+		if !kept.is_empty() {
+			writeln!(methods, "\t///").unwrap();
+			writeln_kept_alive_docs(methods, "\t", &format!("The returned {}", path_ident(native_path)), &kept, true);
+		}
 		writeln!(methods, "\t#[uniffi::constructor]").unwrap();
 		write!(methods, "\tpub fn {}(", name).unwrap();
 		for (idx, (arg_name, _, conv)) in field_convs.iter().enumerate() {
@@ -8448,6 +8636,10 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 			if has_setter {
 				let mut note = Vec::new();
 				if conv.holds_object() { write_copy_in_docs(&mut note, "\t", ident); }
+				if conv.holds_trait_handle() {
+					if !note.is_empty() { writeln!(&mut note, "\t///").unwrap(); }
+					writeln_kept_alive_docs(&mut note, "\t", &format!("This {}", ident), &["val".to_owned()], true);
+				}
 				writeln_docs_with_note(methods, &field.attrs, "\t", 1000, &note);
 				writeln!(methods, "\tpub fn set_{}(&self, val: {}) {{", getter_name, conv.uniffi_ty()).unwrap();
 				writeln!(methods, "\t\t{}.{} = {};", write_target, accessor, conv.from_conv_expr("val")).unwrap();
@@ -9199,6 +9391,8 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	// (see walk_ast_uniffi), which is then the reason to report.
 	let mut receiver_skip = None;
 	let mut args = Vec::new();
+	// The arguments handing over a trait's handle, with their native types
+	let mut handle_args: Vec<(String, &syn::Type)> = Vec::new();
 	for inp in m.sig.inputs.iter() {
 		match inp {
 			_ if receiver_of(inp).is_some() => {
@@ -9241,7 +9435,10 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 				} else { return skip("an argument is a pattern".to_owned()); };
 				let arg_ty = subst_self(&arg.ty, self_native_ty);
 				match map_arg_ty_or_inout(&arg_ty, resolver, crate_types, uniffi, param_substs) {
-					Some(conv) => args.push((arg_name, conv)),
+					Some(conv) => {
+						if conv.passes_trait_handle() { handle_args.push((arg_name.clone(), &*arg.ty)); }
+						args.push((arg_name, conv));
+					},
 					None => return skip(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty))),
 				}
 			},
@@ -9353,6 +9550,37 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		}
 	}
 	writeln_renamed_method_docs(out, &native_name, &name);
+	// What is handed a trait implementation it may hold on to keeps that alive: the object a
+	// constructor returns, or the object a method is called on, where the implementation's type
+	// is one the object can hold a value of (see unretainable_params) - a parameter of the
+	// object's own type, or of the method if that is bounded by a lifetime.
+	// What a method returns holds an implementation whose type is a parameter of the method
+	// which the returned type holds (eg a builder taking its wallet).
+	{
+		let ident = path_ident(native_path);
+		let ret_ty = match &m.sig.output { syn::ReturnType::Type(_, ty) => Some(&**ty), _ => None };
+		let declared: HashSet<String> = type_param_names(&m.sig.generics).collect();
+		let (only_used_by_ret, only_used_by_this) = (unretainable_params(&m.sig.generics, ret_ty), unretainable_params(&m.sig.generics, None));
+		let held_by_ret: HashSet<String> = declared.iter().filter(|name| ret_ty.map(|ret| ty_holds_param(ret, name)).unwrap_or(false)).cloned().collect();
+		let (mut kept_by_ret, mut kept_by_this) = (Vec::new(), Vec::new());
+		for (arg_name, ty) in handle_args.iter() {
+			if is_ctor {
+				if !ty_names_param(ty, &only_used_by_ret) { kept_by_ret.push(arg_name.clone()); }
+			} else if ty_names_param(ty, &held_by_ret) {
+				kept_by_ret.push(arg_name.clone());
+			} else if !ty_names_param(ty, &only_used_by_this) {
+				kept_by_this.push(arg_name.clone());
+			}
+		}
+		if !kept_by_ret.is_empty() {
+			writeln!(out, "\t///").unwrap();
+			writeln_kept_alive_docs(out, "\t", &returned_value_name(ret_ty.expect("a returned value has a type"), Some(ident)), &kept_by_ret, is_ctor);
+		}
+		if !kept_by_this.is_empty() {
+			writeln!(out, "\t///").unwrap();
+			writeln_kept_alive_docs(out, "\t", &format!("This {}", ident), &kept_by_this, true);
+		}
+	}
 	if is_ctor {
 		// A lock wrapper's object is the handle of the trait bounding its parameter (see
 		// writeln_uniffi_object), which its constructor builds from an implementation
@@ -9667,6 +9895,11 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	};
 
 	let mut args = Vec::new();
+	// The arguments handing over a trait implementation which what the function returns may hold
+	// on to (see unretainable_params)
+	let ret_ty = match &f.sig.output { syn::ReturnType::Type(_, ty) => Some(&**ty), _ => None };
+	let only_used = unretainable_params(&f.sig.generics, ret_ty);
+	let mut kept: Vec<String> = Vec::new();
 	for inp in f.sig.inputs.iter() {
 		match inp {
 			syn::FnArg::Receiver(_) => return,
@@ -9675,7 +9908,10 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 					format!("{}", id.ident)
 				} else { return; };
 				match map_arg_ty_or_inout(&arg.ty, resolver, crate_types, uniffi, &param_substs) {
-					Some(conv) => args.push((arg_name, conv)),
+					Some(conv) => {
+						if conv.passes_trait_handle() && !ty_names_param(&arg.ty, &only_used) { kept.push(arg_name.clone()); }
+						args.push((arg_name, conv));
+					},
 					None => {
 						note_unmapped(module, name, format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty)));
 						return;
@@ -9712,7 +9948,11 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	let err_ty = ret.err_ty();
 
 	writeln!(w, "").unwrap();
-	writeln_docs_capped(w, &f.attrs, "", 1500);
+	let mut kept_note = Vec::new();
+	if let (Some(ret_ty), false) = (ret_ty, kept.is_empty()) {
+		writeln_kept_alive_docs(&mut kept_note, "", &returned_value_name(ret_ty, None), &kept, false);
+	}
+	writeln_docs_with_note(w, &f.attrs, "", 1500, &kept_note);
 	writeln!(w, "#[uniffi::export]").unwrap();
 	write!(w, "pub fn {}(", name).unwrap();
 	let mut first_arg = true;
@@ -9862,12 +10102,20 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 	};
 
 	let mut args: Vec<(String, ArgConv)> = Vec::new();
+	// The arguments which what is read may hold on to (see unretainable_params): those handing
+	// over a trait's handle whose type is one the returned tuple can hold a value of
+	let only_used = unretainable_params(generics, Some(self_ty));
+	let mut kept: Vec<String> = Vec::new();
 	let args_expr;
 	match args_ty {
 		syn::Type::Tuple(args_tup) => {
 			for (idx, ty) in args_tup.elems.iter().enumerate() {
 				match map_arg_ty(ty, resolver, crate_types, uniffi, &param_substs) {
-					Some(conv) => args.push((format!("arg_{}", tuple_field_name(idx)), conv)),
+					Some(conv) => {
+						let name = format!("arg_{}", tuple_field_name(idx));
+						if conv.passes_trait_handle() && !ty_names_param(ty, &only_used) { kept.push(name.clone()); }
+						args.push((name, conv));
+					},
 					None => return,
 				}
 			}
@@ -9903,13 +10151,37 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 					None => return,
 				}
 			} else { HashMap::new() };
+			// The arguments struct's constructor names the struct's parameters in its own terms,
+			// the impl being read through in the impl's: the two meet in the struct's type
+			// arguments, by position. A constructor argument is only used if its type names a
+			// parameter which the impl fills with something the returned tuple cannot hold.
+			let type_args = |path: &syn::Path| -> Vec<syn::Type> {
+				match &path.segments.last().unwrap().arguments {
+					syn::PathArguments::AngleBracketed(args) => args.args.iter().filter_map(|arg|
+						if let syn::GenericArgument::Type(t) = arg { Some(t.clone()) } else { None }).collect(),
+					_ => Vec::new(),
+				}
+			};
+			let (ctor_params, impl_args) = (if let syn::Type::Path(sp) = &*ai.self_ty { type_args(&sp.path) } else { Vec::new() }, type_args(&args_p.path));
+			let mut ctor_only_used: HashSet<String> = HashSet::new();
+			let positional = ctor_params.len() == impl_args.len();
+			for (ctor_param, impl_arg) in ctor_params.iter().zip(impl_args.iter()) {
+				if let syn::Type::Path(cp) = ctor_param {
+					if let Some(ctor_ident) = cp.path.get_ident() {
+						if ty_names_param(impl_arg, &only_used) { ctor_only_used.insert(format!("{}", ctor_ident)); }
+					}
+				}
+			}
 			for inp in m.sig.inputs.iter() {
 				match inp {
 					syn::FnArg::Receiver(_) => return,
 					syn::FnArg::Typed(arg) => {
 						let name = if let syn::Pat::Ident(id) = &*arg.pat { format!("{}", id.ident) } else { return; };
 						match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &new_substs) {
-							Some(conv) => args.push((name, conv)),
+							Some(conv) => {
+								if positional && conv.passes_trait_handle() && !ty_names_param(&arg.ty, &ctor_only_used) { kept.push(name.clone()); }
+								args.push((name, conv));
+							},
 							None => return,
 						}
 					},
@@ -9931,6 +10203,10 @@ fn write_tuple_read_fn<W: Write>(w: &mut W, self_ty: &syn::Type, args_ty: &syn::
 	writeln!(w, "").unwrap();
 	writeln!(w, "/// Reads a {} (with the other element of the native tuple it is read with) from a byte array created", obj_ident).unwrap();
 	writeln!(w, "/// by its `write` method, given the additional arguments its deserialization requires.").unwrap();
+	if !kept.is_empty() {
+		writeln!(w, "///").unwrap();
+		writeln_kept_alive_docs(w, "", &format!("The returned {}", obj_ident), &kept, false);
+	}
 	writeln!(w, "#[uniffi::export]").unwrap();
 	write!(w, "pub fn {}(ser: Vec<u8>", fn_name).unwrap();
 	for (name, conv) in args.iter() {
@@ -10043,6 +10319,10 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 	writeln!(w, "///").unwrap();
 	writeln!(w, "/// Note that this object is consumed (and cannot be used again) when passed to a").unwrap();
 	writeln!(w, "/// native function taking it.").unwrap();
+	if substs.values().any(|subst| subst.is_trait_handle()) {
+		writeln!(w, "///").unwrap();
+		writeln_holder_lifetime_docs(w, &format!("{}", s.ident));
+	}
 	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 	writeln!(w, "pub struct {} {{", s.ident).unwrap();
 	writeln!(w, "\t/// The underlying native Rust object, taken when consumed").unwrap();
@@ -10050,9 +10330,6 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 	writeln!(w, "}}").unwrap();
 	writeln!(w, "#[uniffi::export]").unwrap();
 	writeln!(w, "impl {} {{", s.ident).unwrap();
-	writeln!(w, "\t/// Constructs a new {} given each field", s.ident).unwrap();
-	writeln!(w, "\t#[uniffi::constructor]").unwrap();
-	write!(w, "\tpub fn new(").unwrap();
 	let fields = if let syn::Fields::Named(fields) = &s.fields { fields } else {
 		unreachable!("consumable aggregates have named fields");
 	};
@@ -10062,6 +10339,15 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 		} else { unreachable!(); };
 		substs.get(&param).expect("consumable aggregate fields are param-typed").clone()
 	};
+	writeln!(w, "\t/// Constructs a new {} given each field", s.ident).unwrap();
+	let kept: Vec<String> = fields.named.iter().filter(|field| field_subst(field).is_trait_handle())
+		.map(|field| format!("{}", field.ident.as_ref().unwrap())).collect();
+	if !kept.is_empty() {
+		writeln!(w, "\t///").unwrap();
+		writeln_kept_alive_docs(w, "\t", &format!("The returned {}", s.ident), &kept, true);
+	}
+	writeln!(w, "\t#[uniffi::constructor]").unwrap();
+	write!(w, "\tpub fn new(").unwrap();
 	for (idx, field) in fields.named.iter().enumerate() {
 		if idx != 0 { write!(w, ", ").unwrap(); }
 		write!(w, "{}: {}", field.ident.as_ref().unwrap(), field_subst(field).arg_uniffi_ty()).unwrap();
@@ -10087,7 +10373,9 @@ fn writeln_uniffi_consumable<W: Write>(w: &mut W, s: &syn::ItemStruct, instantia
 		writeln!(w, "\t\tlet inner_val = &inner_lock.as_ref().expect(\"{}\").{};", moved_msg, name).unwrap();
 		writeln!(w, "\t\t{}", subst.field_ref_conv("inner_val")).unwrap();
 		writeln!(w, "\t}}").unwrap();
-		writeln_docs_capped(w, &field.attrs, "\t", 1000);
+		let mut note = Vec::new();
+		if subst.is_trait_handle() { writeln_kept_alive_docs(&mut note, "\t", &format!("This {}", s.ident), &["val".to_owned()], true); }
+		writeln_docs_with_note(w, &field.attrs, "\t", 1000, &note);
 		writeln!(w, "\tpub fn set_{}(&self, val: {}) {{", name, subst.arg_uniffi_ty()).unwrap();
 		writeln!(w, "\t\tself.inner.lock().unwrap().as_mut().expect(\"{}\").{} = {};", moved_msg, name, subst.arg_conv_expr("val")).unwrap();
 		writeln!(w, "\t}}").unwrap();
@@ -10114,10 +10402,15 @@ fn struct_param_substs(ident: &syn::Ident, module: &str, libast: &FullLibraryAST
 ///
 /// For generic native types, shared_instantiation is the concrete instantiation of the native
 /// type, which the object holds via an Arc (so it can be shared with other machinery).
-fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, std_impls: &HashSet<String>, shared_instantiation: Option<&str>, module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
+fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>, HashSet<String>)>, has_manual_default: bool, std_impls: &HashSet<String>, shared_instantiation: Option<&str>, module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
 	let native_path = format!("{}::{}", module, native_ident);
 	let self_native_ty = shared_instantiation.unwrap_or(&native_path).to_owned();
 	let ident_str = format!("{}", native_ident);
+	// The object is written into a buffer of its own: whether its type is documented as holding
+	// trait implementations (see writeln_holder_lifetime_docs) depends on what is written on
+	// its constructors and methods, after the type itself
+	let (w_out, mut obj_buf, kept_alive_before) = (w, Vec::new(), kept_alive_notes());
+	let w = &mut obj_buf;
 	// A mapped lock wrapper's object (see LockWrapper) is the handle of the trait bounding the
 	// wrapper's parameter, and is named like every other trait's handle (see handle_ident). The
 	// generated code refers to each object by its native path, which is kept as an alias.
@@ -10154,6 +10447,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: 
 		writeln!(w, "///").unwrap();
 		writeln_handle_lifetime_docs(w, &format!("{}", ident), uniffi.dispatch_has_foreign(lw), true);
 	}
+	let holder_docs_at = w.len();
 	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 	// The native type's Display/Debug/PartialEq/Hash impls are exported as uniffi's
 	// Display/Debug/Eq/Hash traits (foreign-language string conversion, equality and hashing)
@@ -10403,8 +10697,8 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: 
 		writeln!(&mut methods, "\t\t}}").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	} else if !used_names.contains("read") {
-		if let Some((args_ty, param_substs)) = readable_args {
-			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared, locked, held, cow, args_ty, param_substs, resolver, crate_types, uniffi);
+		if let Some((args_ty, param_substs, only_used)) = readable_args {
+			write_readable_args_ctor(&mut methods, ident, &self_native_ty, shared, locked, held, cow, args_ty, param_substs, only_used, resolver, crate_types, uniffi);
 		}
 	}
 	let parse_err = if has_fromstr && plain && !used_names.contains("from_str") { fromstr_err_ret(&native_path, resolver, crate_types, uniffi) } else { None };
@@ -10490,6 +10784,19 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: 
 	let mut all_used_names = used_names.clone();
 	for name in generated_fn_names(&methods) { all_used_names.insert(name); }
 	write_object_trait_views(w, ident, &native_path, module, &all_used_names, libast, crate_types, uniffi, None);
+
+	// An object holds trait implementations if its native type has a parameter filled with a
+	// trait's handle, or if one of its constructors, setters or methods was just documented as
+	// keeping what it is passed alive. (A lock wrapper's object is a handle, documented as one.)
+	let holds_implementations = struct_param_substs(native_ident, module, libast, resolver, crate_types, uniffi).values().any(|subst| subst.is_trait_handle())
+		|| kept_alive_notes() != kept_alive_before;
+	if holds_implementations && wrapper.is_none() {
+		let mut docs = Vec::new();
+		writeln!(&mut docs, "///").unwrap();
+		writeln_holder_lifetime_docs(&mut docs, &ident_str);
+		obj_buf.splice(holder_docs_at..holder_docs_at, docs);
+	}
+	w_out.write_all(&obj_buf).unwrap();
 }
 
 thread_local! {
@@ -14038,7 +14345,9 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 			// generic types, the impl's generic parameters must resolve to the same
 			// substitutions as the type itself did.
 			let mut impl_methods: HashMap<String, Vec<(&syn::ImplItemMethod, HashMap<String, ParamSubst>)>> = HashMap::new();
-			let mut readable_args_impls: HashMap<String, (&syn::Type, HashMap<String, ParamSubst>)> = HashMap::new();
+			// (with the impl's type parameters which what is read cannot hold a value of, see
+			// unretainable_params)
+			let mut readable_args_impls: HashMap<String, (&syn::Type, HashMap<String, ParamSubst>, HashSet<String>)> = HashMap::new();
 			let mut manual_default_impls: HashSet<String> = HashSet::new();
 			// ReadableArgs impls on tuples (eg (BlockHash, ChannelMonitor)), mapped as free
 			// functions after the module's items
@@ -14101,7 +14410,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 									None => continue,
 								}
 							};
-							readable_args_impls.insert(resolved, (args_ty, param_substs));
+							readable_args_impls.insert(resolved, (args_ty, param_substs, unretainable_params(&i.generics, Some(&*i.self_ty))));
 							continue;
 						}
 						if resolved != format!("{}::{}", module, p.path.segments.last().unwrap().ident) {
@@ -14236,14 +14545,14 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						if uniffi.unit_enums.contains_key(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_unit_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
-							if let Some((args_ty, param_substs)) = readable_args_impls.get(&path) {
+							if let Some((args_ty, param_substs, _)) = readable_args_impls.get(&path) {
 								write_enum_readable_args_fn(&mut out, &e.ident, &path, args_ty, param_substs, &resolver, crate_types, uniffi, claimed_fn_names);
 							}
 							write_object_trait_views(&mut out, &e.ident, &path, module, &HashSet::new(), libast, crate_types, uniffi, Some(&mut *claimed_fn_names));
 						} else if uniffi.mirror_enums.contains(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							writeln_uniffi_mirror_enum(&mut out, &e, module, methods, claimed_fn_names, &resolver, crate_types, uniffi);
-							if let Some((args_ty, param_substs)) = readable_args_impls.get(&path) {
+							if let Some((args_ty, param_substs, _)) = readable_args_impls.get(&path) {
 								write_enum_readable_args_fn(&mut out, &e.ident, &path, args_ty, param_substs, &resolver, crate_types, uniffi, claimed_fn_names);
 							}
 							write_object_trait_views(&mut out, &e.ident, &path, module, &HashSet::new(), libast, crate_types, uniffi, Some(&mut *claimed_fn_names));
