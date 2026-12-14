@@ -111,6 +111,99 @@ fn write_copy_in_docs<W: Write>(w: &mut W, prefix: &str, ident: &str) {
 	writeln!(w, "{}/// This stores a copy of `val`: later changes to the value passed do not change this {}.", prefix, ident).unwrap();
 }
 
+// What the generated docs say about object lifetimes is written by the functions below and by
+// nothing else, in one vocabulary: a holder *keeps* what it holds *alive*, *releases* it when it
+// lets go, and an object is *freed* once everything holding it has released it. The whole
+// story is the crate-level section (see writeln_crate_lifetime_docs), which each paragraph
+// points to by its title; the README has it under the same title.
+
+/// The title of the crate-level (and README) section on object lifetimes
+const LIFETIMES_SECTION: &str = "Object lifetimes and reference cycles";
+
+/// The sentence pointing from an item's docs to the section on object lifetimes
+fn lifetimes_pointer() -> String {
+	format!("See \"{}\" in the documentation of these bindings.", LIFETIMES_SECTION)
+}
+
+/// The sentence giving the way out of a reference cycle, for an implementation which needs
+/// `what` (which holds the implementation): a weak reference first, releasing at shutdown second
+fn weak_reference_rule(what: &str) -> String {
+	format!("An implementation which needs {} holds a weak reference (of its language) to the very object the application keeps, or releases its reference at shutdown.", what)
+}
+
+/// "a" or "an", as the given type name takes it
+fn article(ident: &str) -> &'static str {
+	if ident.starts_with(|c| "AEIOU".contains(c)) { "an" } else { "a" }
+}
+
+/// Writes the given text out as doc comment lines, wrapped like the docs written by hand
+fn writeln_doc_text<W: Write>(w: &mut W, prefix: &str, text: &str) {
+	let mut line = String::new();
+	for word in text.split_whitespace() {
+		if !line.is_empty() && line.len() + 1 + word.len() > 96 {
+			writeln!(w, "{}/// {}", prefix, line).unwrap();
+			line.clear();
+		}
+		if !line.is_empty() { line.push(' '); }
+		line.push_str(word);
+	}
+	if !line.is_empty() { writeln!(w, "{}/// {}", prefix, line).unwrap(); }
+}
+
+/// The paragraph on the interface of a trait which foreign code may implement: what keeps an
+/// implementation alive, and that it must not keep alive what holds it.
+fn writeln_impl_lifetime_docs<W: Write>(w: &mut W, trait_name: &str) {
+	let handle = handle_ident(trait_name);
+	writeln_doc_text(w, "", &format!("Native code keeps an implementation alive for as long as it holds it: the application \
+		need not hold on to an implementation it has passed in (wrapped in an [`{}`]). An implementation must not, in turn, keep \
+		alive anything which holds the implementation - directly or through other objects: neither would ever be freed, nor would \
+		anything either of them holds. {} {}", handle, weak_reference_rule("such an object"), lifetimes_pointer()));
+}
+
+/// What to do with a handle rather than storing it in its implementation: make one wherever
+/// one is passed - unless the handle is a lock wrapper's object (`shares_lock`), which holds the
+/// lock everything it is passed to shares, and of which the application thus keeps the one.
+fn handle_instead(handle: &str, shares_lock: bool) -> String {
+	if shares_lock {
+		format!("The application keeps the `{}` instead, and passes that one object wherever it is needed (which then shares its lock).", handle)
+	} else {
+		format!("Make the `{}` where it is passed instead.", handle)
+	}
+}
+
+/// The paragraph on a trait's handle: it keeps what it holds alive, and (where foreign code may
+/// implement the trait) must not be stored in the implementation it holds.
+fn writeln_handle_lifetime_docs<W: Write>(w: &mut W, handle: &str, foreign: bool, shares_lock: bool) {
+	if foreign {
+		writeln_doc_text(w, "", &format!("{} `{}` keeps the implementation it holds alive, and so does whatever it is passed \
+			to, for as long as that holds it{}. An \
+			implementation must not store an `{}` of itself, nor anything else which holds it - directly or through other \
+			objects: neither would ever be freed. {} {} {}",
+			capitalized(article(handle)), handle,
+			if shares_lock { String::new() } else { format!(": the application may release the `{}` itself right after passing it on", handle) },
+			handle, handle_instead(handle, shares_lock), weak_reference_rule("an object it was given to"), lifetimes_pointer()));
+	} else {
+		writeln_doc_text(w, "", &format!("{} `{}` keeps the object it came from alive, and so does whatever it is passed to, \
+			for as long as that holds it. {}", capitalized(article(handle)), handle, lifetimes_pointer()));
+	}
+}
+
+/// The paragraph on a handle's constructor from an implementation (its argument `arg`)
+fn writeln_handle_ctor_lifetime_docs<W: Write>(w: &mut W, handle: &str, arg: &str, shares_lock: bool) {
+	writeln_doc_text(w, "\t", &format!("The returned `{}` keeps `{}` alive, and so does whatever it is passed to, for as long \
+		as that holds it. Do not store it in `{}` itself, which would then never be freed: {}.",
+		handle, arg, arg, if shares_lock { "the application keeps it" } else { "make one wherever it is passed" }));
+}
+
+/// The given word with its first letter in upper case
+fn capitalized(word: &str) -> String {
+	let mut chars = word.chars();
+	match chars.next() {
+		Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+		None => String::new(),
+	}
+}
+
 /// Writes out the (capped, see writeln_docs_capped) native docs followed by the given generated
 /// note as a paragraph of its own, if there is one: native docs always come first.
 fn writeln_docs_with_note<W: Write>(w: &mut W, attrs: &[syn::Attribute], prefix: &str, max_bytes: usize, note: &[u8]) {
@@ -9261,6 +9354,16 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	writeln_renamed_method_docs(out, &native_name, &name);
 	if is_ctor {
+		// A lock wrapper's object is the handle of the trait bounding its parameter (see
+		// writeln_uniffi_object), which its constructor builds from an implementation
+		if let Some(lw) = uniffi.lock_wrappers.get(native_path).filter(|lw| lw.active) {
+			for (arg_name, conv) in args.iter() {
+				if matches!(conv, ArgConv::Param(ParamSubst::Dispatch(dispatch)) if dispatch.foreign.is_some()) {
+					writeln!(out, "\t///").unwrap();
+					writeln_handle_ctor_lifetime_docs(out, &handle_ident(path_ident(&lw.bound)), arg_name, true);
+				}
+			}
+		}
 		writeln!(out, "\t#[uniffi::constructor]").unwrap();
 	}
 	write!(out, "\tpub fn {}(", name).unwrap();
@@ -10048,6 +10151,8 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: 
 		writeln!(w, "///").unwrap();
 		writeln!(w, "/// The methods are the native struct's and those of the trait, each of the latter taking the").unwrap();
 		writeln!(w, "/// lock for the call and forwarded to the implementation held.").unwrap();
+		writeln!(w, "///").unwrap();
+		writeln_handle_lifetime_docs(w, &format!("{}", ident), uniffi.dispatch_has_foreign(lw), true);
 	}
 	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 	// The native type's Display/Debug/PartialEq/Hash impls are exported as uniffi's
@@ -11909,6 +12014,8 @@ fn writeln_uniffi_trait<W: Write>(w: &mut W, t: &syn::ItemTrait, module: &str, l
 		writeln!(w, "///").unwrap();
 		writeln!(w, "/// (This is the interface implementations of {} written against these bindings implement. An", trait_name).unwrap();
 		writeln!(w, "/// implementation is wrapped in an [`{}`] to be handed to anything which takes one.)", handle_ident(&trait_name)).unwrap();
+		writeln!(w, "///").unwrap();
+		writeln_impl_lifetime_docs(w, &trait_name);
 		writeln!(w, "#[uniffi::export(with_foreign)]").unwrap();
 		writeln!(w, "pub trait {}: Send + Sync {{", trait_name).unwrap();
 		for (method, provided) in methods.iter().zip(provided.iter()) {
@@ -12356,6 +12463,8 @@ fn writeln_trait_dispatch<W: Write>(w: &mut W, t: &syn::ItemTrait, trait_path: &
 	}
 	writeln!(w, "///").unwrap();
 	writeln!(w, "/// The methods are those of the trait, each forwarded to the implementation held.").unwrap();
+	writeln!(w, "///").unwrap();
+	writeln_handle_lifetime_docs(w, &handle, foreign, false);
 	writeln!(w, "#[derive(uniffi::Object, Clone)]").unwrap();
 	let mut exported_std = Vec::new();
 	if mt.has_eq { exported_std.push("Eq"); }
@@ -12415,6 +12524,8 @@ fn writeln_trait_dispatch<W: Write>(w: &mut W, t: &syn::ItemTrait, trait_path: &
 		names.insert("new".to_owned());
 		writeln!(&mut exported, "\t/// Wraps an implementation of the [`{}`] trait (eg one written in a foreign language), which is", trait_name).unwrap();
 		writeln!(&mut exported, "\t/// then called through that trait, with every argument and return value converted.").unwrap();
+		writeln!(&mut exported, "\t///").unwrap();
+		writeln_handle_ctor_lifetime_docs(&mut exported, &handle, "implementation", false);
 		writeln!(&mut exported, "\t#[uniffi::constructor]").unwrap();
 		writeln!(&mut exported, "\tpub fn new(implementation: std::sync::Arc<dyn {}>) -> Self {{", trait_name).unwrap();
 		writeln!(&mut exported, "\t\tSelf {{ inner: {}::Foreign({}Adapter {{ inner: implementation }}) }}", enum_ident, trait_name).unwrap();
