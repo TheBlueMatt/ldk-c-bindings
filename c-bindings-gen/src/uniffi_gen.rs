@@ -225,6 +225,10 @@ fn writeln_docs_capped<W: Write>(w: &mut W, attrs: &[syn::Attribute], prefix: &s
 		}
 	}
 	w.write_all(&buf[..end]).unwrap();
+	// (Docs cut off inside a code block end that block: what follows them is prose again)
+	let fences = String::from_utf8_lossy(&buf[..end]).lines()
+		.filter(|line| line.trim_start().trim_start_matches('/').trim_start().starts_with("```")).count();
+	if fences % 2 == 1 { writeln!(w, "{}/// ```", prefix).unwrap(); }
 	writeln!(w, "{}///", prefix).unwrap();
 	writeln!(w, "{}/// (documentation truncated - see the rust-lightning documentation)", prefix).unwrap();
 }
