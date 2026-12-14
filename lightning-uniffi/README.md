@@ -500,7 +500,10 @@ optionally with the channel signers themselves implemented in the foreign langua
      value it borrows from. The objects such views borrow from hold their native value as
      `RwLock<Arc<Native>>`: creating a view clones the `Arc` (no data is copied), and whatever
      mutates the object (setters, `&mut self` methods) does so copy-on-write
-     (`Arc::make_mut`). A live view thus keeps showing the value as it was when the view was
+     (`Arc::make_mut`; a struct which is not `Clone` but whose fields are all public and
+     `Clone` is copied field by field instead, the way it is rebuilt when passed by value -
+     `OfferFromHrn`, whose `request_invoice` returns a builder borrowing its offer, is one).
+     A live view thus keeps showing the value as it was when the view was
      created - what the Rust borrow guarantees - while the object itself never blocks on its
      views and shows the new value, as do views created afterwards. (Objects wrapping a
      generic native type hold it in an `Arc` anyway, and are never mutated through it.) Each
@@ -594,7 +597,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    view just needs *some* object kept alive, methods of several types of objects may return
    the same guard - `InvoiceWithExplicitSigningPubkeyBuilder` comes from
    `InvoiceRequest::respond_with` and from `VerifiedInvoiceRequest::respond_with`, each
-   view holding the request it answers - and the
+   view holding the request it answers; the invoice request builder from an `Offer` or an
+   `OfferFromHrn` - and the
    struct's own associated functions returning `Self` are constructors of the view where
    every lifetime is `'static` by the rules above
    (`OfferWithDerivedMetadataBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`,
@@ -629,8 +633,8 @@ optionally with the channel signers themselves implemented in the foreign langua
 
    A guard is exported when it has methods to offer - of its own, or of a mapped object it
    derefs to - and something mappable produces it: a method of a mapped object whose value a
-   view can share (for a borrow-only view the object must be `Clone` or `Arc`-held), which
-   must take `&self`, or a constructor as described above. Guards and producers which do not
+   view can share (for a borrow-only view the object must be `Arc`-held, `Clone`, or a struct
+   of public `Clone` fields), which must take `&self`, or a constructor as described above. Guards and producers which do not
    qualify are listed in `UNMAPPED.md` with the reason. Views carry the guard's own methods,
    and what the guard has through `Deref` (see the methods reached through `Deref` below);
    the guard's own methods returning another guard are not on the view. A view whose guard
