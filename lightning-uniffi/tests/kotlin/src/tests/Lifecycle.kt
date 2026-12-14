@@ -215,10 +215,16 @@ class Scenario(val opts: LifecycleOpts, seedA: Int = 1, seedB: Int = 2,
         val oldTracker = Tracker()
         oldTracker.entries.addAll(tracker.entries)
         tracker.entries.clear()
+        // A node is restarted from what it had persisted when it stopped, so stop it first: off the
+        // network, nothing touches it any more. Serializing a node which is still being served is a
+        // race between the two things written - with TCP (or a delivery thread) the peer's messages
+        // keep arriving, and each one the old node handles after its manager was serialized advances
+        // its monitors (the very objects, when they are shared with the restored node) past that
+        // manager, which LDK rightly answers by closing the channel as `OutdatedChannelManager`.
+        net.shutdown(a); net.shutdown(b)
         val snapA = a.snapshot(viaObjects = !opts.breakCrossRefs)
         val snapB = b.snapshot(viaObjects = !opts.breakCrossRefs)
         // (What a restore must reject is tested in background/restoring-from-bad-data-fails-with-decode-errors.)
-        net.shutdown(a); net.shutdown(b)
         val (seedA, seedB) = Pair(a.seed, b.seed)
         a = TestNode(seedA, opts.cfg, chain, snapA, tracker, utxos)
         b = TestNode(seedB, opts.cfg, chain, snapB, tracker, utxos)

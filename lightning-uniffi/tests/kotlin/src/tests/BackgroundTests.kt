@@ -46,6 +46,8 @@ fun registerBackgroundTests() = Registry.group("background") {
         check(stores[0].writeCount(MANAGER_KEY) >= 1 && stores[0].data[MANAGER_KEY]!!.size > 1) { "the ChannelManager was not persisted: ${stores[0].writes}" }
 
         // Stopping persists everything a last time: the network graph and the scorer among it.
+        // (Off the network first: what is persisted on stopping is then what the nodes are restarted from.)
+        s.net.shutdown(s.a); s.net.shutdown(s.b)
         bpA.stop(); bpB.stop()
         for (store in stores) {
             check(store.writeCount(GRAPH_KEY) >= 1 && store.data[GRAPH_KEY]!!.size > 1) { "network graph not persisted on stop: ${store.writes}" }
@@ -56,7 +58,6 @@ fun registerBackgroundTests() = Registry.group("background") {
 
         // Restart both nodes from what is in the stores (the monitors from the Kotlin Persist's store).
         val oldA = s.a; val oldB = s.b
-        s.net.shutdown(oldA); s.net.shutdown(oldB)
         fun restore(old: TestNode, store: MemoryKvStore) = TestNode(old.seed, old.cfg, s.chain,
             Restore(store.data[MANAGER_KEY]!!, old.monitorStore.bytes.values.toList(), graphBytes = store.data[GRAPH_KEY], scorerBytes = store.data[SCORER_KEY]),
             tracker = s.tracker, utxos = old.utxos)
@@ -143,8 +144,8 @@ fun registerBackgroundTests() = Registry.group("background") {
             }
 
             // Restart `a` from the store alone.
-            val managerBytes = a.cm.write()
             s.net.shutdown(a); s.net.shutdown(b)
+            val managerBytes = a.cm.write()
             val keys = KeysManager(a.keySeed, 1uL, 1u, true)
             val reader = MonitorUpdatingPersister(kv(), AnyLogger(TestLogger("mup", logs)), 3uL, keys.asEntropySource(), keys.asSignerProvider(), AnyBroadcasterInterface(TestBroadcaster(Broadcasts())), AnyFeeEstimator(TestFeeEstimator()))
             val monitors = reader.readAllChannelMonitorsWithUpdates()
@@ -224,8 +225,8 @@ fun registerBackgroundTests() = Registry.group("background") {
     Registry.test("restore-with-load-existing-monitor-and-monitor-object-reuse") {
         val s = Scenario(LifecycleOpts())
         s.connect(); s.openChannel()
-        val snap = s.a.snapshot()
         s.net.shutdown(s.a); s.net.shutdown(s.b)
+        val snap = s.a.snapshot()
 
         val keys = KeysManager(s.a.keySeed, 1uL, 1u, true)
         val logger = AnyLogger(TestLogger("node1", logs))
