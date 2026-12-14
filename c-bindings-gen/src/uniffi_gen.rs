@@ -40,8 +40,8 @@ thread_local! {
 	/// (not) mapped show up in the diff of each regeneration.
 	static UNMAPPED: std::cell::RefCell<std::collections::BTreeMap<(String, String), String>> =
 		std::cell::RefCell::new(std::collections::BTreeMap::new());
-	/// Items which were mapped in some way after all (eg a builder type whose methods are folded
-	/// into the methods returning it), and thus never belong in `UNMAPPED`.
+	/// Items which were mapped in some way after all (eg an arguments struct whose constructor's
+	/// arguments are taken by the function reading with it), and thus never belong in `UNMAPPED`.
 	static MAPPED: std::cell::RefCell<HashSet<(String, String)>> = std::cell::RefCell::new(HashSet::new());
 	/// Why trait candidates could not be mapped (as of the last attempt), by trait path.
 	static TRAIT_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
@@ -7316,10 +7316,6 @@ impl ErrRet {
 	fn arm(&self) -> String {
 		format!("{} => Err({}),", self.pat(), self.conv_expr("e"))
 	}
-	/// Whether two error mappings are exposed identically (so a function can fail either way)
-	fn same_as(&self, other: &ErrRet) -> bool {
-		self.uniffi_ty() == other.uniffi_ty()
-	}
 }
 
 /// Returns true if the given type is `str` (the referent of a `&'static str` error)
@@ -7436,13 +7432,9 @@ impl RetKind {
 		}
 	}
 	/// Writes the statements converting the native return value `ret` into the mapped return
-	/// value (as the final expression of a function body). `wrap` indicates the function can
-	/// fail in an earlier step than the native return (a builder method whose constructor
-	/// fails), so an infallible native return is wrapped in `Ok(..)`; a Result return is
-	/// converted per its own mapping (which such callers ensure is the same). `ok_override`
-	/// optionally overrides the conversion of the Ok value (used by constructors to wrap
-	/// `Self`).
-	fn write_ret_conv<W: Write>(&self, w: &mut W, indent: &str, wrap: bool, ok_override: Option<&dyn Fn(&str) -> String>) {
+	/// value (as the final expression of a function body). `ok_override` optionally overrides
+	/// the conversion of the Ok value (used by constructors to wrap `Self`).
+	fn write_ret_conv<W: Write>(&self, w: &mut W, indent: &str, ok_override: Option<&dyn Fn(&str) -> String>) {
 		match self {
 			RetKind::ResultOk(inner, err) => {
 				let ok_expr = match (ok_override, &**inner) {
@@ -7455,21 +7447,13 @@ impl RetKind {
 				writeln!(w, "{}\t{}", indent, err.arm()).unwrap();
 				writeln!(w, "{}}}", indent).unwrap();
 			},
-			RetKind::Unit if wrap => {
-				writeln!(w, "{}let _ = ret;", indent).unwrap();
-				writeln!(w, "{}Ok(())", indent).unwrap();
-			},
 			RetKind::Unit => writeln!(w, "{}ret", indent).unwrap(),
 			_ => {
 				let ok_expr = match ok_override {
 					Some(f) => f("ret"),
 					None => self.ok_conv_expr("ret"),
 				};
-				if wrap {
-					writeln!(w, "{}Ok({})", indent, ok_expr).unwrap();
-				} else {
-					writeln!(w, "{}{}", indent, ok_expr).unwrap();
-				}
+				writeln!(w, "{}{}", indent, ok_expr).unwrap();
 			},
 		}
 	}
@@ -8687,277 +8671,6 @@ fn write_deref_serialization(methods: &mut Vec<u8>, ident: &syn::Ident, view_pat
 	writeln!(methods, "\t}}").unwrap();
 }
 
-/// Attempts to map a method returning a lifetime-bound builder (eg
-/// ChannelManager::create_offer_builder) as a one-shot method which constructs the builder,
-/// applies any of its setters (each exposed as an Option-al argument), and builds the final
-/// object - all within a single call, so the builder's borrows (of the object and the secp
-/// context) never escape. Under cfg=c_bindings the builder setters take &mut self and return
-/// (), which is the shape detected here. The synthesized method drops the native method's
-/// `_builder` suffix (eg create_offer). Returns the synthesized name if the method was
-/// written.
-fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, cow: bool, resolver: &ImportResolver, libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
-	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
-	if export_status(&m.attrs) != ExportStatus::Export { return None; }
-	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
-			m.sig.variadic.is_some() || !where_clause_trivial(&m.sig.generics) || locked.is_some() {
-		return None;
-	}
-	// (The method may be generic over secp contexts, whose arguments are skipped, or over
-	// parameters which substitute like any other method's, eg a `MessageRouter` to use)
-	let method_substs: HashMap<String, ParamSubst> =
-		if m.sig.generics.params.is_empty() || secp_only_generics(&m.sig.generics, resolver).is_some() {
-			HashMap::new()
-		} else {
-			match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
-				Some(substs) => substs.into_iter().collect(),
-				None => return None,
-			}
-		};
-	// create_offer_builder -> create_offer; respond_with (returning a builder) keeps its name
-	let full_name = format!("{}", m.sig.ident);
-	let name = full_name.strip_suffix("_builder").map(|s| s.to_owned()).unwrap_or(full_name);
-	if used_names.contains(&name) { return None; }
-
-	// The builder-returning method itself must take &self plus mappable arguments
-	let mut have_receiver = false;
-	let mut args = Vec::new();
-	for inp in m.sig.inputs.iter() {
-		match inp {
-			_ if receiver_of(inp).is_some() => {
-				if receiver_of(inp) != Some((true, false)) { return None; }
-				have_receiver = true;
-			},
-			syn::FnArg::Receiver(_) => unreachable!(),
-			syn::FnArg::Typed(arg) => {
-				let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
-					format!("{}", id.ident)
-				} else { return None; };
-				args.push((arg_name, map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &method_substs)?));
-			},
-		}
-	}
-	if !have_receiver { return None; }
-
-	// The return type must be a builder struct (or Result of one): an exported struct which
-	// is not itself mapped (it has lifetime parameters)
-	let ret_ty = match &m.sig.output {
-		syn::ReturnType::Type(_, ty) => &**ty,
-		syn::ReturnType::Default => return None,
-	};
-	let mut ctor_fallible = false;
-	let mut builder_ty = ret_ty;
-	if let syn::Type::Path(p) = ret_ty {
-		if p.qself.is_none() && resolver.maybe_resolve_path(&p.path).as_deref() == Some("Result") {
-			builder_ty = first_type_arg(&p.path)?;
-			ctor_fallible = true;
-		}
-	}
-	let builder_path = if let syn::Type::Path(p) = builder_ty {
-		if p.qself.is_some() { return None; }
-		resolver.maybe_resolve_path(&p.path)?
-	} else { return None; };
-	// (...nor mapped as one object per instantiation, or as a view of the object it borrows
-	// from, the builder being returned as one)
-	if uniffi.objects.contains_key(&builder_path) || uniffi.instantiations.contains_key(&builder_path) ||
-			uniffi.views.contains_key(&builder_path) {
-		return None;
-	}
-	let builder_type_path = builder_path.clone();
-	// The builder may have (concrete) type arguments, eg InvoiceBuilder<ExplicitSigningPubkey>
-	let mut builder_args: Vec<String> = Vec::new();
-	if let syn::Type::Path(p) = builder_ty {
-		if let syn::PathArguments::AngleBracketed(a) = &p.path.segments.last().unwrap().arguments {
-			for arg in a.args.iter() {
-				if let syn::GenericArgument::Type(t) = arg {
-					if let syn::Type::Path(ap) = t {
-						builder_args.push(resolver.maybe_resolve_path(&ap.path)?);
-					} else { return None; }
-				}
-			}
-		}
-	}
-	let mut path_it = builder_path.rsplitn(2, "::");
-	let builder_ident = path_it.next().unwrap();
-	let builder_module = path_it.next()?;
-	let builder_items = &libast.modules.get(builder_module)?.items;
-	let builder_crate = builder_module.splitn(2, "::").next().unwrap();
-	let builder_resolver = ImportResolver::new(builder_crate, libast, builder_module, builder_items);
-	// Require the builder be an exported struct whose only generics are lifetimes
-	let mut found_struct = false;
-	for item in builder_items.iter() {
-		if let syn::Item::Struct(s) = item {
-			if format!("{}", s.ident) != builder_ident { continue; }
-			if export_status(&s.attrs) != ExportStatus::Export { return None; }
-			let type_params = s.generics.params.iter().filter(|param|
-				if let syn::GenericParam::Type(_) = param { true } else { false }).count();
-			if type_params != builder_args.len() { return None; }
-			found_struct = true;
-		}
-	}
-	if !found_struct { return None; }
-
-	// Collect the builder's setters ((&mut self, mappable arg) -> (), skipping unmappable
-	// ones and any whose name collides with the method's own arguments) and its build method
-	let mut setters = Vec::new();
-	let mut build_ret = None;
-	let mut build_name = String::new();
-	let mut build_secp = false;
-	for item in builder_items.iter() {
-		let i = if let syn::Item::Impl(i) = item { i } else { continue; };
-		if i.trait_.is_some() { continue; }
-		let self_p = match &*i.self_ty {
-			syn::Type::Path(self_p)
-				if self_p.path.segments.last().map(|seg| format!("{}", seg.ident) == builder_ident).unwrap_or(false) => self_p,
-			_ => continue,
-		};
-		// The impl block must apply to the concrete builder instantiation: each of its type
-		// arguments is either one of the impl's own generic parameters (a blanket impl, eg
-		// the setters shared by all InvoiceBuilders) or resolves to the concrete argument
-		let impl_type_params: Vec<String> = i.generics.params.iter().filter_map(|param|
-			if let syn::GenericParam::Type(t) = param { Some(format!("{}", t.ident)) } else { None }).collect();
-		let self_type_args: Vec<&syn::Type> = match &self_p.path.segments.last().unwrap().arguments {
-			syn::PathArguments::AngleBracketed(a) => a.args.iter().filter_map(|arg|
-				if let syn::GenericArgument::Type(t) = arg { Some(t) } else { None }).collect(),
-			_ => Vec::new(),
-		};
-		if self_type_args.len() != builder_args.len() { continue; }
-		let applies = self_type_args.iter().zip(builder_args.iter()).all(|(self_arg, concrete)| match self_arg {
-			syn::Type::Path(ap) =>
-				ap.path.get_ident().map(|id| impl_type_params.contains(&format!("{}", id))).unwrap_or(false) ||
-				builder_resolver.maybe_resolve_path(&ap.path).as_deref() == Some(concrete.as_str()),
-			_ => false,
-		});
-		if !applies { continue; }
-		for impl_item in i.items.iter() {
-			let bm = if let syn::ImplItem::Method(bm) = impl_item { bm } else { continue; };
-			if let syn::Visibility::Public(_) = bm.vis {} else { continue; }
-			if export_status(&bm.attrs) != ExportStatus::Export { continue; }
-			if !where_clause_trivial(&bm.sig.generics) { continue; }
-			if !bm.sig.generics.params.is_empty() && secp_only_generics(&bm.sig.generics, &builder_resolver).is_none() { continue; }
-			let mut recv = None;
-			let mut setter_args = Vec::new();
-			for inp in bm.sig.inputs.iter() {
-				match inp {
-					_ if receiver_of(inp).is_some() => recv = receiver_of(inp),
-					syn::FnArg::Receiver(_) => unreachable!(),
-					syn::FnArg::Typed(arg) => {
-						setter_args.push(map_arg_ty(&arg.ty, &builder_resolver, crate_types, uniffi, &HashMap::new()));
-					},
-				}
-			}
-			let bm_name = format!("{}", bm.sig.ident);
-			if bm_name == "build" || bm_name == "build_and_sign" {
-				// Terminal methods take only (skipped) secp context arguments; `build` is
-				// preferred where a builder offers both
-				if !setter_args.iter().all(|arg| if let Some(ArgConv::SkipSecp(_)) = arg { true } else { false }) { continue; }
-				if bm_name == "build" || build_ret.is_none() {
-					build_ret = map_ret_ty(&bm.sig.output, &builder_resolver, crate_types, uniffi);
-					build_name = bm_name.clone();
-					build_secp = !setter_args.is_empty();
-				}
-			} else {
-				// Setters take (&mut self, one mappable argument) and return nothing
-				match &bm.sig.output {
-					syn::ReturnType::Default => {},
-					syn::ReturnType::Type(_, ty) =>
-						if !matches!(&**ty, syn::Type::Tuple(tup) if tup.elems.is_empty()) { continue; },
-				}
-				if recv != Some((true, true)) || setter_args.len() != 1 { continue; }
-				let setter_name = format!("{}", bm.sig.ident);
-				if args.iter().any(|(arg_name, _)| *arg_name == setter_name) { continue; }
-				if let Some(Some(conv)) = setter_args.pop() {
-					setters.push((setter_name, &bm.attrs, conv));
-				}
-			}
-		}
-	}
-	let build_ret = build_ret?;
-
-	// The method fails like the builder constructor and/or the build does - which must raise
-	// the same type if both can fail
-	let ctor_err = if ctor_fallible {
-		match ret_ty {
-			syn::Type::Path(p) => Some(map_err_ty(nth_type_arg(&p.path, 1)?, resolver, crate_types, uniffi)?),
-			_ => return None,
-		}
-	} else { None };
-	let build_err = if let RetKind::ResultOk(_, err) = &build_ret { Some(err.clone()) } else { None };
-	let method_err: Option<ErrRet> = match (&ctor_err, &build_err) {
-		(None, None) => None,
-		(Some(c), Some(b)) if c.same_as(b) => Some(b.clone()),
-		(Some(c), None) => Some(c.clone()),
-		(None, Some(b)) => Some(b.clone()),
-		(Some(_), Some(_)) => {
-			eprintln!("Skipping uniffi mapping of builder method {}::{} as its constructor and build fail differently", self_native_ty, m.sig.ident);
-			return None;
-		},
-	};
-
-	let native_name = name;
-	let name = exported_method_name(&native_name, args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_))).count() + setters.len(), false, used_names);
-	writeln_docs_capped(methods, &m.attrs, "\t", 1200);
-	writeln_renamed_method_docs(methods, &native_name, &name);
-	writeln!(methods, "\t///").unwrap();
-	writeln!(methods, "\t/// The builder this returns in native Rust is applied immediately: each Option-al").unwrap();
-	writeln!(methods, "\t/// argument, when set, invokes the corresponding builder method before building.").unwrap();
-	write!(methods, "\tpub fn {}(&self", name).unwrap();
-	for (arg_name, conv) in args.iter() {
-		if let ArgConv::SkipSecp(_) = conv { continue; }
-		write!(methods, ", {}: {}", arg_name, conv.uniffi_ty()).unwrap();
-	}
-	for (setter_name, _, conv) in setters.iter() {
-		write!(methods, ", {}: Option<{}>", setter_name, conv.uniffi_ty()).unwrap();
-	}
-	// (The build's own Result return, if any, already accounts for the error in its ok type)
-	let ok_ty = build_ret.uniffi_ok_ty();
-	match &method_err {
-		Some(err) => writeln!(methods, ") -> Result<{}, {}> {{", ok_ty.unwrap_or_else(|| "()".to_owned()), err.uniffi_ty()).unwrap(),
-		None => match ok_ty {
-			Some(ty) => writeln!(methods, ") -> {} {{", ty).unwrap(),
-			None => writeln!(methods, ") {{").unwrap(),
-		},
-	}
-	let receiver_expr = if shared {
-		"&*self.inner".to_owned()
-	} else {
-		writeln!(methods, "\t\tlet this_guard = self.inner.read().unwrap();").unwrap();
-		value_ref_expr(held, cow, path_ident(self_native_ty), "this_guard")
-	};
-	for (prelude_arg, prelude_conv) in args.iter() {
-		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
-	}
-	write!(methods, "\t\tlet mut builder = <{}>::{}({}", self_native_ty, m.sig.ident, receiver_expr).unwrap();
-	for (arg_name, conv) in args.iter() {
-		write!(methods, ", {}", conv.conv_expr(arg_name)).unwrap();
-	}
-	writeln!(methods, ");").unwrap();
-	if ctor_fallible {
-		for (prelude_arg, prelude_conv) in args.iter() {
-			if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
-		}
-		writeln!(methods, "\t\tlet mut builder = match builder {{").unwrap();
-		writeln!(methods, "\t\t\tOk(builder) => builder,").unwrap();
-		let err = ctor_err.as_ref().expect("fallible constructors have an error mapping");
-		writeln!(methods, "\t\t\t{} => return Err({}),", err.pat(), err.conv_expr("e")).unwrap();
-		writeln!(methods, "\t\t}};").unwrap();
-	}
-	for (setter_name, _, conv) in setters.iter() {
-		writeln!(methods, "\t\tif let Some(setter_val) = {} {{ builder.{}({}); }}",
-			setter_name, setter_name, conv.conv_expr("setter_val")).unwrap();
-	}
-	for (prelude_arg, prelude_conv) in args.iter() {
-		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(methods, "\t\t{}", stmt).unwrap(); }
-	}
-	writeln!(methods, "\t\tlet mut ret = builder.{}({});", build_name,
-		if build_secp { "&bitcoin::secp256k1::global::SECP256K1" } else { "" }).unwrap();
-	build_ret.write_ret_conv(methods, "\t\t", method_err.is_some(), None);
-	writeln!(methods, "\t}}").unwrap();
-	// (The builder itself is not a mapped type, but is covered by the methods collapsing it)
-	let (builder_module, builder_type_ident) = split_type_path(&builder_type_path);
-	note_mapped(builder_module, builder_type_ident.to_owned());
-	Some(name)
-}
-
 /// Evaluates an array length to a literal: an integer literal, a well-known constant (via the
 /// well_known_array_len_const table), or simple arithmetic over those (eg `20 * 65`).
 fn const_array_len(expr: &syn::Expr, resolver: &ImportResolver) -> Option<u64> {
@@ -9493,7 +9206,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	if let (Some(_), RetKind::Unit) = (&inout, &ret) {
 		writeln!(out, "{}{}", call_indent, inout_ok("ret")).unwrap();
 	} else {
-		ret.write_ret_conv(out, call_indent, false, ok_override);
+		ret.write_ret_conv(out, call_indent, ok_override);
 	}
 	if let Some(close) = call_close { writeln!(out, "{}", close).unwrap(); }
 	writeln!(out, "\t}}").unwrap();
@@ -9609,7 +9322,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	if let (Some(_), RetKind::Unit) = (&inout, &ret) {
 		writeln!(w, "\t{}", inout_ok("ret")).unwrap();
 	} else {
-		ret.write_ret_conv(w, "\t", false, if inout.is_some() { Some(&inout_ok) } else { None });
+		ret.write_ret_conv(w, "\t", if inout.is_some() { Some(&inout_ok) } else { None });
 	}
 	writeln!(w, "}}").unwrap();
 }
@@ -10118,16 +9831,8 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: 
 			unmapped_methods.push(None);
 		}
 	}
-	// Methods returning (unmappable, lifetime-bound) builders are mapped as one-shot
-	// build-immediately methods instead
-	for (idx, (m, _)) in impl_methods.iter().enumerate() {
-		if let Some(name) = try_write_builder_method(&mut native_methods, m, &self_native_ty, shared, locked, held, cow, resolver, libast, crate_types, uniffi, &used_names) {
-			used_names.insert(name);
-			unmapped_methods[idx] = None;
-		}
-	}
-	// ... and methods returning lifetime-bound guards exported as view objects (see
-	// UniffiTypes::views) return the view
+	// Methods returning lifetime-bound structs exported as view objects (see UniffiTypes::views)
+	// return the view
 	for (idx, (m, param_substs)) in impl_methods.iter().enumerate() {
 		if unmapped_methods[idx].is_none() || !returns_view(m, resolver, uniffi) { continue; }
 		match write_view_producer(&mut native_methods, m, &native_path, &self_native_ty, shared, param_substs, resolver, crate_types, uniffi, &used_names) {
@@ -10629,7 +10334,7 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 		} else {
 			writeln!(methods, "\t\tlet mut ret = <{} as core::convert::AsRef<{}>>::as_ref({});", self_native_ty, native_target, receiver_expr).unwrap();
 		}
-		ret.write_ret_conv(methods, "\t\t", false, None);
+		ret.write_ret_conv(methods, "\t\t", None);
 		writeln!(methods, "\t}}").unwrap();
 		written.insert(name, native_target);
 	}
@@ -11124,7 +10829,7 @@ fn write_deref_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, ident: 
 		target_expr = format!("<{} as core::ops::Deref>::deref({})", step_native_ty, target_expr);
 	}
 	writeln!(out, "\t\t\tlet mut ret = {};", target_expr).unwrap();
-	copy.write_ret_conv(out, "\t\t\t", false, None);
+	copy.write_ret_conv(out, "\t\t\t", None);
 	writeln!(out, "\t\t}};").unwrap();
 	// (The target's own object runs the native method, and keeps the copy alive for the view)
 	writeln!(out, "\t\tcrate::{}::{}(&view_owner{})", target_path, name, call_args).unwrap();
@@ -13247,7 +12952,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			if m.sig.output != syn::ReturnType::Default { writeln!(w, "\t// (the native method returns `()`)").unwrap(); }
 			writeln!(w, "\tlet mut ret = this_native;").unwrap();
 		}
-		ret.write_ret_conv(w, "\t", false, None);
+		ret.write_ret_conv(w, "\t", None);
 		writeln!(w, "}}").unwrap();
 	}
 }
@@ -14249,8 +13954,6 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other").unwrap();
 		writeln!(out, "than `AsRef`/`Deref` and `TryFrom` implementations, which map as accessor methods and as fallible").unwrap();
 		writeln!(out, "constructors respectively, where one could not be mapped).").unwrap();
-		writeln!(out, "Lifetime-bound builders do not appear as types of their own where their methods are folded into").unwrap();
-		writeln!(out, "the methods returning them (only those of their methods which could not be are listed).").unwrap();
 		writeln!(out, "The methods of generic structs which are mapped as one object per concrete instantiation are listed").unwrap();
 		writeln!(out, "under those objects' names (the struct's name followed by those of the type arguments).").unwrap();
 		let covered: Vec<String> = uniffi.lock_wrappers.iter().filter(|(_, lw)| lw.active).map(|(wrapper_path, lw)| {

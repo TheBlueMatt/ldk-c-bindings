@@ -342,16 +342,21 @@ by feeding blocks in via `Confirm`), routing a payment over it with the native
 `DefaultRouter`, and claiming it (`PaymentClaimable` -> `claim_funds` -> `PaymentSent`) -
 optionally with the channel signers themselves implemented in the foreign language.
 
- * **BOLT12 offers**: the lifetime-bound builders are objects with all of their setters and
-   finishers, returned by the methods which natively return them (see the view objects
-   below): `builder = channel_manager.create_offer_builder()`, `builder.amount_msats(1000)`,
-   `offer = builder.build()`, likewise `create_refund_builder(...)`,
+ * **BOLT12 offers**: the builders are objects with all of their constructors, setters and
+   finishers, as in the C bindings and the Rust documentation (see the lifetime-bound structs
+   below for how). They are returned by the methods which natively return them -
+   `builder = channel_manager.create_offer_builder()`, `builder.amount_msats(1000)`,
+   `offer = builder.build()`; likewise `create_refund_builder(...)`,
+   `create_phantom_offer_builder(...)`, the `*_using_router` variants,
    `offer.request_invoice(...)`, `invoice_request.respond_with(...)` and
-   `verified_request.respond_using_derived_keys(...)`. (A
-   method returning a lifetime-bound builder which is not exported as an object is still
-   collapsed into a one-shot method instead, which constructs the builder, applies each of
-   its infallible setters from an `Option`-al argument, and builds.) By-value arguments of
-   non-`Clone` value objects (eg
+   `verified_request.respond_using_derived_keys(...)` - or constructed on their own
+   (`OfferWithExplicitMetadataBuilder(signing_pubkey)`,
+   `OfferWithDerivedMetadataBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`,
+   `RefundMaybeWithDerivedMetadataBuilder(metadata, signing_pubkey, amount_msats)`), so that
+   eg the recipient side of BOLT12 works without a `ChannelManager`. (Builder-returning
+   methods used to be collapsed into single calls taking the infallible setters as optional
+   arguments, eg `create_offer(amount_msats=...)`. Those are gone: there is one mechanism.)
+   By-value arguments of non-`Clone` value objects (eg
    `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
    wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`, as are the elements of a
    `Vec` or an `Option` of such objects taken by value (the
