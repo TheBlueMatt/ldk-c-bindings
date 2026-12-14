@@ -102,6 +102,8 @@ class TestNode(
         val liquidity: Liquidity? = null,
         val dnsResolver: AnyDnsResolverMessageHandler? = null,
         val logger: ((Logger) -> Logger)? = null,
+        /** Wraps the node's Kotlin CustomMessageHandler (with `cfg.customMessages`). */
+        val customHandler: ((CustomMessageHandler, CustomMessages) -> CustomMessageHandler)? = null,
         val messageRouter: ((AnyMessageRouter, AnyEntropySource) -> AnyMessageRouter)? = null,
         val customOnionHandler: AnyCustomOnionMessageHandler? = null,
         val onionHandler: ((AnyOnionMessageHandler) -> AnyOnionMessageHandler)? = null,
@@ -129,7 +131,9 @@ class TestNode(
     // --- The LDK objects a test needs to drive the node.
     val cm: ChannelManager
     override val pm: PeerManager
-    val chainMonitor: ChainMonitor?
+    /** null with a Kotlin `Watch` - and after `forgetChainMonitor()`. */
+    var chainMonitor: ChainMonitor?
+        private set
     val manualWatch: ManualWatch?
     val liquidity: LiquidityManagerSync?
     override val nodeId: ByteArray
@@ -168,9 +172,10 @@ class TestNode(
         if (cfg.watch == WatchMode.CHAIN_MONITOR) {
             persister = customize.persister?.invoke(monitorStore, entropy, signerProvider)
                 ?: AnyPersist(tracker.track("$name.Persister", TestPersister(monitorStore, cfg.asyncPersist, entropy, signerProvider, viaCompletedUpdates = cfg.completeViaPersist)))
-            chainMonitor = ChainMonitor(filter, broadcaster, logger, feeEstimator, persister, entropy, nodeSigner.getPeerStorageKey(), false)
+            val monitor = ChainMonitor(filter, broadcaster, logger, feeEstimator, persister, entropy, nodeSigner.getPeerStorageKey(), false)
+            chainMonitor = monitor
             manualWatch = null
-            watch = chainMonitor.asWatch()
+            watch = monitor.asWatch()
         } else {
             persister = null
             chainMonitor = null
@@ -232,7 +237,7 @@ class TestNode(
             LiquidityManagerSync.newWithCustomTimeProvider(entropy, nodeSigner, cm, AnyKvStoreSync(it.store), broadcaster, it.service, it.client, it.timeProvider?.let { tp -> AnyTimeProvider(tp) })
         }
         val customHandler = liquidity?.asCustomMessageHandler()
-            ?: if (cfg.customMessages) AnyCustomMessageHandler(tracker.track("$name.CustomMessageHandler", TestCustomMessageHandler(custom))) else null
+            ?: if (cfg.customMessages) tracker.track("$name.CustomMessageHandler", TestCustomMessageHandler(custom)).let { AnyCustomMessageHandler(customize.customHandler?.invoke(it, custom) ?: it) } else null
         val ignoring = IgnoringMessageHandler()
         val messageHandler = MessageHandler(
             cm.asChannelMessageHandler(),
@@ -263,6 +268,8 @@ class TestNode(
     fun connectBlock(block: Block): List<List<TupleTxidVecTupleU32TxOut>> {
         val txdata = block.txs.mapIndexed { i, tx -> TupleU64Transaction(i.toULong(), tx) }
         val height = block.height.toUInt()
+        val chainMonitor = chainMonitor
+        check(chainMonitor != null || manualWatch != null) { "this node forgot its ChainMonitor: it cannot be told about blocks any more" }
         if (chainMonitor != null && cfg.chainSync == ChainSyncMode.LISTEN) {
             // The whole block, as the old test fed it (`Listen::block_connected`).
             cm.asListen().blockConnected(block.serialize(), height)
@@ -314,6 +321,7 @@ class TestNode(
     fun drainMonitorEvents(): List<Event> {
         val out = ArrayList<Event>()
         if (backgroundEvents != null) return drainEvents()
+        val chainMonitor = chainMonitor
         if (chainMonitor != null) chainMonitor.asEventsProvider().processPendingEvents(AnyEventHandler(CollectingEventHandler(out)))
         else for (mon in manualWatch!!.all()) mon.processPendingEvents(AnyEventHandler(CollectingEventHandler(out)), AnyLogger(TestLogger(name, logCount)))
         return out
@@ -330,9 +338,20 @@ class TestNode(
         return n
     }
 
+    /** Work of the application's own which a test wants done on every round (returns whether it did anything). */
+    @Volatile var periodicWork: (() -> Boolean)? = null
+
+    /**
+     * Forgets the Kotlin object of the ChainMonitor, as an application does which keeps only its
+     * ChannelManager: native code (the manager's `Watch`) goes on using the monitor itself, but
+     * this node object can no longer feed it blocks or complete its updates.
+     */
+    fun forgetChainMonitor() { chainMonitor = null }
+
     /** One round of what a background processor would do. Returns whether anything might have happened. */
     override fun tick(): Boolean {
-        val busy = !cfg.completeViaPersist && completePendingPersists() > 0
+        var busy = !cfg.completeViaPersist && completePendingPersists() > 0
+        if (periodicWork?.invoke() == true) busy = true
         // (Not "busy": this stays true for as long as a payment may still be retried, and whatever
         // the forwarding produces shows up as messages on the next round anyway.)
         if (cm.needsPendingHtlcProcessing()) cm.processPendingHtlcForwards()
@@ -340,7 +359,7 @@ class TestNode(
     }
 
     fun monitors(): List<ChannelMonitor> =
-        if (chainMonitor != null) chainMonitor.listMonitors().map { chainMonitor.getMonitor(it).asChannelMonitor() } else manualWatch!!.all()
+        chainMonitor?.let { cmon -> cmon.listMonitors().map { cmon.getMonitor(it).asChannelMonitor() } } ?: manualWatch!!.all()
 
     /** Serializes the node the way a persisting application would have it on disk. */
     fun snapshot(viaObjects: Boolean = false): Restore {

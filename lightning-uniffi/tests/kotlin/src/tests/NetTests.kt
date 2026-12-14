@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
 private fun openFds(): Int = File("/proc/self/fd").list()?.size ?: -1
 
 /** A PeerManager with no node behind it, as in node-net/test/test.mts. */
-private fun barePeer(seed: Int, logs: AtomicLong, custom: CustomMessageHandler? = null): BarePeer {
+fun barePeer(seed: Int, logs: AtomicLong, custom: CustomMessageHandler? = null): BarePeer {
     val km = KeysManager(ByteArray(32) { seed.toByte() }, 1uL, 2u, true)
     val ignoring = IgnoringMessageHandler()
     val handler = MessageHandler(ErroringMessageHandler().asChannelMessageHandler(), ignoring.asRoutingMessageHandler(), ignoring.asOnionMessageHandler(), custom?.let { AnyCustomMessageHandler(it) }, ignoring.asSendOnlyMessageHandler())

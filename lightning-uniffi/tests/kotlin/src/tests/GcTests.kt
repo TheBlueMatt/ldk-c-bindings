@@ -347,8 +347,8 @@ fun registerGcTests() = Registry.group("gc") {
                 check(nodeOne.contentEquals(a.nodeId) || nodeOne.contentEquals(b.nodeId)) { "interior NodeId of a temporary ChannelInfo: ${nodeOne.hex()}" }
                 checkEq(ChannelId.v1FromFundingOutpoint(OutPoint(txid, 0u)).getA(), txid, "temporary as an argument")
                 checkEq(a.cm.getCurrentConfig().getChannelHandshakeConfig().getAnnounceForForwarding(), true, "nested config getters")
-                check(a.chainMonitor.getClaimableBalances(a.cm.listChannels()).isEmpty())
-                check(a.chainMonitor.getClaimableBalances(emptyList()).size == 1)
+                check(a.chainMonitor!!.getClaimableBalances(a.cm.listChannels()).isEmpty())
+                check(a.chainMonitor!!.getClaimableBalances(emptyList()).size == 1)
             }
             check(hammer.rounds > 0)
         }
@@ -427,7 +427,7 @@ fun registerGcTests() = Registry.group("gc") {
         a.cm.payForBolt11Invoice(invoice2, ByteArray(32) { 5 }, null, OptionalBolt11PaymentParams.default())
         s.net.settle()
         check(live.getLatestUpdateId() > before.getLatestUpdateId()) { "the view obtained earlier did not follow a new payment's monitor update" }
-        checkEq(a.chainMonitor.getMonitor(s.channelId).getLatestUpdateId(), live.getLatestUpdateId(), "a view obtained now vs the one obtained earlier")
+        checkEq(a.chainMonitor!!.getMonitor(s.channelId).getLatestUpdateId(), live.getLatestUpdateId(), "a view obtained now vs the one obtained earlier")
         checkEq(before.getLatestUpdateId(), ids.last(), "a copy of the monitor made earlier does not follow later updates")
         // The custom message the handler received (a native handle on the Kotlin object `read` returned).
         checkEq(b.custom.received.peek().payload, byteArrayOf(1, 2, 3), "custom message")
