@@ -1944,6 +1944,44 @@ impl<'a> UniffiTypes<'a> {
 /// `allow_empty_defaults` is set for type-level parameters (of structs, enums, traits and
 /// their impl blocks), whose foreign-implementable-trait slots may default to the trait's
 /// empty native implementor; a function's own parameters are values which must be passed.
+/// Why the generic parameters of a function could not be resolved (see resolve_generic_params),
+/// as far as that can be told from the parameters alone: one bounded by a closure trait
+/// (`F: Fn(u64) -> bool`, inline or in the where clause) is named, as closures have no mapping
+/// whatever else the function takes.
+fn unresolved_generics_reason(generics: &syn::Generics) -> String {
+	let where_bounds = where_param_bounds(generics);
+	for param in generics.params.iter() {
+		let type_param = if let syn::GenericParam::Type(t) = param { t } else { continue; };
+		let param_name = format!("{}", type_param.ident);
+		let extra_bounds = where_bounds.get(&param_name).map(|v| &v[..]).unwrap_or(&[]);
+		for bound in type_param.bounds.iter().chain(extra_bounds.iter()) {
+			if let syn::TypeParamBound::Trait(tr) = bound {
+				let last = tr.path.segments.last().unwrap();
+				if let syn::PathArguments::Parenthesized(_) = &last.arguments {
+					return format!("its generic parameter `{}` is a closure (`{}`), which has no mapping", param_name, src_str(&tr.path));
+				}
+			}
+		}
+	}
+	format!("its generic parameters `{}` cannot be resolved", src_str(&generics.params))
+}
+
+#[cfg(test)]
+mod generics_tests {
+	use super::*;
+
+	#[test]
+	fn closure_parameters_are_named() {
+		let f: syn::ItemFn = syn::parse_str("fn f<'a, R: Router, F>(router: &R, get: F) where F: Fn(u64, u32) -> Result<(), ()> {}").unwrap();
+		assert_eq!(unresolved_generics_reason(&f.sig.generics), "its generic parameter `F` is a closure (`Fn (u64, u32) -> Result<(), ()>`), which has no mapping");
+		let f: syn::ItemFn = syn::parse_str("fn f<F: FnOnce(&Message) -> bool, E>(sign: F) {}").unwrap();
+		assert!(unresolved_generics_reason(&f.sig.generics).starts_with("its generic parameter `F` is a closure (`FnOnce"));
+		// (anything else is left to the reader of the bounds)
+		let f: syn::ItemFn = syn::parse_str("fn f<I: IntoIterator<Item = Future>>(futures: I) {}").unwrap();
+		assert_eq!(unresolved_generics_reason(&f.sig.generics), "its generic parameters `I: IntoIterator<Item = Future>` cannot be resolved");
+	}
+}
+
 fn resolve_generic_params(generics: &syn::Generics, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, pending_traits: &HashSet<String>, pending_structs: &HashSet<String>, allow_empty_defaults: bool) -> Option<Vec<(String, ParamSubst)>> {
 	// First learn any `where P::Target: Trait` bounds
 	let mut where_target_traits = HashMap::new();
@@ -4639,7 +4677,7 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 				}
 				match &type_args {
 					Some((existing, _)) if *existing != native_args => {
-						instantiation_skip = Some(format!("the methods of `{}` returning it return different instantiations of it, while a view is of a single native type", parent_ident));
+						instantiation_skip = Some(format!("the methods of `{}` returning it return different instantiations of it (`<{}>` and `<{}>`), while a view is of a single native type", parent_ident, existing.join(", "), native_args.join(", ")));
 						break;
 					},
 					Some(_) => {},
@@ -5070,7 +5108,7 @@ fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native
 					for (name, subst) in substs { merged_substs.insert(name, subst); }
 					&merged_substs
 				},
-				None => return skip(format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params))),
+				None => return skip(unresolved_generics_reason(&m.sig.generics)),
 			}
 		},
 	};
@@ -8582,7 +8620,7 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 		Some(_) if where_clause_trivial(&m.sig.generics) => HashMap::new(),
 		_ => match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
 			Some(substs) => substs.into_iter().collect(),
-			None => return skip(format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params))),
+			None => return skip(unresolved_generics_reason(&m.sig.generics)),
 		},
 	};
 	let name = format!("{}", m.sig.ident);
@@ -9045,7 +9083,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 					}
 					&merged_substs
 				},
-				None => return skip(format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params))),
+				None => return skip(unresolved_generics_reason(&m.sig.generics)),
 			}
 		},
 	};
@@ -9502,7 +9540,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 		return;
 	}
 	let name = format!("{}", f.sig.ident);
-	let unresolved_generics = || format!("its generic parameters `{}` cannot be resolved", src_str(&f.sig.generics.params));
+	let unresolved_generics = || unresolved_generics_reason(&f.sig.generics);
 	// Functions generic over substitutable Deref parameters (eg read_channel_monitors) resolve
 	// them like generic types' parameters; otherwise only secp context generics are allowed.
 	let param_substs: HashMap<String, ParamSubst> = if secp_only_generics(&f.sig.generics, resolver).is_some() {
@@ -13132,7 +13170,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		let generics_str = match secp_only_generics(&m.sig.generics, resolver) {
 			Some(generics_str) if where_clause_trivial(&m.sig.generics) => generics_str,
 			_ => {
-				note_unmapped(enum_module, method_item, format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params)));
+				note_unmapped(enum_module, method_item, unresolved_generics_reason(&m.sig.generics));
 				continue;
 			},
 		};
