@@ -624,6 +624,13 @@ pub struct ViewInfo {
 	/// from the InvoiceRequest or the VerifiedInvoiceRequest it answers), or none at all if only
 	/// the guard's own associated functions construct it, from `'static` data alone.
 	pub parents: Vec<String>,
+	/// The paths of the mapped objects which a view holding its guard may borrow from besides
+	/// the object whose method returned it: those which a producing method takes by a reference
+	/// carrying one of the guard's lifetimes (eg the Offer which
+	/// OffersMessageFlow::create_invoice_request_builder builds a request for). A view returned
+	/// by such a method keeps the object it was passed alive along with its parent (see
+	/// write_view_producer).
+	pub arg_owners: Vec<String>,
 	/// The number of lifetime parameters the guard struct has (zero for a `by_ref` guard). The
 	/// view holds the guard with all of them set to the one lifetime of its borrow (see the
 	/// generated lib.rs' GuardLifetime).
@@ -3544,7 +3551,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	let holding = |path: &String, uniffi: &UniffiTypes| -> Option<(bool, bool)> {
 		let clonable = crate_types.is_clonable(&format!("crate::{}", path));
 		let held = (consumed.contains(path) || taken_by_value.contains(path)) && !clonable;
-		let mut views = uniffi.views.values().filter(|info| info.parents.contains(path)).peekable();
+		let mut views = uniffi.views.values().filter(|info| info.parents.contains(path) || info.arg_owners.contains(path)).peekable();
 		if views.peek().is_none() { return Some((held, false)); }
 		let cow = views.any(|info| info.kind == ViewKind::Borrow);
 		if held { None } else { Some((false, cow)) }
@@ -3756,13 +3763,13 @@ fn sig_bounds_lifetimes(sig: &syn::Signature) -> bool {
 /// `self_is_static` is set for a struct held as an object at `'static` (see
 /// decide_lifetime_objects), of which any other value the caller has is `'static` as well:
 /// arguments typed `Self` are then fine.
-fn outliving_arg(sig: &syn::Signature, self_is_static: bool, resolver: &ImportResolver) -> Option<(String, String)> {
+fn outliving_arg(sig: &syn::Signature, self_is_static: bool, resolver: &ImportResolver, owner_arg: &dyn Fn(&syn::Type) -> bool) -> Option<(String, String)> {
 	let declared = sig_lifetimes(sig);
 	for inp in sig.inputs.iter() {
 		if receiver_of(inp).is_some() { continue; }
 		let arg = if let syn::FnArg::Typed(arg) = inp { arg } else { continue; };
 		let outer = ty_named_lifetimes(&arg.ty).iter().any(|lt| !declared.contains(lt));
-		if (outer || (!self_is_static && ty_mentions_self(&arg.ty))) && !static_supplied_arg(&arg.ty, resolver) {
+		if (outer || (!self_is_static && ty_mentions_self(&arg.ty))) && !static_supplied_arg(&arg.ty, resolver) && !owner_arg(&arg.ty) {
 			let name = if let syn::Pat::Ident(id) = &*arg.pat { format!("{}", id.ident) } else { "_".to_owned() };
 			return Some((name, src_str(&arg.ty)));
 		}
@@ -3780,15 +3787,22 @@ enum LifetimeSource {
 	Static,
 	/// It is the lifetime of the function's `&self`: the struct borrows from the receiver.
 	Receiver,
+	/// It is the lifetime of an argument which the struct can borrow from like it can from the
+	/// receiver (and of nothing else): a reference to a mapped object whose value a view can
+	/// share, see view_owner_arg.
+	Argument,
 }
 
 /// Works out, from a function's signature alone, where each lifetime comes from which the
 /// function returns a lifetime-bound struct with. `ret_use` is the path naming the struct in
 /// the return type (None if it is spelled `Self`), and `lifetimes` the number of lifetime
-/// parameters the struct has. Fails with the reason if some lifetime is (or may be) that of
-/// anything but `&self` or `'static` data: that of another argument, or one fixed by the type
-/// the function is implemented on.
-fn guard_lifetime_sources(sig: &syn::Signature, ret_use: Option<&syn::Path>, lifetimes: usize, resolver: &ImportResolver) -> Result<Vec<LifetimeSource>, String> {
+/// parameters the struct has. `owner_arg` says whether an argument of a given type is one the
+/// struct may borrow from (see view_owner_arg; never, for a struct which is not a view); the
+/// names of the arguments it does (or may) borrow from are added to `borrowed`. Fails with the
+/// reason if some lifetime is (or may be) that of anything but `&self`, such an argument or
+/// `'static` data: that of another argument, or one fixed by the type the function is
+/// implemented on.
+fn guard_lifetime_sources(sig: &syn::Signature, ret_use: Option<&syn::Path>, lifetimes: usize, resolver: &ImportResolver, owner_arg: &dyn Fn(&syn::Type) -> bool, borrowed: &mut Vec<String>) -> Result<Vec<LifetimeSource>, String> {
 	if sig_bounds_lifetimes(sig) {
 		return Err("with a lifetime which the method bounds by another".to_owned());
 	}
@@ -3809,7 +3823,7 @@ fn guard_lifetime_sources(sig: &syn::Signature, ret_use: Option<&syn::Path>, lif
 			args.push((name, &*arg.ty));
 		}
 	}
-	let arg_reason = |lt: &str, arg: &str| format!("whose lifetime {} is that of argument `{}`, while only the object whose method returns it (or `'static` data) can be borrowed from", lt, arg);
+	let arg_reason = |lt: &str, arg: &str| format!("whose lifetime {} is that of argument `{}`, while only the object whose method returns it, mapped objects passed to that method by reference which a view can share the value of, and `'static` data can be borrowed from", lt, arg);
 	let ret_use = match ret_use {
 		Some(ret_use) => ret_use,
 		None => {
@@ -3818,10 +3832,17 @@ fn guard_lifetime_sources(sig: &syn::Signature, ret_use: Option<&syn::Path>, lif
 			if receiver.is_some() {
 				return Err("with the lifetimes of the value the method is called on".to_owned());
 			}
-			return match outliving_arg(sig, false, resolver) {
-				Some((arg, _)) => Err(arg_reason("(one of the struct's own)", &arg)),
-				None => Ok(vec![LifetimeSource::Static; lifetimes]),
-			};
+			let mut from_arg = false;
+			for (arg, ty) in args.iter() {
+				let outer = ty_named_lifetimes(ty).iter().any(|lt| !declared.contains(lt));
+				if !(outer || ty_mentions_self(ty)) || static_supplied_arg(ty, resolver) { continue; }
+				if !owner_arg(ty) {
+					return Err(arg_reason("(one of the struct's own)", arg));
+				}
+				if !borrowed.contains(arg) { borrowed.push(arg.clone()); }
+				from_arg = true;
+			}
+			return Ok(vec![if from_arg { LifetimeSource::Argument } else { LifetimeSource::Static }; lifetimes]);
 		},
 	};
 	let mut names: Vec<String> = match &ret_use.segments.last().unwrap().arguments {
@@ -3853,13 +3874,21 @@ fn guard_lifetime_sources(sig: &syn::Signature, ret_use: Option<&syn::Path>, lif
 			}
 		} else {
 			// (An argument sharing the lifetime may be what is borrowed from, whatever else is)
-			let mut naming = args.iter().filter(|(_, ty)| ty_named_lifetimes(ty).contains(name)).peekable();
-			let named_by_arg = naming.peek().is_some();
-			if let Some((arg, _)) = naming.find(|(_, ty)| !static_supplied_arg(ty, resolver)) {
-				return Err(arg_reason(&format!("`'{}`", name), arg));
+			let mut named_by_arg = false;
+			let mut from_arg = false;
+			for (arg, ty) in args.iter().filter(|(_, ty)| ty_named_lifetimes(ty).contains(name)) {
+				named_by_arg = true;
+				if static_supplied_arg(ty, resolver) { continue; }
+				if !owner_arg(ty) {
+					return Err(arg_reason(&format!("`'{}`", name), arg));
+				}
+				if !borrowed.contains(arg) { borrowed.push(arg.clone()); }
+				from_arg = true;
 			}
 			if receiver.as_ref().map(|(_, named)| named.contains(name)).unwrap_or(false) {
 				res.push(LifetimeSource::Receiver);
+			} else if from_arg {
+				res.push(LifetimeSource::Argument);
 			} else {
 				// Named by nothing the function is given: the caller's to pick, unless it is a
 				// parameter of the type a method is called on
@@ -4184,7 +4213,7 @@ fn decide_lifetime_objects<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Cr
 					// `Self`: a method hands on the lifetimes of the value it is called on,
 					// while an associated function gets them from its arguments
 					if !has_receiver {
-						match guard_lifetime_sources(sig, None, candidates[own].1, &resolver) {
+						match guard_lifetime_sources(sig, None, candidates[own].1, &resolver, &|_| false, &mut Vec::new()) {
 							Ok(_) => { constructed.insert(own.clone()); },
 							Err(_) => { disqualified.insert(own.clone()); },
 						}
@@ -4193,7 +4222,7 @@ fn decide_lifetime_objects<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Cr
 			}
 			for path in named {
 				let use_path = find_guard_use(ret_ty, &resolver, &path).map(|(use_path, _)| use_path);
-				match guard_lifetime_sources(sig, use_path, candidates[&path].1, &resolver) {
+				match guard_lifetime_sources(sig, use_path, candidates[&path].1, &resolver, &|_| false, &mut Vec::new()) {
 					Ok(sources) if sources.iter().all(|source| *source == LifetimeSource::Static) => { constructed.insert(path); },
 					_ => { disqualified.insert(path); },
 				}
@@ -4505,6 +4534,53 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			ViewKind::Borrow
 		};
 		let parent_ident = parents.first().map(|parent| path_ident(parent)).unwrap_or("");
+		// A view which holds its guard may also borrow from what a producing method is passed by
+		// a reference carrying one of the guard's lifetimes, if that is a mapped object whose
+		// value a view can share (see view_owner_arg): the view keeps it alive like its parent.
+		let mut arg_owners: Vec<String> = Vec::new();
+		if kind == ViewKind::Borrow && !by_ref {
+			// (So may one built by an associated function of its own, whose `Self` has the
+			// lifetimes of the impl block: those the function does not declare itself)
+			let fns = guard_producers.iter().map(|(_, module, m, _)| (*module, *m, false))
+				.chain(own_ctors.get(guard_path).map(|ctors| &ctors[..]).unwrap_or(&[]).iter().map(|(module, m)| (*module, *m, true)));
+			for (module, m, ctor) in fns {
+				let orig_crate = module.splitn(2, "::").next().unwrap();
+				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(module).unwrap().items);
+				let ret_ty = if let syn::ReturnType::Type(_, ty) = &m.sig.output { &**ty } else { continue; };
+				let mut guard_lifetimes: HashSet<String> = match find_guard_use(ret_ty, &resolver, guard_path) {
+					Some((use_path, _)) => match &use_path.segments.last().unwrap().arguments {
+						syn::PathArguments::AngleBracketed(use_args) => use_args.args.iter().filter_map(|arg|
+							if let syn::GenericArgument::Lifetime(lt) = arg { Some(format!("{}", lt.ident)) } else { None }).collect(),
+						_ => HashSet::new(),
+					},
+					None if ctor => HashSet::new(),
+					None => continue,
+				};
+				if ctor {
+					let declared = sig_lifetimes(&m.sig);
+					for inp in m.sig.inputs.iter() {
+						if let syn::FnArg::Typed(arg) = inp {
+							guard_lifetimes.extend(ty_named_lifetimes(&arg.ty).into_iter().filter(|lt| !declared.contains(lt)));
+						}
+					}
+				}
+				for inp in m.sig.inputs.iter() {
+					let arg = match inp { syn::FnArg::Typed(arg) if receiver_of(inp).is_none() => arg, _ => continue };
+					let (lifetime, elem) = match &*arg.ty {
+						syn::Type::Reference(r) if r.mutability.is_none() => match (&r.lifetime, &*r.elem) {
+							(Some(lifetime), syn::Type::Path(elem)) if elem.qself.is_none() => (format!("{}", lifetime.ident), elem),
+							_ => continue,
+						},
+						_ => continue,
+					};
+					if !guard_lifetimes.contains(&lifetime) { continue; }
+					let owner = match resolver.maybe_resolve_path(&elem.path) { Some(owner) => owner, None => continue };
+					if !uniffi.objects.contains_key(&owner) || unshareable_view_parent(&owner, false, crate_types, uniffi).is_some() { continue; }
+					if !arg_owners.contains(&owner) { arg_owners.push(owner); }
+				}
+			}
+			arg_owners.sort();
+		}
 		// A generic guard is exported at the instantiation its producers return, which the
 		// native type of the guard the view holds is spelled with
 		let mut type_args: Option<(Vec<String>, Vec<Option<ParamSubst>>)> = None;
@@ -4582,7 +4658,7 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 		let (lifetimes, clonable, consumed, mutable) = guard_shapes.get(guard_path).copied().unwrap_or((0, false, false, false));
 		uniffi.views.insert(guard_path.clone(), ViewInfo {
 			kind, parent: parents.first().map(|parent| (*parent).clone()).unwrap_or_default(),
-			parents: parents.iter().map(|parent| (*parent).clone()).collect(),
+			parents: parents.iter().map(|parent| (*parent).clone()).collect(), arg_owners,
 			lifetimes, clonable, consumed, mutable, by_ref, type_args, type_substs, lock: LockProducer::default(),
 		});
 	}
@@ -4594,7 +4670,7 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 	// to another).
 	loop {
 		uniffi.cow_objects = uniffi.views.values().filter(|info| info.kind == ViewKind::Borrow)
-			.flat_map(|info| info.parents.iter())
+			.flat_map(|info| info.parents.iter().chain(info.arg_owners.iter()))
 			.filter(|parent| matches!(uniffi.objects.get(*parent), Some((None, _))))
 			.cloned().collect();
 		let mut dead = Vec::new();
@@ -4603,35 +4679,40 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			let info = match uniffi.views.get(guard_path) { Some(info) => info, None => continue };
 			let mut reasons = Vec::new();
 			let mut live_parents: Vec<String> = Vec::new();
+			let mut live_arg_owners: Vec<String> = Vec::new();
 			for (parent, module, m, param_substs) in producers.get(guard_path).map(|producers| &producers[..]).unwrap_or(&[]).iter() {
-				if live_parents.contains(*parent) { continue; }
 				let orig_crate = module.splitn(2, "::").next().unwrap();
 				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
 				let self_native_ty = match uniffi.objects.get(*parent) {
 					Some((Some(instantiation), _)) => instantiation.clone(),
 					_ => (*parent).clone(),
 				};
-				if analyze_view_producer(m, parent, &self_native_ty, param_substs, &resolver, crate_types, uniffi).is_some() {
-					live_parents.push((*parent).clone());
+				if let Some(producer) = analyze_view_producer(m, parent, &self_native_ty, param_substs, &resolver, crate_types, uniffi) {
+					if !live_parents.contains(*parent) { live_parents.push((*parent).clone()); }
+					for (_, owner, _, _) in producer.owners.iter() {
+						if !live_arg_owners.contains(owner) { live_arg_owners.push(owner.clone()); }
+					}
 				} else {
 					reasons.push(format!("`{}::{}` {}", path_ident(parent), m.sig.ident, take_skip_reason()));
 				}
 			}
 			let mut constructed = false;
+			// (What each constructor which maps borrows from is held for it)
 			for (module, m) in own_ctors.get(guard_path).map(|ctors| &ctors[..]).unwrap_or(&[]).iter() {
 				let orig_crate = module.splitn(2, "::").next().unwrap();
 				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
-				if write_view_ctor(&mut Vec::new(), m, guard_path, &resolver, crate_types, uniffi, &HashSet::new()).is_some() {
+				if write_view_ctor(&mut Vec::new(), m, guard_path, &resolver, crate_types, uniffi, &HashSet::new(), &mut live_arg_owners).is_some() {
 					constructed = true;
-					break;
+				} else {
+					reasons.push(format!("`{}::{}` {}", path_ident(guard_path), m.sig.ident, take_skip_reason()));
 				}
-				reasons.push(format!("`{}::{}` {}", path_ident(guard_path), m.sig.ident, take_skip_reason()));
 			}
 			if live_parents.is_empty() && !constructed {
 				dead.push((guard_path.clone(), reasons));
-			} else if live_parents.len() != info.parents.len() {
+			} else if live_parents.len() != info.parents.len() || live_arg_owners.len() != info.arg_owners.len() {
 				live_parents.sort();
-				pruned.push((guard_path.clone(), live_parents));
+				live_arg_owners.sort();
+				pruned.push((guard_path.clone(), live_parents, live_arg_owners));
 			}
 		}
 		if dead.is_empty() && pruned.is_empty() { break; }
@@ -4639,10 +4720,11 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			uniffi.views.remove(&guard_path);
 			skip_view(&guard_path, format!("none of the methods returning it can be mapped: {}", reasons.join("; ")));
 		}
-		for (guard_path, live_parents) in pruned {
+		for (guard_path, live_parents, live_arg_owners) in pruned {
 			let info = uniffi.views.get_mut(&guard_path).expect("only views are pruned");
 			info.parent = live_parents.first().cloned().unwrap_or_default();
 			info.parents = live_parents;
+			info.arg_owners = live_arg_owners;
 		}
 	}
 
@@ -4902,6 +4984,45 @@ struct ViewProducer {
 	name: String,
 	args: Vec<(String, ArgConv)>,
 	shape: ViewShape,
+	/// The arguments which the guard may borrow from, and which the view thus keeps alive next
+	/// to its parent (see view_owner_arg): each one's index among `args`, the path of the
+	/// object passed, its native type, and whether its object holds the native value in a plain
+	/// `Arc` (rather than copy-on-write, behind its lock).
+	owners: Vec<(usize, String, String, bool)>,
+}
+
+/// The statements which share the native value of each object a view borrows from through an
+/// argument (see ViewProducer::owners) as `view_owner_{n}`, numbered from `first`. Each is a
+/// statement of its own, so that no object's lock is held while the next one's is taken: the
+/// same object may be passed for several arguments.
+fn view_owner_stmts(owners: &[(usize, String, String, bool)], args: &[(String, ArgConv)], first: usize) -> String {
+	let mut res = String::new();
+	for (idx, (arg_idx, _, _, arg_shared)) in owners.iter().enumerate() {
+		if *arg_shared {
+			res.push_str(&format!("\t\tlet view_owner_{} = std::sync::Arc::clone(&{}.inner);\n", first + idx, args[*arg_idx].0));
+		} else {
+			res.push_str(&format!("\t\tlet view_owner_{} = std::sync::Arc::clone(&*{}.inner.read().unwrap());\n", first + idx, args[*arg_idx].0));
+		}
+	}
+	res
+}
+
+/// If a view of the struct `info` describes can borrow from an argument of the given type like
+/// it does from the object whose method produces it, returns the path of the object passed, its
+/// native type and whether that is held in a plain `Arc`: the argument must be a shared
+/// reference to a mapped object which is one of the view's `arg_owners`, ie one whose value a
+/// view can share (see unshareable_view_parent), and which is held accordingly.
+fn view_owner_arg(ty: &syn::Type, info: &ViewInfo, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, param_substs: &HashMap<String, ParamSubst>) -> Option<(String, String, bool)> {
+	if !matches!(ty, syn::Type::Reference(r) if r.mutability.is_none()) { return None; }
+	let (path, native_ty, shared) = match map_arg_ty(ty, resolver, crate_types, uniffi, param_substs)? {
+		ArgConv::Ref(conv @ FieldConv::Obj(_, true)) => match &conv {
+			FieldConv::Obj(path, _) => (path.clone(), conv.native_ty(), false),
+			_ => unreachable!(),
+		},
+		ArgConv::Ref(FieldConv::SharedObj(path, instantiation, None)) => (path, instantiation, true),
+		_ => return None,
+	};
+	if info.arg_owners.contains(&path) { Some((path, native_ty, shared)) } else { None }
 }
 
 /// Returns true if the given method's return type holds a view (see UniffiTypes::views)
@@ -4963,12 +5084,16 @@ fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native
 	// guard_lifetime_sources); a reference standing as the guard itself (see ViewInfo::by_ref)
 	// has its lifetime either elided (and thus the receiver's) or naming the receiver's and no
 	// argument's.
+	let mut borrowed_args = Vec::new();
 	if !info.by_ref {
 		let use_path = find_guard_use(ret_ty, resolver, shape.view_path()).map(|(use_path, _)| use_path);
-		if let Err(reason) = guard_lifetime_sources(&m.sig, use_path, info.lifetimes, resolver) {
+		let owner_arg = |ty: &syn::Type| info.kind == ViewKind::Borrow &&
+			view_owner_arg(ty, info, resolver, crate_types, uniffi, param_substs).is_some();
+		if let Err(reason) = guard_lifetime_sources(&m.sig, use_path, info.lifetimes, resolver, &owner_arg, &mut borrowed_args) {
 			return skip(format!("returns a `{}` {}", view_ident, reason));
 		}
 	}
+	let mut owners = Vec::new();
 	let ret_lifetimes = if info.by_ref { ty_named_lifetimes(ret_ty) } else { HashSet::new() };
 	let mut have_receiver = false;
 	let mut args = Vec::new();
@@ -4998,6 +5123,11 @@ fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native
 					return skip(format!("returns a `{}` which may borrow from argument `{}`, while views borrow from the object alone", view_ident, arg_name));
 				}
 				let arg_ty = subst_self(&arg.ty, self_native_ty);
+				if borrowed_args.contains(&arg_name) {
+					let (owner, native_ty, shared) = view_owner_arg(&arg.ty, info, resolver, crate_types, uniffi, param_substs)
+						.expect("only arguments a view can borrow from are traced as borrowed");
+					owners.push((args.len(), owner, native_ty, shared));
+				}
 				match map_arg_ty(&arg_ty, resolver, crate_types, uniffi, param_substs) {
 					Some(conv) => args.push((arg_name, conv)),
 					None => return skip(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty))),
@@ -5014,7 +5144,7 @@ fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native
 			return skip(format!("returns the lock-holding `{}`, which is re-acquired within each call on its view by running the method again: {}", view_ident, reason));
 		}
 	}
-	Some(ViewProducer { name: format!("{}", m.sig.ident), args, shape })
+	Some(ViewProducer { name: format!("{}", m.sig.ident), args, shape, owners })
 }
 
 /// Describes how a (field) type is converted from the native type to a uniffi-exportable one.
@@ -8282,7 +8412,7 @@ impl ViewRecv {
 /// lock-holding view nothing is acquired here at all: the returned view only remembers the
 /// object.
 fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
-	let ViewProducer { name, args, shape } = analyze_view_producer(m, native_path, self_native_ty, param_substs, resolver, crate_types, uniffi)?;
+	let ViewProducer { name, args, shape, owners } = analyze_view_producer(m, native_path, self_native_ty, param_substs, resolver, crate_types, uniffi)?;
 	if used_names.contains(&name) {
 		return skip("another method of the same name is already exported".to_owned());
 	}
@@ -8354,6 +8484,11 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	writeln!(out, "\t///").unwrap();
 	writeln!(out, "\t/// The returned {} is a view of this object as it is now: later changes to this object", view_ident).unwrap();
 	writeln!(out, "\t/// do not show through it.").unwrap();
+	if !owners.is_empty() {
+		let names: Vec<String> = owners.iter().map(|(arg_idx, _, _, _)| format!("`{}`", args[*arg_idx].0)).collect();
+		writeln!(out, "\t/// It borrows from {} as well, as passed: it keeps that alive like this object, and", names.join(" and ")).unwrap();
+		writeln!(out, "\t/// later changes to it do not show through either.").unwrap();
+	}
 	write!(out, "\tpub fn {}(&self", name).unwrap();
 	for (arg_name, conv) in args.iter() {
 		if let ArgConv::SkipSecp(_) = conv { continue; }
@@ -8367,20 +8502,42 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	// The view shares the native value as it is now. (Value objects replace it copy-on-write
 	// when mutated; shared objects are never mutated through their Arc.)
-	if shared {
-		writeln!(out, "\t\tlet view_owner = std::sync::Arc::clone(&self.inner);").unwrap();
+	let this_owner = if shared {
+		"std::sync::Arc::clone(&self.inner)".to_owned()
 	} else {
 		assert!(cow, "borrow-only views of value objects are only mapped for copy-on-write objects");
-		writeln!(out, "\t\tlet view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());").unwrap();
+		"std::sync::Arc::clone(&*self.inner.read().unwrap())".to_owned()
+	};
+	if owners.is_empty() {
+		writeln!(out, "\t\tlet view_owner = {};", this_owner).unwrap();
+	} else {
+		// Where the guard may also borrow from objects passed to the method, the view's owner is
+		// this object's value together with theirs (each shared as it is now, like this one): a
+		// tuple of the `Arc`s, which the guard borrows from through references into it. (Each
+		// is taken in a statement of its own: no lock is held while the next one is taken, as
+		// the same object may be passed twice.)
+		writeln!(out, "\t\tlet view_owner_0 = {};", this_owner).unwrap();
+		write!(out, "{}", view_owner_stmts(&owners, &args, 1)).unwrap();
+		let owner_vars: Vec<String> = (0..owners.len() + 1).map(|idx| format!("view_owner_{}", idx)).collect();
+		writeln!(out, "\t\tlet view_owner = std::sync::Arc::new(({}));", owner_vars.join(", ")).unwrap();
 	}
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "\t\t{}", stmt).unwrap(); }
 	}
-	writeln!(out, "\t\tlet view_res = crate::OwnedGuard::<crate::{}Lifetime>::try_new(view_owner, |view_this: &{}| {{", view_path, self_native_ty).unwrap();
+	if owners.is_empty() {
+		writeln!(out, "\t\tlet view_res = crate::OwnedGuard::<crate::{}Lifetime>::try_new(view_owner, |view_this: &{}| {{", view_path, self_native_ty).unwrap();
+	} else {
+		let owner_tys: Vec<String> = owners.iter().map(|(_, _, native_ty, _)| format!("std::sync::Arc<{}>", native_ty)).collect();
+		writeln!(out, "\t\tlet view_res = crate::OwnedGuard::<crate::{}Lifetime>::try_new(view_owner, |view_owners: &(std::sync::Arc<{}>, {})| {{", view_path, self_native_ty, owner_tys.join(", ")).unwrap();
+		writeln!(out, "\t\t\tlet view_this = &*view_owners.0;").unwrap();
+	}
 	write!(out, "\t\t\tlet mut ret = view_this.{}(", m.sig.ident).unwrap();
 	for (idx, (arg_name, conv)) in args.iter().enumerate() {
 		if idx != 0 { write!(out, ", ").unwrap(); }
-		write!(out, "{}", conv.conv_expr(arg_name)).unwrap();
+		match owners.iter().position(|(arg_idx, _, _, _)| *arg_idx == idx) {
+			Some(owner_idx) => write!(out, "&*view_owners.{}", owner_idx + 1).unwrap(),
+			None => write!(out, "{}", conv.conv_expr(arg_name)).unwrap(),
+		}
 	}
 	writeln!(out, ");").unwrap();
 	writeln!(out, "\t\t\t{}", shape.split_expr("ret")).unwrap();
@@ -8400,7 +8557,7 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 /// A value built this way has no object to borrow from, so every one of its lifetimes must be
 /// `'static` (see guard_lifetime_sources): the view holds it without an owner (see the
 /// generated lib.rs' OwnedGuard::unowned, which only accepts a guard at `'static`).
-fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>, owners_out: &mut Vec<String>) -> Option<String> {
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() || m.sig.variadic.is_some() {
@@ -8436,12 +8593,17 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 		syn::Type::Path(p) if !p.path.is_ident("Self") => Some(&p.path),
 		_ => None,
 	};
-	if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, false, resolver) {
-		return skip(format!("argument `{}: {}` would have to live for as long as the `{}` built from it, which only an object whose method returns one is kept alive for", arg_name, arg_ty, view_ident));
+	// What the struct borrows from must outlive it: `'static` data, or mapped objects passed by
+	// reference whose value the view can share, and so keep alive (see view_owner_arg)
+	let owner_arg = |ty: &syn::Type| view_owner_arg(ty, info, resolver, crate_types, uniffi, &param_substs).is_some();
+	if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, false, resolver, &owner_arg) {
+		return skip(format!("argument `{}: {}` would have to live for as long as the `{}` built from it, which only mapped objects passed by reference which a view can share the value of are kept alive for", arg_name, arg_ty, view_ident));
 	}
-	if let Err(reason) = guard_lifetime_sources(&m.sig, use_path, info.lifetimes, resolver) {
+	let mut borrowed_args = Vec::new();
+	if let Err(reason) = guard_lifetime_sources(&m.sig, use_path, info.lifetimes, resolver, &owner_arg, &mut borrowed_args) {
 		return skip(format!("returns a `{}` {}", view_ident, reason));
 	}
+	let mut owners = Vec::new();
 	let err = match err_ty {
 		Some(err_ty) => match map_err_ty(err_ty, resolver, crate_types, uniffi) {
 			Some(err) => Some(err),
@@ -8458,10 +8620,18 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 		let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
 			format!("{}", id.ident)
 		} else { return skip("an argument is a pattern".to_owned()); };
+		if borrowed_args.contains(&arg_name) {
+			let (owner, native_ty, shared) = view_owner_arg(&arg.ty, info, resolver, crate_types, uniffi, &param_substs)
+				.expect("only arguments a view can borrow from are traced as borrowed");
+			owners.push((args.len(), owner, native_ty, shared));
+		}
 		match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &param_substs) {
 			Some(conv) => args.push((arg_name, conv)),
 			None => return skip(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty))),
 		}
+	}
+	for (_, owner, _, _) in owners.iter() {
+		if !owners_out.contains(owner) { owners_out.push(owner.clone()); }
 	}
 
 	// Constructors which cannot keep their name in some target language are exported under another
@@ -8469,6 +8639,12 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 	let name = exported_method_name(&native_name, args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_))).count(), true, used_names);
 	writeln_docs_capped(out, &m.attrs, "\t", 1500);
 	writeln_renamed_method_docs(out, &native_name, &name);
+	if !owners.is_empty() {
+		let names: Vec<String> = owners.iter().map(|(arg_idx, _, _, _)| format!("`{}`", args[*arg_idx].0)).collect();
+		writeln!(out, "\t///").unwrap();
+		writeln!(out, "\t/// The returned {} borrows from {} as passed: it keeps that alive, and later", view_ident, names.join(" and ")).unwrap();
+		writeln!(out, "\t/// changes to it do not show through.").unwrap();
+	}
 	writeln!(out, "\t#[uniffi::constructor]").unwrap();
 	write!(out, "\tpub fn {}(", name).unwrap();
 	let mut first_arg = true;
@@ -8485,7 +8661,48 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "\t\t{}", stmt).unwrap(); }
 	}
-	write!(out, "\t\tlet mut ret = <{}>::{}(", native_path, m.sig.ident).unwrap();
+	let native_ty = native_path;
+	if !owners.is_empty() {
+		// The native value borrows from objects it was passed: the view owns their values (each
+		// shared as it is now) as a tuple of `Arc`s, which it borrows from through references
+		// into it (see write_view_producer)
+		write!(out, "{}", view_owner_stmts(&owners, &args, 0)).unwrap();
+		let owner_vars: Vec<String> = (0..owners.len()).map(|idx| format!("view_owner_{}, ", idx)).collect();
+		writeln!(out, "\t\tlet view_owner = std::sync::Arc::new(({}));", owner_vars.concat()).unwrap();
+		let owner_tys: Vec<String> = owners.iter().map(|(_, _, owner_native_ty, _)| format!("std::sync::Arc<{}>, ", owner_native_ty)).collect();
+		writeln!(out, "\t\tlet view_res = crate::OwnedGuard::<crate::{}Lifetime>::try_new(view_owner, |view_owners: &({})| {{", native_path, owner_tys.concat()).unwrap();
+		write!(out, "\t\t\tlet mut ret = <{}>::{}(", native_ty, m.sig.ident).unwrap();
+		for (idx, (arg_name, conv)) in args.iter().enumerate() {
+			if idx != 0 { write!(out, ", ").unwrap(); }
+			match owners.iter().position(|(arg_idx, _, _, _)| *arg_idx == idx) {
+				Some(owner_idx) => write!(out, "&*view_owners.{}", owner_idx).unwrap(),
+				None => write!(out, "{}", conv.conv_expr(arg_name)).unwrap(),
+			}
+		}
+		writeln!(out, ");").unwrap();
+		let wrap = "Self { inner: std::sync::RwLock::new(Some(view_guard)) }";
+		match &err {
+			Some(err) => {
+				writeln!(out, "\t\t\tret.map(|view_val| (view_val, ()))").unwrap();
+				writeln!(out, "\t\t}});").unwrap();
+				writeln!(out, "\t\tmatch view_res {{").unwrap();
+				writeln!(out, "\t\t\tOk((view_guard, ())) => Ok({}),", wrap).unwrap();
+				writeln!(out, "\t\t\t{}", err.arm()).unwrap();
+				writeln!(out, "\t\t}}").unwrap();
+			},
+			None => {
+				writeln!(out, "\t\t\tOk::<_, core::convert::Infallible>((ret, ()))").unwrap();
+				writeln!(out, "\t\t}});").unwrap();
+				writeln!(out, "\t\tmatch view_res {{").unwrap();
+				writeln!(out, "\t\t\tOk((view_guard, ())) => {},", wrap).unwrap();
+				writeln!(out, "\t\t\tErr(view_never) => match view_never {{}},").unwrap();
+				writeln!(out, "\t\t}}").unwrap();
+			},
+		}
+		writeln!(out, "\t}}").unwrap();
+		return Some(name);
+	}
+	write!(out, "\t\tlet mut ret = <{}>::{}(", native_ty, m.sig.ident).unwrap();
 	for (idx, (arg_name, conv)) in args.iter().enumerate() {
 		if idx != 0 { write!(out, ", ").unwrap(); }
 		write!(out, "{}", conv.conv_expr(arg_name)).unwrap();
@@ -8536,7 +8753,7 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 	for (m, param_substs) in impl_methods.iter() {
 		let associated = !m.sig.inputs.iter().any(|inp| receiver_of(inp).is_some());
 		let written = if associated && info.kind == ViewKind::Borrow && !info.by_ref && info.type_args.is_empty() {
-			let written = write_view_ctor(&mut methods, m, &native_path, resolver, crate_types, uniffi, &used_names);
+			let written = write_view_ctor(&mut methods, m, &native_path, resolver, crate_types, uniffi, &used_names, &mut Vec::new());
 			constructed |= written.is_some();
 			written
 		} else {
@@ -8588,6 +8805,11 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 			}
 			if constructed && borrowed.is_some() {
 				writeln!(w, "/// (One built by a constructor of its own borrows from no other object.)").unwrap();
+			}
+			if !info.arg_owners.is_empty() {
+				let idents: Vec<&str> = info.arg_owners.iter().map(|owner| path_ident(owner)).collect();
+				writeln!(w, "/// It may also borrow from what that method was passed ({}), which it", idents.join(", ")).unwrap();
+				writeln!(w, "/// keeps alive - as that was at the time - in the same way.").unwrap();
 			}
 			writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 			writeln!(w, "pub struct {} {{", s.ident).unwrap();
@@ -8884,7 +9106,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	// and for what its constructors are given: nothing passed in for one call is `'static`.
 	let static_obj = view.is_none() && uniffi.lifetime_structs.contains(native_path);
 	if (view_holds_guard && receiver >= 2) || (static_obj && receiver != 1) {
-		if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, static_obj, resolver) {
+		if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, static_obj, resolver, &|_| false) {
 			return skip(format!("argument `{}: {}` would have to live for as long as the `{}` itself borrows for, which nothing passed in for one call does", arg_name, arg_ty, path_ident(native_path)));
 		}
 		if sig_bounds_lifetimes(&m.sig) {
@@ -10850,7 +11072,7 @@ fn write_deref_methods(methods: &mut Vec<u8>, ident: &str, native_path: &str, se
 /// types dereferenced to get to the target, starting with the object's own. Returns the
 /// method's name if it was written, or None with the reason (see skip).
 fn write_deref_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, ident: &str, native_path: &str, shared: bool, locked: Option<&HeldIn>, held: bool, view: Option<&ViewRecv>, steps: &[String], target_path: &str, target_native: &str, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<String> {
-	let ViewProducer { name, args, shape } = analyze_view_producer(m, target_path, target_native, param_substs, resolver, crate_types, uniffi)?;
+	let ViewProducer { name, args, shape, owners: _ } = analyze_view_producer(m, target_path, target_native, param_substs, resolver, crate_types, uniffi)?;
 	// (The target's object exports the producer, which is called below, under this name as well,
 	// see write_view_producer)
 	let native_name = name;

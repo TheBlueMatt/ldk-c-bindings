@@ -588,7 +588,9 @@ optionally with the channel signers themselves implemented in the foreign langua
      if the generated code fills it from `'static` data, which is the case for references to
      a secp256k1 context (the process-global context is passed) - anything a caller passes
      in is a temporary of the generated function, which cannot be made to live as long as the
-     struct borrows for;
+     struct borrows for. (A constructor - which makes the view, and so decides what it owns -
+     may also borrow from mapped objects it is passed, see below; a method called on a view
+     which exists cannot add to what that view keeps alive.)
    - the method must not bound one of its own lifetimes by another (`'b: 'a`);
    - what it returns must be something the generated code turns into an owned value before
      the closure ends - returned references are cloned out, as everywhere - so a method
@@ -604,8 +606,19 @@ optionally with the channel signers themselves implemented in the foreign langua
    `Offer::request_invoice<'a, 'b>(&'a self, .., secp_ctx: &'b Secp256k1<All>, ..) ->
    Result<InvoiceRequestWithDerivedPayerSigningPubkeyBuilder<'a, 'b>, _>` thus borrows from
    the `Offer` alone (a guard with several lifetime parameters is held with all of them set
-   to the one lifetime of its borrow). A method returning a guard with the lifetime of any
-   other argument is not mapped: only the object whose method was called is kept alive. As a
+   to the one lifetime of its borrow). A guard may also carry the lifetime of **an argument**,
+   if that is a shared reference to a mapped object whose value a view can share (see below):
+   the view then holds a share of that object's value next to the one of the object whose
+   method was called - both as they were at the time, so later changes to either do not show
+   through the view - and keeps both alive until it is destroyed, freed or consumed.
+   `OffersMessageFlow::create_invoice_request_builder<'a>(&'a self, offer: &'a Offer, ..)` and
+   `create_static_invoice_builder<'a, R>(&self, router: &R, offer: &'a Offer, ..)` return
+   builders borrowing the `Offer` they are passed, which foreign code may thus drop right
+   away. (The view's owner is then a tuple of the `Arc`s, which the guard borrows from through
+   one reference into it: the same `OwnedGuard`, whose closure the compiler checks against
+   exactly those owners.) A method returning a guard with the lifetime of any other kind of
+   argument - a reference to something which is not a mapped object, or to an object held in
+   a way a view cannot share - is not mapped, as nothing would keep that alive. As a
    view just needs *some* object kept alive, methods of several types of objects may return
    the same guard - `InvoiceWithExplicitSigningPubkeyBuilder` comes from
    `InvoiceRequest::respond_with` and from `VerifiedInvoiceRequest::respond_with`, each
@@ -615,7 +628,9 @@ optionally with the channel signers themselves implemented in the foreign langua
    every lifetime is `'static` by the rules above
    (`OfferWithDerivedMetadataBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`,
    `RefundMaybeWithDerivedMetadataBuilder(metadata, signing_pubkey, amount_msats)`): a view
-   built that way borrows from, and keeps alive, nothing. (Lock-holding guards, guards with
+   built that way borrows from, and keeps alive, nothing. A constructor may borrow from
+   mapped objects it is passed like a method may, the view keeping just those alive:
+   `StaticInvoiceBuilder.for_offer_using_derived_keys(offer, ..)`. (Lock-holding guards, guards with
    type parameters and references standing as guards, see below, are still produced by a
    single type of object, which their view names.)
 
@@ -670,7 +685,7 @@ optionally with the channel signers themselves implemented in the foreign langua
    in an `Arc`, or by value as described for generic objects above - or be `Clone`, or a
    struct of public `Clone` fields; one held in an `Option` until consumed or inside a lock
    wrapper cannot be shared), which must take `&self`, or a constructor as described above.
-   Guards and producers which do not
+   The same goes for an object a view borrows from as an argument. Guards and producers which do not
    qualify are listed in `UNMAPPED.md` with the reason. Views carry the guard's own methods,
    and what the guard has through `Deref` (see the methods reached through `Deref` below);
    the guard's own methods returning another guard are not on the view. A view whose guard
