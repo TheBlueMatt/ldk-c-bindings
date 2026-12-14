@@ -254,7 +254,7 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    builder method or setter called while a view (or builder) it handed out is alive panics -
    an `InternalError` naming the object - before changing anything and without poisoning the
    object's lock, so the object and its views go on working, and the call succeeds once those
-   views are consumed, `free()`d or destroyed. `OffersMessageFlow`, whose builders borrow its
+   views are consumed, `free()`d or freed. `OffersMessageFlow`, whose builders borrow its
    signing context, is such an object: `flow.with_async_payments_offers_cache(cache)` belongs
    before the first builder is requested, or after the last one is built or freed. Only a
    generic object which would have to be held in an `Option` (it is not `Clone` and has
@@ -569,11 +569,12 @@ optionally with the channel signers themselves implemented in the foreign langua
      created - what the Rust borrow guarantees - while the object itself never blocks on its
      views and shows the new value, as do views created afterwards. (Objects wrapping a
      generic native type hold it in an `Arc` anyway, and are never mutated through it.) Each
-     view has a `free()` method which drops the native guard and its share of the value early;
-     anything called on a freed view panics (an `InternalError`), like on a consumed object,
-     and destroying the view frees it too. The lifetime erasure this takes is confined to one
-     small helper in the generated `lib.rs` (`OwnedGuard`, which holds the only `unsafe`
-     involved, along with the argument for its soundness); the views are `Send + Sync` because
+     view has a `free()` method which releases the native guard and its share of the value
+     early; anything called on the view after that panics (an `InternalError`), like on a
+     consumed object. A view which is freed itself releases them too. The lifetime erasure
+     this takes is confined to one small helper in the generated `lib.rs` (`OwnedGuard`, which
+     holds the only `unsafe` involved, along with the argument for its soundness); the views
+     are `Send + Sync` because
      the native guards are, without any `unsafe impl`.
    - *Lock-holding guards* - some field is a lock guard (`ReadOnlyNetworkGraph`,
      `LockedChannelMonitor`) - must never be kept alive by a foreign object: std lock guards
@@ -656,7 +657,7 @@ optionally with the channel signers themselves implemented in the foreign langua
    if that is a shared reference to a mapped object whose value a view can share (see below):
    the view then holds a share of that object's value next to the one of the object whose
    method was called - both as they were at the time, so later changes to either do not show
-   through the view - and keeps both alive until it is destroyed, freed or consumed.
+   through the view - and keeps both alive until it is freed, `free()`d or consumed.
    `OffersMessageFlow::create_invoice_request_builder<'a>(&'a self, offer: &'a Offer, ..)` and
    `create_static_invoice_builder<'a, R>(&self, router: &R, offer: &'a Offer, ..)` return
    builders borrowing the `Offer` they are passed, which foreign code may thus drop right
@@ -680,8 +681,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    type parameters and references standing as guards, see below, are still produced by a
    single type of object, which their view names.)
 
-   What a view keeps alive is released when the view is destroyed (collected, in
-   garbage-collected languages), when it is `free()`d, and when a method consumes its guard.
+   What a view keeps alive is released when the view is freed (collected, or destroyed where
+   the language has that), when it is `free()`d, and when a method consumes its guard.
    A finisher which runs on a copy of the builder (see above) leaves the builder usable and so
    releases nothing: call `free()` on a builder you are done with to drop its share of, say,
    the `ChannelManager` at a known point.
@@ -1158,10 +1159,11 @@ What the rule cannot do is reported in `UNMAPPED.md`, never dropped silently:
 
 **Lifetimes.** A handle keeps what it holds alive: a native object's handle the object, a
 wrapped foreign implementation that implementation (through uniffi's handle map, until the
-last native copy of the handle is dropped). Native code given a handle keeps its own copy, so
-the foreign handle object itself may be dropped right after the call it was passed to. As
-before, a foreign implementation which holds (directly or not) a native object which holds its
-handle is a reference cycle through native code, which no garbage collector sees.
+last native copy of the handle is released). Native code given a handle keeps its own copy, so
+the foreign handle object itself may be released right after the call it was passed to. A
+foreign implementation which holds (directly or not) a native object which holds its handle is
+a reference cycle through native code, which no garbage collector sees: see "Object lifetimes
+and reference cycles" below for what that means and how implementations avoid it.
 
 **Cost.** `benches/TRAIT-SLOTS.md` has the measurements (and the script which made them): in
 two nodes built from Python with every slot rust-lightning can fill itself filled natively,
@@ -1391,6 +1393,141 @@ listed in `UNMAPPED.md` with the actual reason. In summary, as of LDK 0.3:
    `new_with_custom_time_provider`'s time provider instead) and
    `LiquidityManagerSync::lsps0_service_handler`, which returns a reference to a non-`Clone`
    object with no public API of its own (the LSPS0 service answers requests by itself).
+
+## Object lifetimes and reference cycles
+
+What keeps what alive across the FFI, and what that asks of the implementations of traits
+written in a foreign language. The generated crate's own documentation starts with the same
+text, and the docs of the generated items (which foreign-language bindings carry) point here.
+
+Every object of these bindings refers to a native object, and native objects are shared: one is
+kept alive by every foreign-language object referring to it (each call returning it makes a new
+one) and by every native object holding it, and is freed when the last of them has released it.
+A foreign-language object releases the native one when it is freed itself - collected, or
+destroyed explicitly where the language has that, as with Kotlin's `destroy()`/`close()`. That
+does not free a native object which native code still holds, and such an object goes on working:
+the application need not hold on to anything it has passed to native code.
+
+The same goes for the implementations of traits written in a foreign language. Whatever was
+given an implementation (wrapped in its `Any{Trait}` handle) keeps it alive for as long as it
+holds it, whether or not the application still refers to it: a `ChainMonitor` its `Persist`, a
+`PeerManager` the socket descriptors of its connected peers. The constructors, setters and
+methods which keep what they are passed say so in their documentation; everything else only uses
+an implementation for the duration of the call.
+
+**Cycles are never freed.** An implementation which keeps alive - directly, through other
+objects, or through one of their handles - an object which holds that implementation forms a
+cycle through native memory, which no garbage collector sees: neither is ever freed, nor is
+anything either of them holds. A `Persist` implementation with a reference to the `ChainMonitor`
+it persists for (to call `channel_monitor_updated`), a socket with a reference to the
+`PeerManager` it delivers data to, or an event handler with a reference to the
+`BackgroundProcessor` it was given to (usually through an application object which has
+everything; the processor's thread then never stops) keeps most of a node alive after the
+application has dropped all of it. What makes a cycle is the object holding the implementation:
+an event handler which holds only the `ChannelManager` forms none, as nothing the
+`ChannelManager` holds leads back to the handler.
+
+The shortest cycle is an implementation which stores a handle of itself (`val handle =
+AnySocketDescriptor(this)`). Make handles where they are passed instead (or keep one in a weak
+reference, and make a new one when that is empty): they are cheap, and all handles of one
+implementation are the same implementation to native code (compared by the implementation's own
+`eq`/`hash` where the trait has them).
+
+**Hold weakly in the implementation, strongly in the application - the same object.** The way to
+avoid a cycle is the language's own weak reference (`WeakReference` in Kotlin and Java, `weak
+var` in Swift, `weakref.ref` in Python): the implementation holds a weak reference to the
+foreign-language object it needs, and the application holds that very object for as long as the
+node runs. When the application drops its objects, everything is freed.
+
+```kotlin
+class NodePersister : Persist {
+    // (`var chainMonitor: ChainMonitor?` would be the cycle: the ChainMonitor keeps this
+    // persister alive, and this persister would keep the ChainMonitor alive.)
+    var chainMonitor: WeakReference<ChainMonitor>? = null
+
+    // Called once an update which was reported as in progress is safely stored
+    fun stored(channelId: ChannelId, updateId: ULong) {
+        chainMonitor?.get()?.channelMonitorUpdated(channelId, updateId)
+    }
+    // ... persistNewChannel, updatePersistedChannel, ...
+}
+
+class Node(broadcaster: AnyBroadcasterInterface, logger: AnyLogger, fees: AnyFeeEstimator,
+        keys: KeysManager) {
+    private val persister = NodePersister()
+    // Held here for as long as the node runs: the very object the persister refers to weakly
+    val chainMonitor = ChainMonitor(null, broadcaster, logger, fees, AnyPersist(persister),
+        keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
+    init { persister.chainMonitor = WeakReference(chainMonitor) }
+}
+```
+
+The weak reference is to that one foreign-language object, not to the native object behind it.
+If the application does not keep the very object the weak reference points at - keeping, say,
+only the `ChannelManager`, which holds the `ChainMonitor` natively - the weak reference is
+cleared while the native object is still in use (at once where objects are reference counted, at
+some later collection otherwise), and what the implementation does through it silently stops
+happening. A `Persist` implementation which completes its writes later then still receives every
+update but can report none as complete: the channel stays paused without any error - payments
+simply never leave - and nothing can complete the update afterwards, as no call returns a
+`ChainMonitor` object again. An implementation which finds its weak reference empty should fail
+loudly rather than skip the call. An object received as an argument of a callback or returned
+from a call is a new foreign-language object each time, so a weak reference to one of those does
+not last either.
+
+**Or release at shutdown.** A cycle is also gone once the implementation releases what it holds:
+clears its reference, or destroys the object where the language has that. To shut down a node
+whose implementations hold its objects: stop the `BackgroundProcessor` (which joins its thread,
+after which native code calls implementations only from within calls the application makes),
+disconnect the peers (a `PeerManager` releases a socket descriptor when its peer is
+disconnected), then have every implementation release the objects it holds.
+
+**Coming from the old Java bindings** (`ldk-garbagecollected`): those held trait
+implementations through weak native references and mirrored who-holds-whom in Java objects, so
+that the garbage collector saw cycles through native code and collected them. Here both
+directions are strong - a native holder keeps a foreign implementation alive through uniffi's
+handle map, a foreign object its native one - and such a cycle is never collected. Code ported
+from those bindings in which a `Persist`, `Watch`, socket or message handler simply keeps the
+object it serves must hold it weakly, or release it at shutdown, as above.
+
+**Where the generated docs say this.** Each of the following is written once in the generator
+(`uniffi_gen.rs`, next to `LIFETIMES_SECTION`) and placed by the shape of the mapped code:
+
+ * **Every trait foreign code may implement** (48): what keeps an implementation alive, that
+   it must not keep alive what holds it, and the way out - a weak reference first, releasing
+   at shutdown second.
+ * **Every handle** (49): it keeps what it holds alive, as does whatever it is passed to; and,
+   on the 48 which wrap foreign implementations and on their `new(implementation)`
+   constructors, that it must not be stored in its own implementation - but made wherever
+   one is passed, or, for the one which is a lock wrapper's object (`AnyScore`, whose lock
+   everything it is passed to shares), kept by the application.
+ * **Every constructor, setter, method and read function handed an implementation it can hold
+   on to** (38 of them: `ChainMonitor::new`, `MessageHandler::set_chan_handler`,
+   `PeerManager::new_outbound_connection`, `channel_manager_read`,
+   `Future::register_callback_fn`, ...): "The returned ChainMonitor keeps the implementations
+   passed as `chain_source`, ... alive for as long as it holds them." Whether it *can* hold on
+   to an argument is read off the native signature. An argument passed by value whose type is
+   a parameter of the object's own type can be stored in the object. One whose type is a
+   parameter of the function alone can only have been stored if the returned type holds that
+   parameter (`FundingBuilder::with_coin_selection_source_sync<W>(self, wallet: W) ->
+   SyncFundingBuilder<W>`) or if the parameter is bounded by a lifetime (the `'static`
+   parameters of `BackgroundProcessor::start`, which its thread holds; the callback of
+   `Future::register_callback_fn`): there is no type to store it as otherwise. So
+   `Nonce::from_entropy_source<ES: Deref>(entropy_source: ES)`,
+   `ChannelId::temporary_from_entropy_source`, `BlindedMessagePath::new`, `channel_monitor_read`
+   or `find_route` say nothing - they use what they are passed and return - and neither does
+   anything taking an implementation by reference. The shape tells what can be held, not for
+   how long, hence "for as long as it holds them".
+ * **Every object which holds implementations** (26): one whose native type has a parameter
+   filled with a trait's handle (`ChainMonitor`, `ChannelManager`, `PeerManager`,
+   `MessageHandler`, `NetworkGraph`, `ChannelMonitor` with its signer, ...), or with a
+   constructor or method of the previous kind (`BackgroundProcessor`, `Future`). It carries
+   the rule from the object's side: an implementation given to it must not keep it alive.
+
+The statements themselves are checked from Python (lifetimes of real `Persist`/`ChainMonitor`
+pairs, sockets, event handlers and a node shut down by the recipe above) and by the Kotlin
+suite (`tests/kotlin`: `gc/*cycle*`, `weak/*`,
+`handles/kotlin-implementation-holding-its-own-handle-is-a-cycle`).
 
 ## Names
 

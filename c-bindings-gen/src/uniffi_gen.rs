@@ -15395,3 +15395,21 @@ mod lifetime_tests {
 		assert!(lifetimes_pointer().contains(&format!("\"{}\"", LIFETIMES_SECTION)));
 	}
 }
+
+#[cfg(test)]
+mod readme_tests {
+	use super::*;
+
+	#[test]
+	fn readme_has_the_crate_level_lifetime_section() {
+		// What the generated items' docs point to by its title is in the README under that title,
+		// paragraph for paragraph as the generated crate's own docs have it
+		let readme = include_str!("../../lightning-uniffi/README.md");
+		let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+		let section = readme.split(&format!("\n## {}\n", LIFETIMES_SECTION)).nth(1).expect("the README has no such section");
+		let section = flat(section.split("\n## ").next().unwrap());
+		for paragraph in LIFETIMES_DOC.iter() {
+			assert!(section.contains(&flat(paragraph)), "the README's section lacks: {}", paragraph);
+		}
+	}
+}
