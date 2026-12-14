@@ -457,6 +457,38 @@ optionally with the channel signers themselves implemented in the foreign langua
    `RouteHint.from_private_route` (an impl in another crate than `RouteHint` itself) and the
    `Bolt11ParseError.from_secp256k1_error`/`parse_or_semantic_error_from_*` conversions in
    its private `de` module included.
+ * `TryFrom` impls are mapped as the fallible counterparts of `From` impls, placed and named
+   the same way under a `try_` prefix: `impl TryFrom<X> for Y` becomes a `try_from_{source}`
+   constructor of `Y`'s object (`Hostname.try_from_string(s)` and `Hostname.try_from_bytes(b)`
+   - the only ways to make a `Hostname` other than deserializing one -,
+   `Offer.try_from_bytes`, `UnsignedBolt12Invoice.try_from_bytes`,
+   `ShutdownScript.try_from_script_buf`, `PaymentRelay.try_from_counterparty_forwarding_info`)
+   or a `{snake}_try_from_{source}` free function for mirrored enums
+   (`lsps1_message_try_from_lsps_message`), wherever the impl is written. The impl's `Error`
+   type is raised like the error of any other function (see the typed errors below): `()` as
+   `UnitError` (`Hostname`, `Nonce`), strings as `StrError`, mapped types as themselves
+   (`Bolt12ParseError` from the BOLT12 messages' `try_from_bytes`, `InvalidShutdownScript`).
+   The source maps like a function argument, so it may be a reference (`Nonce.try_from_bytes`
+   is natively `TryFrom<&[u8]>`), and a tuple source - how a conversion from several values
+   is spelled - becomes one argument per element, the name listing them all:
+   `ShutdownScript.try_from_script_buf_init_features(script, features)` is
+   `TryFrom<(ScriptBuf, &InitFeatures)>`.
+   Only `TryFrom` impls written out as such are mapped. The blanket `TryFrom` which every
+   `From` impl provides would merely repeat `from_{source}` as a conversion which cannot fail,
+   so a type with just `From<X>` gets no `try_from_x`; and as that blanket impl rules out a
+   type having both impls for one source, `from_x` and `try_from_x` are never two spellings of
+   one conversion. `TryInto` has no mapping of its own, being what `TryFrom` impls provide:
+   `x.try_into()` is `Y.try_from_x(x)`. (Hand-written `impl TryInto` blocks - LDK has one,
+   from `Hostname` into dnssec-prover's `Name` - are not mapped, and neither are `TryFrom`
+   impls for types of other crates: `TryFrom<NodeId> for PublicKey` is `NodeId.as_pubkey()`.)
+   A `TryFrom` impl which does not become a function is listed in `UNMAPPED.md` with the
+   reason: its source or `Error` type has no mapping, the impl is generic, the type has
+   nothing to carry a conversion (a view, or a generic type), or the function's name is
+   taken - by another method of the object (a native method, which wins as always, or an
+   earlier conversion whose source maps to the same foreign type: `TryFrom<&str>` and
+   `TryFrom<String>` would both be `try_from_string`) or, for a mirrored enum, by another
+   exported function. Impls converting from non-public types are no part of the public API,
+   and are neither mapped nor listed.
  * `AsRef<T>` impls on objects, where `T` maps, become `as_{t}` accessors returning the `T`
    as an owned copy, mapped exactly like a `&self` method returning `&T` and named after the
    mapped type like the `from_{source}` constructors are: `as_tagged_hash()` on

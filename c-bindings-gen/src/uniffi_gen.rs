@@ -247,7 +247,7 @@ pub struct UniffiTypes<'a> {
 	/// `{Prim}Array{N}` custom types (see FieldConv::PrimArr), likewise filled lazily
 	pub prim_arrays: std::cell::RefCell<std::collections::BTreeSet<(String, String)>>,
 	/// The (resolved) paths of the types appearing as the error type of some `Result`-returning
-	/// native function, method, trait method or `FromStr` impl. Mapped enums among them are
+	/// native function, method, trait method, `FromStr` or `TryFrom` impl. Mapped enums among them are
 	/// declared as uniffi Errors (raisable and catchable in foreign languages) rather than plain
 	/// enums.
 	pub error_types: HashSet<String>,
@@ -277,6 +277,10 @@ pub struct UniffiTypes<'a> {
 	/// private `de` module), X is spelled with absolute paths (see absolute_ty), so that it
 	/// resolves in Y's module, where the constructor is written.
 	pub from_impls: HashMap<String, Vec<(String, syn::Type)>>,
+	/// `impl TryFrom<X> for Y` impls on local types, keyed by Y's path: the fallible counterparts
+	/// of `from_impls`, mapped as `try_from_{x}` constructors (`{snake}_try_from_{x}` free
+	/// functions for mirrored enums) raising the impl's `Error` type, see TryFromImpl.
+	pub try_from_impls: HashMap<String, Vec<TryFromImpl>>,
 	/// Lifetime-bound guard structs (eg ReadOnlyNetworkGraph, TrustedCommitmentTransaction)
 	/// exported as view objects of their own, returned by the methods producing them (see
 	/// ViewInfo), by the guard's path.
@@ -2055,7 +2059,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		}
 	}
 
-	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_wrappers: Default::default(), held_in: HashMap::new(), snapshots: Default::default(), snapshot_candidates: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new(), as_ref_impls: HashMap::new() };
+	let mut uniffi = UniffiTypes { objects, unit_enums, mirror_enums: HashSet::new(), current_type_substs: Default::default(), borrowing_enums: HashSet::new(), traits: HashMap::new(), unit_structs, consumable: HashSet::new(), lock_wrappers: Default::default(), held_in: HashMap::new(), snapshots: Default::default(), snapshot_candidates: HashSet::new(), tuples: Default::default(), slot_traits: HashSet::new(), value_fields, fromstr_impls: HashMap::new(), std_impls: derived_std, byte_arrays: Default::default(), prim_arrays: Default::default(), error_types: HashSet::new(), mirror_structs: HashMap::new(), option_held: HashSet::new(), guard_derefs: HashMap::new(), results: Default::default(), from_impls: HashMap::new(), views: HashMap::new(), cow_objects: HashSet::new(), claimed_type_idents: HashSet::new(), lifetime_structs, inferred_param_bounds, generic_enums: HashMap::new(), current_param_substs: Default::default(), instantiations: HashMap::new(), as_ref_impls: HashMap::new(), try_from_impls: HashMap::new() };
 
 	// Collect (possibly cross-module) FromStr/Display impls - eg Bolt11Invoice's live in the
 	// private lightning_invoice::de/ser modules rather than the type's own module. Prelude
@@ -2078,6 +2082,18 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 								if let Some(src) = src {
 									uniffi.from_impls.entry(resolved).or_insert_with(Vec::new).push((module.to_owned(), src));
 								}
+							}
+						}
+						continue;
+					}
+					if trait_name == "TryFrom" {
+						// `impl TryFrom<X> for Y` -> a try_from_x constructor
+						if let (syn::Type::Path(p), Some(src)) = (&*i.self_ty, first_type_arg(trait_p)) {
+							// (Conversions from non-public types are no part of the public API)
+							let public = export_status(&i.attrs) == ExportStatus::Export && !names_non_public_type(src, items, resolver, ast_storage);
+							if let (Some(resolved), true) = (resolver.maybe_resolve_path(&p.path), public) {
+								let try_from_impl = TryFromImpl::new(i, src, &resolved, resolver);
+								uniffi.try_from_impls.entry(resolved).or_insert_with(Vec::new).push(try_from_impl);
 							}
 						}
 						continue;
@@ -2844,6 +2860,8 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 			error_types.insert(err.path.segments.iter().map(|seg| format!("{}", seg.ident)).collect::<Vec<_>>().join("::"));
 		}
 	}
+	// (`TryFrom` impls may spell their error as `Self::Error` in `try_from`'s signature)
+	for err in try_from_error_paths(&uniffi) { error_types.insert(err); }
 	// (Types are recorded by path, which all the instantiations of a generic struct share)
 	for (struct_path, instantiations) in uniffi.instantiations.iter() {
 		if error_types.contains(struct_path) {
@@ -8545,6 +8563,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	}
 
 	methods.extend_from_slice(&native_methods);
+	write_try_from_ctors(&mut methods, ident, &native_path, plain, shared, locked, held, resolver, crate_types, uniffi);
 	write_as_ref_accessors(&mut methods, ident, &native_path, &self_native_ty, shared, locked, held, module, resolver, crate_types, uniffi);
 
 	if !methods.is_empty() {
@@ -8632,6 +8651,285 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 		writeln!(methods, "\t\tlet mut ret = <{} as core::convert::AsRef<{}>>::as_ref({});", self_native_ty, native_target, receiver_expr).unwrap();
 		ret.write_ret_conv(methods, "\t\t", false, None);
 		writeln!(methods, "\t}}").unwrap();
+	}
+}
+
+/// One `impl TryFrom<X> for Y` on a local type `Y` (see UniffiTypes::try_from_impls): the
+/// fallible counterpart of an `impl From<X> for Y`, mapped the same way - as a `try_from_{x}`
+/// constructor of Y's object (see write_try_from_ctors) or a `{snake}_try_from_{x}` free
+/// function returning Y's mirrored enum (see write_try_from_fns), `{x}` being named after the
+/// mapped source type as for `from_{x}` - but raising the impl's `Error` type, mapped like
+/// the error of any other function (see map_err_ty). The source may be taken by reference,
+/// and a conversion from a tuple (how a conversion from several values is spelled, eg
+/// `TryFrom<(ScriptBuf, &InitFeatures)>`) takes one argument per element and is named after
+/// all of them.
+///
+/// Only impls written out as such are mapped: the blanket `TryFrom` which every `From` impl
+/// provides would only repeat that impl's `from_{x}` as a conversion which cannot fail (and
+/// because of that blanket impl no type has both a `From` and a `TryFrom` impl for one source,
+/// so `from_{x}` and `try_from_{x}` never stand for the same conversion). `TryInto` needs no
+/// mapping of its own, being what `TryFrom` impls provide.
+pub struct TryFromImpl {
+	/// The source type `X`, as written
+	src: syn::Type,
+	/// `X` and the impl's `Error` type, spelled with absolute paths (see absolute_ty) so that
+	/// they resolve in Y's module, where the conversion is written, wherever the impl is - or
+	/// why the impl cannot be mapped whatever Y is mapped as.
+	spelled: Result<(syn::Type, syn::Type), String>,
+}
+
+impl TryFromImpl {
+	/// Reads the given `impl TryFrom<src> for` block of the type at self_path, written in the
+	/// module of the given resolver
+	fn new(i: &syn::ItemImpl, src: &syn::Type, self_path: &str, resolver: &ImportResolver) -> TryFromImpl {
+		let err_ty = i.items.iter().find_map(|item| match item {
+			syn::ImplItem::Type(t) if format!("{}", t.ident) == "Error" => Some(&t.ty),
+			_ => None,
+		});
+		let absolute = |ty: &syn::Type| absolute_ty(&subst_self(ty, self_path), resolver);
+		let spelled = if !i.generics.params.is_empty() {
+			Err(format!("the impl is generic (over `{}`)", src_str(&i.generics.params)))
+		} else {
+			match (absolute(src), err_ty.map(|err_ty| (err_ty, absolute(err_ty)))) {
+				(Some(src), Some((_, Some(err)))) => Ok((src, err)),
+				(None, _) => Err(format!("the source type `{}` has no mapping", src_str(src))),
+				(_, Some((err_ty, None))) => Err(format!("its error type `{}` has no mapping", src_str(err_ty))),
+				(_, None) => Err("its error type is not given".to_owned()),
+			}
+		};
+		TryFromImpl { src: src.clone(), spelled }
+	}
+
+	/// The name the impl of the type of the given name goes by in UNMAPPED.md
+	fn item(&self, ident: &str) -> String {
+		format!("{} as TryFrom<{}>", ident, src_str(&self.src))
+	}
+}
+
+/// Returns true if the given type, written among the given items of a module (which the
+/// resolver is of), names a type of the mapped crates which is not public (or lives in a
+/// private module), and which thus only appears in API the crates keep to themselves
+fn names_non_public_type(ty: &syn::Type, items: &[syn::Item], resolver: &ImportResolver, ast_storage: &FullLibraryAST) -> bool {
+	let declared_non_public = |items: &[syn::Item], ident: &str| items.iter().any(|item| {
+		let (item_ident, vis) = match item {
+			syn::Item::Struct(s) => (&s.ident, &s.vis),
+			syn::Item::Enum(e) => (&e.ident, &e.vis),
+			syn::Item::Type(t) => (&t.ident, &t.vis),
+			_ => return false,
+		};
+		item_ident == ident && !matches!(vis, syn::Visibility::Public(_))
+	});
+	match ty {
+		syn::Type::Path(p) => {
+			let non_public_arg = p.path.segments.iter().any(|seg| match &seg.arguments {
+				syn::PathArguments::AngleBracketed(args) => args.args.iter().any(|arg|
+					matches!(arg, syn::GenericArgument::Type(arg_ty) if names_non_public_type(arg_ty, items, resolver, ast_storage))),
+				_ => false,
+			});
+			if non_public_arg { return true; }
+			let resolved = match resolver.maybe_resolve_path(&p.path) {
+				Some(resolved) => resolved,
+				// (The module's own private types do not resolve)
+				None => return p.path.get_ident().map(|ident| declared_non_public(items, &format!("{}", ident))).unwrap_or(false),
+			};
+			let (module, ident) = split_type_path(&resolved);
+			match ast_storage.modules.get(module) {
+				Some(astmod) => declared_non_public(&astmod.items, ident),
+				// (Only public modules of the mapped crates are loaded)
+				None => ast_storage.modules.contains_key(resolved.splitn(2, "::").next().unwrap()),
+			}
+		},
+		syn::Type::Reference(r) => names_non_public_type(&r.elem, items, resolver, ast_storage),
+		syn::Type::Slice(s) => names_non_public_type(&s.elem, items, resolver, ast_storage),
+		syn::Type::Array(a) => names_non_public_type(&a.elem, items, resolver, ast_storage),
+		syn::Type::Tuple(t) => t.elems.iter().any(|elem| names_non_public_type(elem, items, resolver, ast_storage)),
+		_ => false,
+	}
+}
+
+/// Renders a type spelled with absolute paths (see absolute_ty) as it is named in the generated
+/// crate, which reaches the `alloc` crate's items through `std`'s re-exports of them.
+fn generated_ty_str(ty: &syn::Type) -> String {
+	let mut res = String::new();
+	for (idx, part) in src_str(ty).split("alloc::").enumerate() {
+		if idx != 0 {
+			let path_start = !res.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':');
+			res.push_str(if path_start { "std::" } else { "alloc::" });
+		}
+		res.push_str(part);
+	}
+	res
+}
+
+/// Why types whose native type is generic carry no `TryFrom` conversions (see TryFromImpl)
+const TRY_FROM_GENERIC_TARGET: &'static str = "the native type is generic, which an impl for one of its instantiations need not apply to";
+
+/// The (resolved) paths of the `Error` types of the `TryFrom` impls of types which may carry
+/// the conversion (see UniffiTypes::error_types)
+fn try_from_error_paths(uniffi: &UniffiTypes) -> Vec<String> {
+	let mut paths = Vec::new();
+	for (target, try_from_impls) in uniffi.try_from_impls.iter() {
+		let carrier = (uniffi.objects.contains_key(target) && well_known_custom_type(target).is_none()) ||
+			uniffi.mirror_enums.contains(target) || uniffi.unit_enums.contains_key(target);
+		if !carrier { continue; }
+		for try_from_impl in try_from_impls.iter() {
+			if let Ok((_, syn::Type::Path(err))) = &try_from_impl.spelled {
+				paths.push(err.path.segments.iter().map(|seg| format!("{}", seg.ident)).collect::<Vec<_>>().join("::"));
+			}
+		}
+	}
+	paths
+}
+
+/// A `TryFrom` impl whose source and error types map, ready to be written out as a function
+/// (see TryFromImpl)
+struct TryFromConv {
+	/// The name the impl goes by in UNMAPPED.md
+	item: String,
+	/// The function's name within its type: `try_from_{x}`
+	name: String,
+	/// The source type, as written and as named in the generated crate
+	src: String,
+	src_native: String,
+	/// The function's arguments - the source value, or the elements of a source tuple (if
+	/// `tuple` is set) - each with its name, the name of its mapped type and its conversion
+	args: Vec<(String, String, ArgConv)>,
+	tuple: bool,
+	/// The mapping of the impl's `Error` type
+	err: ErrRet,
+}
+
+impl TryFromConv {
+	/// Writes the conversion out as the function `fn_name` returning `ret_ty` (or raising the
+	/// impl's error), which `ok_expr` builds from the native value `res`
+	fn write<W: Write>(&self, w: &mut W, indent: &str, export_attr: &str, fn_name: &str, ident: &syn::Ident, native_path: &str, ret_ty: &str, ok_expr: &str) {
+		let tokens = self.args.iter().map(|(_, token, _)| &token[..]).collect::<Vec<_>>().join(" and a ");
+		let params = self.args.iter().map(|(name, _, arg)| format!("{}: {}", name, arg.uniffi_ty())).collect::<Vec<_>>().join(", ");
+		let mut value = self.args.iter().map(|(name, _, arg)| arg.conv_expr(name)).collect::<Vec<_>>().join(", ");
+		if self.tuple { value = format!("({},)", value); }
+		writeln!(w, "{}/// Tries to convert a {} into a {} (the native type's `TryFrom<{}>` implementation)", indent, tokens, ident, self.src).unwrap();
+		writeln!(w, "{}{}", indent, export_attr).unwrap();
+		writeln!(w, "{}pub fn {}({}) -> Result<{}, {}> {{", indent, fn_name, params, ret_ty, self.err.uniffi_ty()).unwrap();
+		writeln!(w, "{}\tmatch <{} as core::convert::TryFrom<{}>>::try_from({}) {{", indent, native_path, self.src_native, value).unwrap();
+		writeln!(w, "{}\t\tOk(res) => Ok({}),", indent, ok_expr).unwrap();
+		writeln!(w, "{}\t\t{}", indent, self.err.arm()).unwrap();
+		writeln!(w, "{}\t}}", indent).unwrap();
+		writeln!(w, "{}}}", indent).unwrap();
+	}
+
+	/// Records the impl as not mapped because the function it maps to would have a name which
+	/// is taken
+	fn note_name_taken(&self, module: &str, fn_name: &str, taken_by: &str) {
+		note_unmapped(module, self.item.clone(), format!("its conversion would be named `{}`, which {} is already named", fn_name, taken_by));
+	}
+}
+
+/// Maps the `TryFrom` impls of the type at native_path (see TryFromImpl) whose source and error
+/// types map, in the type's module (which the resolver is of). The others are recorded as not
+/// mapped, as all of them are if `unplaced` gives a reason the type cannot carry conversions.
+fn map_try_from_impls(native_path: &str, unplaced: Option<&str>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Vec<TryFromConv> {
+	let (module, ident) = split_type_path(native_path);
+	let mut convs = Vec::new();
+	for try_from_impl in uniffi.try_from_impls.get(native_path).map(|impls| &impls[..]).unwrap_or(&[]) {
+		let item = try_from_impl.item(ident);
+		let (src_ty, err_ty) = match (&try_from_impl.spelled, unplaced) {
+			(_, Some(reason)) => { note_unmapped(module, item, reason.to_owned()); continue; },
+			(Err(reason), _) => { note_unmapped(module, item, reason.clone()); continue; },
+			(Ok((src_ty, err_ty)), None) => (src_ty, err_ty),
+		};
+		let src = src_str(&try_from_impl.src);
+		let err = match map_err_ty(err_ty, resolver, crate_types, uniffi) {
+			Some(err) => err,
+			None => { note_unmapped(module, item, format!("its error type `{}` has no mapping", src_str(err_ty))); continue; },
+		};
+		let (elems, tuple): (Vec<&syn::Type>, bool) = match src_ty {
+			syn::Type::Tuple(t) if !t.elems.is_empty() => (t.elems.iter().collect(), true),
+			_ => (vec![src_ty], false),
+		};
+		// (Like `from_{x}`, the function is named after the mapped types of its arguments)
+		let mut args = Vec::new();
+		for (idx, elem) in elems.iter().enumerate() {
+			let arg = map_arg_ty(elem, resolver, crate_types, uniffi, &HashMap::new());
+			let token = match &arg {
+				Some(ArgConv::Owned(conv))|Some(ArgConv::Ref(conv)) => Some(conv.name_token()),
+				Some(ArgConv::RefSlice(conv)) => Some(FieldConv::List(Box::new(conv.clone())).name_token()),
+				Some(ArgConv::OwnedRebuild(path, _)) => Some(path_ident(path).to_owned()),
+				_ => None,
+			};
+			let name = if tuple { format!("{}", tuple_field_name(idx)) } else { "value".to_owned() };
+			if let (Some(arg), Some(token)) = (arg, token) { args.push((name, token, arg)); }
+		}
+		if args.len() != elems.len() {
+			note_unmapped(module, item, format!("the source type `{}` has no mapping", src));
+			continue;
+		}
+		let tokens: String = args.iter().map(|(_, token, _)| &token[..]).collect();
+		let name = format!("try_from_{}", snake_case(&tokens));
+		convs.push(TryFromConv { item, name, src, src_native: generated_ty_str(src_ty), args, tuple, err });
+	}
+	convs
+}
+
+/// Writes out (into the given method block buffer, which already holds the object's other
+/// methods) a `try_from_{x}` constructor for each mappable `impl TryFrom<X> for` the object's
+/// native type (see TryFromImpl). Like the `from_{x}` constructors, these exist for objects
+/// whose native type is simply the type at their path (`plain`). Impls which do not become a
+/// constructor are recorded as not mapped, including those whose constructor's name is that of
+/// another method of the object - a native method, or an earlier conversion from another
+/// source type which maps to the same type (an object's `as_{trait}` views cannot clash).
+fn write_try_from_ctors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path: &str, plain: bool, shared: bool, locked: Option<&HeldIn>, held: bool, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let cow = uniffi.cow_objects.contains(native_path);
+	let module = split_type_path(native_path).0;
+	let unplaced = if plain { None } else { Some(TRY_FROM_GENERIC_TARGET) };
+	for conv in map_try_from_impls(native_path, unplaced, resolver, crate_types, uniffi) {
+		if methods_has_fn(methods, &conv.name) {
+			conv.note_name_taken(module, &conv.name, "another method of the object");
+			continue;
+		}
+		conv.write(methods, "\t", "#[uniffi::constructor]", &conv.name, ident, native_path, "Self", &wrap_self_expr(shared, locked, held, cow, "res"));
+		note_mapped(module, conv.item.clone());
+	}
+}
+
+/// Writes out a `{snake}_try_from_{x}` free function for each mappable `impl TryFrom<X> for`
+/// the given mirrored (or unit) enum (see TryFromImpl), next to its `{snake}_from_{x}`
+/// functions (generic enums get none, like generic objects). Impls which do not become a
+/// function are recorded as not mapped, including those whose function's name is that of
+/// another exported function.
+fn write_try_from_fns<W: Write>(w: &mut W, ident: &syn::Ident, native_path: &str, name_snake: &str, claimed_fn_names: &mut HashSet<String>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+	let module = split_type_path(native_path).0;
+	let unplaced = if uniffi.generic_enums.contains_key(native_path) { Some(TRY_FROM_GENERIC_TARGET) } else { None };
+	for conv in map_try_from_impls(native_path, unplaced, resolver, crate_types, uniffi) {
+		let fn_name = format!("{}_{}", name_snake, conv.name);
+		if !claimed_fn_names.insert(fn_name.clone()) {
+			conv.note_name_taken(module, &fn_name, "another exported function");
+			continue;
+		}
+		writeln!(w, "").unwrap();
+		conv.write(w, "", "#[uniffi::export]", &fn_name, ident, native_path, &format!("crate::{}", native_path), &format!("crate::{}::from_native(&res)", native_path));
+		note_mapped(module, conv.item.clone());
+	}
+}
+
+/// Records as not mapped the `TryFrom` impls of mapped types which neither
+/// write_try_from_ctors nor write_try_from_fns saw: those of types which are mapped neither as
+/// an object nor as a mirrored enum at their own path (views, structs mirrored as error enums,
+/// generic structs mapped per instantiation), and thus have nothing to carry a conversion.
+fn note_unplaced_try_from_impls(uniffi: &UniffiTypes) {
+	for (path, try_from_impls) in uniffi.try_from_impls.iter() {
+		let reason = if uniffi.views.contains_key(path) {
+			"the type is exported as a view object, which carries the guard's own `&self` methods only"
+		} else if (uniffi.objects.contains_key(path) && well_known_custom_type(path).is_none()) ||
+				uniffi.mirror_enums.contains(path) || uniffi.unit_enums.contains_key(path) ||
+				uniffi.mirror_structs.contains_key(path) || uniffi.instantiations.contains_key(path) {
+			"the type is mapped neither as an object nor as a mirrored enum at its own path, which would carry the conversion"
+		} else { continue; };
+		let (module, ident) = split_type_path(path);
+		for try_from_impl in try_from_impls.iter() {
+			let key = (module.to_owned(), try_from_impl.item(ident));
+			let seen = UNMAPPED.with(|unmapped| unmapped.borrow().contains_key(&key)) || MAPPED.with(|mapped| mapped.borrow().contains(&key));
+			if !seen { note_unmapped(module, key.1, reason.to_owned()); }
+		}
 	}
 }
 
@@ -10116,6 +10414,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 			writeln!(w, "}}").unwrap();
 		}
 	}
+	write_try_from_fns(w, &e.ident, native_path, &name_snake, claimed_fn_names, resolver, crate_types, uniffi);
 	if uniffi.std_impls.get(native_path).map(|traits| traits.contains("Display")).unwrap_or(false) {
 		let fn_name = format!("{}_to_str", name_snake);
 		if claimed_fn_names.insert(fn_name.clone()) {
@@ -11233,6 +11532,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		}
 	}
 
+	note_unplaced_try_from_impls(uniffi);
+
 	let report_path = std::path::Path::new(out_dir).parent().expect("The uniffi output dir has a parent").join("UNMAPPED.md");
 	let mut out = std::fs::File::create(&report_path).expect("Unable to create UNMAPPED.md");
 	UNMAPPED.with(|unmapped| {
@@ -11243,7 +11544,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "written by the bindings generator alongside the generated sources; do not edit it by hand.").unwrap();
 		writeln!(out, "").unwrap();
 		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other").unwrap();
-		writeln!(out, "than `AsRef` implementations, which map as accessor methods, where one could not be mapped).").unwrap();
+		writeln!(out, "than `AsRef` and `TryFrom` implementations, which map as accessor methods and as fallible constructors").unwrap();
+		writeln!(out, "respectively, where one could not be mapped).").unwrap();
 		writeln!(out, "Lifetime-bound builders do not appear as types of their own where their methods are folded into").unwrap();
 		writeln!(out, "the methods returning them (only those of their methods which could not be are listed).").unwrap();
 		writeln!(out, "The methods of generic structs which are mapped as one object per concrete instantiation are listed").unwrap();
