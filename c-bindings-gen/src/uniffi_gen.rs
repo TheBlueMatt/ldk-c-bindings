@@ -445,13 +445,22 @@ fn concrete_type_args(path: &syn::Path, resolver: &ImportResolver, type_substs: 
 /// holds to read scores while finding routes and to update them from payment results.
 ///
 /// Such a wrapper has exactly one instantiation, which must hold whichever implementation of
-/// the bounding trait is in use, so its parameter is a generated *dispatch enum* over every
-/// mapped native implementor (plus the trait's adapter for foreign implementations): native
-/// implementors stay statically dispatched - one branch per call rather than a call through
-/// the foreign language's trait object - and native code generic over the trait is
-/// instantiated with the enum. The wrapper's own mapped object is the handle generic machinery
-/// takes; each mapped implementor's object holds its native value inside a wrapper it shares
-/// with the handle its `as_{wrapper}` method returns.
+/// the bounding trait is in use, so its parameter is the bounding trait's *dispatch enum* over
+/// every mapped native implementor (plus the trait's adapter for foreign implementations):
+/// native implementors stay statically dispatched - one branch per call rather than a call
+/// through the foreign language - and native code generic over the trait is instantiated with
+/// the enum.
+///
+/// To foreign code this is the mapping every trait has (see writeln_trait_dispatch) - an
+/// interface to implement, a handle (named by handle_ident) holding some implementation, an
+/// `as_{trait}` method on each native implementor returning it - with one difference in how it
+/// is held, which is what the native lock is there for: the wrapper's own mapped object *is*
+/// the handle of the bounding trait, the enum inside it holds the native values themselves
+/// (other traits' dispatch enums hold the implementors' objects), and each mapped implementor's
+/// object holds its native value inside a wrapper it shares with the handle. The one lock
+/// around the value is thus the wrapper's, which native code takes once for as long as it
+/// needs the implementation (a router, for a whole route computation) rather than once per
+/// call.
 #[derive(Clone)]
 pub struct LockWrapper {
 	/// The trait bounding the wrapper's parameter (eg Score)
@@ -489,6 +498,9 @@ pub struct LockWrapper {
 pub struct HeldIn {
 	/// The wrapper's path
 	pub wrapper: String,
+	/// The trait bounding the wrapper's parameter, which the wrapper's object is the handle of
+	/// (and is named as, see handle_ident)
+	pub bound: String,
 	/// The wrapper instantiation objects hold an Arc of
 	pub inner_ty: String,
 	read_fn: String,
@@ -542,8 +554,8 @@ impl HeldIn {
 		if self.clonable {
 			format!("Clone::clone({})", self.read_ref(obj))
 		} else {
-			format!("{{ assert!(std::sync::Arc::strong_count(&{}.inner) == 1, \"{} cannot be moved while it is shared (with a {} it was turned into, or whatever that was handed to)\"); {}::take_{}(&mut *{}) }}",
-				obj, self.variant, path_ident(&self.wrapper), self.enum_path, snake_case(&self.variant), self.write_guard(obj))
+			format!("{{ assert!(std::sync::Arc::strong_count(&{}.inner) == 1, \"{} cannot be moved while it is shared (with an {} it was turned into, or whatever that was handed to)\"); {}::take_{}(&mut *{}) }}",
+				obj, self.variant, handle_ident(path_ident(&self.bound)), self.enum_path, snake_case(&self.variant), self.write_guard(obj))
 		}
 	}
 }
@@ -3006,7 +3018,17 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					}
 				}
 			}
+			// uniffi's namespace is flat, and the trait's handle and dispatch enum (see handle_ident)
+			// are named after it
+			let derived_idents = [handle_ident(&format!("{}", t.ident)), dispatch_ident(&format!("{}", t.ident))];
 			if mappable {
+				if let Some(taken) = derived_idents.iter().find(|derived| claimed_idents.contains(*derived)) {
+					trait_skip = format!("another type is already named `{}`, as its {} would be", taken, if *taken == derived_idents[0] { "handle" } else { "dispatch enum" });
+					mappable = false;
+				}
+			}
+			if mappable {
+				for derived in derived_idents { claimed_idents.insert(derived); }
 				let subst_tys = substs.unwrap().iter().map(|(_, subst)| subst.native_ty()).collect();
 				uniffi.traits.insert(path, MappedTrait {
 					t, subst_tys, assoc_substs, assoc_owners, has_adapter, foreign_implementable, chain,
@@ -3033,9 +3055,10 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 		for wrapper_path in undecided_wrappers {
 			let lw = uniffi.lock_wrappers.get(&wrapper_path).unwrap().clone();
 			let candidate_pos = remaining_generics.iter().position(|(_, path, _)| *path == wrapper_path);
-			let enum_ident = path_ident(&lw.enum_path).to_owned();
+			// (The wrapper's dispatch enum and its object take the names claimed for the bounding
+			// trait's dispatch enum and handle, which they are)
 			let activate = match uniffi.traits.get(&lw.bound) {
-				Some(_) => candidate_pos.is_some() && !claimed_idents.contains(&enum_ident) &&
+				Some(_) => candidate_pos.is_some() && lw.enum_path == dispatch_path(&lw.bound) &&
 					dispatchable_trait(&lw.bound, ast_storage, crate_types, &uniffi),
 				// (Still a candidate: decided in a later round)
 				None if remaining_traits.iter().any(|(_, path, _, _, _, _, _, _, _)| *path == lw.bound) => continue,
@@ -3047,7 +3070,6 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 				continue;
 			}
 			let (_, _, s) = remaining_generics.remove(candidate_pos.unwrap());
-			claimed_idents.insert(enum_ident);
 			let instantiation = format!("{}<crate::{}>", wrapper_path, lw.enum_path);
 			for imp in lw.implementors.iter() {
 				if uniffi.held_in.contains_key(imp) { continue; }
@@ -3066,7 +3088,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 					None => {},
 				}
 				uniffi.held_in.insert(imp.clone(), HeldIn {
-					wrapper: wrapper_path.clone(), inner_ty: instantiation.clone(),
+					wrapper: wrapper_path.clone(), bound: lw.bound.clone(), inner_ty: instantiation.clone(),
 					read_fn: lw.read_fn.clone(), write_fn: lw.write_fn.clone(),
 					ctor: format!("{}::{}", wrapper_path, lw.ctor),
 					enum_path: format!("crate::{}", lw.enum_path), variant: path_ident(imp).to_owned(),
@@ -9073,10 +9095,16 @@ fn struct_param_substs(ident: &syn::Ident, module: &str, libast: &FullLibraryAST
 ///
 /// For generic native types, shared_instantiation is the concrete instantiation of the native
 /// type, which the object holds via an Arc (so it can be shared with other machinery).
-fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, std_impls: &HashSet<String>, shared_instantiation: Option<&str>, module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
-	let native_path = format!("{}::{}", module, ident);
+fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, std_impls: &HashSet<String>, shared_instantiation: Option<&str>, module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
+	let native_path = format!("{}::{}", module, native_ident);
 	let self_native_ty = shared_instantiation.unwrap_or(&native_path).to_owned();
-	let ident_str = format!("{}", ident);
+	let ident_str = format!("{}", native_ident);
+	// A mapped lock wrapper's object (see LockWrapper) is the handle of the trait bounding the
+	// wrapper's parameter, and is named like every other trait's handle (see handle_ident). The
+	// generated code refers to each object by its native path, which is kept as an alias.
+	let wrapper = uniffi.lock_wrappers.get(&native_path).filter(|lw| lw.active);
+	let handle_name = wrapper.map(|lw| syn::Ident::new(&handle_ident(path_ident(&lw.bound)), proc_macro2::Span::call_site()));
+	let ident = handle_name.as_ref().unwrap_or(native_ident);
 	// (Generic types which need not share their native value hold it like non-generic ones do)
 	let shared = shared_instantiation.is_some() && value_inst_ty(&native_path).is_none();
 	// Whether the native type is simply the (non-generic) type at the object's path, whose
@@ -9089,17 +9117,21 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	let has_fromstr = uniffi.fromstr_impls.contains_key(&native_path);
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, attrs, "", 4000);
-	if let Some(lw) = uniffi.lock_wrappers.get(&native_path).filter(|lw| lw.active) {
+	if let Some(lw) = wrapper {
 		let variants = uniffi.dispatch_variants(&native_path);
+		let bound_ident = path_ident(&lw.bound);
 		writeln!(w, "///").unwrap();
-		writeln!(w, "/// In these bindings this holds any implementation of [`{}`], and is what the APIs taking one", path_ident(&lw.bound)).unwrap();
-		writeln!(w, "/// are given. rust-lightning's own implementations live inside one from the start: get it from").unwrap();
-		writeln!(w, "/// their `as_{}` method ({}), after which", snake_case(&ident_str),
-			variants.iter().map(|(variant, _, _)| format!("[`{}`]", variant)).collect::<Vec<_>>().join(", ")).unwrap();
-		writeln!(w, "/// the two objects share the one implementation.{}", if uniffi.dispatch_has_foreign(lw) {
+		writeln!(w, "/// In these bindings this is rust-lightning's `{}`, named as what it is used as: some", native_ident).unwrap();
+		writeln!(w, "/// implementation of {}, which is what is passed wherever one is needed. rust-lightning's own", bound_ident).unwrap();
+		writeln!(w, "/// implementations live inside one from the start: get it from their `{}` method", view_fn_name(bound_ident)).unwrap();
+		writeln!(w, "/// ({}), after which the two", variants.iter().map(|(variant, _, _)| format!("[`{}`]", variant)).collect::<Vec<_>>().join(", ")).unwrap();
+		writeln!(w, "/// objects share the one implementation and its lock.{}", if uniffi.dispatch_has_foreign(lw) {
 			format!(" An implementation of the [`{}`] trait (eg one\n/// written in a foreign language) is wrapped by the `{}` constructor. It is always called with this\n/// object's lock held - exclusively, in the methods which natively take `&mut self` - and must not\n/// use this object (or anything which does) from within those methods, which would deadlock.",
-				path_ident(&lw.bound), lw.ctor)
+				bound_ident, lw.ctor)
 		} else { String::new() }).unwrap();
+		writeln!(w, "///").unwrap();
+		writeln!(w, "/// The methods are the native struct's and those of the trait, each of the latter taking the").unwrap();
+		writeln!(w, "/// lock for the call and forwarded to the implementation held.").unwrap();
 	}
 	writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 	// The native type's Display/Debug/PartialEq/Hash impls are exported as uniffi's
@@ -9113,10 +9145,13 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(w, "#[uniffi::export({})]", exported_std.join(", ")).unwrap();
 	}
 	writeln!(w, "pub struct {} {{", ident).unwrap();
+	let handle_alias = if handle_name.is_some() {
+		format!("/// The native name of [`{}`], which the generated code refers to it by\npub type {} = {};\n", ident, native_ident, ident)
+	} else { String::new() };
 	if let Some(held_in) = locked {
 		// Objects whose native value lives inside a lock wrapper (see UniffiTypes::held_in)
 		writeln!(w, "\t/// The {} holding the underlying native Rust object (as its variant of the", path_ident(&held_in.wrapper)).unwrap();
-		writeln!(w, "\t/// wrapped dispatch enum), shared with the {} object [`Self::as_{}`] returns", path_ident(&held_in.wrapper), snake_case(path_ident(&held_in.wrapper))).unwrap();
+		writeln!(w, "\t/// wrapped dispatch enum), shared with the {} object [`Self::{}`] returns", handle_ident(path_ident(&held_in.bound)), view_fn_name(path_ident(&held_in.bound))).unwrap();
 		writeln!(w, "\tpub(crate) inner: std::sync::Arc<{}>,", held_in.inner_ty).unwrap();
 	} else if shared {
 		writeln!(w, "\t/// The underlying native Rust object").unwrap();
@@ -9141,6 +9176,7 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		writeln!(w, "\tpub(crate) inner: std::sync::RwLock<{}>,", self_native_ty).unwrap();
 	}
 	writeln!(w, "}}").unwrap();
+	write!(w, "{}", handle_alias).unwrap();
 	// The native value, borrowed for the std trait impls
 	let native_ref = |var: &str| if let Some(held_in) = locked {
 		held_in.read_ref(var)
@@ -9247,23 +9283,25 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	// KVStoreSyncWrapper's store) map per the parameter's substitution (see
 	// FieldConv::ParamObj), which is put in scope while the struct's fields are mapped
 	let field_substs = if shared_instantiation.is_some() && fields.is_some() {
-		struct_param_substs(ident, module, libast, resolver, crate_types, uniffi)
+		struct_param_substs(native_ident, module, libast, resolver, crate_types, uniffi)
 	} else { HashMap::new() };
 	// An object whose native value lives inside a lock wrapper (see UniffiTypes::held_in) hands
-	// out that wrapper's object, which is what native code generic over an implementation of
+	// out that wrapper's object - the handle of the trait the object is an implementation of,
+	// like the `as_{trait}` method of any other trait's implementors does (see
+	// write_object_trait_views) - which is what native code generic over an implementation of
 	// the wrapped trait takes. The two share the wrapper, and so the one native value.
 	if let Some(held_in) = locked {
-		let wrapper_ident = path_ident(&held_in.wrapper);
-		let name = format!("as_{}", snake_case(wrapper_ident));
+		let wrapper_ident = handle_ident(path_ident(&held_in.bound));
+		let name = view_fn_name(path_ident(&held_in.bound));
 		if used_names.contains(&name) {
 			let (type_module, type_ident) = split_type_path(&native_path);
 			note_unmapped(type_module, format!("{}::{}", type_ident, name), format!("a native method named `{}` exists, so the object cannot hand out the `{}` it lives in", name, wrapper_ident));
 		} else {
-			writeln!(&mut methods, "\t/// The [`{}`] this {} lives in, which is what the APIs taking \"some", wrapper_ident, ident).unwrap();
-			writeln!(&mut methods, "\t/// implementation\" of what this is one of take (rust-lightning's own implementations are thus").unwrap();
-			writeln!(&mut methods, "\t/// called directly by native code, never through a foreign-language trait object). The two").unwrap();
-			writeln!(&mut methods, "\t/// objects share one native value and one lock: whatever goes through the returned object").unwrap();
-			writeln!(&mut methods, "\t/// is visible through this one, and vice versa.").unwrap();
+			writeln!(&mut methods, "\t/// This {} as an implementation of {}: the [`{}`] it lives in, which is what the", ident, path_ident(&held_in.bound), wrapper_ident).unwrap();
+			writeln!(&mut methods, "\t/// APIs taking one take (rust-lightning's own implementations are thus called directly by").unwrap();
+			writeln!(&mut methods, "\t/// native code, never through a foreign-language trait object). The two objects share one").unwrap();
+			writeln!(&mut methods, "\t/// native value and one lock: whatever goes through the returned object is visible through").unwrap();
+			writeln!(&mut methods, "\t/// this one, and vice versa.").unwrap();
 			writeln!(&mut methods, "\tpub fn {}(&self) -> std::sync::Arc<crate::{}> {{", name, held_in.wrapper).unwrap();
 			if !held_in.clonable {
 				// (A consumed object has no value to share)
@@ -9379,6 +9417,35 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	write_try_from_ctors(&mut methods, ident, &native_path, plain, shared, locked, held, resolver, crate_types, uniffi);
 	write_as_ref_accessors(&mut methods, ident, &native_path, &self_native_ty, shared, locked, held, None, module, resolver, crate_types, uniffi);
 	write_deref_methods(&mut methods, &ident_str, &native_path, &self_native_ty, shared, locked, held, None, module, libast, crate_types, uniffi);
+	// A lock wrapper's object is the handle of the trait bounding its parameter, and like any
+	// trait's handle (see writeln_trait_dispatch) exports the trait's methods, each forwarded
+	// to the implementation held - here through the wrapper's lock, taken for the call
+	if let Some(lw) = wrapper {
+		let mt = uniffi.traits.get(&lw.bound).expect("active lock wrappers have a mapped bounding trait");
+		let mut names = used_names.clone();
+		for name in generated_fn_names(&methods) { names.insert(name); }
+		for (method, _) in trait_methods(mt, libast, crate_types, uniffi) {
+			let item = format!("{}::{}", ident, method.name);
+			if !delegable_trait_args(&method.args) {
+				note_unmapped(module, item, format!("`{}::{}` takes an argument which cannot be built from a foreign value, so it cannot be called on the handle from foreign code (native code calls it on whatever the handle holds, and foreign implementations of `{}` are called with it)",
+					mt.chain[method.chain_idx].2.ident, method.name, path_ident(&lw.bound)));
+				continue;
+			}
+			// (The serialization the trait requires is the wrapper's own `write`)
+			if !names.insert(method.name.clone()) { continue; }
+			writeln_docs_capped(&mut methods, method.attrs, "\t", 1000);
+			writeln_renamed_method_docs(&mut methods, &format!("{}", method.ident), &method.name);
+			method.write_uniffi_sig(&mut methods, "\tpub ");
+			writeln!(&mut methods, " {{").unwrap();
+			let receiver_expr = if method.mut_self {
+				format!("&mut *{}(&*self.inner)", lw.write_fn)
+			} else {
+				format!("&*{}(&*self.inner)", lw.read_fn)
+			};
+			write_native_trait_call(&mut methods, &mt.chain[method.chain_idx].0, method.ident, &receiver_expr, &method.args, &method.ret);
+			writeln!(&mut methods, "\t}}").unwrap();
+		}
+	}
 
 	// An object which is raised as an error has its named constructors exported as functions
 	// instead (see split_error_object_ctors)
@@ -13222,8 +13289,8 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 		writeln!(out, "under those objects' names (the struct's name followed by those of the type arguments).").unwrap();
 		let covered: Vec<String> = uniffi.lock_wrappers.iter().filter(|(_, lw)| lw.active).map(|(wrapper_path, lw)| {
 			let names = |paths: &[String]| paths.iter().map(|path| format!("`{}`", path_ident(path))).collect::<Vec<_>>().join("/");
-			format!("`{}`'s lock is internal as well: its object fills every parameter bounded by {}, and its guards ({}) are\ntaken and released within each call.",
-				path_ident(wrapper_path), names(&lw.slot_traits), names(&lw.guards))
+			format!("`{}` is exported as `{}`, the handle of `{}` (which its parameter is bounded by). Its lock is\ninternal: its object fills every parameter bounded by {}, and its guards ({}) are\ntaken and released within each call.",
+				path_ident(wrapper_path), handle_ident(path_ident(&lw.bound)), path_ident(&lw.bound), names(&lw.slot_traits), names(&lw.guards))
 		}).collect();
 		for line in covered {
 			writeln!(out, "{}", line).unwrap();
