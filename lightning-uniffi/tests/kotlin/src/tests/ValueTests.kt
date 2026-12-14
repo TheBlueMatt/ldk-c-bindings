@@ -390,7 +390,7 @@ fun registerValueTests() = Registry.group("values") {
     }
 }
 
-private fun dummyReceiveTlvs(): ReceiveTlvs {
+fun dummyReceiveTlvs(): ReceiveTlvs {
     val constraints = PaymentConstraints(1_000_000u, 1uL)
     val context = PaymentContext.Bolt12Refund(Bolt12RefundContext(null))
     return ReceiveTlvs(ByteArray(32) { 5 }, constraints, context)

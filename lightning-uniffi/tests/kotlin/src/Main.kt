@@ -11,6 +11,7 @@ fun main(args: Array<String>) {
     registerNewApiTests()
     registerHandleTests()
     registerNativeThreadTests()
+    registerFinisherTests()
     val rc = runTests(args)
     System.out.flush()
     // Rust-spawned and daemon threads must not keep the JVM alive (or change the exit code).

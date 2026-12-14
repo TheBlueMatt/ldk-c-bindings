@@ -12,7 +12,7 @@ It is a plain `main`-based runner (no test framework): every test prints `PASS`,
 `XFAIL` (a known bindings bug or gap: the test states the desired behaviour, is run, and must
 fail - passing is reported as `XPASS` and fails the run, so the marker gets removed) or
 `DISABLED` (kept in the suite but not run, because running it would hang or crash the JVM; the
-reason is printed). At present nothing is expected to fail or disabled: all 226 tests pass.
+reason is printed). At present nothing is expected to fail or disabled: all 230 tests pass.
 
 ## Running
 
@@ -61,7 +61,7 @@ and `kotlin-stdlib` comes with the compiler.
 
 ## The generated Kotlin does not compile or load as generated
 
-At this API size (6947 FFI functions, 5013 checksummed items, a 324k-line / 13.3MB `ldk.kt`)
+At this API size (6950 FFI functions, 5016 checksummed items, a 324k-line / 13.3MB `ldk.kt`)
 uniffi 0.29.5's Kotlin output runs into the JVM's limit of 64KB of bytecode per method twice.
 `tools/FixupBindings.kt` repairs both on the generated text; it works from the shape of the
 generated code only (no type names), reports what it changed, and does nothing to output which
@@ -256,7 +256,7 @@ check: 0 enum variant(s) hiding a type their enum uses, 0 named like their enum 
 check: 0 error object(s) with named constructors (6 error objects checked)
 check: 0 method(s) named like one every JVM or uniffi object already has
 fixup: split the API checksum checks and their JNA interface into 6 part(s)
-fixup: UniffiLib: moved 6843 FFI functions into 12 further JNA interfaces (104 stay)
+fixup: UniffiLib: moved 6846 FFI functions into 12 further JNA interfaces (104 stay)
 harden: 412 object lower() functions now refuse destroyed objects and fence their argument (48 callback-interface lowers need neither)
 harden: 460 callWithPointer functions fence their receiver
 harden: 2 callback glue functions catch every Throwable (2 error descriptions guarded)
@@ -302,6 +302,8 @@ src/tests/HandleTests.kt    trait handles of native objects and of Kotlin implem
                             and what they borrow, the live monitor view, clone()
 src/tests/NativeThreadTests.kt  threads started by native code: attached once, as daemons, gone when they
                             exit; callbacks inside callbacks on them; threads which are not LDK's
+src/tests/FinisherTests.kt  the stand-alone BOLT 12 builders: finishing twice, changing in between,
+                            clones, what stays borrowed
 ```
 
 ## What is ported from where
@@ -360,6 +362,11 @@ daemon thread from its first callback until it exits; 200 processors leave no th
 behind; callbacks inside callbacks, an `Error` three callbacks deep and destroyed objects on JVM threads and on
 a native thread alike; a native thread of the application's own keeps the attach policy the application gave it).
 
+With finishers which leave the stand-alone BOLT 12 builders as they were (`e155601`): `builders/finishers-*`
+(build, change, build again for an offer without and with a path, a refund and an invoice request, each result
+verified by the other side), `builders/clones-of-*`, `builders/an-unsigned-invoice-*` (signed more than once),
+`builders/finished-builders-*` (a finished builder still holds its `ChannelManager` until freed or collected).
+
 Beyond the old suites, from their bug history: `values/*` (strings, unsigned maxima, u128, empty
 and optional values, enums), `errors/*`, `gc/*`, `threads/*`, `tcp/partial-writes-*`,
 `tcp/failed-connects-*`, `tcp/connection-survives-timer-ticks`.
@@ -396,11 +403,17 @@ Not failures, but behaviour the tests document:
   implementation is given are snapshots (`monitor/*`, `gc/objects-received-in-callbacks-*`).
 * Builders keep what they borrow from alive, down to a whole `OffersMessageFlow` whose Kotlin
   object is gone, and release it when they are consumed or `free()`d; the flow refuses to be
-  changed meanwhile (`InternalException`, "cannot be changed while ..."). Which finishers consume
-  their builder follows rust-lightning: the flow's `OfferBuilder`/`RefundBuilder` are consumed by
-  `build()` ("consumed" on reuse), the stand-alone offer builders can be built again, and a second
-  `buildAndSign()` on an invoice request builder panics inside rust-lightning (so again an
-  `InternalException`, but with its message - `assertion failed: keys.is_some()` - not "consumed")
+  changed meanwhile (`InternalException`, "cannot be changed while ..."). A finisher consumes its
+  builder natively. For the builders an `OffersMessageFlow` hands out that is what Kotlin sees:
+  `build()` leaves the flow's `OfferBuilder`/`RefundBuilder` consumed ("consumed" on reuse). The
+  stand-alone builders (`OfferWith...MetadataBuilder`, `RefundMaybeWithDerivedMetadataBuilder`,
+  `InvoiceRequestWithDerivedPayerSigningPubkeyBuilder`, the two `InvoiceWith...SigningPubkeyBuilder`s)
+  are `Clone`, and the bindings run their finisher on a copy: the builder can be finished again,
+  or changed and finished again, and every result is derived from what the builder holds at that
+  moment - two offers, refunds or invoice requests built around a change are both accepted by the
+  other side. What such a builder borrows (its `ChannelManager`, say) it goes on borrowing until
+  it is `free()`d or collected, however often it was finished; a `clone()` of it borrows for
+  itself. An unsigned invoice can likewise be signed more than once
   (`builders/*`, the BOLT 12 tests under `values/`).
 * A panic inside a `ChannelManager` call poisons it (`errors/panic-inside-*`).
 
@@ -459,8 +472,9 @@ With the API of `86e948e`:
   `OffersMessageFlow` hands out (`OfferBuilder`, `RefundBuilder`, `InvoiceRequestBuilder`) have
   setters which return a builder: another Kotlin object for the *same* builder, so chaining works
   and the receiver stays usable. Fallible setters throw and leave the builder usable
-  (`request.chain(Network.BITCOIN)` on a testnet offer). `free()` gives back what a builder
-  borrows without waiting for the collector.
+  (`request.chain(Network.BITCOIN)` on a testnet offer). The finishers of the concrete ones leave
+  the builder usable, too (they run on a copy); those of the flow's consume it. `free()` gives
+  back what a builder borrows without waiting for the collector.
 * `X.tryFromString`/`X.tryFromBytes` where rust-lightning has `TryFrom` (`Hostname.tryFromString`),
   `clone()` on everything which is `Clone` natively (an independent copy; assignment is an alias).
 

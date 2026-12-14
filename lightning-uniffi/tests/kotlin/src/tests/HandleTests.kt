@@ -227,25 +227,19 @@ fun registerHandleTests() {
             val offerBuilder = OfferWithDerivedMetadataBuilder.derivingSigningPubkey(signer.getNodeId(Recipient.NODE), signer.getExpandedKey(), nonce)
             offerBuilder.amountMsats(1_000uL)
             val offer = offerBuilder.build()
-            // An offer builder is only borrowed by build(), as natively: it can be changed and built again.
+            // The finisher of a stand-alone builder runs on a copy of it (natively it consumes the
+            // builder, which is `Clone`): the builder can be changed and finished again.
             offerBuilder.description("second")
             checkEq(offerBuilder.build().description(), "second", "a second offer from the same builder")
             checkEq(offer.description(), "", "the first offer (an offer with an amount always has a description)")
-            // A request builder borrows the offer. Its finisher only borrows the builder, natively as
-            // here, but takes the signing keys out of it: the builder object stays, a second
-            // buildAndSign() on it panics inside rust-lightning (an InternalException with its
-            // message - `assertion failed: keys.is_some()` in a build with debug assertions)
-            // rather than failing the bindings' "consumed" check.
+            // A request builder borrows the offer, and is as reusable: a second buildAndSign() gives
+            // a request with what was set in between. (What such results are worth to the other side
+            // is tested in FinisherTests.kt.)
             val payer = keys(33)
             val request = offer.requestInvoice(payer.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(payer.asEntropySource()), ByteArray(32) { 1 })
             checkEq(request.buildAndSign().payerNote(), null, "the first request")
             request.payerNote("late")
-            val again = expectThrows<InternalException>("a second buildAndSign() on a request builder") { request.buildAndSign() }
-            check(!again.message!!.contains("consumed")) { "message: ${again.message}" }
-            // (Nothing is poisoned by that panic: the offer still makes requests.)
-            val fresh = offer.requestInvoice(payer.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(payer.asEntropySource()), ByteArray(32) { 3 })
-            fresh.payerNote("fresh")
-            checkEq(fresh.buildAndSign().payerNote(), "fresh", "a request from a new builder")
+            checkEq(request.buildAndSign().payerNote(), "late", "a second request from the same builder")
             val request2 = offer.requestInvoice(payer.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(payer.asEntropySource()), ByteArray(32) { 2 })
             request2.free()
             check(expectThrows<InternalException>("a freed request builder") { request2.buildAndSign() }.message!!.contains("freed"))
