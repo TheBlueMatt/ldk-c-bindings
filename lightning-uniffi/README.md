@@ -1035,6 +1035,16 @@ them.
    (see above) has the name there which it has on the object it comes from. (`getClass()` is
    not in the table: on the JVM a method only collides with it if it returns a
    `java.lang.Class`.)
+ * **The named constructors of an object which is raised as an error are functions.** uniffi's
+   Kotlin bindings give an object one companion object, which either holds its named
+   constructors or is what lifts the object when it is raised - not both, so an error object
+   with named constructors does not compile there. Every constructor but `new` (which is not
+   part of the companion object) of an object some function fails with is therefore exported
+   as a `{snake_case_object}_{constructor}` function returning the object, like the associated
+   functions of mirrored enums: `bolt12_parse_error_from_decode_error(e)`,
+   `bolt12_parse_error_invalid_semantics(e)`, `bolt11_parse_error_from_secp256k1_error(e)`
+   (the two parse errors are the only such objects today). If a function of that name exists
+   already the constructor is not exported, and listed in `UNMAPPED.md`.
 
 ## What the generator knows about the mapped code
 

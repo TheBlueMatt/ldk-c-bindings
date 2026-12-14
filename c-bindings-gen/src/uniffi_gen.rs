@@ -1054,6 +1054,79 @@ fn writeln_renamed_method_docs<W: Write>(w: &mut W, native_name: &str, name: &st
 	writeln!(w, "\t/// a method named `{}` which takes as many arguments.)", native_name).unwrap();
 }
 
+/// Moves the named constructors out of the (generated) method block of an object which is
+/// raised as an error, returning them as plain associated functions together with a
+/// `{snake_case_object}_{constructor}` free function exported in place of each.
+///
+/// uniffi's Kotlin bindings give an object a companion object which either holds its named
+/// constructors or is what lifts the object when it is raised, never both, so an error object
+/// with named constructors does not compile there. A primary constructor (`new`) is not part
+/// of the companion object and stays. This works on the generated text, as constructors are
+/// written by many rules (native associated functions, `From` and `TryFrom` impls, `read`,
+/// `from_str`, enum variants, ...) which all end up in the one block.
+fn split_error_object_ctors(methods: &mut Vec<u8>, ident: &str, module: &str, claimed_fn_names: &mut HashSet<String>) -> (Vec<u8>, Vec<u8>) {
+	let text = String::from_utf8(core::mem::take(methods)).expect("generated code is UTF-8");
+	let (mut plain, mut fns) = (Vec::new(), Vec::new());
+	let mut item: Vec<&str> = Vec::new();
+	for line in text.lines() {
+		item.push(line);
+		// (Each method ends with the only line closing a block at its indentation)
+		if line != "\t}" { continue; }
+		let sig = item.iter().find(|l| l.starts_with("\tpub fn ")).expect("every generated method has a signature")["\tpub fn ".len()..].to_owned();
+		let name = sig.split('(').next().unwrap().to_owned();
+		if name == "new" || !item.iter().any(|l| *l == "\t#[uniffi::constructor]") {
+			for l in item.drain(..) { writeln!(methods, "{}", l).unwrap(); }
+			continue;
+		}
+		// The signature is `name(arg: Type, ..) -> Self {` or `.. -> Result<Self, Error> {`
+		let mut depth = 0;
+		let args_end = sig.char_indices().find(|(_, c)| {
+			match c { '('|'<'|'[' => depth += 1, ')'|'>'|']' => depth -= 1, _ => {} }
+			depth == 0 && *c == ')'
+		}).expect("constructor signatures have an argument list").0;
+		let args = &sig[name.len() + 1..args_end];
+		let mut arg_names: Vec<&str> = Vec::new();
+		let (mut depth, mut arg_start) = (0, 0);
+		for (idx, c) in args.char_indices().chain(core::iter::once((args.len(), ','))) {
+			match c { '('|'<'|'[' => depth += 1, ')'|'>'|']' => depth -= 1, _ => {} }
+			if depth == 0 && c == ',' {
+				if let Some(arg_name) = args[arg_start..idx].split(':').next().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+					arg_names.push(arg_name);
+				}
+				arg_start = idx + 1;
+			}
+		}
+		let call = format!("{}::{}({})", ident, name, arg_names.join(", "));
+		let ret = sig[args_end + 1..].trim_start_matches(" -> ").trim_end_matches(" {");
+		let (fn_ret, fn_body) = if ret == "Self" {
+			(format!("std::sync::Arc<{}>", ident), format!("std::sync::Arc::new({})", call))
+		} else if let Some(err) = ret.strip_prefix("Result<Self, ") {
+			(format!("Result<std::sync::Arc<{}>, {}", ident, err), format!("{}.map(std::sync::Arc::new)", call))
+		} else { panic!("Unexpected return type of constructor {}::{}: {}", ident, name, ret) };
+		let fn_name = format!("{}_{}", snake_case(ident), name);
+		let exported = claimed_fn_names.insert(fn_name.clone());
+		if !exported {
+			note_unmapped(module, format!("{}::{}", ident, name), format!("an object raised as an error cannot have named constructors in every target language, and the function `{}` it would be exported as instead already exists", fn_name));
+		}
+		if exported { writeln!(fns, "").unwrap(); }
+		for l in item.drain(..) {
+			if l == "\t#[uniffi::constructor]" { continue; }
+			if exported && l.starts_with("\t///") { writeln!(fns, "{}", &l[1..]).unwrap(); }
+			writeln!(plain, "{}", l).unwrap();
+		}
+		if !exported { continue; }
+		writeln!(fns, "///").unwrap();
+		writeln!(fns, "/// (A constructor of {}, exported as a function: an object which is raised as an error cannot", ident).unwrap();
+		writeln!(fns, "/// have named constructors in every target language.)").unwrap();
+		writeln!(fns, "#[uniffi::export]").unwrap();
+		writeln!(fns, "pub fn {}({}) -> {} {{", fn_name, args, fn_ret).unwrap();
+		writeln!(fns, "\t{}", fn_body).unwrap();
+		writeln!(fns, "}}").unwrap();
+	}
+	assert!(item.is_empty(), "generated method blocks end with a method");
+	(plain, fns)
+}
+
 /// Writes the note added to the docs of a variant exported under another name than its native
 /// one (see exported_variant_names).
 fn writeln_renamed_variant_docs<W: Write>(w: &mut W, native_name: &str, name: &str) {
@@ -8813,7 +8886,7 @@ fn struct_param_substs(ident: &syn::Ident, module: &str, libast: &FullLibraryAST
 ///
 /// For generic native types, shared_instantiation is the concrete instantiation of the native
 /// type, which the object holds via an Arc (so it can be shared with other machinery).
-fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, std_impls: &HashSet<String>, shared_instantiation: Option<&str>, module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::Attribute], fields: Option<&syn::Fields>, enum_variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::token::Comma>>, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], readable_args: Option<&(&syn::Type, HashMap<String, ParamSubst>)>, has_manual_default: bool, std_impls: &HashSet<String>, shared_instantiation: Option<&str>, module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
 	let native_path = format!("{}::{}", module, ident);
 	let self_native_ty = shared_instantiation.unwrap_or(&native_path).to_owned();
 	let ident_str = format!("{}", ident);
@@ -9120,12 +9193,25 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 	write_as_ref_accessors(&mut methods, ident, &native_path, &self_native_ty, shared, locked, held, None, module, resolver, crate_types, uniffi);
 	write_deref_methods(&mut methods, &ident_str, &native_path, &self_native_ty, shared, locked, held, None, module, libast, crate_types, uniffi);
 
+	// An object which is raised as an error has its named constructors exported as functions
+	// instead (see split_error_object_ctors)
+	let (plain_ctors, ctor_fns) = if uniffi.error_types.contains(&native_path) {
+		split_error_object_ctors(&mut methods, &ident_str, module, claimed_fn_names)
+	} else { (Vec::new(), Vec::new()) };
 	if !methods.is_empty() {
 		writeln!(w, "#[uniffi::export]").unwrap();
 		writeln!(w, "impl {} {{", ident).unwrap();
 		w.write_all(&methods).unwrap();
 		writeln!(w, "}}").unwrap();
 	}
+	if !plain_ctors.is_empty() {
+		writeln!(w, "// (Exported as functions below)").unwrap();
+		writeln!(w, "impl {} {{", ident).unwrap();
+		w.write_all(&plain_ctors).unwrap();
+		writeln!(w, "}}").unwrap();
+	}
+	w.write_all(&ctor_fns).unwrap();
+	methods.extend_from_slice(&plain_ctors);
 
 	// (The synthesized methods - constructors, write/read, getters - count as used names too)
 	let mut all_used_names = used_names.clone();
@@ -9929,7 +10015,7 @@ fn write_deref_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, ident: 
 /// struct, with the methods of the impl blocks which apply to the instantiation (see
 /// instantiation_impls). Types spelled with the struct's (or an impl block's) type parameters
 /// map as the instantiation's arguments.
-fn writeln_uniffi_instantiation<W: Write>(w: &mut W, s: &syn::ItemStruct, args: &[String], obj_path: &str, items: &[syn::Item], module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
+fn writeln_uniffi_instantiation<W: Write>(w: &mut W, s: &syn::ItemStruct, args: &[String], obj_path: &str, items: &[syn::Item], module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, claimed_fn_names: &mut HashSet<String>) {
 	let struct_path = format!("{}::{}", module, s.ident);
 	let ident = uniffi.objects.get(obj_path).expect("instantiations are mapped as objects").1;
 	let native_ty = value_inst_ty(obj_path).expect("instantiations have a native type");
@@ -9964,7 +10050,7 @@ fn writeln_uniffi_instantiation<W: Write>(w: &mut W, s: &syn::ItemStruct, args: 
 	attrs.push(syn::parse_quote!(#[doc = #note]));
 	attrs.push(syn::parse_quote!(#[doc = #note_cont]));
 	*uniffi.current_type_substs.borrow_mut() = type_substs;
-	writeln_uniffi_object(w, ident, &attrs, Some(&s.fields), None, &methods, None, false, &HashSet::new(), Some(&native_ty), module, libast, resolver, crate_types, uniffi);
+	writeln_uniffi_object(w, ident, &attrs, Some(&s.fields), None, &methods, None, false, &HashSet::new(), Some(&native_ty), module, libast, resolver, crate_types, uniffi, claimed_fn_names);
 	uniffi.current_type_substs.borrow_mut().clear();
 }
 
@@ -12376,7 +12462,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							} else {
 								let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 								let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
-								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
+								writeln_uniffi_object(&mut out, &s.ident, &s.attrs, Some(&s.fields), None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi, claimed_fn_names);
 								write_object_maybe_read_fn(&mut out, &s.ident, &path, crate_types, uniffi, claimed_fn_names);
 								// (A lock wrapper's object is followed by the dispatch enum it wraps)
 								if uniffi.lock_wrappers.get(&path).map(|lw| lw.active).unwrap_or(false) {
@@ -12385,7 +12471,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 							}
 						} else if let Some(instantiations) = uniffi.instantiations.get(&path) {
 							for (args, obj_path) in instantiations.iter() {
-								writeln_uniffi_instantiation(&mut out, &s, args, obj_path, items, module, libast, &resolver, crate_types, uniffi);
+								writeln_uniffi_instantiation(&mut out, &s, args, obj_path, items, module, libast, &resolver, crate_types, uniffi, claimed_fn_names);
 							}
 						} else if uniffi.snapshots.borrow().contains(&path) {
 							writeln_uniffi_snapshot(&mut out, &s.ident, &s.attrs, module, crate_types, uniffi);
@@ -12410,7 +12496,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						} else if let Some((shared_instantiation, _)) = uniffi.objects.get(&path) {
 							let methods = impl_methods.get(&path).map(|v| &v[..]).unwrap_or(&[]);
 							let std_impls = uniffi.std_impls.get(&path).cloned().unwrap_or_default();
-							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
+							writeln_uniffi_object(&mut out, &e.ident, &e.attrs, None, Some(&e.variants), methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi, claimed_fn_names);
 							write_object_maybe_read_fn(&mut out, &e.ident, &path, crate_types, uniffi, claimed_fn_names);
 						} else if uniffi.snapshots.borrow().contains(&path) {
 							writeln_uniffi_snapshot(&mut out, &e.ident, &e.attrs, module, crate_types, uniffi);
@@ -12449,7 +12535,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 									}
 								}
 							}
-							writeln_uniffi_object(&mut out, &t.ident, &t.attrs, alias_fields, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi);
+							writeln_uniffi_object(&mut out, &t.ident, &t.attrs, alias_fields, None, methods, readable_args_impls.get(&path), manual_default_impls.contains(&path), &std_impls, shared_instantiation.as_deref(), module, libast, &resolver, crate_types, uniffi, claimed_fn_names);
 							uniffi.current_type_substs.borrow_mut().clear();
 						}
 					},
