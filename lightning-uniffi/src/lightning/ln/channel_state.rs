@@ -231,6 +231,12 @@ impl InboundHTLCDetails {
 	pub fn set_is_dust(&self, val: bool) {
 		self.inner.write().unwrap().is_dust = val;
 	}
+	/// Creates a copy of this InboundHTLCDetails: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Exposes the state of pending outbound HTLCs.
@@ -468,6 +474,12 @@ impl OutboundHTLCDetails {
 	pub fn set_is_dust(&self, val: bool) {
 		self.inner.write().unwrap().is_dust = val;
 	}
+	/// Creates a copy of this OutboundHTLCDetails: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Information needed for constructing an invoice route hint for this channel.
@@ -545,6 +557,12 @@ impl CounterpartyForwardingInfo {
 	pub fn set_cltv_expiry_delta(&self, val: u16) {
 		self.inner.write().unwrap().cltv_expiry_delta = val;
 	}
+	/// Creates a copy of this CounterpartyForwardingInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Channel parameters which apply to our counterparty. These are split out from [`ChannelDetails`]
@@ -605,6 +623,9 @@ impl ChannelCounterparty {
 	/// The Features the channel counterparty provided upon last connection.
 	/// Useful for routing as it is the most up-to-date copy of the counterparty's features and
 	/// many routing-relevant features are present in the init context.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelCounterparty. To change this
+	/// ChannelCounterparty, pass the changed value to `set_features`.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).features;
@@ -613,6 +634,8 @@ impl ChannelCounterparty {
 	/// The Features the channel counterparty provided upon last connection.
 	/// Useful for routing as it is the most up-to-date copy of the counterparty's features and
 	/// many routing-relevant features are present in the init context.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelCounterparty.
 	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::InitFeatures>) {
 		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -640,6 +663,9 @@ impl ChannelCounterparty {
 	}
 	/// Information on the fees and requirements that the counterparty requires when forwarding
 	/// payments to us through this channel.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelCounterparty. To change this
+	/// ChannelCounterparty, pass the changed value to `set_forwarding_info`.
 	pub fn get_forwarding_info(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::CounterpartyForwardingInfo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).forwarding_info;
@@ -647,6 +673,8 @@ impl ChannelCounterparty {
 	}
 	/// Information on the fees and requirements that the counterparty requires when forwarding
 	/// payments to us through this channel.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelCounterparty.
 	pub fn set_forwarding_info(&self, val: Option<std::sync::Arc<crate::lightning::ln::channel_state::CounterpartyForwardingInfo>>) {
 		self.inner.write().unwrap().forwarding_info = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -673,6 +701,12 @@ impl ChannelCounterparty {
 	/// The largest value HTLC (in msat) the remote peer currently will accept, for this channel.
 	pub fn set_outbound_htlc_maximum_msat(&self, val: Option<u64>) {
 		self.inner.write().unwrap().outbound_htlc_maximum_msat = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this ChannelCounterparty: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -770,6 +804,9 @@ impl ChannelDetails {
 	/// channel setup this value is chosen by our counterparty for inbound channels, and is
 	/// thus only guaranteed to be unique among the channels we have with that counterparty
 	/// which are still open.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
@@ -785,16 +822,23 @@ impl ChannelDetails {
 	/// channel setup this value is chosen by our counterparty for inbound channels, and is
 	/// thus only guaranteed to be unique among the channels we have with that counterparty
 	/// which are still open.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
 		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Parameters which apply to our counterparty. See individual fields for more information.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_counterparty`.
 	pub fn get_counterparty(&self) -> std::sync::Arc<crate::lightning::ln::channel_state::ChannelCounterparty> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).counterparty;
 		std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelCounterparty { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Parameters which apply to our counterparty. See individual fields for more information.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_counterparty(&self, val: std::sync::Arc<crate::lightning::ln::channel_state::ChannelCounterparty>) {
 		self.inner.write().unwrap().counterparty = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -804,6 +848,9 @@ impl ChannelDetails {
 	/// When a channel is spliced, this continues to refer to the original pre-splice channel
 	/// state until the splice transaction reaches sufficient confirmations to be locked (and we
 	/// exchange `splice_locked` messages with our peer).
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_funding_txo`.
 	pub fn get_funding_txo(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).funding_txo;
@@ -815,6 +862,8 @@ impl ChannelDetails {
 	/// When a channel is spliced, this continues to refer to the original pre-splice channel
 	/// state until the splice transaction reaches sufficient confirmations to be locked (and we
 	/// exchange `splice_locked` messages with our peer).
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_funding_txo(&self, val: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>) {
 		self.inner.write().unwrap().funding_txo = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -825,6 +874,9 @@ impl ChannelDetails {
 	/// When a channel is spliced, this continues to refer to the original pre-splice channel
 	/// state until the splice transaction reaches sufficient confirmations to be locked (and we
 	/// exchange `splice_locked` messages with our peer).
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_channel_type`.
 	pub fn get_channel_type(&self) -> Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_type;
@@ -837,6 +889,8 @@ impl ChannelDetails {
 	/// When a channel is spliced, this continues to refer to the original pre-splice channel
 	/// state until the splice transaction reaches sufficient confirmations to be locked (and we
 	/// exchange `splice_locked` messages with our peer).
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_channel_type(&self, val: Option<std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>>) {
 		self.inner.write().unwrap().channel_type = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -1285,6 +1339,9 @@ impl ChannelDetails {
 	/// Set of configurable parameters that affect channel operation.
 	///
 	/// This field is only `None` for `ChannelDetails` objects serialized prior to LDK 0.0.109.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_config`.
 	pub fn get_config(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelConfig>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).config;
@@ -1293,12 +1350,17 @@ impl ChannelDetails {
 	/// Set of configurable parameters that affect channel operation.
 	///
 	/// This field is only `None` for `ChannelDetails` objects serialized prior to LDK 0.0.109.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_config(&self, val: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfig>>) {
 		self.inner.write().unwrap().config = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Pending inbound HTLCs.
 	///
 	/// This field is empty for objects serialized with LDK versions prior to 0.0.122.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_pending_inbound_htlcs`.
 	pub fn get_pending_inbound_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::InboundHTLCDetails>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).pending_inbound_htlcs;
@@ -1307,12 +1369,17 @@ impl ChannelDetails {
 	/// Pending inbound HTLCs.
 	///
 	/// This field is empty for objects serialized with LDK versions prior to 0.0.122.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_pending_inbound_htlcs(&self, val: Vec<std::sync::Arc<crate::lightning::ln::channel_state::InboundHTLCDetails>>) {
 		self.inner.write().unwrap().pending_inbound_htlcs = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
 	/// Pending outbound HTLCs.
 	///
 	/// This field is empty for objects serialized with LDK versions prior to 0.0.122.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_pending_outbound_htlcs`.
 	pub fn get_pending_outbound_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::OutboundHTLCDetails>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).pending_outbound_htlcs;
@@ -1321,6 +1388,8 @@ impl ChannelDetails {
 	/// Pending outbound HTLCs.
 	///
 	/// This field is empty for objects serialized with LDK versions prior to 0.0.122.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_pending_outbound_htlcs(&self, val: Vec<std::sync::Arc<crate::lightning::ln::channel_state::OutboundHTLCDetails>>) {
 		self.inner.write().unwrap().pending_outbound_htlcs = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
@@ -1388,6 +1457,9 @@ impl ChannelDetails {
 	///
 	/// See [`SpliceDetails`] for what is included. This will be `None` for objects serialized with
 	/// LDK versions prior to 0.3.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDetails. To change this
+	/// ChannelDetails, pass the changed value to `set_splice_details`.
 	pub fn get_splice_details(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::SpliceDetails>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).splice_details;
@@ -1397,8 +1469,16 @@ impl ChannelDetails {
 	///
 	/// See [`SpliceDetails`] for what is included. This will be `None` for objects serialized with
 	/// LDK versions prior to 0.3.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDetails.
 	pub fn set_splice_details(&self, val: Option<std::sync::Arc<crate::lightning::ln::channel_state::SpliceDetails>>) {
 		self.inner.write().unwrap().splice_details = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this ChannelDetails: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Gets the current SCID which should be used to identify this channel for inbound payments.
 	/// This should be used for providing invoice hints or in any other context where our
@@ -1517,6 +1597,9 @@ impl SpliceDetails {
 	///
 	/// Note that entries before [`SpliceCandidateStatus::AwaitingSignatures`] do not survive a
 	/// restart, as they reflect in-memory negotiation state.
+	///
+	/// The returned value is a copy: changing it does not change this SpliceDetails. To change this
+	/// SpliceDetails, pass the changed value to `set_candidates`.
 	pub fn get_candidates(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::SpliceCandidateDetails>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).candidates;
@@ -1532,6 +1615,8 @@ impl SpliceDetails {
 	///
 	/// Note that entries before [`SpliceCandidateStatus::AwaitingSignatures`] do not survive a
 	/// restart, as they reflect in-memory negotiation state.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this SpliceDetails.
 	pub fn set_candidates(&self, val: Vec<std::sync::Arc<crate::lightning::ln::channel_state::SpliceCandidateDetails>>) {
 		self.inner.write().unwrap().candidates = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
@@ -1540,6 +1625,9 @@ impl SpliceDetails {
 	///
 	/// At most one candidate can confirm, as the candidates all double-spend the same input, so
 	/// this identifies the single confirming candidate rather than tracking confirmations on each.
+	///
+	/// The returned value is a copy: changing it does not change this SpliceDetails. To change this
+	/// SpliceDetails, pass the changed value to `set_confirmed_candidate`.
 	pub fn get_confirmed_candidate(&self) -> Option<std::sync::Arc<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).confirmed_candidate;
@@ -1550,6 +1638,8 @@ impl SpliceDetails {
 	///
 	/// At most one candidate can confirm, as the candidates all double-spend the same input, so
 	/// this identifies the single confirming candidate rather than tracking confirmations on each.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this SpliceDetails.
 	pub fn set_confirmed_candidate(&self, val: Option<std::sync::Arc<crate::lightning::ln::channel_state::ConfirmedSpliceCandidate>>) {
 		self.inner.write().unwrap().confirmed_candidate = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -1576,6 +1666,12 @@ impl SpliceDetails {
 	/// [`confirmed_candidate`]: Self::confirmed_candidate
 	pub fn set_received_splice_locked_txid(&self, val: Option<bitcoin::hash_types::Txid>) {
 		self.inner.write().unwrap().received_splice_locked_txid = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this SpliceDetails: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1635,6 +1731,9 @@ impl SpliceCandidateDetails {
 	/// Note that [`FundingContribution::feerate`] is the feerate used when selecting the
 	/// contribution's inputs, which is not necessarily the exact feerate of the negotiated
 	/// transaction.
+	///
+	/// The returned value is a copy: changing it does not change this SpliceCandidateDetails. To change this
+	/// SpliceCandidateDetails, pass the changed value to `set_contribution`.
 	pub fn get_contribution(&self) -> Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).contribution;
@@ -1650,6 +1749,8 @@ impl SpliceCandidateDetails {
 	/// Note that [`FundingContribution::feerate`] is the feerate used when selecting the
 	/// contribution's inputs, which is not necessarily the exact feerate of the negotiated
 	/// transaction.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this SpliceCandidateDetails.
 	pub fn set_contribution(&self, val: Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>>) {
 		self.inner.write().unwrap().contribution = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -1662,6 +1763,12 @@ impl SpliceCandidateDetails {
 	/// The stage this round has reached.
 	pub fn set_status(&self, val: crate::lightning::ln::channel_state::SpliceCandidateStatus) {
 		self.inner.write().unwrap().status = val.into_native();
+	}
+	/// Creates a copy of this SpliceCandidateDetails: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1899,6 +2006,12 @@ impl ConfirmedSpliceCandidate {
 	/// candidate, so it is tracked here rather than as a separate txid.
 	pub fn set_splice_locked_sent(&self, val: bool) {
 		self.inner.write().unwrap().splice_locked_sent = val;
+	}
+	/// Creates a copy of this ConfirmedSpliceCandidate: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

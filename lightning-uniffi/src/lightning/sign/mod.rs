@@ -67,12 +67,17 @@ impl DelayedPaymentOutputDescriptor {
 		}
 	}
 	/// The outpoint which is spendable.
+	///
+	/// The returned value is a copy: changing it does not change this DelayedPaymentOutputDescriptor. To change this
+	/// DelayedPaymentOutputDescriptor, pass the changed value to `set_outpoint`.
 	pub fn get_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).outpoint;
 		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The outpoint which is spendable.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this DelayedPaymentOutputDescriptor.
 	pub fn set_outpoint(&self, val: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>) {
 		self.inner.write().unwrap().outpoint = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -110,6 +115,9 @@ impl DelayedPaymentOutputDescriptor {
 	}
 	/// The revocation point specific to the commitment transaction which was broadcast. Used to
 	/// derive the witnessScript for this output.
+	///
+	/// The returned value is a copy: changing it does not change this DelayedPaymentOutputDescriptor. To change this
+	/// DelayedPaymentOutputDescriptor, pass the changed value to `set_revocation_pubkey`.
 	pub fn get_revocation_pubkey(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::RevocationKey> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).revocation_pubkey;
@@ -117,6 +125,8 @@ impl DelayedPaymentOutputDescriptor {
 	}
 	/// The revocation point specific to the commitment transaction which was broadcast. Used to
 	/// derive the witnessScript for this output.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this DelayedPaymentOutputDescriptor.
 	pub fn set_revocation_pubkey(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationKey>) {
 		self.inner.write().unwrap().revocation_pubkey = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -146,6 +156,9 @@ impl DelayedPaymentOutputDescriptor {
 	/// to provide to a signer.
 	///
 	/// Added as optional, but always `Some` if the descriptor was produced in v0.0.123 or later.
+	///
+	/// The returned value is a copy: changing it does not change this DelayedPaymentOutputDescriptor. To change this
+	/// DelayedPaymentOutputDescriptor, pass the changed value to `set_channel_transaction_parameters`.
 	pub fn get_channel_transaction_parameters(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_transaction_parameters;
@@ -155,8 +168,16 @@ impl DelayedPaymentOutputDescriptor {
 	/// to provide to a signer.
 	///
 	/// Added as optional, but always `Some` if the descriptor was produced in v0.0.123 or later.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this DelayedPaymentOutputDescriptor.
 	pub fn set_channel_transaction_parameters(&self, val: Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>>) {
 		self.inner.write().unwrap().channel_transaction_parameters = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&**inner_lock) });
+	}
+	/// Creates a copy of this DelayedPaymentOutputDescriptor: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// The maximum length a well-formed witness spending one of these should have.
 	///
@@ -225,12 +246,17 @@ impl StaticPaymentOutputDescriptor {
 		}
 	}
 	/// The outpoint which is spendable.
+	///
+	/// The returned value is a copy: changing it does not change this StaticPaymentOutputDescriptor. To change this
+	/// StaticPaymentOutputDescriptor, pass the changed value to `set_outpoint`.
 	pub fn get_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).outpoint;
 		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The outpoint which is spendable.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this StaticPaymentOutputDescriptor.
 	pub fn set_outpoint(&self, val: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>) {
 		self.inner.write().unwrap().outpoint = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -269,6 +295,9 @@ impl StaticPaymentOutputDescriptor {
 	/// The necessary channel parameters that need to be provided to the signer.
 	///
 	/// Added as optional, but always `Some` if the descriptor was produced in v0.0.117 or later.
+	///
+	/// The returned value is a copy: changing it does not change this StaticPaymentOutputDescriptor. To change this
+	/// StaticPaymentOutputDescriptor, pass the changed value to `set_channel_transaction_parameters`.
 	pub fn get_channel_transaction_parameters(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_transaction_parameters;
@@ -277,8 +306,16 @@ impl StaticPaymentOutputDescriptor {
 	/// The necessary channel parameters that need to be provided to the signer.
 	///
 	/// Added as optional, but always `Some` if the descriptor was produced in v0.0.117 or later.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this StaticPaymentOutputDescriptor.
 	pub fn set_channel_transaction_parameters(&self, val: Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>>) {
 		self.inner.write().unwrap().channel_transaction_parameters = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&**inner_lock) });
+	}
+	/// Creates a copy of this StaticPaymentOutputDescriptor: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns the `witness_script` of the spendable output.
 	///
@@ -515,14 +552,25 @@ impl ChannelDerivationParameters {
 		self.inner.write().unwrap().keys_id = val.0;
 	}
 	/// The necessary channel parameters that need to be provided to the signer.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelDerivationParameters. To change this
+	/// ChannelDerivationParameters, pass the changed value to `set_transaction_parameters`.
 	pub fn get_transaction_parameters(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).transaction_parameters;
 		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelTransactionParameters { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(inner_val))) })
 	}
 	/// The necessary channel parameters that need to be provided to the signer.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelDerivationParameters.
 	pub fn set_transaction_parameters(&self, val: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>) {
 		self.inner.write().unwrap().transaction_parameters = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&**inner_lock) };
+	}
+	/// Creates a copy of this ChannelDerivationParameters: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -573,12 +621,17 @@ impl HTLCDescriptor {
 		}
 	}
 	/// The parameters required to derive the signer for the HTLC input.
+	///
+	/// The returned value is a copy: changing it does not change this HTLCDescriptor. To change this
+	/// HTLCDescriptor, pass the changed value to `set_channel_derivation_parameters`.
 	pub fn get_channel_derivation_parameters(&self) -> std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_derivation_parameters;
 		std::sync::Arc::new(crate::lightning::sign::ChannelDerivationParameters { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The parameters required to derive the signer for the HTLC input.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this HTLCDescriptor.
 	pub fn set_channel_derivation_parameters(&self, val: std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters>) {
 		self.inner.write().unwrap().channel_derivation_parameters = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -635,12 +688,17 @@ impl HTLCDescriptor {
 		self.inner.write().unwrap().feerate_per_kw = val;
 	}
 	/// The details of the HTLC as it appears in the commitment transaction.
+	///
+	/// The returned value is a copy: changing it does not change this HTLCDescriptor. To change this
+	/// HTLCDescriptor, pass the changed value to `set_htlc`.
 	pub fn get_htlc(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).htlc;
 		std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The details of the HTLC as it appears in the commitment transaction.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this HTLCDescriptor.
 	pub fn set_htlc(&self, val: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>) {
 		self.inner.write().unwrap().htlc = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -665,6 +723,12 @@ impl HTLCDescriptor {
 	/// The counterparty's signature required to spend the HTLC output.
 	pub fn set_counterparty_sig(&self, val: bitcoin::secp256k1::ecdsa::Signature) {
 		self.inner.write().unwrap().counterparty_sig = val;
+	}
+	/// Creates a copy of this HTLCDescriptor: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns the outpoint of the HTLC output in the commitment transaction. This is the outpoint
 	/// being spent by the HTLC input in the HTLC transaction.
@@ -936,6 +1000,12 @@ impl PeerStorageKey {
 	pub fn set_inner(&self, val: crate::custom_types::Bytes32) {
 		self.inner.write().unwrap().inner = val.0;
 	}
+	/// Creates a copy of this PeerStorageKey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A secret key used to authenticate message contexts in received [`BlindedMessagePath`]s.
@@ -972,6 +1042,12 @@ impl ReceiveAuthKey {
 	}
 	pub fn set_a(&self, val: crate::custom_types::Bytes32) {
 		self.inner.write().unwrap().0 = val.0;
+	}
+	/// Creates a copy of this ReceiveAuthKey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1519,6 +1595,12 @@ impl InMemorySigner {
 	/// Commitment seed.
 	pub fn set_commitment_seed(&self, val: crate::custom_types::Bytes32) {
 		self.inner.write().unwrap().commitment_seed = val.0;
+	}
+	/// Creates a copy of this InMemorySigner: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Holder secret key in the 2-of-2 multisig script of a channel. This key also backs the
 	/// holder's anchor output in a commitment transaction, if one is present.

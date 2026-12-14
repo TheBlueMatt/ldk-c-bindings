@@ -86,6 +86,12 @@ impl Input {
 	pub fn set_satisfaction_weight(&self, val: u64) {
 		self.inner.write().unwrap().satisfaction_weight = val;
 	}
+	/// Creates a copy of this Input: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// An unspent transaction output that is available to spend resulting from a successful
@@ -190,6 +196,12 @@ impl Utxo {
 	pub fn set_sequence(&self, val: bitcoin::Sequence) {
 		self.inner.write().unwrap().sequence = val;
 	}
+	/// Creates a copy of this Utxo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Returns a `Utxo` with the `satisfaction_weight` estimate for a legacy P2PKH output.
 	#[uniffi::constructor]
 	pub fn new_p2pkh(outpoint: bitcoin::transaction::OutPoint, value: crate::custom_types::SatAmount, pubkey_hash: bitcoin::PubkeyHash) -> Self {
@@ -255,6 +267,12 @@ impl ConfirmedUtxo {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this ConfirmedUtxo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Creates an input spending a P2WPKH output from the given `prevtx` at index `vout`.
 	///
@@ -403,6 +421,9 @@ impl CoinSelection {
 	}
 	/// The set of UTXOs (with at least 1 confirmation) to spend and use within a transaction
 	/// requiring additional fees.
+	///
+	/// The returned value is a copy: changing it does not change this CoinSelection. To change this
+	/// CoinSelection, pass the changed value to `set_confirmed_utxos`.
 	pub fn get_confirmed_utxos(&self) -> Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).confirmed_utxos;
@@ -410,6 +431,8 @@ impl CoinSelection {
 	}
 	/// The set of UTXOs (with at least 1 confirmation) to spend and use within a transaction
 	/// requiring additional fees.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this CoinSelection.
 	pub fn set_confirmed_utxos(&self, val: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>>) {
 		self.inner.write().unwrap().confirmed_utxos = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
@@ -428,6 +451,12 @@ impl CoinSelection {
 	/// not met. This implies no other party should be able to spend it except us.
 	pub fn set_change_output(&self, val: Option<bitcoin::transaction::TxOut>) {
 		self.inner.write().unwrap().change_output = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this CoinSelection: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

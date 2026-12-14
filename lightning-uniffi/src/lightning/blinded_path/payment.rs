@@ -121,6 +121,9 @@ impl BlindedPayInfo {
 	}
 	/// Features set in `encrypted_data_tlv` for the `encrypted_recipient_data` TLV record in an
 	/// onion payload.
+	///
+	/// The returned value is a copy: changing it does not change this BlindedPayInfo. To change this
+	/// BlindedPayInfo, pass the changed value to `set_features`.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).features;
@@ -128,8 +131,16 @@ impl BlindedPayInfo {
 	}
 	/// Features set in `encrypted_data_tlv` for the `encrypted_recipient_data` TLV record in an
 	/// onion payload.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this BlindedPayInfo.
 	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) {
 		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this BlindedPayInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -160,14 +171,25 @@ impl core::hash::Hash for BlindedPaymentPath {
 #[uniffi::export]
 impl BlindedPaymentPath {
 	/// The [`BlindedPayInfo`] used to pay this blinded path.
+	///
+	/// The returned value is a copy: changing it does not change this BlindedPaymentPath. To change this
+	/// BlindedPaymentPath, pass the changed value to `set_payinfo`.
 	pub fn get_payinfo(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPayInfo> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payinfo;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::BlindedPayInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The [`BlindedPayInfo`] used to pay this blinded path.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this BlindedPaymentPath.
 	pub fn set_payinfo(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPayInfo>) {
 		self.inner.write().unwrap().payinfo = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this BlindedPaymentPath: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Create a one-hop blinded path for a payment.
 	#[uniffi::constructor]
@@ -193,6 +215,8 @@ impl BlindedPaymentPath {
 	}
 	/// Returns the introduction [`NodeId`] of the blinded path, if it is publicly reachable (i.e.,
 	/// it is found in the network graph).
+	///
+	/// The returned value is a copy: changing it does not change this BlindedPaymentPath.
 	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::ReadOnlyNetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
 		let view_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.parent);
 		let mut this_lock = self.inner.read().unwrap();
@@ -214,6 +238,8 @@ impl BlindedPaymentPath {
 		ret
 	}
 	/// The [`BlindedHop`]s within the blinded path.
+	///
+	/// The returned value is a copy: changing it does not change this BlindedPaymentPath.
 	pub fn blinded_hops(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.blinded_hops();
@@ -266,6 +292,9 @@ impl PaymentForwardNode {
 	}
 	/// The TLVs for this node's [`BlindedHop`], where the fee parameters contained within are also
 	/// used for [`BlindedPayInfo`] construction.
+	///
+	/// The returned value is a copy: changing it does not change this PaymentForwardNode. To change this
+	/// PaymentForwardNode, pass the changed value to `set_tlvs`.
 	pub fn get_tlvs(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::ForwardTlvs> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).tlvs;
@@ -273,6 +302,8 @@ impl PaymentForwardNode {
 	}
 	/// The TLVs for this node's [`BlindedHop`], where the fee parameters contained within are also
 	/// used for [`BlindedPayInfo`] construction.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this PaymentForwardNode.
 	pub fn set_tlvs(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::ForwardTlvs>) {
 		self.inner.write().unwrap().tlvs = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -295,6 +326,12 @@ impl PaymentForwardNode {
 	/// The maximum value, in msat, that may be accepted by this node.
 	pub fn set_htlc_maximum_msat(&self, val: u64) {
 		self.inner.write().unwrap().htlc_maximum_msat = val;
+	}
+	/// Creates a copy of this PaymentForwardNode: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -338,22 +375,32 @@ impl ForwardTlvs {
 		self.inner.write().unwrap().short_channel_id = val;
 	}
 	/// Payment parameters for relaying over [`Self::short_channel_id`].
+	///
+	/// The returned value is a copy: changing it does not change this ForwardTlvs. To change this
+	/// ForwardTlvs, pass the changed value to `set_payment_relay`.
 	pub fn get_payment_relay(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_relay;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentRelay { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment parameters for relaying over [`Self::short_channel_id`].
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ForwardTlvs.
 	pub fn set_payment_relay(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay>) {
 		self.inner.write().unwrap().payment_relay = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Payment constraints for relaying over [`Self::short_channel_id`].
+	///
+	/// The returned value is a copy: changing it does not change this ForwardTlvs. To change this
+	/// ForwardTlvs, pass the changed value to `set_payment_constraints`.
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment constraints for relaying over [`Self::short_channel_id`].
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ForwardTlvs.
 	pub fn set_payment_constraints(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) {
 		self.inner.write().unwrap().payment_constraints = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -361,6 +408,9 @@ impl ForwardTlvs {
 	/// corresponding [`BlindedHop::encrypted_payload`].
 	///
 	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	///
+	/// The returned value is a copy: changing it does not change this ForwardTlvs. To change this
+	/// ForwardTlvs, pass the changed value to `set_features`.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).features;
@@ -370,6 +420,8 @@ impl ForwardTlvs {
 	/// corresponding [`BlindedHop::encrypted_payload`].
 	///
 	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ForwardTlvs.
 	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) {
 		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -384,6 +436,12 @@ impl ForwardTlvs {
 	/// [`BlindedPaymentPath::blinding_point`] of the appended blinded path.
 	pub fn set_next_blinding_override(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
 		self.inner.write().unwrap().next_blinding_override = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this ForwardTlvs: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -427,22 +485,32 @@ impl TrampolineForwardTlvs {
 		self.inner.write().unwrap().next_trampoline = val;
 	}
 	/// Payment parameters for relaying over [`Self::next_trampoline`].
+	///
+	/// The returned value is a copy: changing it does not change this TrampolineForwardTlvs. To change this
+	/// TrampolineForwardTlvs, pass the changed value to `set_payment_relay`.
 	pub fn get_payment_relay(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_relay;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentRelay { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment parameters for relaying over [`Self::next_trampoline`].
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TrampolineForwardTlvs.
 	pub fn set_payment_relay(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay>) {
 		self.inner.write().unwrap().payment_relay = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Payment constraints for relaying over [`Self::next_trampoline`].
+	///
+	/// The returned value is a copy: changing it does not change this TrampolineForwardTlvs. To change this
+	/// TrampolineForwardTlvs, pass the changed value to `set_payment_constraints`.
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Payment constraints for relaying over [`Self::next_trampoline`].
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TrampolineForwardTlvs.
 	pub fn set_payment_constraints(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) {
 		self.inner.write().unwrap().payment_constraints = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -450,6 +518,9 @@ impl TrampolineForwardTlvs {
 	/// corresponding [`BlindedHop::encrypted_payload`].
 	///
 	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	///
+	/// The returned value is a copy: changing it does not change this TrampolineForwardTlvs. To change this
+	/// TrampolineForwardTlvs, pass the changed value to `set_features`.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).features;
@@ -459,6 +530,8 @@ impl TrampolineForwardTlvs {
 	/// corresponding [`BlindedHop::encrypted_payload`].
 	///
 	/// [`BlindedHop::encrypted_payload`]: crate::blinded_path::BlindedHop::encrypted_payload
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TrampolineForwardTlvs.
 	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::BlindedHopFeatures>) {
 		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -473,6 +546,12 @@ impl TrampolineForwardTlvs {
 	/// [`BlindedPaymentPath::blinding_point`] of the appended blinded path.
 	pub fn set_next_blinding_override(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
 		self.inner.write().unwrap().next_blinding_override = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this TrampolineForwardTlvs: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -512,6 +591,9 @@ impl DummyTlvs {
 	}
 	/// Relay requirements (fees and CLTV delta) that must be satisfied when
 	/// processing this dummy hop.
+	///
+	/// The returned value is a copy: changing it does not change this DummyTlvs. To change this
+	/// DummyTlvs, pass the changed value to `set_payment_relay`.
 	pub fn get_payment_relay(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_relay;
@@ -519,18 +601,31 @@ impl DummyTlvs {
 	}
 	/// Relay requirements (fees and CLTV delta) that must be satisfied when
 	/// processing this dummy hop.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this DummyTlvs.
 	pub fn set_payment_relay(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentRelay>) {
 		self.inner.write().unwrap().payment_relay = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Constraints that apply to the payment when relaying over this dummy hop.
+	///
+	/// The returned value is a copy: changing it does not change this DummyTlvs. To change this
+	/// DummyTlvs, pass the changed value to `set_payment_constraints`.
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Constraints that apply to the payment when relaying over this dummy hop.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this DummyTlvs.
 	pub fn set_payment_constraints(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) {
 		self.inner.write().unwrap().payment_constraints = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this DummyTlvs: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -573,24 +668,40 @@ impl ReceiveTlvs {
 		self.inner.write().unwrap().payment_secret = val;
 	}
 	/// Constraints for the receiver of this payment.
+	///
+	/// The returned value is a copy: changing it does not change this ReceiveTlvs. To change this
+	/// ReceiveTlvs, pass the changed value to `set_payment_constraints`.
 	pub fn get_payment_constraints(&self) -> std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_constraints;
 		std::sync::Arc::new(crate::lightning::blinded_path::payment::PaymentConstraints { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Constraints for the receiver of this payment.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ReceiveTlvs.
 	pub fn set_payment_constraints(&self, val: std::sync::Arc<crate::lightning::blinded_path::payment::PaymentConstraints>) {
 		self.inner.write().unwrap().payment_constraints = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Context for the receiver of this payment.
+	///
+	/// The returned value is a copy: changing it does not change this ReceiveTlvs. To change this
+	/// ReceiveTlvs, pass the changed value to `set_payment_context`.
 	pub fn get_payment_context(&self) -> crate::lightning::blinded_path::payment::PaymentContext {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment_context;
 		crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)
 	}
 	/// Context for the receiver of this payment.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ReceiveTlvs.
 	pub fn set_payment_context(&self, val: crate::lightning::blinded_path::payment::PaymentContext) {
 		self.inner.write().unwrap().payment_context = val.into_native();
+	}
+	/// Creates a copy of this ReceiveTlvs: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -669,6 +780,12 @@ impl PaymentRelay {
 	pub fn set_fee_base_msat(&self, val: u32) {
 		self.inner.write().unwrap().fee_base_msat = val;
 	}
+	/// Creates a copy of this PaymentRelay: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Tries to convert a CounterpartyForwardingInfo into a PaymentRelay (the native type's `TryFrom<CounterpartyForwardingInfo>` implementation)
 	#[uniffi::constructor]
 	pub fn try_from_counterparty_forwarding_info(value: std::sync::Arc<crate::lightning::ln::channel_state::CounterpartyForwardingInfo>) -> Result<Self, crate::UnitError> {
@@ -742,6 +859,12 @@ impl PaymentConstraints {
 	/// [`BlindedHop`].
 	pub fn set_htlc_minimum_msat(&self, val: u64) {
 		self.inner.write().unwrap().htlc_minimum_msat = val;
+	}
+	/// Creates a copy of this PaymentConstraints: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -858,6 +981,9 @@ impl Bolt12OfferContext {
 	/// The identifier of the [`Offer`].
 	///
 	/// [`Offer`]: crate::offers::offer::Offer
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12OfferContext. To change this
+	/// Bolt12OfferContext, pass the changed value to `set_offer_id`.
 	pub fn get_offer_id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).offer_id;
@@ -866,6 +992,8 @@ impl Bolt12OfferContext {
 	/// The identifier of the [`Offer`].
 	///
 	/// [`Offer`]: crate::offers::offer::Offer
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this Bolt12OfferContext.
 	pub fn set_offer_id(&self, val: std::sync::Arc<crate::lightning::offers::offer::OfferId>) {
 		self.inner.write().unwrap().offer_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -873,6 +1001,9 @@ impl Bolt12OfferContext {
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12OfferContext. To change this
+	/// Bolt12OfferContext, pass the changed value to `set_invoice_request`.
 	pub fn get_invoice_request(&self) -> std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).invoice_request;
@@ -882,6 +1013,8 @@ impl Bolt12OfferContext {
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this Bolt12OfferContext.
 	pub fn set_invoice_request(&self, val: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestFields>) {
 		self.inner.write().unwrap().invoice_request = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -926,6 +1059,12 @@ impl Bolt12OfferContext {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_payment_metadata(&self, val: Option<std::collections::HashMap<u64, Vec<u8>>>) {
 		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect());
+	}
+	/// Creates a copy of this Bolt12OfferContext: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -975,6 +1114,9 @@ impl AsyncBolt12OfferContext {
 	/// invoice's offer.
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	///
+	/// The returned value is a copy: changing it does not change this AsyncBolt12OfferContext. To change this
+	/// AsyncBolt12OfferContext, pass the changed value to `set_offer_nonce`.
 	pub fn get_offer_nonce(&self) -> std::sync::Arc<crate::lightning::offers::nonce::Nonce> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).offer_nonce;
@@ -984,6 +1126,8 @@ impl AsyncBolt12OfferContext {
 	/// invoice's offer.
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this AsyncBolt12OfferContext.
 	pub fn set_offer_nonce(&self, val: std::sync::Arc<crate::lightning::offers::nonce::Nonce>) {
 		self.inner.write().unwrap().offer_nonce = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1028,6 +1172,12 @@ impl AsyncBolt12OfferContext {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_payment_metadata(&self, val: Option<std::collections::HashMap<u64, Vec<u8>>>) {
 		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect());
+	}
+	/// Creates a copy of this AsyncBolt12OfferContext: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1113,5 +1263,11 @@ impl Bolt12RefundContext {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_payment_metadata(&self, val: Option<std::collections::HashMap<u64, Vec<u8>>>) {
 		self.inner.write().unwrap().payment_metadata = val.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect());
+	}
+	/// Creates a copy of this Bolt12RefundContext: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

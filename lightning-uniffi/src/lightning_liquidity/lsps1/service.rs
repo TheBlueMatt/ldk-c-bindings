@@ -30,14 +30,25 @@ impl LSPS1ServiceConfig {
 		}) }
 	}
 	/// The options supported by the LSP.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1ServiceConfig. To change this
+	/// LSPS1ServiceConfig, pass the changed value to `set_supported_options`.
 	pub fn get_supported_options(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Options> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).supported_options;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1Options { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The options supported by the LSP.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1ServiceConfig.
 	pub fn set_supported_options(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Options>) {
 		self.inner.write().unwrap().supported_options = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this LSPS1ServiceConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -65,6 +76,8 @@ impl LSPS1ServiceHandlerSync {
 	/// Returns a reference to the used config.
 	///
 	/// Wraps [`LSPS1ServiceHandler::config`].
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1ServiceHandlerSync.
 	pub fn config(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::service::LSPS1ServiceConfig> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("LSPS1ServiceHandlerSync was freed and can no longer be used").get();

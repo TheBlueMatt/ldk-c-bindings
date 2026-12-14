@@ -43,6 +43,12 @@ impl LSPS0ListProtocolsRequest {
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
+	/// Creates a copy of this LSPS0ListProtocolsRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A response to a `list_protocols` request.
@@ -85,6 +91,12 @@ impl LSPS0ListProtocolsResponse {
 	/// A list of supported protocols.
 	pub fn set_protocols(&self, val: Vec<u16>) {
 		self.inner.write().unwrap().protocols = val.into_iter().map(|inner_arg| inner_arg).collect();
+	}
+	/// Creates a copy of this LSPS0ListProtocolsResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

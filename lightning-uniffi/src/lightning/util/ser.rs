@@ -70,6 +70,12 @@ impl BigSize {
 	pub fn set_a(&self, val: u64) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this BigSize: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// The lightning protocol uses u16s for lengths in most cases. As our serialization framework
@@ -165,6 +171,12 @@ impl Hostname {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this Hostname: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Returns the length of the hostname.
 	pub fn len(&self) -> u8 {
 		let mut this_lock = self.inner.read().unwrap();
@@ -188,7 +200,7 @@ impl Hostname {
 		}
 	}
 	/// The `String` which this Hostname dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
 	pub fn as_string(&self) -> String {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::util::ser::Hostname as core::ops::Deref>::deref(&*this_guard);

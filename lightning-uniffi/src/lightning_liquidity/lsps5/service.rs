@@ -44,6 +44,12 @@ impl LSPS5ServiceConfig {
 	pub fn set_max_webhooks_per_client(&self, val: u32) {
 		self.inner.write().unwrap().max_webhooks_per_client = val;
 	}
+	/// Creates a copy of this LSPS5ServiceConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Service-side handler for the [`bLIP-55 / LSPS5`] webhook registration protocol.

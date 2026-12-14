@@ -60,6 +60,12 @@ impl LSPS1OrderId {
 	pub fn set_a(&self, val: String) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this LSPS1OrderId: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A request made to an LSP to retrieve the supported options.
@@ -96,6 +102,12 @@ impl LSPS1GetInfoRequest {
 	#[uniffi::constructor]
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
+	/// Creates a copy of this LSPS1GetInfoRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -235,6 +247,12 @@ impl LSPS1Options {
 	pub fn set_max_channel_balance_sat(&self, val: u64) {
 		self.inner.write().unwrap().max_channel_balance_sat = val;
 	}
+	/// Creates a copy of this LSPS1Options: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A response to a [`LSPS1GetInfoRequest`].
@@ -265,14 +283,25 @@ impl LSPS1GetInfoResponse {
 		}) }
 	}
 	/// All options supported by the LSP.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1GetInfoResponse. To change this
+	/// LSPS1GetInfoResponse, pass the changed value to `set_options`.
 	pub fn get_options(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Options> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).options;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1Options { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// All options supported by the LSP.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1GetInfoResponse.
 	pub fn set_options(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Options>) {
 		self.inner.write().unwrap().options = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this LSPS1GetInfoResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -309,12 +338,17 @@ impl LSPS1CreateOrderRequest {
 		}) }
 	}
 	/// The order made.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1CreateOrderRequest. To change this
+	/// LSPS1CreateOrderRequest, pass the changed value to `set_order`.
 	pub fn get_order(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderParams> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).order;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1OrderParams { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The order made.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1CreateOrderRequest.
 	pub fn set_order(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderParams>) {
 		self.inner.write().unwrap().order = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -327,6 +361,12 @@ impl LSPS1CreateOrderRequest {
 	/// The address where the LSP will send the funds if the order fails.
 	pub fn set_refund_onchain_address(&self, val: Option<bitcoin::Address>) {
 		self.inner.write().unwrap().refund_onchain_address = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this LSPS1CreateOrderRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -451,6 +491,12 @@ impl LSPS1OrderParams {
 	pub fn set_announce_channel(&self, val: bool) {
 		self.inner.write().unwrap().announce_channel = val;
 	}
+	/// Creates a copy of this LSPS1OrderParams: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A response to a [`LSPS1CreateOrderRequest`].
@@ -486,32 +532,47 @@ impl LSPS1CreateOrderResponse {
 		}) }
 	}
 	/// The id of the channel order.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1CreateOrderResponse. To change this
+	/// LSPS1CreateOrderResponse, pass the changed value to `set_order_id`.
 	pub fn get_order_id(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).order_id;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1OrderId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The id of the channel order.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1CreateOrderResponse.
 	pub fn set_order_id(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderId>) {
 		self.inner.write().unwrap().order_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The parameters of channel order.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1CreateOrderResponse. To change this
+	/// LSPS1CreateOrderResponse, pass the changed value to `set_order`.
 	pub fn get_order(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderParams> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).order;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1OrderParams { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The parameters of channel order.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1CreateOrderResponse.
 	pub fn set_order(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderParams>) {
 		self.inner.write().unwrap().order = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The datetime when the order was created
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1CreateOrderResponse. To change this
+	/// LSPS1CreateOrderResponse, pass the changed value to `set_created_at`.
 	pub fn get_created_at(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).created_at;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The datetime when the order was created
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1CreateOrderResponse.
 	pub fn set_created_at(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().created_at = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -526,24 +587,40 @@ impl LSPS1CreateOrderResponse {
 		self.inner.write().unwrap().order_state = val.into_native();
 	}
 	/// Contains details about how to pay for the order.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1CreateOrderResponse. To change this
+	/// LSPS1CreateOrderResponse, pass the changed value to `set_payment`.
 	pub fn get_payment(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1PaymentInfo> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payment;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1PaymentInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Contains details about how to pay for the order.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1CreateOrderResponse.
 	pub fn set_payment(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1PaymentInfo>) {
 		self.inner.write().unwrap().payment = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Contains information about the channel state.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1CreateOrderResponse. To change this
+	/// LSPS1CreateOrderResponse, pass the changed value to `set_channel`.
 	pub fn get_channel(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1ChannelInfo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1ChannelInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Contains information about the channel state.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1CreateOrderResponse.
 	pub fn set_channel(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1ChannelInfo>>) {
 		self.inner.write().unwrap().channel = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this LSPS1CreateOrderResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -635,34 +712,55 @@ impl LSPS1PaymentInfo {
 		}
 	}
 	/// A Lightning payment using BOLT 11.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1PaymentInfo. To change this
+	/// LSPS1PaymentInfo, pass the changed value to `set_bolt11`.
 	pub fn get_bolt11(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Bolt11PaymentInfo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).bolt11;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1Bolt11PaymentInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// A Lightning payment using BOLT 11.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1PaymentInfo.
 	pub fn set_bolt11(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Bolt11PaymentInfo>>) {
 		self.inner.write().unwrap().bolt11 = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// A Lightning payment using BOLT 12.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1PaymentInfo. To change this
+	/// LSPS1PaymentInfo, pass the changed value to `set_bolt12`.
 	pub fn get_bolt12(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Bolt12PaymentInfo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).bolt12;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1Bolt12PaymentInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// A Lightning payment using BOLT 12.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1PaymentInfo.
 	pub fn set_bolt12(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1Bolt12PaymentInfo>>) {
 		self.inner.write().unwrap().bolt12 = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// An onchain payment.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1PaymentInfo. To change this
+	/// LSPS1PaymentInfo, pass the changed value to `set_onchain`.
 	pub fn get_onchain(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OnchainPaymentInfo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).onchain;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1OnchainPaymentInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// An onchain payment.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1PaymentInfo.
 	pub fn set_onchain(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OnchainPaymentInfo>>) {
 		self.inner.write().unwrap().onchain = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this LSPS1PaymentInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -720,12 +818,17 @@ impl LSPS1Bolt11PaymentInfo {
 		self.inner.write().unwrap().state = val.into_native();
 	}
 	/// The datetime when the payment option expires.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1Bolt11PaymentInfo. To change this
+	/// LSPS1Bolt11PaymentInfo, pass the changed value to `set_expires_at`.
 	pub fn get_expires_at(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).expires_at;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The datetime when the payment option expires.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1Bolt11PaymentInfo.
 	pub fn set_expires_at(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().expires_at = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -750,14 +853,25 @@ impl LSPS1Bolt11PaymentInfo {
 		self.inner.write().unwrap().order_total_sat = val;
 	}
 	/// A BOLT11 invoice the client can pay to have to channel opened.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1Bolt11PaymentInfo. To change this
+	/// LSPS1Bolt11PaymentInfo, pass the changed value to `set_invoice`.
 	pub fn get_invoice(&self) -> std::sync::Arc<crate::lightning_invoice::Bolt11Invoice> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).invoice;
 		std::sync::Arc::new(crate::lightning_invoice::Bolt11Invoice { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// A BOLT11 invoice the client can pay to have to channel opened.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1Bolt11PaymentInfo.
 	pub fn set_invoice(&self, val: std::sync::Arc<crate::lightning_invoice::Bolt11Invoice>) {
 		self.inner.write().unwrap().invoice = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this LSPS1Bolt11PaymentInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -815,12 +929,17 @@ impl LSPS1Bolt12PaymentInfo {
 		self.inner.write().unwrap().state = val.into_native();
 	}
 	/// The datetime when the payment option expires.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1Bolt12PaymentInfo. To change this
+	/// LSPS1Bolt12PaymentInfo, pass the changed value to `set_expires_at`.
 	pub fn get_expires_at(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).expires_at;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The datetime when the payment option expires.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1Bolt12PaymentInfo.
 	pub fn set_expires_at(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().expires_at = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -845,14 +964,25 @@ impl LSPS1Bolt12PaymentInfo {
 		self.inner.write().unwrap().order_total_sat = val;
 	}
 	/// A BOLT12 offer the client can pay to have to channel opened.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1Bolt12PaymentInfo. To change this
+	/// LSPS1Bolt12PaymentInfo, pass the changed value to `set_offer`.
 	pub fn get_offer(&self) -> std::sync::Arc<crate::lightning::offers::offer::Offer> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).offer;
 		std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// A BOLT12 offer the client can pay to have to channel opened.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1Bolt12PaymentInfo.
 	pub fn set_offer(&self, val: std::sync::Arc<crate::lightning::offers::offer::Offer>) {
 		self.inner.write().unwrap().offer = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this LSPS1Bolt12PaymentInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -913,12 +1043,17 @@ impl LSPS1OnchainPaymentInfo {
 		self.inner.write().unwrap().state = val.into_native();
 	}
 	/// The datetime when the payment option expires.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1OnchainPaymentInfo. To change this
+	/// LSPS1OnchainPaymentInfo, pass the changed value to `set_expires_at`.
 	pub fn get_expires_at(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).expires_at;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The datetime when the payment option expires.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1OnchainPaymentInfo.
 	pub fn set_expires_at(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().expires_at = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -987,6 +1122,12 @@ impl LSPS1OnchainPaymentInfo {
 	/// The address where the LSP will send the funds if the order fails.
 	pub fn set_refund_onchain_address(&self, val: Option<bitcoin::Address>) {
 		self.inner.write().unwrap().refund_onchain_address = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this LSPS1OnchainPaymentInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1088,12 +1229,17 @@ impl LSPS1ChannelInfo {
 		}
 	}
 	/// The datetime when the funding transaction has been published.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1ChannelInfo. To change this
+	/// LSPS1ChannelInfo, pass the changed value to `set_funded_at`.
 	pub fn get_funded_at(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).funded_at;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The datetime when the funding transaction has been published.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1ChannelInfo.
 	pub fn set_funded_at(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().funded_at = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1108,14 +1254,25 @@ impl LSPS1ChannelInfo {
 		self.inner.write().unwrap().funding_outpoint = val;
 	}
 	/// The earliest datetime when the channel may be closed by the LSP.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1ChannelInfo. To change this
+	/// LSPS1ChannelInfo, pass the changed value to `set_expires_at`.
 	pub fn get_expires_at(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).expires_at;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The earliest datetime when the channel may be closed by the LSP.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1ChannelInfo.
 	pub fn set_expires_at(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().expires_at = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this LSPS1ChannelInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1151,14 +1308,25 @@ impl LSPS1GetOrderRequest {
 		}) }
 	}
 	/// The id of the order.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1GetOrderRequest. To change this
+	/// LSPS1GetOrderRequest, pass the changed value to `set_order_id`.
 	pub fn get_order_id(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).order_id;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps1::msgs::LSPS1OrderId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The id of the order.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1GetOrderRequest.
 	pub fn set_order_id(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps1::msgs::LSPS1OrderId>) {
 		self.inner.write().unwrap().order_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this LSPS1GetOrderRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

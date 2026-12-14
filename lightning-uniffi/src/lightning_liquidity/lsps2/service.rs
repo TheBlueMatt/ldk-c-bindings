@@ -43,6 +43,12 @@ impl LSPS2ServiceConfig {
 	pub fn set_promise_secret(&self, val: crate::custom_types::Bytes32) {
 		self.inner.write().unwrap().promise_secret = val.0;
 	}
+	/// Creates a copy of this LSPS2ServiceConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A synchroneous wrapper around [`LSPS2ServiceHandler`] to be used in contexts where async is not
@@ -69,6 +75,8 @@ impl LSPS2ServiceHandlerSync {
 	/// Returns a reference to the used config.
 	///
 	/// Wraps [`LSPS2ServiceHandler::config`].
+	///
+	/// The returned value is a copy: changing it does not change this LSPS2ServiceHandlerSync.
 	pub fn config(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps2::service::LSPS2ServiceConfig> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("LSPS2ServiceHandlerSync was freed and can no longer be used").get();

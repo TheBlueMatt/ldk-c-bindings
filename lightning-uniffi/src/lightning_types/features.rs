@@ -136,6 +136,12 @@ impl InitFeatures {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this InitFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a blank Features with no features set
 	#[uniffi::constructor]
 	pub fn empty() -> Self {
@@ -1057,6 +1063,12 @@ impl NodeFeatures {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this NodeFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Create a blank Features with no features set
 	#[uniffi::constructor]
@@ -2016,6 +2028,12 @@ impl ChannelFeatures {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this ChannelFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a blank Features with no features set
 	#[uniffi::constructor]
 	pub fn empty() -> Self {
@@ -2163,6 +2181,12 @@ impl Bolt11InvoiceFeatures {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this Bolt11InvoiceFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Getting a route for a keysend payment to a private node requires providing the payee's
 	/// features (since they were not announced in a node announcement). However, keysend payments
@@ -2462,6 +2486,12 @@ impl core::hash::Hash for OfferFeatures {
 }
 #[uniffi::export]
 impl OfferFeatures {
+	/// Creates a copy of this OfferFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a blank Features with no features set
 	#[uniffi::constructor]
 	pub fn empty() -> Self {
@@ -2598,6 +2628,12 @@ impl core::hash::Hash for InvoiceRequestFeatures {
 }
 #[uniffi::export]
 impl InvoiceRequestFeatures {
+	/// Creates a copy of this InvoiceRequestFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a blank Features with no features set
 	#[uniffi::constructor]
 	pub fn empty() -> Self {
@@ -2745,6 +2781,12 @@ impl Bolt12InvoiceFeatures {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this Bolt12InvoiceFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Create a blank Features with no features set
 	#[uniffi::constructor]
@@ -2954,6 +2996,12 @@ impl BlindedHopFeatures {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this BlindedHopFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a blank Features with no features set
 	#[uniffi::constructor]
 	pub fn empty() -> Self {
@@ -3110,6 +3158,12 @@ impl ChannelTypeFeatures {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this ChannelTypeFeatures: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Constructs a ChannelTypeFeatures with only static_remotekey set
 	#[uniffi::constructor]

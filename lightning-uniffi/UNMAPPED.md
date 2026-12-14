@@ -1,6 +1,6 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (39 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (40 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
@@ -21,6 +21,7 @@ taken and released within each call.
 ## `lightning::chain::chainmonitor`
 
 - `ChainMonitor::process_pending_events_async`: is `async` (or `unsafe`, `extern` or variadic)
+- `LockedChannelMonitor::process_pending_events_async`: (a method of `ChannelMonitor`, which `LockedChannelMonitor` derefs to) is `async` (or `unsafe`, `extern` or variadic)
 
 ## `lightning::chain::channelmonitor`
 

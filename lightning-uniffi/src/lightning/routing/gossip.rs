@@ -60,6 +60,12 @@ impl NodeId {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this NodeId: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a new NodeId from a public key
 	#[uniffi::constructor]
 	pub fn from_pubkey(pubkey: bitcoin::secp256k1::PublicKey) -> Self {
@@ -341,7 +347,8 @@ impl NetworkGraph {
 	///
 	/// The returned ReadOnlyNetworkGraph holds no lock: each call on it takes the lock for just that call.
 	pub fn read_only(&self) -> std::sync::Arc<crate::lightning::routing::gossip::ReadOnlyNetworkGraph> {
-		std::sync::Arc::new(crate::lightning::routing::gossip::ReadOnlyNetworkGraph { parent: std::sync::Arc::clone(&self.inner) })
+		let lock_args: () = ();
+		std::sync::Arc::new(crate::lightning::routing::gossip::ReadOnlyNetworkGraph { parent: std::sync::Arc::clone(&self.inner), lock_args })
 	}
 }
 
@@ -354,10 +361,14 @@ impl NetworkGraph {
 pub struct ReadOnlyNetworkGraph {
 	/// The object whose `read_only` guard each call acquires
 	pub(crate) parent: std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>,
+	/// The arguments `read_only` is called with to do so
+	pub(crate) lock_args: (),
 }
 #[uniffi::export]
 impl ReadOnlyNetworkGraph {
 	/// Returns information on a channel with the given id.
+	///
+	/// The returned value is a copy: changing it does not change this ReadOnlyNetworkGraph.
 	pub fn channel(&self, short_channel_id: u64) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelInfo>> {
 		let this_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.parent);
 		let mut ret = this_guard.channel(short_channel_id);
@@ -370,6 +381,8 @@ impl ReadOnlyNetworkGraph {
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// Returns information on a node with the given id.
+	///
+	/// The returned value is a copy: changing it does not change this ReadOnlyNetworkGraph.
 	pub fn node(&self, node_id: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeInfo>> {
 		let this_guard = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*self.parent);
 		let mut ret = this_guard.node(&*node_id.inner.read().unwrap());
@@ -722,12 +735,17 @@ impl ChannelUpdateInfo {
 		self.inner.write().unwrap().htlc_maximum_msat = val;
 	}
 	/// Fees charged when the channel is used for routing
+	///
+	/// The returned value is a copy: changing it does not change this ChannelUpdateInfo. To change this
+	/// ChannelUpdateInfo, pass the changed value to `set_fees`.
 	pub fn get_fees(&self) -> std::sync::Arc<crate::lightning_types::routing::RoutingFees> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).fees;
 		std::sync::Arc::new(crate::lightning_types::routing::RoutingFees { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Fees charged when the channel is used for routing
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelUpdateInfo.
 	pub fn set_fees(&self, val: std::sync::Arc<crate::lightning_types::routing::RoutingFees>) {
 		self.inner.write().unwrap().fees = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -767,6 +785,9 @@ impl ChannelUpdateInfo {
 	/// Mostly redundant with the data we store in fields explicitly.
 	/// Everything else is useful only for sending out for initial routing sync.
 	/// Not stored if contains excess data to prevent DoS.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelUpdateInfo. To change this
+	/// ChannelUpdateInfo, pass the changed value to `set_last_update_message`.
 	pub fn get_last_update_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).last_update_message;
@@ -776,8 +797,16 @@ impl ChannelUpdateInfo {
 	/// Mostly redundant with the data we store in fields explicitly.
 	/// Everything else is useful only for sending out for initial routing sync.
 	/// Not stored if contains excess data to prevent DoS.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelUpdateInfo.
 	pub fn set_last_update_message(&self, val: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelUpdate>>) {
 		self.inner.write().unwrap().last_update_message = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this ChannelUpdateInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -822,32 +851,47 @@ impl ChannelInfo {
 		}
 	}
 	/// Protocol features of a channel communicated during its announcement
+	///
+	/// The returned value is a copy: changing it does not change this ChannelInfo. To change this
+	/// ChannelInfo, pass the changed value to `set_features`.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).features;
 		std::sync::Arc::new(crate::lightning_types::features::ChannelFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Protocol features of a channel communicated during its announcement
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelInfo.
 	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::ChannelFeatures>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Source node of the first direction of a channel
+	///
+	/// The returned value is a copy: changing it does not change this ChannelInfo. To change this
+	/// ChannelInfo, pass the changed value to `set_node_one`.
 	pub fn get_node_one(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).node_one;
 		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Source node of the first direction of a channel
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelInfo.
 	pub fn set_node_one(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).node_one = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Source node of the second direction of a channel
+	///
+	/// The returned value is a copy: changing it does not change this ChannelInfo. To change this
+	/// ChannelInfo, pass the changed value to `set_node_two`.
 	pub fn get_node_two(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).node_two;
 		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Source node of the second direction of a channel
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelInfo.
 	pub fn set_node_two(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).node_two = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -862,22 +906,32 @@ impl ChannelInfo {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).capacity_sats = val.map(|inner_arg| inner_arg);
 	}
 	/// Details about the first direction of a channel
+	///
+	/// The returned value is a copy: changing it does not change this ChannelInfo. To change this
+	/// ChannelInfo, pass the changed value to `set_one_to_two`.
 	pub fn get_one_to_two(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).one_to_two;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Details about the first direction of a channel
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelInfo.
 	pub fn set_one_to_two(&self, val: Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).one_to_two = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Details about the second direction of a channel
+	///
+	/// The returned value is a copy: changing it does not change this ChannelInfo. To change this
+	/// ChannelInfo, pass the changed value to `set_two_to_one`.
 	pub fn get_two_to_one(&self) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).two_to_one;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::routing::gossip::ChannelUpdateInfo { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Details about the second direction of a channel
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelInfo.
 	pub fn set_two_to_one(&self, val: Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).two_to_one = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -885,6 +939,9 @@ impl ChannelInfo {
 	/// Mostly redundant with the data we store in fields explicitly.
 	/// Everything else is useful only for sending out for initial routing sync.
 	/// Not stored if contains excess data to prevent DoS.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelInfo. To change this
+	/// ChannelInfo, pass the changed value to `set_announcement_message`.
 	pub fn get_announcement_message(&self) -> Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).announcement_message;
@@ -894,10 +951,20 @@ impl ChannelInfo {
 	/// Mostly redundant with the data we store in fields explicitly.
 	/// Everything else is useful only for sending out for initial routing sync.
 	/// Not stored if contains excess data to prevent DoS.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelInfo.
 	pub fn set_announcement_message(&self, val: Option<std::sync::Arc<crate::lightning::ln::msgs::ChannelAnnouncement>>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).announcement_message = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
+	/// Creates a copy of this ChannelInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&**self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(std::sync::Arc::new(native_copy)) })
+	}
 	/// Returns a [`ChannelUpdateInfo`] based on the direction implied by the channel_flag.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelInfo.
 	pub fn get_directional_info(&self, channel_flags: u8) -> Option<std::sync::Arc<crate::lightning::routing::gossip::ChannelUpdateInfo>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.get_directional_info(channel_flags);
@@ -955,6 +1022,8 @@ impl crate::GuardLifetime for DirectedChannelInfoLifetime {
 #[uniffi::export]
 impl DirectedChannelInfo {
 	/// Returns information for the channel.
+	///
+	/// The returned value is a copy: changing it does not change this DirectedChannelInfo.
 	pub fn channel(&self) -> std::sync::Arc<crate::lightning::routing::gossip::ChannelInfo> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelInfo was freed and can no longer be used").get();
@@ -975,6 +1044,8 @@ impl DirectedChannelInfo {
 	/// Returns the `node_id` of the source hop.
 	///
 	/// Refers to the `node_id` forwarding the payment to the next hop.
+	///
+	/// The returned value is a copy: changing it does not change this DirectedChannelInfo.
 	pub fn source(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelInfo was freed and can no longer be used").get();
@@ -984,6 +1055,8 @@ impl DirectedChannelInfo {
 	/// Returns the `node_id` of the target hop.
 	///
 	/// Refers to the `node_id` receiving the payment from the previous hop.
+	///
+	/// The returned value is a copy: changing it does not change this DirectedChannelInfo.
 	pub fn target(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeId> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelInfo was freed and can no longer be used").get();
@@ -1121,12 +1194,17 @@ impl NodeAnnouncementDetails {
 		}) }
 	}
 	/// Protocol features the node announced support for
+	///
+	/// The returned value is a copy: changing it does not change this NodeAnnouncementDetails. To change this
+	/// NodeAnnouncementDetails, pass the changed value to `set_features`.
 	pub fn get_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).features;
 		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Protocol features the node announced support for
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this NodeAnnouncementDetails.
 	pub fn set_features(&self, val: std::sync::Arc<crate::lightning_types::features::NodeFeatures>) {
 		self.inner.write().unwrap().features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1155,6 +1233,9 @@ impl NodeAnnouncementDetails {
 	/// Moniker assigned to the node.
 	/// May be invalid or malicious (eg control chars),
 	/// should not be exposed to the user.
+	///
+	/// The returned value is a copy: changing it does not change this NodeAnnouncementDetails. To change this
+	/// NodeAnnouncementDetails, pass the changed value to `set_alias`.
 	pub fn get_alias(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NodeAlias> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).alias;
@@ -1163,18 +1244,31 @@ impl NodeAnnouncementDetails {
 	/// Moniker assigned to the node.
 	/// May be invalid or malicious (eg control chars),
 	/// should not be exposed to the user.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this NodeAnnouncementDetails.
 	pub fn set_alias(&self, val: std::sync::Arc<crate::lightning::routing::gossip::NodeAlias>) {
 		self.inner.write().unwrap().alias = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Internet-level addresses via which one can connect to the node
+	///
+	/// The returned value is a copy: changing it does not change this NodeAnnouncementDetails. To change this
+	/// NodeAnnouncementDetails, pass the changed value to `set_addresses`.
 	pub fn get_addresses(&self) -> Vec<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).addresses;
 		inner_val.iter().map(|inner_val| crate::lightning::ln::msgs::SocketAddress::from_native(inner_val)).collect()
 	}
 	/// Internet-level addresses via which one can connect to the node
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this NodeAnnouncementDetails.
 	pub fn set_addresses(&self, val: Vec<crate::lightning::ln::msgs::SocketAddress>) {
 		self.inner.write().unwrap().addresses = val.into_iter().map(|inner_arg| inner_arg.into_native()).collect();
+	}
+	/// Creates a copy of this NodeAnnouncementDetails: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1336,6 +1430,12 @@ impl NodeAlias {
 	pub fn set_a(&self, val: crate::custom_types::Bytes32) {
 		self.inner.write().unwrap().0 = val.0;
 	}
+	/// Creates a copy of this NodeAlias: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Details about a node in the network, known from the network announcement.
@@ -1388,6 +1488,9 @@ impl NodeInfo {
 	/// More information about a node from node_announcement.
 	/// Optional because we store a Node entry after learning about it from
 	/// a channel announcement, but before receiving a node announcement.
+	///
+	/// The returned value is a copy: changing it does not change this NodeInfo. To change this
+	/// NodeInfo, pass the changed value to `set_announcement_info`.
 	pub fn get_announcement_info(&self) -> Option<crate::lightning::routing::gossip::NodeAnnouncementInfo> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).announcement_info;
@@ -1396,8 +1499,16 @@ impl NodeInfo {
 	/// More information about a node from node_announcement.
 	/// Optional because we store a Node entry after learning about it from
 	/// a channel announcement, but before receiving a node announcement.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this NodeInfo.
 	pub fn set_announcement_info(&self, val: Option<crate::lightning::routing::gossip::NodeAnnouncementInfo>) {
 		self.inner.write().unwrap().announcement_info = val.map(|inner_arg| inner_arg.into_native());
+	}
+	/// Creates a copy of this NodeInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns whether the node has only announced Tor addresses.
 	pub fn is_tor_only(&self) -> bool {

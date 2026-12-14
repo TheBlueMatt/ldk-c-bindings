@@ -46,6 +46,12 @@ impl BlindedMessagePath {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this BlindedMessagePath: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a one-hop blinded path for a message.
 	///
 	/// `compact_padding` selects between space-inefficient padding which better hides contents and
@@ -92,6 +98,8 @@ impl BlindedMessagePath {
 	}
 	/// Returns the introduction [`NodeId`] of the blinded path, if it is publicly reachable (i.e.,
 	/// it is found in the network graph).
+	///
+	/// The returned value is a copy: changing it does not change this BlindedMessagePath.
 	pub fn public_introduction_node_id(&self, network_graph: std::sync::Arc<crate::lightning::routing::gossip::ReadOnlyNetworkGraph>) -> Option<std::sync::Arc<crate::lightning::routing::gossip::NodeId>> {
 		let view_network_graph = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::LoggerAdapter>>::read_only(&*network_graph.parent);
 		let mut this_lock = self.inner.read().unwrap();
@@ -113,6 +121,8 @@ impl BlindedMessagePath {
 		ret
 	}
 	/// The [`BlindedHop`]s within the blinded path.
+	///
+	/// The returned value is a copy: changing it does not change this BlindedMessagePath.
 	pub fn blinded_hops(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::BlindedHop>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.blinded_hops();
@@ -251,6 +261,12 @@ impl MessageForwardNode {
 	/// more compact representation.
 	pub fn set_short_channel_id(&self, val: Option<u64>) {
 		self.inner.write().unwrap().short_channel_id = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this MessageForwardNode: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -778,5 +794,11 @@ impl DNSResolverContext {
 	/// request.
 	pub fn set_nonce(&self, val: crate::custom_types::Bytes16) {
 		self.inner.write().unwrap().nonce = val.0;
+	}
+	/// Creates a copy of this DNSResolverContext: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

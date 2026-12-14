@@ -180,6 +180,12 @@ impl KVStoreSyncWrapper {
 	pub fn set_a(&self, val: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>) {
 		self.inner.write().unwrap().0 = crate::lightning::util::persist::KVStoreSyncAdapter { inner: val };
 	}
+	/// Creates a copy of this KVStoreSyncWrapper: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// An opaque token used for paginated listing operations.
@@ -211,6 +217,12 @@ impl core::cmp::PartialEq for PageToken {
 }
 #[uniffi::export]
 impl PageToken {
+	/// Creates a copy of this PageToken: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Creates a new `PageToken` from the given string.
 	#[uniffi::constructor]
 	pub fn new(token: String) -> Self {
@@ -268,6 +280,9 @@ impl PaginatedListResponse {
 	/// A token that can be passed to the next call to continue pagination.
 	///
 	/// Is `None` if there are no more pages to retrieve.
+	///
+	/// The returned value is a copy: changing it does not change this PaginatedListResponse. To change this
+	/// PaginatedListResponse, pass the changed value to `set_next_page_token`.
 	pub fn get_next_page_token(&self) -> Option<std::sync::Arc<crate::lightning::util::persist::PageToken>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).next_page_token;
@@ -276,8 +291,16 @@ impl PaginatedListResponse {
 	/// A token that can be passed to the next call to continue pagination.
 	///
 	/// Is `None` if there are no more pages to retrieve.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this PaginatedListResponse.
 	pub fn set_next_page_token(&self, val: Option<std::sync::Arc<crate::lightning::util::persist::PageToken>>) {
 		self.inner.write().unwrap().next_page_token = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this PaginatedListResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

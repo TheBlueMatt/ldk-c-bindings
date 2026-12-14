@@ -72,6 +72,12 @@ impl ChannelId {
 	pub fn set_a(&self, val: crate::custom_types::Bytes32) {
 		self.inner.write().unwrap().0 = val.0;
 	}
+	/// Creates a copy of this ChannelId: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create _v1_ channel ID based on a funding TX ID and output index
 	#[uniffi::constructor]
 	pub fn v1_from_funding_txid(txid: crate::custom_types::Bytes32, output_index: u16) -> Self {

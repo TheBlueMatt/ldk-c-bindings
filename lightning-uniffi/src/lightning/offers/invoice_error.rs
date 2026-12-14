@@ -64,6 +64,9 @@ impl InvoiceError {
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceError. To change this
+	/// InvoiceError, pass the changed value to `set_erroneous_field`.
 	pub fn get_erroneous_field(&self) -> Option<std::sync::Arc<crate::lightning::offers::invoice_error::ErroneousField>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).erroneous_field;
@@ -73,18 +76,31 @@ impl InvoiceError {
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this InvoiceError.
 	pub fn set_erroneous_field(&self, val: Option<std::sync::Arc<crate::lightning::offers::invoice_error::ErroneousField>>) {
 		self.inner.write().unwrap().erroneous_field = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// An explanation of the error.
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceError. To change this
+	/// InvoiceError, pass the changed value to `set_message`.
 	pub fn get_message(&self) -> std::sync::Arc<crate::lightning_types::string::UntrustedString> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).message;
 		std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// An explanation of the error.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this InvoiceError.
 	pub fn set_message(&self, val: std::sync::Arc<crate::lightning_types::string::UntrustedString>) {
 		self.inner.write().unwrap().message = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this InvoiceError: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Creates an [`InvoiceError`] with the given message.
 	#[uniffi::constructor]
@@ -138,5 +154,11 @@ impl ErroneousField {
 	/// A value to use for the TLV field to avoid the error.
 	pub fn set_suggested_value(&self, val: Option<Vec<u8>>) {
 		self.inner.write().unwrap().suggested_value = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this ErroneousField: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

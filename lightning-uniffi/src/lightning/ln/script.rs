@@ -42,6 +42,12 @@ impl ShutdownScript {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this ShutdownScript: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Generates a P2WPKH script pubkey from the given [`WPubkeyHash`].
 	#[uniffi::constructor]
 	pub fn new_p2wpkh(pubkey_hash: bitcoin::WPubkeyHash) -> Self {
@@ -167,5 +173,11 @@ impl InvalidShutdownScript {
 	/// [BOLT #2]: https://github.com/lightning/bolts/blob/master/02-peer-protocol.md
 	pub fn set_script(&self, val: bitcoin::script::ScriptBuf) {
 		self.inner.write().unwrap().script = val;
+	}
+	/// Creates a copy of this InvalidShutdownScript: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

@@ -45,6 +45,12 @@ impl LSPS2GetInfoRequest {
 	pub fn set_token(&self, val: Option<String>) {
 		self.inner.write().unwrap().token = val.map(|inner_arg| inner_arg);
 	}
+	/// Creates a copy of this LSPS2GetInfoRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Fees and parameters for a JIT Channel without the promise.
@@ -92,12 +98,17 @@ impl LSPS2RawOpeningFeeParams {
 		self.inner.write().unwrap().proportional = val;
 	}
 	/// An [`ISO8601`](https://www.iso.org/iso-8601-date-and-time-format.html) formatted date for which these params are valid.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS2RawOpeningFeeParams. To change this
+	/// LSPS2RawOpeningFeeParams, pass the changed value to `set_valid_until`.
 	pub fn get_valid_until(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).valid_until;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// An [`ISO8601`](https://www.iso.org/iso-8601-date-and-time-format.html) formatted date for which these params are valid.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS2RawOpeningFeeParams.
 	pub fn set_valid_until(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().valid_until = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -214,12 +225,17 @@ impl LSPS2OpeningFeeParams {
 		self.inner.write().unwrap().proportional = val;
 	}
 	/// An [`ISO8601`](https://www.iso.org/iso-8601-date-and-time-format.html) formatted date for which these params are valid.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS2OpeningFeeParams. To change this
+	/// LSPS2OpeningFeeParams, pass the changed value to `set_valid_until`.
 	pub fn get_valid_until(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).valid_until;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::LSPSDateTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// An [`ISO8601`](https://www.iso.org/iso-8601-date-and-time-format.html) formatted date for which these params are valid.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS2OpeningFeeParams.
 	pub fn set_valid_until(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps0::ser::LSPSDateTime>) {
 		self.inner.write().unwrap().valid_until = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -273,6 +289,12 @@ impl LSPS2OpeningFeeParams {
 	pub fn set_promise(&self, val: String) {
 		self.inner.write().unwrap().promise = val;
 	}
+	/// Creates a copy of this LSPS2OpeningFeeParams: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A response to a [`LSPS2GetInfoRequest`]
@@ -303,14 +325,25 @@ impl LSPS2GetInfoResponse {
 		}) }
 	}
 	/// A set of opening fee parameters.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS2GetInfoResponse. To change this
+	/// LSPS2GetInfoResponse, pass the changed value to `set_opening_fee_params_menu`.
 	pub fn get_opening_fee_params_menu(&self) -> Vec<std::sync::Arc<crate::lightning_liquidity::lsps2::msgs::LSPS2OpeningFeeParams>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).opening_fee_params_menu;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps2::msgs::LSPS2OpeningFeeParams { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// A set of opening fee parameters.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS2GetInfoResponse.
 	pub fn set_opening_fee_params_menu(&self, val: Vec<std::sync::Arc<crate::lightning_liquidity::lsps2::msgs::LSPS2OpeningFeeParams>>) {
 		self.inner.write().unwrap().opening_fee_params_menu = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
+	}
+	/// Creates a copy of this LSPS2GetInfoResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -343,12 +376,17 @@ impl LSPS2BuyRequest {
 		}) }
 	}
 	/// The fee parameters you would like to use.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS2BuyRequest. To change this
+	/// LSPS2BuyRequest, pass the changed value to `set_opening_fee_params`.
 	pub fn get_opening_fee_params(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps2::msgs::LSPS2OpeningFeeParams> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).opening_fee_params;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps2::msgs::LSPS2OpeningFeeParams { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The fee parameters you would like to use.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS2BuyRequest.
 	pub fn set_opening_fee_params(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps2::msgs::LSPS2OpeningFeeParams>) {
 		self.inner.write().unwrap().opening_fee_params = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -361,6 +399,12 @@ impl LSPS2BuyRequest {
 	/// The size of the initial payment you expect to receive.
 	pub fn set_payment_size_msat(&self, val: Option<u64>) {
 		self.inner.write().unwrap().payment_size_msat = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this LSPS2BuyRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -388,6 +432,12 @@ impl LSPS2InterceptScid {
 	#[uniffi::constructor]
 	pub fn from_u64(value: u64) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_liquidity::lsps2::msgs::LSPS2InterceptScid::from(value)) }
+	}
+	/// Creates a copy of this LSPS2InterceptScid: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Try to convert a [`LSPS2InterceptScid`] into a u64 used by LDK.
 	pub fn to_scid(&self) -> Result<u64, crate::UnitError> {
@@ -432,12 +482,17 @@ impl LSPS2BuyResponse {
 		}) }
 	}
 	/// The intercept short channel id used by LSP to identify need to open channel.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS2BuyResponse. To change this
+	/// LSPS2BuyResponse, pass the changed value to `set_jit_channel_scid`.
 	pub fn get_jit_channel_scid(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps2::msgs::LSPS2InterceptScid> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).jit_channel_scid;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps2::msgs::LSPS2InterceptScid { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The intercept short channel id used by LSP to identify need to open channel.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS2BuyResponse.
 	pub fn set_jit_channel_scid(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps2::msgs::LSPS2InterceptScid>) {
 		self.inner.write().unwrap().jit_channel_scid = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -474,6 +529,12 @@ impl LSPS2BuyResponse {
 	///          irrevocably committed.
 	pub fn set_client_trusts_lsp(&self, val: bool) {
 		self.inner.write().unwrap().client_trusts_lsp = val;
+	}
+	/// Creates a copy of this LSPS2BuyResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

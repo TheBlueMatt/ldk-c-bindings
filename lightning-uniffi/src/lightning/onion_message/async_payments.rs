@@ -302,6 +302,12 @@ impl OfferPathsRequest {
 	pub fn set_invoice_slot(&self, val: u16) {
 		self.inner.write().unwrap().invoice_slot = val;
 	}
+	/// Creates a copy of this OfferPathsRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// [`BlindedMessagePath`]s to be included in an async recipient's [`Offer::paths`], sent by a
@@ -344,6 +350,9 @@ impl OfferPaths {
 	/// The paths that should be included in the async recipient's [`Offer::paths`].
 	///
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
+	///
+	/// The returned value is a copy: changing it does not change this OfferPaths. To change this
+	/// OfferPaths, pass the changed value to `set_paths`.
 	pub fn get_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).paths;
@@ -352,6 +361,8 @@ impl OfferPaths {
 	/// The paths that should be included in the async recipient's [`Offer::paths`].
 	///
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OfferPaths.
 	pub fn set_paths(&self, val: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>) {
 		self.inner.write().unwrap().paths = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
@@ -364,6 +375,12 @@ impl OfferPaths {
 	/// The time as seconds since the Unix epoch at which the [`Self::paths`] expire.
 	pub fn set_paths_absolute_expiry(&self, val: Option<u64>) {
 		self.inner.write().unwrap().paths_absolute_expiry = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this OfferPaths: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -432,6 +449,9 @@ impl ServeStaticInvoice {
 	/// persisted, the [`Responder`] accompanying this message should be used to send
 	/// [`StaticInvoicePersisted`] to the recipient to confirm that the offer corresponding to the
 	/// invoice is ready to receive async payments.
+	///
+	/// The returned value is a copy: changing it does not change this ServeStaticInvoice. To change this
+	/// ServeStaticInvoice, pass the changed value to `set_invoice`.
 	pub fn get_invoice(&self) -> std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).invoice;
@@ -441,6 +461,8 @@ impl ServeStaticInvoice {
 	/// persisted, the [`Responder`] accompanying this message should be used to send
 	/// [`StaticInvoicePersisted`] to the recipient to confirm that the offer corresponding to the
 	/// invoice is ready to receive async payments.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ServeStaticInvoice.
 	pub fn set_invoice(&self, val: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>) {
 		self.inner.write().unwrap().invoice = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -456,6 +478,9 @@ impl ServeStaticInvoice {
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	///
+	/// The returned value is a copy: changing it does not change this ServeStaticInvoice. To change this
+	/// ServeStaticInvoice, pass the changed value to `set_forward_invoice_request_path`.
 	pub fn get_forward_invoice_request_path(&self) -> std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).forward_invoice_request_path;
@@ -473,8 +498,16 @@ impl ServeStaticInvoice {
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ServeStaticInvoice.
 	pub fn set_forward_invoice_request_path(&self, val: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) {
 		self.inner.write().unwrap().forward_invoice_request_path = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this ServeStaticInvoice: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -538,6 +571,12 @@ impl StaticInvoicePersisted {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this StaticInvoicePersisted: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// An HTLC destined for the recipient of this message is being held upstream. The reply path
@@ -574,6 +613,12 @@ impl HeldHtlcAvailable {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this HeldHtlcAvailable: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Releases the HTLC corresponding to an inbound [`HeldHtlcAvailable`] message.
@@ -607,6 +652,12 @@ impl ReleaseHeldHtlc {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this ReleaseHeldHtlc: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

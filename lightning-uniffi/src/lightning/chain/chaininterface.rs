@@ -240,14 +240,25 @@ impl FundingCandidate {
 		self.inner.write().unwrap().txid = val;
 	}
 	/// The channels participating in this candidate.
+	///
+	/// The returned value is a copy: changing it does not change this FundingCandidate. To change this
+	/// FundingCandidate, pass the changed value to `set_channels`.
 	pub fn get_channels(&self) -> Vec<std::sync::Arc<crate::lightning::chain::chaininterface::ChannelFunding>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channels;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::chaininterface::ChannelFunding { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The channels participating in this candidate.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this FundingCandidate.
 	pub fn set_channels(&self, val: Vec<std::sync::Arc<crate::lightning::chain::chaininterface::ChannelFunding>>) {
 		self.inner.write().unwrap().channels = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
+	}
+	/// Creates a copy of this FundingCandidate: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -309,12 +320,17 @@ impl ChannelFunding {
 		self.inner.write().unwrap().counterparty_node_id = val;
 	}
 	/// The ID of the channel.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelFunding. To change this
+	/// ChannelFunding, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The ID of the channel.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelFunding.
 	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
 		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -331,6 +347,9 @@ impl ChannelFunding {
 	/// The local node's contribution to this channel in this candidate, or `None` if we did
 	/// not contribute (e.g., a pure acceptor with zero value added, or a leading RBF round
 	/// before we began contributing).
+	///
+	/// The returned value is a copy: changing it does not change this ChannelFunding. To change this
+	/// ChannelFunding, pass the changed value to `set_contribution`.
 	pub fn get_contribution(&self) -> Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).contribution;
@@ -339,8 +358,16 @@ impl ChannelFunding {
 	/// The local node's contribution to this channel in this candidate, or `None` if we did
 	/// not contribute (e.g., a pure acceptor with zero value added, or a leading RBF round
 	/// before we began contributing).
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelFunding.
 	pub fn set_contribution(&self, val: Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>>) {
 		self.inner.write().unwrap().contribution = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this ChannelFunding: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

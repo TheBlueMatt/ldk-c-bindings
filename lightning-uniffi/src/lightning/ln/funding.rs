@@ -170,6 +170,12 @@ impl core::cmp::PartialEq for FundingTemplate {
 }
 #[uniffi::export]
 impl FundingTemplate {
+	/// Creates a copy of this FundingTemplate: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Returns the minimum RBF feerate, if this template is for an RBF attempt.
 	///
 	/// When set, the `min_feerate` passed to the splice/builder methods must be at least this
@@ -193,6 +199,8 @@ impl FundingTemplate {
 	/// as it may have been adjusted for RBF or for the counterparty's feerate when acting as
 	/// the acceptor. This can change other parameters too; for example, the amount added to the
 	/// channel may increase if the change output was removed to cover a higher fee.
+	///
+	/// The returned value is a copy: changing it does not change this FundingTemplate.
 	pub fn prior_contribution(&self) -> Option<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.prior_contribution();
@@ -340,6 +348,12 @@ impl FundingContribution {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this FundingContribution: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The positive value added to the channel after explicit outputs and fees.
 	///
 	/// This saturates at zero for net-negative contributions. See [`Self::net_value`] for the full
@@ -356,6 +370,8 @@ impl FundingContribution {
 		ret
 	}
 	/// Returns the inputs included in this contribution.
+	///
+	/// The returned value is a copy: changing it does not change this FundingContribution.
 	pub fn inputs(&self) -> Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.inputs();
@@ -384,6 +400,8 @@ impl FundingContribution {
 	/// before retrying with it.
 	///
 	/// [`Event::DiscardFunding`]: crate::events::Event::DiscardFunding
+	///
+	/// The returned value is a copy: changing it does not change this FundingContribution.
 	pub fn reserved_inputs(&self) -> Vec<std::sync::Arc<crate::lightning::util::wallet_utils::ConfirmedUtxo>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.reserved_inputs();
@@ -451,6 +469,12 @@ impl core::cmp::PartialEq for FundingBuilder {
 }
 #[uniffi::export]
 impl FundingBuilder {
+	/// Creates a copy of this FundingBuilder: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Attaches a synchronous [`CoinSelectionSourceSync`] for later use.
 	///
 	/// The wallet is only consulted if [`SyncFundingBuilder::build`] cannot satisfy the request by
@@ -580,6 +604,12 @@ pub struct SyncFundingBuilder {
 }
 #[uniffi::export]
 impl SyncFundingBuilder {
+	/// Creates a copy of this SyncFundingBuilder: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Adds a withdrawal output to the request.
 	///
 	/// `output` is appended to the current set of explicit outputs. If the builder was seeded from

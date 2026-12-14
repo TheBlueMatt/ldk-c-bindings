@@ -570,6 +570,12 @@ impl ChannelUsage {
 	pub fn set_effective_capacity(&self, val: crate::lightning::routing::gossip::EffectiveCapacity) {
 		self.inner.write().unwrap().effective_capacity = val.into_native();
 	}
+	/// Creates a copy of this ChannelUsage: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// [`ScoreLookUp`] implementation that uses a fixed penalty.
@@ -602,6 +608,12 @@ impl FixedPenaltyScorer {
 			Ok(res) => Ok(Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(crate::lightning::routing::scoring::ScoreImpl::FixedPenaltyScorer(res))) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this FixedPenaltyScorer: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(crate::lightning::routing::scoring::ScoreImpl::as_fixed_penalty_scorer(&*lightning::routing::scoring::LockableScore::read_lock(&*self.inner)));
+		std::sync::Arc::new(Self { inner: std::sync::Arc::new(lightning::routing::scoring::MultiThreadedLockableScore::new(crate::lightning::routing::scoring::ScoreImpl::FixedPenaltyScorer(native_copy))) })
 	}
 	/// Creates a new scorer using `penalty_msat`.
 	#[uniffi::constructor]
@@ -804,6 +816,8 @@ impl ProbabilisticScorer {
 		ret
 	}
 	/// Returns the current scores.
+	///
+	/// The returned value is a copy: changing it does not change this ProbabilisticScorer.
 	pub fn scores(&self) -> std::sync::Arc<crate::lightning::routing::scoring::ChannelLiquidities> {
 		let this_guard = lightning::routing::scoring::LockableScore::read_lock(&*self.inner);
 		let mut this_lock = crate::lightning::routing::scoring::ScoreImpl::as_probabilistic_scorer(&*this_guard);
@@ -864,6 +878,12 @@ impl ChannelLiquidities {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this ChannelLiquidities: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1276,6 +1296,12 @@ impl ProbabilisticScoringFeeParameters {
 	pub fn set_probing_diversity_penalty_msat(&self, val: u64) {
 		self.inner.write().unwrap().probing_diversity_penalty_msat = val;
 	}
+	/// Creates a copy of this ProbabilisticScoringFeeParameters: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Marks the node with the given `node_id` as banned,
 	/// i.e it will be avoided during path finding.
 	pub fn add_banned(&self, node_id: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) {
@@ -1422,6 +1448,12 @@ impl ProbabilisticScoringDecayParameters {
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn set_liquidity_offset_half_life(&self, val: std::time::Duration) {
 		self.inner.write().unwrap().liquidity_offset_half_life = val;
+	}
+	/// Creates a copy of this ProbabilisticScoringDecayParameters: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

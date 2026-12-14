@@ -263,6 +263,12 @@ impl DNSSECQuery {
 	pub fn set_a(&self, val: crate::custom_types::DnsName) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this DNSSECQuery: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A message which is sent in response to [`DNSSECQuery`] containing a DNSSEC proof.
@@ -324,6 +330,12 @@ impl DNSSECProof {
 	pub fn set_proof(&self, val: Vec<u8>) {
 		self.inner.write().unwrap().proof = val;
 	}
+	/// Creates a copy of this DNSSECProof: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A struct containing the two parts of a BIP 353 Human Readable Name - the user and domain parts.
@@ -378,6 +390,12 @@ impl HumanReadableName {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this HumanReadableName: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Constructs a new [`HumanReadableName`] from the `user` and `domain` parts. See the
 	/// struct-level documentation for more on the requirements on each.

@@ -128,6 +128,12 @@ impl OfferId {
 	pub fn set_a(&self, val: crate::custom_types::Bytes32) {
 		self.inner.write().unwrap().0 = val.0;
 	}
+	/// Creates a copy of this OfferId: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// An [`Offer`] which was fetched from a human readable name, ie through BIP 353.
@@ -153,6 +159,9 @@ impl OfferFromHrn {
 	///
 	/// If you call [`Self::request_invoice`] rather than [`Offer::request_invoice`] this will be
 	/// handled for you.
+	///
+	/// The returned value is a copy: changing it does not change this OfferFromHrn. To change this
+	/// OfferFromHrn, pass the changed value to `set_offer`.
 	pub fn get_offer(&self) -> std::sync::Arc<crate::lightning::offers::offer::Offer> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).offer;
@@ -165,16 +174,23 @@ impl OfferFromHrn {
 	///
 	/// If you call [`Self::request_invoice`] rather than [`Offer::request_invoice`] this will be
 	/// handled for you.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OfferFromHrn.
 	pub fn set_offer(&self, val: std::sync::Arc<crate::lightning::offers::offer::Offer>) {
 		self.inner.write().unwrap().offer = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The human readable name which was resolved to fetch the [`Self::offer`].
+	///
+	/// The returned value is a copy: changing it does not change this OfferFromHrn. To change this
+	/// OfferFromHrn, pass the changed value to `set_hrn`.
 	pub fn get_hrn(&self) -> std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).hrn;
 		std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The human readable name which was resolved to fetch the [`Self::offer`].
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OfferFromHrn.
 	pub fn set_hrn(&self, val: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) {
 		self.inner.write().unwrap().hrn = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -276,6 +292,12 @@ impl Offer {
 			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
 		}
 	}
+	/// Creates a copy of this Offer: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
 	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
 	/// for the selected chain.
@@ -305,6 +327,8 @@ impl Offer {
 		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Features pertaining to the offer.
+	///
+	/// The returned value is a copy: changing it does not change this Offer.
 	pub fn offer_features(&self) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_features();
@@ -327,6 +351,8 @@ impl Offer {
 	}
 	/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
 	/// recipient privacy by obfuscating its node id.
+	///
+	/// The returned value is a copy: changing it does not change this Offer.
 	pub fn paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.paths();
@@ -435,7 +461,7 @@ impl Offer {
 		}
 	}
 	/// The `[u8]` which this Offer can be borrowed as (the native type's
-	/// `AsRef<[u8]>` implementation), returned as a copy.
+	/// `AsRef<[u8]>` implementation).
 	pub fn as_bytes(&self) -> Vec<u8> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::offers::offer::Offer as core::convert::AsRef<[u8]>>::as_ref(&*this_guard);
@@ -528,6 +554,12 @@ impl CurrencyCode {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::offer::CurrencyCodeError { inner: std::sync::RwLock::new(e) })),
 		}
+	}
+	/// Creates a copy of this CurrencyCode: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Creates a new `CurrencyCode` from a 3-byte array.
 	///
@@ -622,5 +654,11 @@ impl CurrencyCodeError {
 	#[uniffi::constructor]
 	pub fn new() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::offers::offer::CurrencyCodeError) }
+	}
+	/// Creates a copy of this CurrencyCodeError: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

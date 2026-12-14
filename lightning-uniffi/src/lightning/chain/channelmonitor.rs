@@ -95,6 +95,9 @@ impl ChannelMonitorUpdate {
 	///
 	/// Will be `None` for `ChannelMonitorUpdate`s constructed on LDK versions prior to 0.0.121 and
 	/// always `Some` otherwise.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelMonitorUpdate. To change this
+	/// ChannelMonitorUpdate, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
@@ -104,8 +107,16 @@ impl ChannelMonitorUpdate {
 	///
 	/// Will be `None` for `ChannelMonitorUpdate`s constructed on LDK versions prior to 0.0.121 and
 	/// always `Some` otherwise.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelMonitorUpdate.
 	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
 		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this ChannelMonitorUpdate: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns a `Vec` of new (funding outpoint, funding script) to monitor the chain for as a
 	/// result of a renegotiated funding transaction.
@@ -148,42 +159,56 @@ impl MonitorEvent {
 		}
 	}
 	/// Returns the a of a HTLCEvent, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this MonitorEvent.
 	pub fn htlc_event_a(&self) -> Option<std::sync::Arc<crate::lightning::chain::channelmonitor::HTLCUpdate>> {
 		if let lightning::chain::channelmonitor::MonitorEvent::HTLCEvent(a, ..) = &*self.inner.read().unwrap() {
 			Some(std::sync::Arc::new(crate::lightning::chain::channelmonitor::HTLCUpdate { inner: std::sync::RwLock::new(Clone::clone(a)) }))
 		} else { None }
 	}
 	/// Returns the reason of a HolderForceClosedWithInfo, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this MonitorEvent.
 	pub fn holder_force_closed_with_info_reason(&self) -> Option<crate::lightning::events::ClosureReason> {
 		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosedWithInfo { reason, .. } = &*self.inner.read().unwrap() {
 			Some(crate::lightning::events::ClosureReason::from_native(reason))
 		} else { None }
 	}
 	/// Returns the outpoint of a HolderForceClosedWithInfo, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this MonitorEvent.
 	pub fn holder_force_closed_with_info_outpoint(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
 		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosedWithInfo { outpoint, .. } = &*self.inner.read().unwrap() {
 			Some(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(outpoint)) }))
 		} else { None }
 	}
 	/// Returns the channel_id of a HolderForceClosedWithInfo, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this MonitorEvent.
 	pub fn holder_force_closed_with_info_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosedWithInfo { channel_id, .. } = &*self.inner.read().unwrap() {
 			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
 		} else { None }
 	}
 	/// Returns the a of a HolderForceClosed, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this MonitorEvent.
 	pub fn holder_force_closed_a(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
 		if let lightning::chain::channelmonitor::MonitorEvent::HolderForceClosed(a, ..) = &*self.inner.read().unwrap() {
 			Some(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(a)) }))
 		} else { None }
 	}
 	/// Returns the funding_txo of a Completed, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this MonitorEvent.
 	pub fn completed_funding_txo(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
 		if let lightning::chain::channelmonitor::MonitorEvent::Completed { funding_txo, .. } = &*self.inner.read().unwrap() {
 			Some(std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(funding_txo)) }))
 		} else { None }
 	}
 	/// Returns the channel_id of a Completed, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this MonitorEvent.
 	pub fn completed_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		if let lightning::chain::channelmonitor::MonitorEvent::Completed { channel_id, .. } = &*self.inner.read().unwrap() {
 			Some(std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }))
@@ -234,6 +259,12 @@ impl MonitorEvent {
 			monitor_update_id: monitor_update_id_arg,
 		}) }
 	}
+	/// Creates a copy of this MonitorEvent: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Read a MonitorEvent from a byte array, created by MonitorEvent::write. Returns None if the bytes
@@ -274,6 +305,12 @@ impl HTLCUpdate {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
+	}
+	/// Creates a copy of this HTLCUpdate: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -376,6 +413,12 @@ impl HolderCommitmentTransactionBalance {
 	/// 0.0.124, the channel is always treated as outbound (and thus this value is never zero).
 	pub fn set_transaction_fee_satoshis(&self, val: u64) {
 		self.inner.write().unwrap().transaction_fee_satoshis = val;
+	}
+	/// Creates a copy of this HolderCommitmentTransactionBalance: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -625,6 +668,12 @@ impl ChannelMonitor {
 	/// Serialize the ChannelMonitor object into a byte array which can be read by ChannelMonitor::read
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner)
+	}
+	/// Creates a copy of this ChannelMonitor: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner);
+		std::sync::Arc::new(Self { inner: std::sync::Arc::new(native_copy) })
 	}
 	/// Returns a unique id for persisting the [`ChannelMonitor`], which is used as a key in a
 	/// key-value store.

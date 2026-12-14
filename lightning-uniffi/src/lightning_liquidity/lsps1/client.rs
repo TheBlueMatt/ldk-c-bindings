@@ -39,6 +39,12 @@ impl LSPS1ClientConfig {
 	pub fn set_max_channel_fees_msat(&self, val: Option<u64>) {
 		self.inner.write().unwrap().max_channel_fees_msat = val.map(|inner_arg| inner_arg);
 	}
+	/// Creates a copy of this LSPS1ClientConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// The main object allowing to send and receive bLIP-51 / LSPS1 messages.
@@ -62,6 +68,8 @@ impl crate::GuardLifetime for LSPS1ClientHandlerLifetime {
 #[uniffi::export]
 impl LSPS1ClientHandler {
 	/// Returns a reference to the used config.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS1ClientHandler.
 	pub fn config(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps1::client::LSPS1ClientConfig> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("LSPS1ClientHandler was freed and can no longer be used").get();

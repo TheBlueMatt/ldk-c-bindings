@@ -76,6 +76,12 @@ impl RoutingFees {
 	pub fn set_proportional_millionths(&self, val: u32) {
 		self.inner.write().unwrap().proportional_millionths = val;
 	}
+	/// Creates a copy of this RoutingFees: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// A list of hops along a payment path terminating with a channel to the recipient.
@@ -127,13 +133,22 @@ impl RouteHint {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// The returned value is a copy: changing it does not change this RouteHint. To change this
+	/// RouteHint, pass the changed value to `set_a`.
 	pub fn get_a(&self) -> Vec<std::sync::Arc<crate::lightning_types::routing::RouteHintHop>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).0;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_types::routing::RouteHintHop { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
+	/// This stores a copy of `val`: later changes to the value passed do not change this RouteHint.
 	pub fn set_a(&self, val: Vec<std::sync::Arc<crate::lightning_types::routing::RouteHintHop>>) {
 		self.inner.write().unwrap().0 = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
+	}
+	/// Creates a copy of this RouteHint: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -211,12 +226,17 @@ impl RouteHintHop {
 		self.inner.write().unwrap().short_channel_id = val;
 	}
 	/// The fees which must be paid to use this channel
+	///
+	/// The returned value is a copy: changing it does not change this RouteHintHop. To change this
+	/// RouteHintHop, pass the changed value to `set_fees`.
 	pub fn get_fees(&self) -> std::sync::Arc<crate::lightning_types::routing::RoutingFees> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).fees;
 		std::sync::Arc::new(crate::lightning_types::routing::RoutingFees { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The fees which must be paid to use this channel
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this RouteHintHop.
 	pub fn set_fees(&self, val: std::sync::Arc<crate::lightning_types::routing::RoutingFees>) {
 		self.inner.write().unwrap().fees = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -249,5 +269,11 @@ impl RouteHintHop {
 	/// The maximum value in msat available for routing with a single HTLC.
 	pub fn set_htlc_maximum_msat(&self, val: Option<u64>) {
 		self.inner.write().unwrap().htlc_maximum_msat = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this RouteHintHop: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

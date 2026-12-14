@@ -61,6 +61,12 @@ impl RawLSPSMessage {
 	pub fn set_payload(&self, val: String) {
 		self.inner.write().unwrap().payload = val;
 	}
+	/// Creates a copy of this RawLSPSMessage: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 // (Reached by foreign code through the as_type view below)
@@ -138,6 +144,12 @@ impl LSPSRequestId {
 	pub fn set_a(&self, val: String) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this LSPSRequestId: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// An object representing datetimes as described in bLIP-50 / LSPS0.
@@ -189,6 +201,12 @@ impl LSPSDateTime {
 			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
 			Err(()) => Err(crate::UnitError::Unit),
 		}
+	}
+	/// Creates a copy of this LSPSDateTime: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns the LSPSDateTime as RFC3339 formatted string.
 	pub fn to_rfc3339(&self) -> String {
@@ -287,6 +305,12 @@ impl LSPSResponseError {
 	/// A primitive or structured value that contains additional information about the error.
 	pub fn set_data(&self, val: Option<String>) {
 		self.inner.write().unwrap().data = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this LSPSResponseError: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

@@ -81,7 +81,15 @@ impl UnsignedInvoiceRequest {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
+	/// Creates a copy of this UnsignedInvoiceRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Returns the [`TaggedHash`] of the invoice to sign.
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedInvoiceRequest.
 	pub fn tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.tagged_hash();
@@ -127,6 +135,8 @@ impl UnsignedInvoiceRequest {
 		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Features pertaining to the offer.
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedInvoiceRequest.
 	pub fn offer_features(&self) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_features();
@@ -149,6 +159,8 @@ impl UnsignedInvoiceRequest {
 	}
 	/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
 	/// recipient privacy by obfuscating its node id.
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedInvoiceRequest.
 	pub fn paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.paths();
@@ -211,6 +223,8 @@ impl UnsignedInvoiceRequest {
 		ret
 	}
 	/// Features pertaining to requesting an invoice.
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedInvoiceRequest.
 	pub fn invoice_request_features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_request_features();
@@ -237,6 +251,8 @@ impl UnsignedInvoiceRequest {
 	}
 	/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
 	/// builder to indicate the original [`HumanReadableName`] which was resolved.
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedInvoiceRequest.
 	pub fn offer_from_hrn(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_from_hrn();
@@ -251,7 +267,9 @@ impl UnsignedInvoiceRequest {
 		}
 	}
 	/// The `TaggedHash` which this UnsignedInvoiceRequest can be borrowed as (the native type's
-	/// `AsRef<TaggedHash>` implementation), returned as a copy.
+	/// `AsRef<TaggedHash>` implementation).
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedInvoiceRequest.
 	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::offers::invoice_request::UnsignedInvoiceRequest as core::convert::AsRef<lightning::offers::merkle::TaggedHash>>::as_ref(&*this_guard);
@@ -344,6 +362,12 @@ impl InvoiceRequest {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this InvoiceRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
 	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
 	/// for the selected chain.
@@ -373,6 +397,8 @@ impl InvoiceRequest {
 		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Features pertaining to the offer.
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceRequest.
 	pub fn offer_features(&self) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_features();
@@ -395,6 +421,8 @@ impl InvoiceRequest {
 	}
 	/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
 	/// recipient privacy by obfuscating its node id.
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceRequest.
 	pub fn paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.paths();
@@ -457,6 +485,8 @@ impl InvoiceRequest {
 		ret
 	}
 	/// Features pertaining to requesting an invoice.
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceRequest.
 	pub fn invoice_request_features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_request_features();
@@ -483,6 +513,8 @@ impl InvoiceRequest {
 	}
 	/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
 	/// builder to indicate the original [`HumanReadableName`] which was resolved.
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceRequest.
 	pub fn offer_from_hrn(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_from_hrn();
@@ -625,12 +657,17 @@ impl core::fmt::Debug for VerifiedInvoiceRequest {
 #[uniffi::export]
 impl VerifiedInvoiceRequest {
 	/// The identifier of the [`Offer`] for which the [`InvoiceRequest`] was made.
+	///
+	/// The returned value is a copy: changing it does not change this VerifiedInvoiceRequest. To change this
+	/// VerifiedInvoiceRequest, pass the changed value to `set_offer_id`.
 	pub fn get_offer_id(&self) -> std::sync::Arc<crate::lightning::offers::offer::OfferId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).offer_id;
 		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The identifier of the [`Offer`] for which the [`InvoiceRequest`] was made.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this VerifiedInvoiceRequest.
 	pub fn set_offer_id(&self, val: std::sync::Arc<crate::lightning::offers::offer::OfferId>) {
 		self.inner.write().unwrap().offer_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -657,6 +694,12 @@ impl VerifiedInvoiceRequest {
 	/// [`respond_with`]: Self::respond_with
 	pub fn set_keys(&self, val: Option<bitcoin::secp256k1::Keypair>) {
 		self.inner.write().unwrap().keys = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this VerifiedInvoiceRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// The chains that may be used when paying a requested invoice (e.g., bitcoin mainnet).
 	/// Payments must be denominated in units of the minimal lightning-payable unit (e.g., msats)
@@ -687,6 +730,8 @@ impl VerifiedInvoiceRequest {
 		ret.map(|inner_ret| format!("{}", inner_ret))
 	}
 	/// Features pertaining to the offer.
+	///
+	/// The returned value is a copy: changing it does not change this VerifiedInvoiceRequest.
 	pub fn offer_features(&self) -> std::sync::Arc<crate::lightning_types::features::OfferFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_features();
@@ -709,6 +754,8 @@ impl VerifiedInvoiceRequest {
 	}
 	/// Paths to the recipient originating from publicly reachable nodes. Blinded paths provide
 	/// recipient privacy by obfuscating its node id.
+	///
+	/// The returned value is a copy: changing it does not change this VerifiedInvoiceRequest.
 	pub fn paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.paths();
@@ -771,6 +818,8 @@ impl VerifiedInvoiceRequest {
 		ret
 	}
 	/// Features pertaining to requesting an invoice.
+	///
+	/// The returned value is a copy: changing it does not change this VerifiedInvoiceRequest.
 	pub fn invoice_request_features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_request_features();
@@ -797,6 +846,8 @@ impl VerifiedInvoiceRequest {
 	}
 	/// If the [`Offer`] was sourced from a BIP 353 Human Readable Name, this should be set by the
 	/// builder to indicate the original [`HumanReadableName`] which was resolved.
+	///
+	/// The returned value is a copy: changing it does not change this VerifiedInvoiceRequest.
 	pub fn offer_from_hrn(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_from_hrn();
@@ -1253,6 +1304,9 @@ impl InvoiceRequestFields {
 	}
 	/// A payer-provided note which will be seen by the recipient and reflected back in the invoice
 	/// response. Truncated to [`PAYER_NOTE_LIMIT`] characters.
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceRequestFields. To change this
+	/// InvoiceRequestFields, pass the changed value to `set_payer_note_truncated`.
 	pub fn get_payer_note_truncated(&self) -> Option<std::sync::Arc<crate::lightning_types::string::UntrustedString>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).payer_note_truncated;
@@ -1260,17 +1314,30 @@ impl InvoiceRequestFields {
 	}
 	/// A payer-provided note which will be seen by the recipient and reflected back in the invoice
 	/// response. Truncated to [`PAYER_NOTE_LIMIT`] characters.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this InvoiceRequestFields.
 	pub fn set_payer_note_truncated(&self, val: Option<std::sync::Arc<crate::lightning_types::string::UntrustedString>>) {
 		self.inner.write().unwrap().payer_note_truncated = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// The Human Readable Name which the sender indicated they were paying to.
+	///
+	/// The returned value is a copy: changing it does not change this InvoiceRequestFields. To change this
+	/// InvoiceRequestFields, pass the changed value to `set_human_readable_name`.
 	pub fn get_human_readable_name(&self) -> Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).human_readable_name;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The Human Readable Name which the sender indicated they were paying to.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this InvoiceRequestFields.
 	pub fn set_human_readable_name(&self, val: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>>) {
 		self.inner.write().unwrap().human_readable_name = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this InvoiceRequestFields: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

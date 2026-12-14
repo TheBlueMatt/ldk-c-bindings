@@ -224,6 +224,12 @@ impl PayerProof {
 			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
 		}
 	}
+	/// Creates a copy of this PayerProof: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The payment preimage proving the invoice was paid.
 	pub fn payment_preimage(&self) -> lightning_types::payment::PaymentPreimage {
 		let mut this_lock = self.inner.read().unwrap();
@@ -318,7 +324,7 @@ impl PayerProof {
 		}
 	}
 	/// The `[u8]` which this PayerProof can be borrowed as (the native type's
-	/// `AsRef<[u8]>` implementation), returned as a copy.
+	/// `AsRef<[u8]>` implementation).
 	pub fn as_bytes(&self) -> Vec<u8> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::offers::payer_proof::PayerProof as core::convert::AsRef<[u8]>>::as_ref(&*this_guard);
@@ -345,6 +351,12 @@ pub struct PayerProofBuilderDerivedSigningPubkey {
 }
 #[uniffi::export]
 impl PayerProofBuilderDerivedSigningPubkey {
+	/// Creates a copy of this PayerProofBuilderDerivedSigningPubkey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Builds and signs a [`PayerProof`] using the keypair derived at construction time.
 	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProof>, crate::lightning::offers::payer_proof::PayerProofError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
@@ -423,6 +435,12 @@ pub struct PayerProofBuilderExplicitSigningPubkey {
 }
 #[uniffi::export]
 impl PayerProofBuilderExplicitSigningPubkey {
+	/// Creates a copy of this PayerProofBuilderExplicitSigningPubkey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Builds an [`UnsignedPayerProof`] that can be signed with [`UnsignedPayerProof::sign`].
 	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::UnsignedPayerProof>, crate::lightning::offers::payer_proof::PayerProofError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
@@ -496,6 +514,12 @@ pub struct UnsignedPayerProof {
 }
 #[uniffi::export]
 impl UnsignedPayerProof {
+	/// Creates a copy of this UnsignedPayerProof: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Signs the [`UnsignedPayerProof`] using the given function.
 	pub fn sign(&self, sign: std::sync::Arc<dyn crate::lightning::offers::payer_proof::SignPayerProofFn>) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProof>, crate::lightning::offers::merkle::SignError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
@@ -506,7 +530,9 @@ impl UnsignedPayerProof {
 		}
 	}
 	/// The `TaggedHash` which this UnsignedPayerProof can be borrowed as (the native type's
-	/// `AsRef<TaggedHash>` implementation), returned as a copy.
+	/// `AsRef<TaggedHash>` implementation).
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedPayerProof.
 	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::offers::payer_proof::UnsignedPayerProof as core::convert::AsRef<lightning::offers::merkle::TaggedHash>>::as_ref(&*this_guard);

@@ -32,6 +32,12 @@ impl core::cmp::PartialEq for TaggedHash {
 }
 #[uniffi::export]
 impl TaggedHash {
+	/// Creates a copy of this TaggedHash: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Returns the digest to sign.
 	pub fn as_digest(&self) -> bitcoin::secp256k1::Message {
 		let mut this_lock = self.inner.read().unwrap();

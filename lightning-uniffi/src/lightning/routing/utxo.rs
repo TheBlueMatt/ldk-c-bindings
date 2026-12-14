@@ -128,6 +128,12 @@ pub struct UtxoCompletionNotifier {
 }
 #[uniffi::export]
 impl UtxoCompletionNotifier {
+	/// Creates a copy of this UtxoCompletionNotifier: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Notifies any waiters that the pending [`UtxoFuture`] has been resolved.
 	pub fn notify(&self) {
 		let mut this_lock = self.inner.read().unwrap();
@@ -146,6 +152,12 @@ pub struct UtxoFuture {
 }
 #[uniffi::export]
 impl UtxoFuture {
+	/// Creates a copy of this UtxoFuture: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Builds a new future for later resolution.
 	#[uniffi::constructor]
 	pub fn new(notifier: std::sync::Arc<crate::lightning::routing::utxo::UtxoCompletionNotifier>) -> Self {

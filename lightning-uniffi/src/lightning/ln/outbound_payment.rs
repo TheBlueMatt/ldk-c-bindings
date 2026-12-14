@@ -335,6 +335,12 @@ pub struct RecipientCustomTlvs {
 }
 #[uniffi::export]
 impl RecipientCustomTlvs {
+	/// Creates a copy of this RecipientCustomTlvs: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Each TLV is provided as a `(u64, Vec<u8>)` for the type number and
 	/// serialized value respectively. TLV type numbers must be unique and
 	/// within the range reserved for custom types, i.e. >= 2^16, otherwise
@@ -480,6 +486,12 @@ impl RecipientOnionFields {
 	/// blinded paths or a [`Self::payment_secret`] must be set.
 	pub fn set_total_mpp_amount_msat(&self, val: u64) {
 		self.inner.write().unwrap().total_mpp_amount_msat = val;
+	}
+	/// Creates a copy of this RecipientOnionFields: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Creates a [`RecipientOnionFields`] from only a [`PaymentSecret`] and total MPP amount. This
 	/// is the most common set of onion fields for today's BOLT11 invoices - most nodes require a

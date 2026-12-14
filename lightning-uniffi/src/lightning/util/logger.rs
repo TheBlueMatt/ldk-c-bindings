@@ -136,6 +136,9 @@ impl Record {
 	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
 	/// the channel has been funded. Since channel_id is not repeated in the message body,
 	/// include it in the log output so entries remain clear.
+	///
+	/// The returned value is a copy: changing it does not change this Record. To change this
+	/// Record, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
@@ -144,6 +147,8 @@ impl Record {
 	/// The channel id of the channel pertaining to the logged record. May be a temporary id before
 	/// the channel has been funded. Since channel_id is not repeated in the message body,
 	/// include it in the log output so entries remain clear.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this Record.
 	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
 		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -222,6 +227,12 @@ impl Record {
 	/// The payment id if the log pertained to a payment with an ID.
 	pub fn set_payment_id(&self, val: Option<lightning::ln::channelmanager::PaymentId>) {
 		self.inner.write().unwrap().payment_id = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this Record: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

@@ -528,6 +528,12 @@ impl ChannelHandshakeConfig {
 	pub fn set_our_max_accepted_htlcs(&self, val: u16) {
 		self.inner.write().unwrap().our_max_accepted_htlcs = val;
 	}
+	/// Creates a copy of this ChannelHandshakeConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Applies the provided handshake config update.
 	pub fn apply(&self, config: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfigUpdate>) {
 		let mut this_lock = self.inner.write().unwrap();
@@ -775,6 +781,12 @@ impl ChannelHandshakeLimits {
 	/// reduce the loss of having useless locked funds (if your peer accepts)
 	pub fn set_their_to_self_delay(&self, val: u16) {
 		self.inner.write().unwrap().their_to_self_delay = val;
+	}
+	/// Creates a copy of this ChannelHandshakeLimits: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1158,6 +1170,12 @@ impl ChannelConfig {
 	pub fn set_outbound_splice_min_depth(&self, val: u32) {
 		self.inner.write().unwrap().outbound_splice_min_depth = val;
 	}
+	/// Creates a copy of this ChannelConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Applies the given [`ChannelConfigUpdate`] as a partial update to the [`ChannelConfig`].
 	pub fn apply(&self, update: std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>) {
 		let mut this_lock = self.inner.write().unwrap();
@@ -1295,6 +1313,12 @@ impl ChannelConfigUpdate {
 	/// [`ChannelConfig::outbound_splice_min_depth`].
 	pub fn set_outbound_splice_min_depth(&self, val: Option<u32>) {
 		self.inner.write().unwrap().outbound_splice_min_depth = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this ChannelConfigUpdate: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1493,32 +1517,47 @@ impl UserConfig {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// Channel handshake config that we propose to our counterparty.
+	///
+	/// The returned value is a copy: changing it does not change this UserConfig. To change this
+	/// UserConfig, pass the changed value to `set_channel_handshake_config`.
 	pub fn get_channel_handshake_config(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_handshake_config;
 		std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Channel handshake config that we propose to our counterparty.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this UserConfig.
 	pub fn set_channel_handshake_config(&self, val: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfig>) {
 		self.inner.write().unwrap().channel_handshake_config = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Limits applied to our counterparty's proposed channel handshake config settings.
+	///
+	/// The returned value is a copy: changing it does not change this UserConfig. To change this
+	/// UserConfig, pass the changed value to `set_channel_handshake_limits`.
 	pub fn get_channel_handshake_limits(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_handshake_limits;
 		std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeLimits { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Limits applied to our counterparty's proposed channel handshake config settings.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this UserConfig.
 	pub fn set_channel_handshake_limits(&self, val: std::sync::Arc<crate::lightning::util::config::ChannelHandshakeLimits>) {
 		self.inner.write().unwrap().channel_handshake_limits = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Channel config which affects behavior during channel lifetime.
+	///
+	/// The returned value is a copy: changing it does not change this UserConfig. To change this
+	/// UserConfig, pass the changed value to `set_channel_config`.
 	pub fn get_channel_config(&self) -> std::sync::Arc<crate::lightning::util::config::ChannelConfig> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_config;
 		std::sync::Arc::new(crate::lightning::util::config::ChannelConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Channel config which affects behavior during channel lifetime.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this UserConfig.
 	pub fn set_channel_config(&self, val: std::sync::Arc<crate::lightning::util::config::ChannelConfig>) {
 		self.inner.write().unwrap().channel_config = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1736,6 +1775,12 @@ impl UserConfig {
 	pub fn set_reject_inbound_splices(&self, val: bool) {
 		self.inner.write().unwrap().reject_inbound_splices = val;
 	}
+	/// Creates a copy of this UserConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Applies given channel config overrides to the user config.
 	pub fn apply(&self, config: std::sync::Arc<crate::lightning::util::config::ChannelConfigOverrides>) {
 		let mut this_lock = self.inner.write().unwrap();
@@ -1766,24 +1811,40 @@ impl ChannelConfigOverrides {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// Overrides for channel handshake parameters.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelConfigOverrides. To change this
+	/// ChannelConfigOverrides, pass the changed value to `set_handshake_overrides`.
 	pub fn get_handshake_overrides(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfigUpdate>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).handshake_overrides;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::ChannelHandshakeConfigUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Overrides for channel handshake parameters.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelConfigOverrides.
 	pub fn set_handshake_overrides(&self, val: Option<std::sync::Arc<crate::lightning::util::config::ChannelHandshakeConfigUpdate>>) {
 		self.inner.write().unwrap().handshake_overrides = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Overrides for channel update parameters.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelConfigOverrides. To change this
+	/// ChannelConfigOverrides, pass the changed value to `set_update_overrides`.
 	pub fn get_update_overrides(&self) -> Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).update_overrides;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::util::config::ChannelConfigUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Overrides for channel update parameters.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelConfigOverrides.
 	pub fn set_update_overrides(&self, val: Option<std::sync::Arc<crate::lightning::util::config::ChannelConfigUpdate>>) {
 		self.inner.write().unwrap().update_overrides = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this ChannelConfigOverrides: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1903,5 +1964,11 @@ impl ChannelHandshakeConfigUpdate {
 	/// [`ChannelHandshakeConfig::their_channel_reserve_proportional_millionths`].
 	pub fn set_channel_reserve_proportional_millionths(&self, val: Option<u32>) {
 		self.inner.write().unwrap().channel_reserve_proportional_millionths = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this ChannelHandshakeConfigUpdate: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

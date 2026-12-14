@@ -33,6 +33,12 @@ impl LSPS5ClientConfig {
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
+	/// Creates a copy of this LSPS5ClientConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Client-side handler for the LSPS5 (bLIP-55) webhook registration protocol.

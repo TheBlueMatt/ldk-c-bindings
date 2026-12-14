@@ -303,6 +303,12 @@ impl Responder {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this Responder: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Creates a [`ResponseInstruction`] for responding without including a reply path.
 	///
 	/// Use when the recipient doesn't need to send back a reply to us.
@@ -329,6 +335,12 @@ pub struct ResponseInstruction {
 }
 #[uniffi::export]
 impl ResponseInstruction {
+	/// Creates a copy of this ResponseInstruction: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Converts this [`ResponseInstruction`] into a [`MessageSendInstructions`] so that it can be
 	/// used to send the response via a normal message sending method.
 	pub fn into_instructions(&self) -> crate::lightning::onion_message::messenger::MessageSendInstructions {
@@ -706,12 +718,17 @@ impl OnionMessagePath {
 		self.inner.write().unwrap().intermediate_nodes = val.into_iter().map(|inner_arg| inner_arg).collect();
 	}
 	/// The recipient of the message.
+	///
+	/// The returned value is a copy: changing it does not change this OnionMessagePath. To change this
+	/// OnionMessagePath, pass the changed value to `set_destination`.
 	pub fn get_destination(&self) -> crate::lightning::onion_message::messenger::Destination {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).destination;
 		crate::lightning::onion_message::messenger::Destination::from_native(inner_val)
 	}
 	/// The recipient of the message.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OnionMessagePath.
 	pub fn set_destination(&self, val: crate::lightning::onion_message::messenger::Destination) {
 		self.inner.write().unwrap().destination = val.into_native();
 	}
@@ -719,6 +736,9 @@ impl OnionMessagePath {
 	///
 	/// Only needs to be filled in if a connection to the node is required and it is not a known peer.
 	/// [`OnionMessenger`] may use this to initiate such a connection.
+	///
+	/// The returned value is a copy: changing it does not change this OnionMessagePath. To change this
+	/// OnionMessagePath, pass the changed value to `set_first_node_addresses`.
 	pub fn get_first_node_addresses(&self) -> Vec<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).first_node_addresses;
@@ -728,8 +748,16 @@ impl OnionMessagePath {
 	///
 	/// Only needs to be filled in if a connection to the node is required and it is not a known peer.
 	/// [`OnionMessenger`] may use this to initiate such a connection.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OnionMessagePath.
 	pub fn set_first_node_addresses(&self, val: Vec<crate::lightning::ln::msgs::SocketAddress>) {
 		self.inner.write().unwrap().first_node_addresses = val.into_iter().map(|inner_arg| inner_arg.into_native()).collect();
+	}
+	/// Creates a copy of this OnionMessagePath: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns the first node in the path.
 	pub fn first_node(&self) -> Option<bitcoin::secp256k1::PublicKey> {

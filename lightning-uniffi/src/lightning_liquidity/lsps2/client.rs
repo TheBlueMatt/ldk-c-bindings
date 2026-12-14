@@ -33,6 +33,12 @@ impl LSPS2ClientConfig {
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
+	/// Creates a copy of this LSPS2ClientConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// The main object allowing to send and receive bLIP-52 / LSPS2 messages.
@@ -62,6 +68,8 @@ impl crate::GuardLifetime for LSPS2ClientHandlerLifetime {
 #[uniffi::export]
 impl LSPS2ClientHandler {
 	/// Returns a reference to the used config.
+	///
+	/// The returned value is a copy: changing it does not change this LSPS2ClientHandler.
 	pub fn config(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps2::client::LSPS2ClientConfig> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("LSPS2ClientHandler was freed and can no longer be used").get();

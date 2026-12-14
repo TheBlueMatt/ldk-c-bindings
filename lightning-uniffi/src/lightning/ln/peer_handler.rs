@@ -997,6 +997,9 @@ impl PeerDetails {
 	///
 	/// Will only be `Some` if an address had been previously provided to
 	/// [`PeerManager::new_outbound_connection`] or [`PeerManager::new_inbound_connection`].
+	///
+	/// The returned value is a copy: changing it does not change this PeerDetails. To change this
+	/// PeerDetails, pass the changed value to `set_socket_address`.
 	pub fn get_socket_address(&self) -> Option<crate::lightning::ln::msgs::SocketAddress> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).socket_address;
@@ -1006,16 +1009,23 @@ impl PeerDetails {
 	///
 	/// Will only be `Some` if an address had been previously provided to
 	/// [`PeerManager::new_outbound_connection`] or [`PeerManager::new_inbound_connection`].
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this PeerDetails.
 	pub fn set_socket_address(&self, val: Option<crate::lightning::ln::msgs::SocketAddress>) {
 		self.inner.write().unwrap().socket_address = val.map(|inner_arg| inner_arg.into_native());
 	}
 	/// The features the peer provided in the initial handshake.
+	///
+	/// The returned value is a copy: changing it does not change this PeerDetails. To change this
+	/// PeerDetails, pass the changed value to `set_init_features`.
 	pub fn get_init_features(&self) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).init_features;
 		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The features the peer provided in the initial handshake.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this PeerDetails.
 	pub fn set_init_features(&self, val: std::sync::Arc<crate::lightning_types::features::InitFeatures>) {
 		self.inner.write().unwrap().init_features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1061,6 +1071,12 @@ impl PeerHandleError {
 	pub fn new() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::ln::peer_handler::PeerHandleError {
 		}) }
+	}
+	/// Creates a copy of this PeerHandleError: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

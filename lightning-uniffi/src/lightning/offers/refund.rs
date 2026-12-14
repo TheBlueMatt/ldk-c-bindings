@@ -138,6 +138,12 @@ impl Refund {
 			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
 		}
 	}
+	/// Creates a copy of this Refund: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// A complete description of the purpose of the refund. Intended to be displayed to the user
 	/// but with the caveat that it has not been verified in any way.
 	pub fn description(&self) -> String {
@@ -174,6 +180,8 @@ impl Refund {
 	}
 	/// Paths to the sender originating from publicly reachable nodes. Blinded paths provide sender
 	/// privacy by obfuscating its node id.
+	///
+	/// The returned value is a copy: changing it does not change this Refund.
 	pub fn paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.paths();
@@ -203,6 +211,8 @@ impl Refund {
 		ret
 	}
 	/// Features pertaining to requesting an invoice.
+	///
+	/// The returned value is a copy: changing it does not change this Refund.
 	pub fn features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.features();
@@ -238,7 +248,7 @@ impl Refund {
 		}
 	}
 	/// The `[u8]` which this Refund can be borrowed as (the native type's
-	/// `AsRef<[u8]>` implementation), returned as a copy.
+	/// `AsRef<[u8]>` implementation).
 	pub fn as_bytes(&self) -> Vec<u8> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::offers::refund::Refund as core::convert::AsRef<[u8]>>::as_ref(&*this_guard);

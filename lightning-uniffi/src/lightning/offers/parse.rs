@@ -118,6 +118,12 @@ impl Bolt12ParseError {
 			<bitcoin::secp256k1::Error>::from(a_arg.into_native()),
 		)) }
 	}
+	/// Creates a copy of this Bolt12ParseError: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Error when interpreting a TLV stream as a specific type.

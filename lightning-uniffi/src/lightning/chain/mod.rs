@@ -80,6 +80,12 @@ impl BlockLocator {
 		let inner_val = &(&*inner_lock).previous_blocks;
 		inner_val.iter().map(|inner_val| inner_val.as_ref().map(|inner_val| Clone::clone(inner_val))).collect()
 	}
+	/// Creates a copy of this BlockLocator: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Constructs a `BlockLocator` that represents the genesis block at height 0 of the given
 	/// network.
 	#[uniffi::constructor]
@@ -690,12 +696,17 @@ impl WatchedOutput {
 		self.inner.write().unwrap().block_hash = val.map(|inner_arg| inner_arg);
 	}
 	/// Outpoint identifying the transaction output.
+	///
+	/// The returned value is a copy: changing it does not change this WatchedOutput. To change this
+	/// WatchedOutput, pass the changed value to `set_outpoint`.
 	pub fn get_outpoint(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).outpoint;
 		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Outpoint identifying the transaction output.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this WatchedOutput.
 	pub fn set_outpoint(&self, val: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>) {
 		self.inner.write().unwrap().outpoint = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -708,5 +719,11 @@ impl WatchedOutput {
 	/// Spending condition of the transaction output.
 	pub fn set_script_pubkey(&self, val: bitcoin::script::ScriptBuf) {
 		self.inner.write().unwrap().script_pubkey = val;
+	}
+	/// Creates a copy of this WatchedOutput: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }

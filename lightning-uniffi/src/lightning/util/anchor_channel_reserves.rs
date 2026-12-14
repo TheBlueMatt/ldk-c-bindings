@@ -116,6 +116,12 @@ impl AnchorChannelReserveContext {
 	pub fn set_taproot_wallet(&self, val: bool) {
 		self.inner.write().unwrap().taproot_wallet = val;
 	}
+	/// Creates a copy of this AnchorChannelReserveContext: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Returns the amount that needs to be maintained as a reserve per anchor channel.

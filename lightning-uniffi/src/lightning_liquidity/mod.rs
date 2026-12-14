@@ -72,17 +72,25 @@ impl LiquidityServiceConfig {
 		}) }
 	}
 	/// Optional server-side configuration for LSPS1 channel requests.
+	///
+	/// The returned value is a copy: changing it does not change this LiquidityServiceConfig. To change this
+	/// LiquidityServiceConfig, pass the changed value to `set_lsps1_service_config`.
 	pub fn get_lsps1_service_config(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::service::LSPS1ServiceConfig>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).lsps1_service_config;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps1::service::LSPS1ServiceConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Optional server-side configuration for LSPS1 channel requests.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LiquidityServiceConfig.
 	pub fn set_lsps1_service_config(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps1::service::LSPS1ServiceConfig>>) {
 		self.inner.write().unwrap().lsps1_service_config = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Optional server-side configuration for JIT channels
 	/// should you want to support them.
+	///
+	/// The returned value is a copy: changing it does not change this LiquidityServiceConfig. To change this
+	/// LiquidityServiceConfig, pass the changed value to `set_lsps2_service_config`.
 	pub fn get_lsps2_service_config(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps2::service::LSPS2ServiceConfig>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).lsps2_service_config;
@@ -90,16 +98,23 @@ impl LiquidityServiceConfig {
 	}
 	/// Optional server-side configuration for JIT channels
 	/// should you want to support them.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LiquidityServiceConfig.
 	pub fn set_lsps2_service_config(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps2::service::LSPS2ServiceConfig>>) {
 		self.inner.write().unwrap().lsps2_service_config = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Optional server-side configuration for LSPS5 webhook service.
+	///
+	/// The returned value is a copy: changing it does not change this LiquidityServiceConfig. To change this
+	/// LiquidityServiceConfig, pass the changed value to `set_lsps5_service_config`.
 	pub fn get_lsps5_service_config(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps5::service::LSPS5ServiceConfig>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).lsps5_service_config;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps5::service::LSPS5ServiceConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Optional server-side configuration for LSPS5 webhook service.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LiquidityServiceConfig.
 	pub fn set_lsps5_service_config(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps5::service::LSPS5ServiceConfig>>) {
 		self.inner.write().unwrap().lsps5_service_config = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -114,6 +129,12 @@ impl LiquidityServiceConfig {
 	/// node announcment and the init message.
 	pub fn set_advertise_service(&self, val: bool) {
 		self.inner.write().unwrap().advertise_service = val;
+	}
+	/// Creates a copy of this LiquidityServiceConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -138,34 +159,55 @@ impl LiquidityClientConfig {
 		}) }
 	}
 	/// Optional client-side configuration for LSPS1 channel requests.
+	///
+	/// The returned value is a copy: changing it does not change this LiquidityClientConfig. To change this
+	/// LiquidityClientConfig, pass the changed value to `set_lsps1_client_config`.
 	pub fn get_lsps1_client_config(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::client::LSPS1ClientConfig>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).lsps1_client_config;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps1::client::LSPS1ClientConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Optional client-side configuration for LSPS1 channel requests.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LiquidityClientConfig.
 	pub fn set_lsps1_client_config(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps1::client::LSPS1ClientConfig>>) {
 		self.inner.write().unwrap().lsps1_client_config = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Optional client-side configuration for JIT channels.
+	///
+	/// The returned value is a copy: changing it does not change this LiquidityClientConfig. To change this
+	/// LiquidityClientConfig, pass the changed value to `set_lsps2_client_config`.
 	pub fn get_lsps2_client_config(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps2::client::LSPS2ClientConfig>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).lsps2_client_config;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps2::client::LSPS2ClientConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Optional client-side configuration for JIT channels.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LiquidityClientConfig.
 	pub fn set_lsps2_client_config(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps2::client::LSPS2ClientConfig>>) {
 		self.inner.write().unwrap().lsps2_client_config = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// Optional client-side configuration for LSPS5 webhook service.
+	///
+	/// The returned value is a copy: changing it does not change this LiquidityClientConfig. To change this
+	/// LiquidityClientConfig, pass the changed value to `set_lsps5_client_config`.
 	pub fn get_lsps5_client_config(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps5::client::LSPS5ClientConfig>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).lsps5_client_config;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps5::client::LSPS5ClientConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// Optional client-side configuration for LSPS5 webhook service.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this LiquidityClientConfig.
 	pub fn set_lsps5_client_config(&self, val: Option<std::sync::Arc<crate::lightning_liquidity::lsps5::client::LSPS5ClientConfig>>) {
 		self.inner.write().unwrap().lsps5_client_config = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+	}
+	/// Creates a copy of this LiquidityClientConfig: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

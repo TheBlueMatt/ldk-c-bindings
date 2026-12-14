@@ -53,18 +53,26 @@ impl TrackedSpendableOutput {
 		}
 	}
 	/// The tracked output descriptor.
+	///
+	/// The returned value is a copy: changing it does not change this TrackedSpendableOutput. To change this
+	/// TrackedSpendableOutput, pass the changed value to `set_descriptor`.
 	pub fn get_descriptor(&self) -> crate::lightning::sign::SpendableOutputDescriptor {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).descriptor;
 		crate::lightning::sign::SpendableOutputDescriptor::from_native(inner_val)
 	}
 	/// The tracked output descriptor.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TrackedSpendableOutput.
 	pub fn set_descriptor(&self, val: crate::lightning::sign::SpendableOutputDescriptor) {
 		self.inner.write().unwrap().descriptor = val.into_native();
 	}
 	/// The channel this output belongs to.
 	///
 	/// Will be `None` if no `channel_id` was given to [`OutputSweeper::track_spendable_outputs`]
+	///
+	/// The returned value is a copy: changing it does not change this TrackedSpendableOutput. To change this
+	/// TrackedSpendableOutput, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
@@ -73,6 +81,8 @@ impl TrackedSpendableOutput {
 	/// The channel this output belongs to.
 	///
 	/// Will be `None` if no `channel_id` was given to [`OutputSweeper::track_spendable_outputs`]
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TrackedSpendableOutput.
 	pub fn set_channel_id(&self, val: Option<std::sync::Arc<crate::lightning::ln::types::ChannelId>>) {
 		self.inner.write().unwrap().channel_id = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -105,6 +115,12 @@ impl TrackedSpendableOutput {
 	/// The current status of the output spend.
 	pub fn set_status(&self, val: crate::lightning::util::sweep::OutputSpendStatus) {
 		self.inner.write().unwrap().status = val.into_native();
+	}
+	/// Creates a copy of this TrackedSpendableOutput: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns whether the output is spent in the given transaction.
 	pub fn is_spent_in(&self, tx: bitcoin::transaction::Transaction) -> bool {

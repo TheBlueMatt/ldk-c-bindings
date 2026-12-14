@@ -302,6 +302,12 @@ impl LSPS5AppName {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this LSPS5AppName: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a new LSPS5 app name.
 	#[uniffi::constructor]
 	pub fn new(app_name: String) -> Result<Self, crate::lightning_liquidity::lsps5::msgs::LSPS5Error> {
@@ -327,7 +333,7 @@ impl LSPS5AppName {
 		ret.to_owned()
 	}
 	/// The `str` which this LSPS5AppName can be borrowed as (the native type's
-	/// `AsRef<str>` implementation), returned as a copy.
+	/// `AsRef<str>` implementation).
 	pub fn as_string(&self) -> String {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning_liquidity::lsps5::msgs::LSPS5AppName as core::convert::AsRef<str>>::as_ref(&*this_guard);
@@ -377,6 +383,12 @@ impl LSPS5WebhookUrl {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this LSPS5WebhookUrl: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a new LSPS5 webhook URL.
 	#[uniffi::constructor]
 	pub fn new(url: String) -> Result<Self, crate::lightning_liquidity::lsps5::msgs::LSPS5Error> {
@@ -402,7 +414,7 @@ impl LSPS5WebhookUrl {
 		ret.to_owned()
 	}
 	/// The `str` which this LSPS5WebhookUrl can be borrowed as (the native type's
-	/// `AsRef<str>` implementation), returned as a copy.
+	/// `AsRef<str>` implementation).
 	pub fn as_string(&self) -> String {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning_liquidity::lsps5::msgs::LSPS5WebhookUrl as core::convert::AsRef<str>>::as_ref(&*this_guard);
@@ -439,24 +451,40 @@ impl SetWebhookRequest {
 		}) }
 	}
 	/// Human-readable name for the webhook.
+	///
+	/// The returned value is a copy: changing it does not change this SetWebhookRequest. To change this
+	/// SetWebhookRequest, pass the changed value to `set_app_name`.
 	pub fn get_app_name(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5AppName> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).app_name;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps5::msgs::LSPS5AppName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Human-readable name for the webhook.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this SetWebhookRequest.
 	pub fn set_app_name(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5AppName>) {
 		self.inner.write().unwrap().app_name = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// URL of the webhook.
+	///
+	/// The returned value is a copy: changing it does not change this SetWebhookRequest. To change this
+	/// SetWebhookRequest, pass the changed value to `set_webhook`.
 	pub fn get_webhook(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5WebhookUrl> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).webhook;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps5::msgs::LSPS5WebhookUrl { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// URL of the webhook.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this SetWebhookRequest.
 	pub fn set_webhook(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5WebhookUrl>) {
 		self.inner.write().unwrap().webhook = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this SetWebhookRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -519,6 +547,12 @@ impl SetWebhookResponse {
 	pub fn set_no_change(&self, val: bool) {
 		self.inner.write().unwrap().no_change = val;
 	}
+	/// Creates a copy of this SetWebhookResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Parameters for `lsps5.list_webhooks` request.
@@ -552,6 +586,12 @@ impl ListWebhooksRequest {
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
+	/// Creates a copy of this ListWebhooksRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Response for `lsps5.list_webhooks`.
@@ -583,12 +623,17 @@ impl ListWebhooksResponse {
 		}) }
 	}
 	/// List of app_names with registered webhooks.
+	///
+	/// The returned value is a copy: changing it does not change this ListWebhooksResponse. To change this
+	/// ListWebhooksResponse, pass the changed value to `set_app_names`.
 	pub fn get_app_names(&self) -> Vec<std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5AppName>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).app_names;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_liquidity::lsps5::msgs::LSPS5AppName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// List of app_names with registered webhooks.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ListWebhooksResponse.
 	pub fn set_app_names(&self, val: Vec<std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5AppName>>) {
 		self.inner.write().unwrap().app_names = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
@@ -601,6 +646,12 @@ impl ListWebhooksResponse {
 	/// Maximum number of webhooks allowed by LSP.
 	pub fn set_max_webhooks(&self, val: u32) {
 		self.inner.write().unwrap().max_webhooks = val;
+	}
+	/// Creates a copy of this ListWebhooksResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -632,14 +683,25 @@ impl RemoveWebhookRequest {
 		}) }
 	}
 	/// App name identifying the webhook to remove.
+	///
+	/// The returned value is a copy: changing it does not change this RemoveWebhookRequest. To change this
+	/// RemoveWebhookRequest, pass the changed value to `set_app_name`.
 	pub fn get_app_name(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5AppName> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).app_name;
 		std::sync::Arc::new(crate::lightning_liquidity::lsps5::msgs::LSPS5AppName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// App name identifying the webhook to remove.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this RemoveWebhookRequest.
 	pub fn set_app_name(&self, val: std::sync::Arc<crate::lightning_liquidity::lsps5::msgs::LSPS5AppName>) {
 		self.inner.write().unwrap().app_name = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this RemoveWebhookRequest: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -673,6 +735,12 @@ impl RemoveWebhookResponse {
 	#[uniffi::constructor]
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
+	}
+	/// Creates a copy of this RemoveWebhookResponse: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -785,6 +853,12 @@ impl WebhookNotification {
 	/// Notification method with parameters.
 	pub fn set_method(&self, val: crate::lightning_liquidity::lsps5::msgs::WebhookNotificationMethod) {
 		self.inner.write().unwrap().method = val.into_native();
+	}
+	/// Creates a copy of this WebhookNotification: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Create a webhook_registered notification.
 	#[uniffi::constructor]

@@ -228,4 +228,10 @@ impl BlindedHop {
 	pub fn set_encrypted_payload(&self, val: Vec<u8>) {
 		self.inner.write().unwrap().encrypted_payload = val;
 	}
+	/// Creates a copy of this BlindedHop: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }

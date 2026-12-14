@@ -113,6 +113,12 @@ impl core::cmp::PartialEq for FailedSpliceContribution {
 }
 #[uniffi::export]
 impl FailedSpliceContribution {
+	/// Creates a copy of this FailedSpliceContribution: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The funding contribution from the failed negotiation round. This can be fed back to
 	/// [`ChannelManager::funding_contributed`] to retry with the same parameters. Alternatively,
 	/// call [`ChannelManager::splice_channel`] to obtain a fresh [`FundingTemplate`] and build a
@@ -135,6 +141,8 @@ impl FailedSpliceContribution {
 	///
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
+	///
+	/// The returned value is a copy: changing it does not change this FailedSpliceContribution.
 	pub fn contribution(&self) -> std::sync::Arc<crate::lightning::ln::funding::FundingContribution> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.contribution();
@@ -490,12 +498,17 @@ impl ClaimedHTLC {
 		self.inner.write().unwrap().counterparty_node_id = val.map(|inner_arg| inner_arg);
 	}
 	/// The `channel_id` of the channel over which the HTLC was received.
+	///
+	/// The returned value is a copy: changing it does not change this ClaimedHTLC. To change this
+	/// ClaimedHTLC, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The `channel_id` of the channel over which the HTLC was received.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ClaimedHTLC.
 	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
 		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -562,6 +575,12 @@ impl ClaimedHTLC {
 	/// 0.0.119.
 	pub fn set_counterparty_skimmed_fee_msat(&self, val: u64) {
 		self.inner.write().unwrap().counterparty_skimmed_fee_msat = val;
+	}
+	/// Creates a copy of this ClaimedHTLC: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1199,12 +1218,17 @@ impl InboundHTLCLocator {
 		}
 	}
 	/// The channel that the HTLC was received on.
+	///
+	/// The returned value is a copy: changing it does not change this InboundHTLCLocator. To change this
+	/// InboundHTLCLocator, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The channel that the HTLC was received on.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this InboundHTLCLocator.
 	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
 		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1264,6 +1288,12 @@ impl InboundHTLCLocator {
 	pub fn set_node_id(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
 		self.inner.write().unwrap().node_id = val.map(|inner_arg| inner_arg);
 	}
+	/// Creates a copy of this InboundHTLCLocator: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Identifies the channel and HTLC for the outbound edge of a forwarded payment.
@@ -1309,12 +1339,17 @@ impl OutboundHTLCLocator {
 		}
 	}
 	/// The channel that the HTLC was sent on.
+	///
+	/// The returned value is a copy: changing it does not change this OutboundHTLCLocator. To change this
+	/// OutboundHTLCLocator, pass the changed value to `set_channel_id`.
 	pub fn get_channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_id;
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The channel that the HTLC was sent on.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OutboundHTLCLocator.
 	pub fn set_channel_id(&self, val: std::sync::Arc<crate::lightning::ln::types::ChannelId>) {
 		self.inner.write().unwrap().channel_id = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -1357,6 +1392,12 @@ impl OutboundHTLCLocator {
 	/// This is only `None` for events serialized by versions prior to 0.1.
 	pub fn set_node_id(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
 		self.inner.write().unwrap().node_id = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this OutboundHTLCLocator: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 

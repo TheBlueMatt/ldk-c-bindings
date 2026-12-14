@@ -173,6 +173,12 @@ impl Bolt11ParseError {
 	pub fn skip() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::Skip) }
 	}
+	/// Creates a copy of this Bolt11ParseError: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Indicates that something went wrong while parsing or validating the invoice. Parsing errors
@@ -290,6 +296,12 @@ impl Bolt11Invoice {
 			Err(e) => Err(crate::lightning_invoice::ParseOrSemanticError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this Bolt11Invoice: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The hash of the [`RawBolt11Invoice`] that was signed.
 	pub fn signable_hash(&self) -> crate::custom_types::Bytes32 {
 		let mut this_lock = self.inner.read().unwrap();
@@ -376,6 +388,8 @@ impl Bolt11Invoice {
 		ret.map(|inner_val| inner_val.clone())
 	}
 	/// Get the invoice features if they were included in the invoice
+	///
+	/// The returned value is a copy: changing it does not change this Bolt11Invoice.
 	pub fn features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.features();
@@ -450,6 +464,8 @@ impl Bolt11Invoice {
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// Returns a list of all routes included in the invoice
+	///
+	/// The returned value is a copy: changing it does not change this Bolt11Invoice.
 	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.private_routes();
@@ -560,6 +576,12 @@ impl SignedRawBolt11Invoice {
 			Err(e) => Err(std::sync::Arc::new(crate::lightning_invoice::Bolt11ParseError { inner: std::sync::RwLock::new(e) })),
 		}
 	}
+	/// Creates a copy of this SignedRawBolt11Invoice: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Disassembles the `SignedRawBolt11Invoice` into its three parts:
 	///  1. raw invoice
 	///  2. hash of the raw invoice
@@ -570,6 +592,8 @@ impl SignedRawBolt11Invoice {
 		{ let (orig_a, orig_b, orig_c) = ret; crate::tuples::TupleRawBolt11InvoiceBytesBolt11InvoiceSignature { a: std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(orig_a) }), b: crate::custom_types::Bytes32(orig_b), c: std::sync::Arc::new(crate::lightning_invoice::Bolt11InvoiceSignature { inner: std::sync::RwLock::new(orig_c) }), } }
 	}
 	/// The [`RawBolt11Invoice`] which was signed.
+	///
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
 	pub fn raw_invoice(&self) -> std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.raw_invoice();
@@ -582,6 +606,8 @@ impl SignedRawBolt11Invoice {
 		crate::custom_types::Bytes32(*ret)
 	}
 	/// Signature for the invoice.
+	///
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
 	pub fn signature(&self) -> std::sync::Arc<crate::lightning_invoice::Bolt11InvoiceSignature> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.signature();
@@ -604,7 +630,9 @@ impl SignedRawBolt11Invoice {
 		ret
 	}
 	/// The `RawBolt11Invoice` which this SignedRawBolt11Invoice dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
+	///
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
 	pub fn as_raw_bolt11_invoice(&self) -> std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning_invoice::SignedRawBolt11Invoice as core::ops::Deref>::deref(&*this_guard);
@@ -616,30 +644,40 @@ impl SignedRawBolt11Invoice {
 		let mut ret = this_lock.payment_hash();
 		ret.map(|inner_val| Clone::clone(inner_val))
 	}
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
+	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
 	pub fn description(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Description>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.description();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Description { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
+	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
 	pub fn payee_pub_key(&self) -> Option<std::sync::Arc<crate::lightning_invoice::PayeePubKey>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payee_pub_key();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
+	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
 	pub fn description_hash(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Sha256>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.description_hash();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
+	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
 	pub fn expiry_time(&self) -> Option<std::sync::Arc<crate::lightning_invoice::ExpiryTime>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.expiry_time();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::ExpiryTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
+	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
 	pub fn min_final_cltv_expiry_delta(&self) -> Option<std::sync::Arc<crate::lightning_invoice::MinFinalCltvExpiryDelta>> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -658,12 +696,16 @@ impl SignedRawBolt11Invoice {
 		let mut ret = this_lock.payment_metadata();
 		ret.map(|inner_val| inner_val.clone())
 	}
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
+	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
 	pub fn features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.features();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
+	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
 	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -716,14 +758,25 @@ impl core::hash::Hash for RawBolt11Invoice {
 #[uniffi::export]
 impl RawBolt11Invoice {
 	/// data part
+	///
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice. To change this
+	/// RawBolt11Invoice, pass the changed value to `set_data`.
 	pub fn get_data(&self) -> std::sync::Arc<crate::lightning_invoice::RawDataPart> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).data;
 		std::sync::Arc::new(crate::lightning_invoice::RawDataPart { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// data part
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this RawBolt11Invoice.
 	pub fn set_data(&self, val: std::sync::Arc<crate::lightning_invoice::RawDataPart>) {
 		self.inner.write().unwrap().data = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this RawBolt11Invoice: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Calculate the hash of the encoded `RawBolt11Invoice` which should be signed.
 	pub fn signable_hash(&self) -> crate::custom_types::Bytes32 {
@@ -736,26 +789,31 @@ impl RawBolt11Invoice {
 		let mut ret = this_lock.payment_hash();
 		ret.map(|inner_val| Clone::clone(inner_val))
 	}
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn description(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Description>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.description();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Description { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn payee_pub_key(&self) -> Option<std::sync::Arc<crate::lightning_invoice::PayeePubKey>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payee_pub_key();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn description_hash(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Sha256>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.description_hash();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn expiry_time(&self) -> Option<std::sync::Arc<crate::lightning_invoice::ExpiryTime>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.expiry_time();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::ExpiryTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn min_final_cltv_expiry_delta(&self) -> Option<std::sync::Arc<crate::lightning_invoice::MinFinalCltvExpiryDelta>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.min_final_cltv_expiry_delta();
@@ -771,11 +829,13 @@ impl RawBolt11Invoice {
 		let mut ret = this_lock.payment_metadata();
 		ret.map(|inner_val| inner_val.clone())
 	}
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.features();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.private_routes();
@@ -820,14 +880,25 @@ impl core::hash::Hash for RawDataPart {
 #[uniffi::export]
 impl RawDataPart {
 	/// generation time of the invoice
+	///
+	/// The returned value is a copy: changing it does not change this RawDataPart. To change this
+	/// RawDataPart, pass the changed value to `set_timestamp`.
 	pub fn get_timestamp(&self) -> std::sync::Arc<crate::lightning_invoice::PositiveTimestamp> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).timestamp;
 		std::sync::Arc::new(crate::lightning_invoice::PositiveTimestamp { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// generation time of the invoice
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this RawDataPart.
 	pub fn set_timestamp(&self, val: std::sync::Arc<crate::lightning_invoice::PositiveTimestamp>) {
 		self.inner.write().unwrap().timestamp = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this RawDataPart: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -861,6 +932,12 @@ impl core::hash::Hash for PositiveTimestamp {
 }
 #[uniffi::export]
 impl PositiveTimestamp {
+	/// Creates a copy of this PositiveTimestamp: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Creates a `PositiveTimestamp` from a Unix timestamp in the range `0..=MAX_TIMESTAMP`.
 	///
 	/// Otherwise, returns a [`CreationError::TimestampOutOfBounds`].
@@ -1057,6 +1134,12 @@ impl core::hash::Hash for Sha256 {
 }
 #[uniffi::export]
 impl Sha256 {
+	/// Creates a copy of this Sha256: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Constructs a new [`Sha256`] from the given bytes, which are assumed to be the output of a
 	/// single sha256 hash.
 	#[uniffi::constructor]
@@ -1104,6 +1187,12 @@ impl Description {
 	pub fn default() -> Self {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
+	/// Creates a copy of this Description: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Creates a new `Description` if `description` is at most 1023 * 5 bits (i.e., 639 bytes)
 	/// long, and returns [`CreationError::DescriptionTooLong`] otherwise.
 	///
@@ -1129,6 +1218,8 @@ impl Description {
 		std::sync::Arc::new(crate::lightning_types::string::UntrustedString { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Get a reference to the underlying description [`UntrustedString`]
+	///
+	/// The returned value is a copy: changing it does not change this Description.
 	pub fn as_inner(&self) -> std::sync::Arc<crate::lightning_types::string::UntrustedString> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.as_inner();
@@ -1181,8 +1272,14 @@ impl PayeePubKey {
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this PayeePubKey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The `PublicKey` which this PayeePubKey dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
 	pub fn as_public_key(&self) -> bitcoin::secp256k1::PublicKey {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning_invoice::PayeePubKey as core::ops::Deref>::deref(&*this_guard);
@@ -1216,6 +1313,12 @@ impl core::hash::Hash for ExpiryTime {
 }
 #[uniffi::export]
 impl ExpiryTime {
+	/// Creates a copy of this ExpiryTime: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Construct an `ExpiryTime` from seconds.
 	#[uniffi::constructor]
 	pub fn from_seconds(seconds: u64) -> Self {
@@ -1281,6 +1384,12 @@ impl MinFinalCltvExpiryDelta {
 	}
 	pub fn set_a(&self, val: u64) {
 		self.inner.write().unwrap().0 = val;
+	}
+	/// Creates a copy of this MinFinalCltvExpiryDelta: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1361,8 +1470,14 @@ impl Bolt11InvoiceSignature {
 	pub fn set_a(&self, val: bitcoin::secp256k1::ecdsa::RecoverableSignature) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this Bolt11InvoiceSignature: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// The `RecoverableSignature` which this Bolt11InvoiceSignature dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
 	pub fn as_recoverable_signature(&self) -> bitcoin::secp256k1::ecdsa::RecoverableSignature {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning_invoice::Bolt11InvoiceSignature as core::ops::Deref>::deref(&*this_guard);
@@ -1399,6 +1514,12 @@ impl core::hash::Hash for PrivateRoute {
 }
 #[uniffi::export]
 impl PrivateRoute {
+	/// Creates a copy of this PrivateRoute: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Creates a new (partial) route from a list of hops
 	#[uniffi::constructor]
 	pub fn new(hops: std::sync::Arc<crate::lightning_types::routing::RouteHint>) -> Result<Self, crate::lightning_invoice::CreationError> {
@@ -1415,7 +1536,9 @@ impl PrivateRoute {
 		std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(ret) })
 	}
 	/// The `RouteHint` which this PrivateRoute dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
+	///
+	/// The returned value is a copy: changing it does not change this PrivateRoute.
 	pub fn as_route_hint(&self) -> std::sync::Arc<crate::lightning_types::routing::RouteHint> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning_invoice::PrivateRoute as core::ops::Deref>::deref(&*this_guard);

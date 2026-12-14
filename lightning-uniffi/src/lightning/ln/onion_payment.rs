@@ -81,6 +81,12 @@ impl InboundHTLCErr {
 	pub fn set_msg(&self, val: String) {
 		self.inner.write().unwrap().msg = crate::intern_static_str(val);
 	}
+	/// Creates a copy of this InboundHTLCErr: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Peel one layer off an incoming onion, returning a [`PendingHTLCInfo`] that contains information

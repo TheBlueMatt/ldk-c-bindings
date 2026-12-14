@@ -70,6 +70,12 @@ impl DelayedPaymentBasepoint {
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this DelayedPaymentBasepoint: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Get inner Public Key
 	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
 		let mut this_lock = self.inner.read().unwrap();
@@ -138,6 +144,12 @@ impl DelayedPaymentKey {
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
+	}
+	/// Creates a copy of this DelayedPaymentKey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	///Derive a public delayedpubkey using one node\'s `per_commitment_point` and its countersignatory\'s `basepoint`
 	#[uniffi::constructor]
@@ -220,6 +232,12 @@ impl HtlcBasepoint {
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this HtlcBasepoint: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Get inner Public Key
 	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
 		let mut this_lock = self.inner.read().unwrap();
@@ -288,6 +306,12 @@ impl HtlcKey {
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
+	}
+	/// Creates a copy of this HtlcKey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	///Derive a public htlcpubkey using one node\'s `per_commitment_point` and its countersignatory\'s `basepoint`
 	#[uniffi::constructor]
@@ -367,6 +391,12 @@ impl RevocationBasepoint {
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// Creates a copy of this RevocationBasepoint: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Get inner Public Key
 	pub fn to_public_key(&self) -> bitcoin::secp256k1::PublicKey {
 		let mut this_lock = self.inner.read().unwrap();
@@ -433,6 +463,12 @@ impl RevocationKey {
 	}
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
+	}
+	/// Creates a copy of this RevocationKey: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Derives a per-commitment-transaction revocation public key from one party's per-commitment
 	/// point and the other party's [`RevocationBasepoint`]. This is the public equivalent of

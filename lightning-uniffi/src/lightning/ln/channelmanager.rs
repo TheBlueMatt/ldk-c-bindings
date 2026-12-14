@@ -322,6 +322,12 @@ impl BlindedForward {
 	pub fn set_next_blinding_override(&self, val: Option<bitcoin::secp256k1::PublicKey>) {
 		self.inner.write().unwrap().next_blinding_override = val.map(|inner_arg| inner_arg);
 	}
+	/// Creates a copy of this BlindedForward: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Information about an incoming HTLC, including the [`PendingHTLCRouting`] describing where it
@@ -360,12 +366,17 @@ impl PendingHTLCInfo {
 		}
 	}
 	/// Further routing details based on whether the HTLC is being forwarded or received.
+	///
+	/// The returned value is a copy: changing it does not change this PendingHTLCInfo. To change this
+	/// PendingHTLCInfo, pass the changed value to `set_routing`.
 	pub fn get_routing(&self) -> crate::lightning::ln::channelmanager::PendingHTLCRouting {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).routing;
 		crate::lightning::ln::channelmanager::PendingHTLCRouting::from_native(inner_val)
 	}
 	/// Further routing details based on whether the HTLC is being forwarded or received.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this PendingHTLCInfo.
 	pub fn set_routing(&self, val: crate::lightning::ln::channelmanager::PendingHTLCRouting) {
 		self.inner.write().unwrap().routing = val.into_native();
 	}
@@ -489,6 +500,12 @@ impl PendingHTLCInfo {
 	pub fn set_incoming_accountable(&self, val: bool) {
 		self.inner.write().unwrap().incoming_accountable = val;
 	}
+	/// Creates a copy of this PendingHTLCInfo: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 }
 
 /// Whether this blinded HTLC is being failed backwards by the introduction node or a blinded node,
@@ -563,22 +580,32 @@ impl OptionalBolt11PaymentParams {
 		Self { inner: std::sync::RwLock::new(Default::default()) }
 	}
 	/// A set of custom tlvs, user can send along the payment.
+	///
+	/// The returned value is a copy: changing it does not change this OptionalBolt11PaymentParams. To change this
+	/// OptionalBolt11PaymentParams, pass the changed value to `set_custom_tlvs`.
 	pub fn get_custom_tlvs(&self) -> std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).custom_tlvs;
 		std::sync::Arc::new(crate::lightning::ln::outbound_payment::RecipientCustomTlvs { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// A set of custom tlvs, user can send along the payment.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OptionalBolt11PaymentParams.
 	pub fn set_custom_tlvs(&self, val: std::sync::Arc<crate::lightning::ln::outbound_payment::RecipientCustomTlvs>) {
 		self.inner.write().unwrap().custom_tlvs = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	///
+	/// The returned value is a copy: changing it does not change this OptionalBolt11PaymentParams. To change this
+	/// OptionalBolt11PaymentParams, pass the changed value to `set_route_params_config`.
 	pub fn get_route_params_config(&self) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).route_params_config;
 		std::sync::Arc::new(crate::lightning::routing::router::RouteParametersConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OptionalBolt11PaymentParams.
 	pub fn set_route_params_config(&self, val: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) {
 		self.inner.write().unwrap().route_params_config = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -699,12 +726,17 @@ impl OptionalBolt12PaymentParams {
 		self.inner.write().unwrap().amount_msats = val.map(|inner_arg| inner_arg);
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	///
+	/// The returned value is a copy: changing it does not change this OptionalBolt12PaymentParams. To change this
+	/// OptionalBolt12PaymentParams, pass the changed value to `set_route_params_config`.
 	pub fn get_route_params_config(&self) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).route_params_config;
 		std::sync::Arc::new(crate::lightning::routing::router::RouteParametersConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OptionalBolt12PaymentParams.
 	pub fn set_route_params_config(&self, val: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) {
 		self.inner.write().unwrap().route_params_config = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -767,12 +799,17 @@ impl OptionalOfferPaymentParams {
 		self.inner.write().unwrap().payer_note = val.map(|inner_arg| inner_arg);
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	///
+	/// The returned value is a copy: changing it does not change this OptionalOfferPaymentParams. To change this
+	/// OptionalOfferPaymentParams, pass the changed value to `set_route_params_config`.
 	pub fn get_route_params_config(&self) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).route_params_config;
 		std::sync::Arc::new(crate::lightning::routing::router::RouteParametersConfig { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Pathfinding options which tweak how the path is constructed to the recipient.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this OptionalOfferPaymentParams.
 	pub fn set_route_params_config(&self, val: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) {
 		self.inner.write().unwrap().route_params_config = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -2812,6 +2849,9 @@ impl ChainParameters {
 	/// The hash and height of the latest block successfully connected.
 	///
 	/// Used to track on-chain channel funding outputs and send payments with reliable timelocks.
+	///
+	/// The returned value is a copy: changing it does not change this ChainParameters. To change this
+	/// ChainParameters, pass the changed value to `set_best_block`.
 	pub fn get_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BlockLocator> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).best_block;
@@ -2820,8 +2860,16 @@ impl ChainParameters {
 	/// The hash and height of the latest block successfully connected.
 	///
 	/// Used to track on-chain channel funding outputs and send payments with reliable timelocks.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChainParameters.
 	pub fn set_best_block(&self, val: std::sync::Arc<crate::lightning::chain::BlockLocator>) {
 		self.inner.write().unwrap().best_block = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this ChainParameters: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -2980,12 +3028,17 @@ impl PhantomRouteHints {
 		}
 	}
 	/// The list of channels to be included in the invoice route hints.
+	///
+	/// The returned value is a copy: changing it does not change this PhantomRouteHints. To change this
+	/// PhantomRouteHints, pass the changed value to `set_channels`.
 	pub fn get_channels(&self) -> Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channels;
 		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::channel_state::ChannelDetails { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// The list of channels to be included in the invoice route hints.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this PhantomRouteHints.
 	pub fn set_channels(&self, val: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>) {
 		self.inner.write().unwrap().channels = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
@@ -3010,6 +3063,12 @@ impl PhantomRouteHints {
 	/// The pubkey of the real backing node that would ultimately receive the payment.
 	pub fn set_real_node_pubkey(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().real_node_pubkey = val;
+	}
+	/// Creates a copy of this PhantomRouteHints: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -3183,12 +3242,17 @@ impl Bolt11InvoiceParameters {
 		self.inner.write().unwrap().amount_msats = val.map(|inner_arg| inner_arg);
 	}
 	/// The description for what the invoice is for, or hash of such description.
+	///
+	/// The returned value is a copy: changing it does not change this Bolt11InvoiceParameters. To change this
+	/// Bolt11InvoiceParameters, pass the changed value to `set_description`.
 	pub fn get_description(&self) -> crate::lightning_invoice::Bolt11InvoiceDescription {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).description;
 		crate::lightning_invoice::Bolt11InvoiceDescription::from_native(inner_val)
 	}
 	/// The description for what the invoice is for, or hash of such description.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this Bolt11InvoiceParameters.
 	pub fn set_description(&self, val: crate::lightning_invoice::Bolt11InvoiceDescription) {
 		self.inner.write().unwrap().description = val.into_native();
 	}

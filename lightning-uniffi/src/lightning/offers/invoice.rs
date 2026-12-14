@@ -112,7 +112,15 @@ impl UnsignedBolt12Invoice {
 	pub fn write(&self) -> Vec<u8> {
 		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
 	}
+	/// Creates a copy of this UnsignedBolt12Invoice: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Returns the [`TaggedHash`] of the invoice to sign.
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedBolt12Invoice.
 	pub fn tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.tagged_hash();
@@ -135,6 +143,8 @@ impl UnsignedBolt12Invoice {
 	/// Blinded paths provide recipient privacy by obfuscating its node id. Note, however, that this
 	/// privacy is lost if a public node id is used for
 	///[`UnsignedBolt12Invoice::signing_pubkey`].
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedBolt12Invoice.
 	pub fn payment_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payment_paths();
@@ -174,6 +184,8 @@ impl UnsignedBolt12Invoice {
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// Features pertaining to paying an invoice.
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedBolt12Invoice.
 	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_features();
@@ -265,6 +277,8 @@ impl UnsignedBolt12Invoice {
 	///
 	/// [`Offer`]: crate::offers::offer::Offer
 	/// [`Offer::offer_features`]: crate::offers::offer::Offer::offer_features
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedBolt12Invoice.
 	pub fn offer_features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::OfferFeatures>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_features();
@@ -305,6 +319,8 @@ impl UnsignedBolt12Invoice {
 	/// From [`Offer::paths`] or [`Refund::paths`].
 	///
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedBolt12Invoice.
 	pub fn message_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.message_paths();
@@ -343,6 +359,8 @@ impl UnsignedBolt12Invoice {
 	/// Features pertaining to requesting an invoice.
 	///
 	/// From [`InvoiceRequest::invoice_request_features`] or [`Refund::features`].
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedBolt12Invoice.
 	pub fn invoice_request_features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_request_features();
@@ -394,7 +412,9 @@ impl UnsignedBolt12Invoice {
 		}
 	}
 	/// The `TaggedHash` which this UnsignedBolt12Invoice can be borrowed as (the native type's
-	/// `AsRef<TaggedHash>` implementation), returned as a copy.
+	/// `AsRef<TaggedHash>` implementation).
+	///
+	/// The returned value is a copy: changing it does not change this UnsignedBolt12Invoice.
 	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::offers::invoice::UnsignedBolt12Invoice as core::convert::AsRef<lightning::offers::merkle::TaggedHash>>::as_ref(&*this_guard);
@@ -493,12 +513,20 @@ impl Bolt12Invoice {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this Bolt12Invoice: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Paths to the recipient originating from publicly reachable nodes, including information
 	/// needed for routing payments across them.
 	///
 	/// Blinded paths provide recipient privacy by obfuscating its node id. Note, however, that this
 	/// privacy is lost if a public node id is used for
 	///[`Bolt12Invoice::signing_pubkey`].
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12Invoice.
 	pub fn payment_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.payment_paths();
@@ -538,6 +566,8 @@ impl Bolt12Invoice {
 		ret.into_iter().map(|inner_ret| inner_ret).collect()
 	}
 	/// Features pertaining to paying an invoice.
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12Invoice.
 	pub fn invoice_features(&self) -> std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_features();
@@ -629,6 +659,8 @@ impl Bolt12Invoice {
 	///
 	/// [`Offer`]: crate::offers::offer::Offer
 	/// [`Offer::offer_features`]: crate::offers::offer::Offer::offer_features
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12Invoice.
 	pub fn offer_features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::OfferFeatures>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.offer_features();
@@ -669,6 +701,8 @@ impl Bolt12Invoice {
 	/// From [`Offer::paths`] or [`Refund::paths`].
 	///
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12Invoice.
 	pub fn message_paths(&self) -> Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.message_paths();
@@ -707,6 +741,8 @@ impl Bolt12Invoice {
 	/// Features pertaining to requesting an invoice.
 	///
 	/// From [`InvoiceRequest::invoice_request_features`] or [`Refund::features`].
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12Invoice.
 	pub fn invoice_request_features(&self) -> std::sync::Arc<crate::lightning_types::features::InvoiceRequestFeatures> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.invoice_request_features();
@@ -817,6 +853,8 @@ impl Bolt12Invoice {
 		}
 	}
 	/// Returns the [`TaggedHash`] of the invoice that was signed.
+	///
+	/// The returned value is a copy: changing it does not change this Bolt12Invoice.
 	pub fn tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.tagged_hash();

@@ -139,6 +139,12 @@ impl CounterpartyCommitmentSecrets {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this CounterpartyCommitmentSecrets: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Creates a new empty `CounterpartyCommitmentSecrets` structure.
 	#[uniffi::constructor]
 	pub fn new() -> Self {
@@ -257,6 +263,9 @@ impl TxCreationKeys {
 	/// The revocation key which is used to allow the broadcaster of the commitment
 	/// transaction to provide their counterparty the ability to punish them if they broadcast
 	/// an old state.
+	///
+	/// The returned value is a copy: changing it does not change this TxCreationKeys. To change this
+	/// TxCreationKeys, pass the changed value to `set_revocation_key`.
 	pub fn get_revocation_key(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::RevocationKey> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).revocation_key;
@@ -265,38 +274,61 @@ impl TxCreationKeys {
 	/// The revocation key which is used to allow the broadcaster of the commitment
 	/// transaction to provide their counterparty the ability to punish them if they broadcast
 	/// an old state.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TxCreationKeys.
 	pub fn set_revocation_key(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationKey>) {
 		self.inner.write().unwrap().revocation_key = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Broadcaster's HTLC Key
+	///
+	/// The returned value is a copy: changing it does not change this TxCreationKeys. To change this
+	/// TxCreationKeys, pass the changed value to `set_broadcaster_htlc_key`.
 	pub fn get_broadcaster_htlc_key(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::HtlcKey> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).broadcaster_htlc_key;
 		std::sync::Arc::new(crate::lightning::ln::channel_keys::HtlcKey { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Broadcaster's HTLC Key
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TxCreationKeys.
 	pub fn set_broadcaster_htlc_key(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::HtlcKey>) {
 		self.inner.write().unwrap().broadcaster_htlc_key = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Countersignatory's HTLC Key
+	///
+	/// The returned value is a copy: changing it does not change this TxCreationKeys. To change this
+	/// TxCreationKeys, pass the changed value to `set_countersignatory_htlc_key`.
 	pub fn get_countersignatory_htlc_key(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::HtlcKey> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).countersignatory_htlc_key;
 		std::sync::Arc::new(crate::lightning::ln::channel_keys::HtlcKey { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Countersignatory's HTLC Key
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TxCreationKeys.
 	pub fn set_countersignatory_htlc_key(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::HtlcKey>) {
 		self.inner.write().unwrap().countersignatory_htlc_key = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// Broadcaster's Payment Key (which isn't allowed to be spent from for some delay)
+	///
+	/// The returned value is a copy: changing it does not change this TxCreationKeys. To change this
+	/// TxCreationKeys, pass the changed value to `set_broadcaster_delayed_payment_key`.
 	pub fn get_broadcaster_delayed_payment_key(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentKey> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).broadcaster_delayed_payment_key;
 		std::sync::Arc::new(crate::lightning::ln::channel_keys::DelayedPaymentKey { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Broadcaster's Payment Key (which isn't allowed to be spent from for some delay)
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this TxCreationKeys.
 	pub fn set_broadcaster_delayed_payment_key(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentKey>) {
 		self.inner.write().unwrap().broadcaster_delayed_payment_key = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this TxCreationKeys: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Create per-state keys from channel base points and the per-commitment point.
 	/// Key set is asymmetric and can't be used as part of counter-signatory set of transactions.
@@ -378,6 +410,9 @@ impl ChannelPublicKeys {
 	/// revocation keys. This is combined with the per-commitment-secret generated by the
 	/// counterparty to create a secret which the counterparty can reveal to revoke previous
 	/// states.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelPublicKeys. To change this
+	/// ChannelPublicKeys, pass the changed value to `set_revocation_basepoint`.
 	pub fn get_revocation_basepoint(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::RevocationBasepoint> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).revocation_basepoint;
@@ -387,6 +422,8 @@ impl ChannelPublicKeys {
 	/// revocation keys. This is combined with the per-commitment-secret generated by the
 	/// counterparty to create a secret which the counterparty can reveal to revoke previous
 	/// states.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelPublicKeys.
 	pub fn set_revocation_basepoint(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::RevocationBasepoint>) {
 		self.inner.write().unwrap().revocation_basepoint = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -407,6 +444,9 @@ impl ChannelPublicKeys {
 	/// The base point which is used (with derive_public_key) to derive a per-commitment payment
 	/// public key which receives non-HTLC-encumbered funds which are only available for spending
 	/// after some delay (or can be claimed via the revocation path).
+	///
+	/// The returned value is a copy: changing it does not change this ChannelPublicKeys. To change this
+	/// ChannelPublicKeys, pass the changed value to `set_delayed_payment_basepoint`.
 	pub fn get_delayed_payment_basepoint(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentBasepoint> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).delayed_payment_basepoint;
@@ -415,11 +455,16 @@ impl ChannelPublicKeys {
 	/// The base point which is used (with derive_public_key) to derive a per-commitment payment
 	/// public key which receives non-HTLC-encumbered funds which are only available for spending
 	/// after some delay (or can be claimed via the revocation path).
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelPublicKeys.
 	pub fn set_delayed_payment_basepoint(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::DelayedPaymentBasepoint>) {
 		self.inner.write().unwrap().delayed_payment_basepoint = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
 	/// The base point which is used (with derive_public_key) to derive a per-commitment public key
 	/// which is used to encumber HTLC-in-flight outputs.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelPublicKeys. To change this
+	/// ChannelPublicKeys, pass the changed value to `set_htlc_basepoint`.
 	pub fn get_htlc_basepoint(&self) -> std::sync::Arc<crate::lightning::ln::channel_keys::HtlcBasepoint> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).htlc_basepoint;
@@ -427,8 +472,16 @@ impl ChannelPublicKeys {
 	}
 	/// The base point which is used (with derive_public_key) to derive a per-commitment public key
 	/// which is used to encumber HTLC-in-flight outputs.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelPublicKeys.
 	pub fn set_htlc_basepoint(&self, val: std::sync::Arc<crate::lightning::ln::channel_keys::HtlcBasepoint>) {
 		self.inner.write().unwrap().htlc_basepoint = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// Creates a copy of this ChannelPublicKeys: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -564,6 +617,12 @@ impl HTLCOutputInCommitment {
 	/// value is spent to additional transaction fees).
 	pub fn set_transaction_output_index(&self, val: Option<u32>) {
 		self.inner.write().unwrap().transaction_output_index = val.map(|inner_arg| inner_arg);
+	}
+	/// Creates a copy of this HTLCOutputInCommitment: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Converts HTLC's value with millisatoshi precision into [bitcoin::Amount] with satoshi precision.
 	/// Typically this conversion is needed when transitioning from LN into base-layer Bitcoin,
@@ -707,12 +766,17 @@ impl ChannelTransactionParameters {
 		}
 	}
 	/// Holder public keys
+	///
+	/// The returned value is a copy: changing it does not change this ChannelTransactionParameters. To change this
+	/// ChannelTransactionParameters, pass the changed value to `set_holder_pubkeys`.
 	pub fn get_holder_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).holder_pubkeys;
 		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Holder public keys
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelTransactionParameters.
 	pub fn set_holder_pubkeys(&self, val: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).holder_pubkeys = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -740,6 +804,9 @@ impl ChannelTransactionParameters {
 	}
 	/// The late-bound counterparty channel transaction parameters.
 	/// These parameters are populated at the point in the protocol where the counterparty provides them.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelTransactionParameters. To change this
+	/// ChannelTransactionParameters, pass the changed value to `set_counterparty_parameters`.
 	pub fn get_counterparty_parameters(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::CounterpartyChannelTransactionParameters>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).counterparty_parameters;
@@ -747,16 +814,23 @@ impl ChannelTransactionParameters {
 	}
 	/// The late-bound counterparty channel transaction parameters.
 	/// These parameters are populated at the point in the protocol where the counterparty provides them.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelTransactionParameters.
 	pub fn set_counterparty_parameters(&self, val: Option<std::sync::Arc<crate::lightning::ln::chan_utils::CounterpartyChannelTransactionParameters>>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).counterparty_parameters = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
 	/// The late-bound funding outpoint
+	///
+	/// The returned value is a copy: changing it does not change this ChannelTransactionParameters. To change this
+	/// ChannelTransactionParameters, pass the changed value to `set_funding_outpoint`.
 	pub fn get_funding_outpoint(&self) -> Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).funding_outpoint;
 		inner_val.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
 	/// The late-bound funding outpoint
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelTransactionParameters.
 	pub fn set_funding_outpoint(&self, val: Option<std::sync::Arc<crate::lightning::chain::transaction::OutPoint>>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).funding_outpoint = val.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 	}
@@ -790,6 +864,9 @@ impl ChannelTransactionParameters {
 	}
 	/// This channel's type, as negotiated during channel open. For old objects where this field
 	/// wasn't serialized, it will default to static_remote_key at deserialization.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelTransactionParameters. To change this
+	/// ChannelTransactionParameters, pass the changed value to `set_channel_type_features`.
 	pub fn get_channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&**inner_lock).channel_type_features;
@@ -797,6 +874,8 @@ impl ChannelTransactionParameters {
 	}
 	/// This channel's type, as negotiated during channel open. For old objects where this field
 	/// wasn't serialized, it will default to static_remote_key at deserialization.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this ChannelTransactionParameters.
 	pub fn set_channel_type_features(&self, val: std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures>) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).channel_type_features = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -810,6 +889,12 @@ impl ChannelTransactionParameters {
 	pub fn set_channel_value_satoshis(&self, val: u64) {
 		std::sync::Arc::make_mut(&mut *self.inner.write().unwrap()).channel_value_satoshis = val;
 	}
+	/// Creates a copy of this ChannelTransactionParameters: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&**self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(std::sync::Arc::new(native_copy)) })
+	}
 	/// Whether the late bound parameters are populated.
 	pub fn is_populated(&self) -> bool {
 		let mut this_lock = self.inner.read().unwrap();
@@ -817,6 +902,8 @@ impl ChannelTransactionParameters {
 		ret
 	}
 	/// Returns the counterparty's pubkeys.
+	///
+	/// The returned value is a copy: changing it does not change this ChannelTransactionParameters.
 	pub fn counterparty_pubkeys(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys>> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.counterparty_pubkeys();
@@ -902,12 +989,17 @@ impl CounterpartyChannelTransactionParameters {
 		}
 	}
 	/// Counter-party public keys
+	///
+	/// The returned value is a copy: changing it does not change this CounterpartyChannelTransactionParameters. To change this
+	/// CounterpartyChannelTransactionParameters, pass the changed value to `set_pubkeys`.
 	pub fn get_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).pubkeys;
 		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// Counter-party public keys
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this CounterpartyChannelTransactionParameters.
 	pub fn set_pubkeys(&self, val: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys>) {
 		self.inner.write().unwrap().pubkeys = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -920,6 +1012,12 @@ impl CounterpartyChannelTransactionParameters {
 	/// The contest delay selected by the counterparty, which applies to holder-broadcast transactions
 	pub fn set_selected_contest_delay(&self, val: u16) {
 		self.inner.write().unwrap().selected_contest_delay = val;
+	}
+	/// Creates a copy of this CounterpartyChannelTransactionParameters: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -948,6 +1046,8 @@ impl crate::GuardLifetime for DirectedChannelTransactionParametersLifetime {
 #[uniffi::export]
 impl DirectedChannelTransactionParameters {
 	/// Get the channel pubkeys for the broadcaster
+	///
+	/// The returned value is a copy: changing it does not change this DirectedChannelTransactionParameters.
 	pub fn broadcaster_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelTransactionParameters was freed and can no longer be used").get();
@@ -955,6 +1055,8 @@ impl DirectedChannelTransactionParameters {
 		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// Get the channel pubkeys for the countersignatory
+	///
+	/// The returned value is a copy: changing it does not change this DirectedChannelTransactionParameters.
 	pub fn countersignatory_pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelTransactionParameters was freed and can no longer be used").get();
@@ -987,6 +1089,8 @@ impl DirectedChannelTransactionParameters {
 		ret
 	}
 	/// The type of channel these parameters are for
+	///
+	/// The returned value is a copy: changing it does not change this DirectedChannelTransactionParameters.
 	pub fn channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("DirectedChannelTransactionParameters was freed and can no longer be used").get();
@@ -1063,6 +1167,12 @@ impl HolderCommitmentTransaction {
 	pub fn set_counterparty_htlc_sigs(&self, val: Vec<bitcoin::secp256k1::ecdsa::Signature>) {
 		self.inner.write().unwrap().counterparty_htlc_sigs = val.into_iter().map(|inner_arg| inner_arg).collect();
 	}
+	/// Creates a copy of this HolderCommitmentTransaction: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Create a new holder transaction with the given counterparty signatures.
 	/// The funding keys are used to figure out which signature should go first when building the transaction for broadcast.
 	#[uniffi::constructor]
@@ -1071,7 +1181,9 @@ impl HolderCommitmentTransaction {
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// The `CommitmentTransaction` which this HolderCommitmentTransaction dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
+	///
+	/// The returned value is a copy: changing it does not change this HolderCommitmentTransaction.
 	pub fn as_commitment_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction> {
 		let this_guard = self.inner.read().unwrap();
 		let mut ret = <lightning::ln::chan_utils::HolderCommitmentTransaction as core::ops::Deref>::deref(&*this_guard);
@@ -1218,6 +1330,12 @@ impl BuiltCommitmentTransaction {
 	pub fn set_txid(&self, val: bitcoin::hash_types::Txid) {
 		self.inner.write().unwrap().txid = val;
 	}
+	/// Creates a copy of this BuiltCommitmentTransaction: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
 	/// Get the SIGHASH_ALL sighash value of the transaction.
 	///
 	/// This can be used to verify a signature.
@@ -1266,6 +1384,12 @@ impl core::hash::Hash for ClosingTransaction {
 }
 #[uniffi::export]
 impl ClosingTransaction {
+	/// Creates a copy of this ClosingTransaction: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&**self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(std::sync::Arc::new(native_copy)) })
+	}
 	/// Construct an object of the class
 	#[uniffi::constructor]
 	pub fn new(to_holder_value_sat: u64, to_counterparty_value_sat: u64, to_holder_script: bitcoin::script::ScriptBuf, to_counterparty_script: bitcoin::script::ScriptBuf, funding_outpoint: bitcoin::transaction::OutPoint) -> Self {
@@ -1391,7 +1515,9 @@ impl TrustedClosingTransaction {
 		drop(freed);
 	}
 	/// The `ClosingTransaction` which this TrustedClosingTransaction dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
+	///
+	/// The returned value is a copy: changing it does not change this TrustedClosingTransaction.
 	pub fn as_closing_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ClosingTransaction> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
@@ -1513,6 +1639,12 @@ impl CommitmentTransaction {
 			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 		}
 	}
+	/// Creates a copy of this CommitmentTransaction: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&**self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(std::sync::Arc::new(native_copy)) })
+	}
 	/// Constructs a new `CommitmentTransaction` from the list of HTLCs and the direct balances.
 	///
 	/// All HTLCs MUST be above the dust limit for the channel.
@@ -1629,6 +1761,8 @@ impl TrustedCommitmentTransaction {
 		ret
 	}
 	/// The pre-built Bitcoin commitment transaction
+	///
+	/// The returned value is a copy: changing it does not change this TrustedCommitmentTransaction.
 	pub fn built_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::BuiltCommitmentTransaction> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
@@ -1636,6 +1770,8 @@ impl TrustedCommitmentTransaction {
 		std::sync::Arc::new(crate::lightning::ln::chan_utils::BuiltCommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// The pre-calculated transaction creation public keys.
+	///
+	/// The returned value is a copy: changing it does not change this TrustedCommitmentTransaction.
 	pub fn keys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::TxCreationKeys> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
@@ -1643,6 +1779,8 @@ impl TrustedCommitmentTransaction {
 		std::sync::Arc::new(crate::lightning::ln::chan_utils::TxCreationKeys { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// Should anchors be used.
+	///
+	/// The returned value is a copy: changing it does not change this TrustedCommitmentTransaction.
 	pub fn channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
@@ -1708,7 +1846,9 @@ impl TrustedCommitmentTransaction {
 		drop(freed);
 	}
 	/// The `CommitmentTransaction` which this TrustedCommitmentTransaction dereferences to (the native type's `Deref`
-	/// implementation), returned as a copy.
+	/// implementation).
+	///
+	/// The returned value is a copy: changing it does not change this TrustedCommitmentTransaction.
 	pub fn as_commitment_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction> {
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
@@ -1800,6 +1940,13 @@ impl TrustedCommitmentTransaction {
 			std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
 		};
 		crate::lightning::ln::chan_utils::CommitmentTransaction::verify(&view_owner, channel_parameters)
+	}
+	/// Serialize the CommitmentTransaction this TrustedCommitmentTransaction dereferences to into a byte array, exactly as
+	/// CommitmentTransaction::write does
+	pub fn write(&self) -> Vec<u8> {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		lightning::util::ser::Writeable::encode(<lightning::ln::chan_utils::TrustedCommitmentTransaction as core::ops::Deref>::deref(this_guard))
 	}
 }
 

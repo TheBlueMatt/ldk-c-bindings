@@ -41,12 +41,17 @@ impl AnchorDescriptor {
 		}) }
 	}
 	/// The parameters required to derive the signer for the anchor input.
+	///
+	/// The returned value is a copy: changing it does not change this AnchorDescriptor. To change this
+	/// AnchorDescriptor, pass the changed value to `set_channel_derivation_parameters`.
 	pub fn get_channel_derivation_parameters(&self) -> std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).channel_derivation_parameters;
 		std::sync::Arc::new(crate::lightning::sign::ChannelDerivationParameters { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
 	}
 	/// The parameters required to derive the signer for the anchor input.
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this AnchorDescriptor.
 	pub fn set_channel_derivation_parameters(&self, val: std::sync::Arc<crate::lightning::sign::ChannelDerivationParameters>) {
 		self.inner.write().unwrap().channel_derivation_parameters = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
 	}
@@ -71,6 +76,12 @@ impl AnchorDescriptor {
 	/// Zero-fee-commitment anchors have variable value, which is tracked here.
 	pub fn set_value(&self, val: crate::custom_types::SatAmount) {
 		self.inner.write().unwrap().value = val;
+	}
+	/// Creates a copy of this AnchorDescriptor: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Returns the UTXO to be spent by the anchor input, which can be obtained via
 	/// [`Self::unsigned_tx_input`].
