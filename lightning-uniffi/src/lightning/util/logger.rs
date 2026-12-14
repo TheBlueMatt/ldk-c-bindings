@@ -238,6 +238,9 @@ impl Record {
 
 /// A trait encapsulating the operations required of a logger. Keep in mind that log messages might not be entirely
 /// self-explanatory and may need accompanying context fields to be fully understood.
+///
+/// (This is the interface implementations of Logger written against these bindings implement. An
+/// implementation is wrapped in an [`AnyLogger`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait Logger: Send + Sync {
 	/// Logs the [`Record`]. Since [`Record::channel_id`], [`Record::peer_id`] and [`Record::payment_hash`] are not
@@ -246,30 +249,66 @@ pub trait Logger: Send + Sync {
 	fn log(&self, record: std::sync::Arc<crate::lightning::util::logger::Record>);
 }
 
-/// A holder for a (possibly foreign-language) implementation of Logger,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of Logger, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct LoggerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Logger>,
 }
-/// Transparent view through which [`LoggerAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct LoggerAdapterRef(LoggerAdapter);
-impl core::ops::Deref for LoggerAdapter {
-	type Target = LoggerAdapterRef;
-	fn deref(&self) -> &LoggerAdapterRef {
-		// SAFETY: LoggerAdapterRef is a repr(transparent) wrapper around LoggerAdapter
-		unsafe { &*(self as *const LoggerAdapter as *const LoggerAdapterRef) }
+impl lightning::util::logger::Logger for LoggerAdapter {
+	fn log(&self, record: lightning::util::logger::Record) {
+		let mut ret = self.inner.log(std::sync::Arc::new(crate::lightning::util::logger::Record { inner: std::sync::RwLock::new(record) }));
+		ret
 	}
 }
-impl Clone for LoggerAdapterRef {
-	fn clone(&self) -> Self { LoggerAdapterRef(self.0.clone()) }
+
+/// The implementation of Logger an [`AnyLogger`] holds: a (possibly foreign-language) implementation
+/// of the [`Logger`] trait, called through its adapter.
+/// This is what native code generic over a Logger is instantiated with (through the [`AnyLogger`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum LoggerImpl {
+	/// A (possibly foreign-language) implementation of [`Logger`]
+	Foreign(LoggerAdapter),
 }
-impl lightning::util::logger::Logger for LoggerAdapterRef {
+impl lightning::util::logger::Logger for LoggerImpl {
+	#[inline]
 	fn log(&self, record: lightning::util::logger::Record) {
-		let mut ret = self.0.inner.log(std::sync::Arc::new(crate::lightning::util::logger::Record { inner: std::sync::RwLock::new(record) }));
+		match self {
+			LoggerImpl::Foreign(this_impl) => lightning::util::logger::Logger::log(this_impl, record),
+		}
+	}
+}
+
+/// Some implementation of Logger: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`Logger`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyLogger {
+	/// The implementation held
+	pub(crate) inner: LoggerImpl,
+}
+impl core::ops::Deref for AnyLogger {
+	type Target = LoggerImpl;
+	fn deref(&self) -> &LoggerImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyLogger {
+	/// Wraps an implementation of the [`Logger`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn Logger>) -> Self {
+		Self { inner: LoggerImpl::Foreign(LoggerAdapter { inner: implementation }) }
+	}
+	/// Logs the [`Record`]. Since [`Record::channel_id`], [`Record::peer_id`] and [`Record::payment_hash`] are not
+	/// embedded in the message body, log implementations should print those alongside the message to keep entries
+	/// clear.
+	pub fn log(&self, record: std::sync::Arc<crate::lightning::util::logger::Record>) {
+		let mut ret = lightning::util::logger::Logger::log(&self.inner, { let inner_lock = record.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}
 }

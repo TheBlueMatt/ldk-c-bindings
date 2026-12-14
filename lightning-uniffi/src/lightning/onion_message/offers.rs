@@ -11,6 +11,9 @@
 /// A handler for an [`OnionMessage`] containing a BOLT 12 Offers message as its payload.
 ///
 /// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+///
+/// (This is the interface implementations of OffersMessageHandler written against these bindings implement. An
+/// implementation is wrapped in an [`AnyOffersMessageHandler`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait OffersMessageHandler: Send + Sync {
 	/// Handles the given message by either responding with an [`Bolt12Invoice`], sending a payment,
@@ -38,35 +41,109 @@ pub trait OffersMessageHandler: Send + Sync {
 	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of OffersMessageHandler,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of OffersMessageHandler, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct OffersMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn OffersMessageHandler>,
 }
-/// Transparent view through which [`OffersMessageHandlerAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct OffersMessageHandlerAdapterRef(OffersMessageHandlerAdapter);
-impl core::ops::Deref for OffersMessageHandlerAdapter {
-	type Target = OffersMessageHandlerAdapterRef;
-	fn deref(&self) -> &OffersMessageHandlerAdapterRef {
-		// SAFETY: OffersMessageHandlerAdapterRef is a repr(transparent) wrapper around OffersMessageHandlerAdapter
-		unsafe { &*(self as *const OffersMessageHandlerAdapter as *const OffersMessageHandlerAdapterRef) }
-	}
-}
-impl Clone for OffersMessageHandlerAdapterRef {
-	fn clone(&self) -> Self { OffersMessageHandlerAdapterRef(self.0.clone()) }
-}
-impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHandlerAdapterRef {
+impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHandlerAdapter {
 	fn handle_message(&self, message: lightning::onion_message::offers::OffersMessage, context: Option<lightning::blinded_path::message::OffersContext>, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.0.inner.handle_message(crate::lightning::onion_message::offers::OffersMessage::from_native(&message), context.map(|inner_ret| crate::lightning::blinded_path::message::OffersContext::from_native(&inner_ret)), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.inner.handle_message(crate::lightning::onion_message::offers::OffersMessage::from_native(&message), context.map(|inner_ret| crate::lightning::blinded_path::message::OffersContext::from_native(&inner_ret)), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.0.inner.release_pending_messages();
+		let mut ret = self.inner.release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
+	}
+}
+
+/// The implementation of OffersMessageHandler an [`AnyOffersMessageHandler`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`OffersMessageHandler`] trait, called through its adapter.
+/// This is what native code generic over a OffersMessageHandler is instantiated with (through the [`AnyOffersMessageHandler`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum OffersMessageHandlerImpl {
+	/// A [`crate::lightning::ln::channelmanager::ChannelManager`]
+	ChannelManager(std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>),
+	/// A [`crate::lightning::ln::peer_handler::IgnoringMessageHandler`]
+	IgnoringMessageHandler(std::sync::Arc<crate::lightning::ln::peer_handler::IgnoringMessageHandler>),
+	/// A (possibly foreign-language) implementation of [`OffersMessageHandler`]
+	Foreign(OffersMessageHandlerAdapter),
+}
+impl lightning::onion_message::offers::OffersMessageHandler for OffersMessageHandlerImpl {
+	#[inline]
+	fn handle_message(&self, message: lightning::onion_message::offers::OffersMessage, context: Option<lightning::blinded_path::message::OffersContext>, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::ResponseInstruction)> {
+		match self {
+			OffersMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::offers::OffersMessageHandler::handle_message(&*this_impl.inner, message, context, responder),
+			OffersMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::offers::OffersMessageHandler::handle_message(&*this_impl.inner.read().unwrap(), message, context, responder),
+			OffersMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::offers::OffersMessageHandler::handle_message(this_impl, message, context, responder),
+		}
+	}
+	#[inline]
+	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::offers::OffersMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+		match self {
+			OffersMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::offers::OffersMessageHandler::release_pending_messages(&*this_impl.inner),
+			OffersMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::offers::OffersMessageHandler::release_pending_messages(&*this_impl.inner.read().unwrap()),
+			OffersMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::offers::OffersMessageHandler::release_pending_messages(this_impl),
+		}
+	}
+}
+
+/// Some implementation of OffersMessageHandler: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`ChannelManager`], [`IgnoringMessageHandler`]) return this from
+/// their `as_offers_message_handler` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`OffersMessageHandler`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyOffersMessageHandler {
+	/// The implementation held
+	pub(crate) inner: OffersMessageHandlerImpl,
+}
+impl core::ops::Deref for AnyOffersMessageHandler {
+	type Target = OffersMessageHandlerImpl;
+	fn deref(&self) -> &OffersMessageHandlerImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyOffersMessageHandler {
+	/// Wraps an implementation of the [`OffersMessageHandler`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn OffersMessageHandler>) -> Self {
+		Self { inner: OffersMessageHandlerImpl::Foreign(OffersMessageHandlerAdapter { inner: implementation }) }
+	}
+	/// Handles the given message by either responding with an [`Bolt12Invoice`], sending a payment,
+	/// or replying with an error.
+	///
+	/// If the provided [`OffersContext`] is `Some`, then the message was sent to a blinded path that we
+	/// created and was authenticated as such by the [`OnionMessenger`]. There is one exception to
+	/// this: [`OffersContext::InvoiceRequest`].
+	///
+	/// In order to support offers created prior to LDK 0.2, [`OffersContext::InvoiceRequest`]s are
+	/// not authenticated by the [`OnionMessenger`]. It is the responsibility of message handling code
+	/// to authenticate the provided [`OffersContext`] in this case.
+	///
+	/// The returned [`OffersMessage`], if any, is enqueued to be sent by [`OnionMessenger`].
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	pub fn handle_message(&self, message: crate::lightning::onion_message::offers::OffersMessage, context: Option<crate::lightning::blinded_path::message::OffersContext>, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleOffersMessageResponseInstruction> {
+		let mut ret = lightning::onion_message::offers::OffersMessageHandler::handle_message(&self.inner, message.into_native(), context.map(|inner_arg| inner_arg.into_native()), responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOffersMessageResponseInstruction { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Releases any [`OffersMessage`]s that need to be sent.
+	///
+	/// Typically, this is used for messages initiating a payment flow rather than in response to
+	/// another message. The latter should use the return value of [`Self::handle_message`].
+	pub fn release_pending_messages(&self) -> Vec<crate::tuples::TupleOffersMessageMessageSendInstructions> {
+		let mut ret = lightning::onion_message::offers::OffersMessageHandler::release_pending_messages(&self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOffersMessageMessageSendInstructions { a: crate::lightning::onion_message::offers::OffersMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 	}
 }
 
@@ -160,8 +237,8 @@ pub fn offers_message_is_known_type(tlv_type: u64) -> bool {
 /// Read a OffersMessage from a byte array, created by offers_message_write, given the additional arguments its
 /// deserialization requires.
 #[uniffi::export]
-pub fn offers_message_read(ser: Vec<u8>, arg_a: u64, arg_b: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<crate::lightning::onion_message::offers::OffersMessage, crate::lightning::ln::msgs::DecodeError> {
-	let args = (arg_a, &(crate::lightning::util::logger::LoggerAdapter { inner: arg_b }));
+pub fn offers_message_read(ser: Vec<u8>, arg_a: u64, arg_b: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Result<crate::lightning::onion_message::offers::OffersMessage, crate::lightning::ln::msgs::DecodeError> {
+	let args = (arg_a, &(Clone::clone(&*arg_b)));
 	let res: Result<lightning::onion_message::offers::OffersMessage, _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
 	match res {
 		Ok(res) => Ok(crate::lightning::onion_message::offers::OffersMessage::from_native(&res)),
@@ -169,24 +246,9 @@ pub fn offers_message_read(ser: Vec<u8>, arg_a: u64, arg_b: std::sync::Arc<dyn c
 	}
 }
 
-// (Reached by foreign code through the as_onion_message_contents view below)
-impl crate::lightning::onion_message::packet::OnionMessageContents for OffersMessage {
-	fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&Clone::clone(self).into_native())
-	}
-	fn tlv_type(&self) -> u64 {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&Clone::clone(self).into_native());
-		ret
-	}
-	fn msg_type(&self) -> String {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&Clone::clone(self).into_native());
-		ret
-	}
-}
-
-/// The given OffersMessage as an implementation of OnionMessageContents (its native implementation of the trait),
-/// usable wherever one is expected. The view's methods are the trait's.
+/// The given OffersMessage as an implementation of OnionMessageContents (its native implementation of the trait): an
+/// [`AnyOnionMessageContents`] holding the value, usable wherever one is expected.
 #[uniffi::export]
-pub fn offers_message_as_onion_message_contents(this: crate::lightning::onion_message::offers::OffersMessage) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
-	std::sync::Arc::new(this)
+pub fn offers_message_as_onion_message_contents(this: crate::lightning::onion_message::offers::OffersMessage) -> std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents> {
+	std::sync::Arc::new(crate::lightning::onion_message::packet::AnyOnionMessageContents { inner: crate::lightning::onion_message::packet::OnionMessageContentsImpl::OffersMessage(std::sync::Arc::new(this.into_native())) })
 }

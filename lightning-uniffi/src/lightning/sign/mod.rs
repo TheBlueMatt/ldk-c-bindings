@@ -782,6 +782,9 @@ impl HTLCDescriptor {
 /// async results are explicitly documented as such
 ///
 /// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
+///
+/// (This is the interface implementations of ChannelSigner written against these bindings implement. An
+/// implementation is wrapped in an [`AnyChannelSigner`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait ChannelSigner: Send + Sync {
 	/// Gets the per-commitment point for a specific commitment number
@@ -862,68 +865,12 @@ pub trait ChannelSigner: Send + Sync {
 	fn channel_keys_id(&self) -> crate::custom_types::Bytes32;
 }
 
-/// A holder for a (possibly foreign-language) implementation of ChannelSigner,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of ChannelSigner, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct ChannelSignerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn ChannelSigner>,
-}
-/// Transparent view through which [`ChannelSignerAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct ChannelSignerAdapterRef(ChannelSignerAdapter);
-impl core::ops::Deref for ChannelSignerAdapter {
-	type Target = ChannelSignerAdapterRef;
-	fn deref(&self) -> &ChannelSignerAdapterRef {
-		// SAFETY: ChannelSignerAdapterRef is a repr(transparent) wrapper around ChannelSignerAdapter
-		unsafe { &*(self as *const ChannelSignerAdapter as *const ChannelSignerAdapterRef) }
-	}
-}
-impl Clone for ChannelSignerAdapterRef {
-	fn clone(&self) -> Self { ChannelSignerAdapterRef(self.0.clone()) }
-}
-impl lightning::sign::ChannelSigner for ChannelSignerAdapterRef {
-	fn get_per_commitment_point(&self, idx: u64, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::PublicKey, ()> {
-		let mut ret = self.0.inner.get_per_commitment_point(idx);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
-	fn release_commitment_secret(&self, idx: u64) -> Result<[u8; 32], ()> {
-		let mut ret = self.0.inner.release_commitment_secret(idx);
-		match ret {
-			Ok(res) => Ok(res.0),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
-	fn validate_holder_commitment(&self, holder_tx: &lightning::ln::chan_utils::HolderCommitmentTransaction, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), ()> {
-		let mut ret = self.0.inner.validate_holder_commitment(std::sync::Arc::new(crate::lightning::ln::chan_utils::HolderCommitmentTransaction { inner: std::sync::RwLock::new(Clone::clone(holder_tx)) }), outbound_htlc_preimages.into_iter().map(|inner_ret| inner_ret).collect());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
-	fn validate_counterparty_revocation(&self, idx: u64, secret: &bitcoin::secp256k1::SecretKey) -> Result<(), ()> {
-		let mut ret = self.0.inner.validate_counterparty_revocation(idx, Clone::clone(secret));
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
-	fn pubkeys(&self, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> lightning::ln::chan_utils::ChannelPublicKeys {
-		let mut ret = self.0.inner.pubkeys();
-		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
-	}
-	fn new_funding_pubkey(&self, splice_parent_funding_txid: bitcoin::hash_types::Txid, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = self.0.inner.new_funding_pubkey(splice_parent_funding_txid);
-		ret
-	}
-	fn channel_keys_id(&self) -> [u8; 32] {
-		let mut ret = self.0.inner.channel_keys_id();
-		ret.0
-	}
 }
 impl lightning::sign::ChannelSigner for ChannelSignerAdapter {
 	fn get_per_commitment_point(&self, idx: u64, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::PublicKey, ()> {
@@ -965,6 +912,238 @@ impl lightning::sign::ChannelSigner for ChannelSignerAdapter {
 	fn channel_keys_id(&self) -> [u8; 32] {
 		let mut ret = self.inner.channel_keys_id();
 		ret.0
+	}
+}
+
+/// The implementation of ChannelSigner an [`AnyChannelSigner`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`ChannelSigner`] trait, called through its adapter.
+/// This is what native code generic over a ChannelSigner is instantiated with (through the [`AnyChannelSigner`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum ChannelSignerImpl {
+	/// A [`crate::lightning::sign::InMemorySigner`]
+	InMemorySigner(std::sync::Arc<crate::lightning::sign::InMemorySigner>),
+	/// A (possibly foreign-language) implementation of [`ChannelSigner`]
+	Foreign(ChannelSignerAdapter),
+}
+impl lightning::sign::ChannelSigner for ChannelSignerImpl {
+	#[inline]
+	fn get_per_commitment_point(&self, idx: u64, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::PublicKey, ()> {
+		match self {
+			ChannelSignerImpl::InMemorySigner(this_impl) => lightning::sign::ChannelSigner::get_per_commitment_point(&*this_impl.inner.read().unwrap(), idx, secp_ctx),
+			ChannelSignerImpl::Foreign(this_impl) => lightning::sign::ChannelSigner::get_per_commitment_point(this_impl, idx, secp_ctx),
+		}
+	}
+	#[inline]
+	fn release_commitment_secret(&self, idx: u64) -> Result<[u8; 32], ()> {
+		match self {
+			ChannelSignerImpl::InMemorySigner(this_impl) => lightning::sign::ChannelSigner::release_commitment_secret(&*this_impl.inner.read().unwrap(), idx),
+			ChannelSignerImpl::Foreign(this_impl) => lightning::sign::ChannelSigner::release_commitment_secret(this_impl, idx),
+		}
+	}
+	#[inline]
+	fn validate_holder_commitment(&self, holder_tx: &lightning::ln::chan_utils::HolderCommitmentTransaction, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), ()> {
+		match self {
+			ChannelSignerImpl::InMemorySigner(this_impl) => lightning::sign::ChannelSigner::validate_holder_commitment(&*this_impl.inner.read().unwrap(), holder_tx, outbound_htlc_preimages),
+			ChannelSignerImpl::Foreign(this_impl) => lightning::sign::ChannelSigner::validate_holder_commitment(this_impl, holder_tx, outbound_htlc_preimages),
+		}
+	}
+	#[inline]
+	fn validate_counterparty_revocation(&self, idx: u64, secret: &bitcoin::secp256k1::SecretKey) -> Result<(), ()> {
+		match self {
+			ChannelSignerImpl::InMemorySigner(this_impl) => lightning::sign::ChannelSigner::validate_counterparty_revocation(&*this_impl.inner.read().unwrap(), idx, secret),
+			ChannelSignerImpl::Foreign(this_impl) => lightning::sign::ChannelSigner::validate_counterparty_revocation(this_impl, idx, secret),
+		}
+	}
+	#[inline]
+	fn pubkeys(&self, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> lightning::ln::chan_utils::ChannelPublicKeys {
+		match self {
+			ChannelSignerImpl::InMemorySigner(this_impl) => lightning::sign::ChannelSigner::pubkeys(&*this_impl.inner.read().unwrap(), secp_ctx),
+			ChannelSignerImpl::Foreign(this_impl) => lightning::sign::ChannelSigner::pubkeys(this_impl, secp_ctx),
+		}
+	}
+	#[inline]
+	fn new_funding_pubkey(&self, splice_parent_funding_txid: bitcoin::hash_types::Txid, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::PublicKey {
+		match self {
+			ChannelSignerImpl::InMemorySigner(this_impl) => lightning::sign::ChannelSigner::new_funding_pubkey(&*this_impl.inner.read().unwrap(), splice_parent_funding_txid, secp_ctx),
+			ChannelSignerImpl::Foreign(this_impl) => lightning::sign::ChannelSigner::new_funding_pubkey(this_impl, splice_parent_funding_txid, secp_ctx),
+		}
+	}
+	#[inline]
+	fn channel_keys_id(&self) -> [u8; 32] {
+		match self {
+			ChannelSignerImpl::InMemorySigner(this_impl) => lightning::sign::ChannelSigner::channel_keys_id(&*this_impl.inner.read().unwrap()),
+			ChannelSignerImpl::Foreign(this_impl) => lightning::sign::ChannelSigner::channel_keys_id(this_impl),
+		}
+	}
+}
+
+/// Some implementation of ChannelSigner: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`InMemorySigner`]) return this from
+/// their `as_channel_signer` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`ChannelSigner`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyChannelSigner {
+	/// The implementation held
+	pub(crate) inner: ChannelSignerImpl,
+}
+impl core::ops::Deref for AnyChannelSigner {
+	type Target = ChannelSignerImpl;
+	fn deref(&self) -> &ChannelSignerImpl { &self.inner }
+}
+impl lightning::sign::ChannelSigner for AnyChannelSigner {
+	#[inline]
+	fn get_per_commitment_point(&self, idx: u64, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::secp256k1::PublicKey, ()> {
+		lightning::sign::ChannelSigner::get_per_commitment_point(&self.inner, idx, secp_ctx)
+	}
+	#[inline]
+	fn release_commitment_secret(&self, idx: u64) -> Result<[u8; 32], ()> {
+		lightning::sign::ChannelSigner::release_commitment_secret(&self.inner, idx)
+	}
+	#[inline]
+	fn validate_holder_commitment(&self, holder_tx: &lightning::ln::chan_utils::HolderCommitmentTransaction, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), ()> {
+		lightning::sign::ChannelSigner::validate_holder_commitment(&self.inner, holder_tx, outbound_htlc_preimages)
+	}
+	#[inline]
+	fn validate_counterparty_revocation(&self, idx: u64, secret: &bitcoin::secp256k1::SecretKey) -> Result<(), ()> {
+		lightning::sign::ChannelSigner::validate_counterparty_revocation(&self.inner, idx, secret)
+	}
+	#[inline]
+	fn pubkeys(&self, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> lightning::ln::chan_utils::ChannelPublicKeys {
+		lightning::sign::ChannelSigner::pubkeys(&self.inner, secp_ctx)
+	}
+	#[inline]
+	fn new_funding_pubkey(&self, splice_parent_funding_txid: bitcoin::hash_types::Txid, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> bitcoin::secp256k1::PublicKey {
+		lightning::sign::ChannelSigner::new_funding_pubkey(&self.inner, splice_parent_funding_txid, secp_ctx)
+	}
+	#[inline]
+	fn channel_keys_id(&self) -> [u8; 32] {
+		lightning::sign::ChannelSigner::channel_keys_id(&self.inner)
+	}
+}
+#[uniffi::export]
+impl AnyChannelSigner {
+	/// Wraps an implementation of the [`ChannelSigner`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn ChannelSigner>) -> Self {
+		Self { inner: ChannelSignerImpl::Foreign(ChannelSignerAdapter { inner: implementation }) }
+	}
+	/// Gets the per-commitment point for a specific commitment number
+	///
+	/// Note that the commitment number starts at `(1 << 48) - 1` and counts backwards.
+	///
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a new
+	/// commitment point and should be retried later. Once the signer is ready to provide a new
+	/// commitment point after previously returning an `Err`, [`ChannelManager::signer_unblocked`]
+	/// must be called.
+	///
+	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
+	pub fn get_per_commitment_point(&self, idx: u64) -> Result<bitcoin::secp256k1::PublicKey, crate::UnitError> {
+		let mut ret = lightning::sign::ChannelSigner::get_per_commitment_point(&self.inner, idx, &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Gets the commitment secret for a specific commitment number as part of the revocation process
+	///
+	/// An external signer implementation should error here if the commitment was already signed
+	/// and should refuse to sign it in the future.
+	///
+	/// May be called more than once for the same index.
+	///
+	/// Note that the commitment number starts at `(1 << 48) - 1` and counts backwards.
+	///
+	/// An `Err` can be returned to signal that the signer is unavailable/cannot produce a valid
+	/// signature and should be retried later. Once the signer is ready to provide a signature after
+	/// previously returning an `Err`, [`ChannelManager::signer_unblocked`] must be called.
+	///
+	/// [`ChannelManager::signer_unblocked`]: crate::ln::channelmanager::ChannelManager::signer_unblocked
+	pub fn release_commitment_secret(&self, idx: u64) -> Result<crate::custom_types::Bytes32, crate::UnitError> {
+		let mut ret = lightning::sign::ChannelSigner::release_commitment_secret(&self.inner, idx);
+		match ret {
+			Ok(res) => Ok(crate::custom_types::Bytes32(res)),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Validate the counterparty's signatures on the holder commitment transaction and HTLCs.
+	///
+	/// This is required in order for the signer to make sure that releasing a commitment
+	/// secret won't leave us without a broadcastable holder transaction.
+	/// Policy checks should be implemented in this function, including checking the amount
+	/// sent to us and checking the HTLCs.
+	///
+	/// The preimages of outbound HTLCs that were fulfilled since the last commitment are provided.
+	/// A validating signer should ensure that an HTLC output is removed only when the matching
+	/// preimage is provided, or when the value to holder is restored.
+	///
+	/// Note that all the relevant preimages will be provided, but there may also be additional
+	/// irrelevant or duplicate preimages.
+	///
+	/// This method is *not* asynchronous. If an `Err` is returned, the channel will be immediately
+	/// closed. If you wish to make this operation asynchronous, you should instead return `Ok(())`
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn validate_holder_commitment(&self, holder_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), crate::UnitError> {
+		let mut ret = lightning::sign::ChannelSigner::validate_holder_commitment(&self.inner, &*holder_tx.inner.read().unwrap(), outbound_htlc_preimages.into_iter().map(|inner_arg| inner_arg).collect());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Validate the counterparty's revocation.
+	///
+	/// This is required in order for the signer to make sure that the state has moved
+	/// forward and it is safe to sign the next counterparty commitment.
+	///
+	/// This method is *not* asynchronous. If an `Err` is returned, the channel will be immediately
+	/// closed. If you wish to make this operation asynchronous, you should instead return `Ok(())`
+	/// and pause future signing operations until this validation completes.
+	pub fn validate_counterparty_revocation(&self, idx: u64, secret: bitcoin::secp256k1::SecretKey) -> Result<(), crate::UnitError> {
+		let mut ret = lightning::sign::ChannelSigner::validate_counterparty_revocation(&self.inner, idx, &secret);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Returns the holder channel public keys and basepoints. This should only be called once
+	/// during channel creation and as such implementations are allowed undefined behavior if
+	/// called more than once.
+	///
+	/// This method is *not* asynchronous. Instead, the value must be computed locally or in
+	/// advance and cached.
+	pub fn pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
+		let mut ret = lightning::sign::ChannelSigner::pubkeys(&self.inner, &bitcoin::secp256k1::global::SECP256K1);
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Returns a new funding pubkey (i.e. our public which is used in a 2-of-2 with the
+	/// counterparty's key to to lock the funds on-chain) for a spliced channel.
+	///
+	/// `splice_parent_funding_txid` can be used to compute a tweak with which to rotate the base
+	/// key (which will then be available later in signing operations via
+	/// [`ChannelTransactionParameters::splice_parent_funding_txid`]).
+	///
+	/// This method is *not* asynchronous. Instead, the value must be cached locally.
+	pub fn new_funding_pubkey(&self, splice_parent_funding_txid: bitcoin::hash_types::Txid) -> bitcoin::secp256k1::PublicKey {
+		let mut ret = lightning::sign::ChannelSigner::new_funding_pubkey(&self.inner, splice_parent_funding_txid, &bitcoin::secp256k1::global::SECP256K1);
+		ret
+	}
+	/// Returns an arbitrary identifier describing the set of keys which are provided back to you in
+	/// some [`SpendableOutputDescriptor`] types. This should be sufficient to identify this
+	/// [`EcdsaChannelSigner`] object uniquely and lookup or re-derive its keys.
+	///
+	/// This method is *not* asynchronous. Instead, the value must be cached locally.
+	pub fn channel_keys_id(&self) -> crate::custom_types::Bytes32 {
+		let mut ret = lightning::sign::ChannelSigner::channel_keys_id(&self.inner);
+		crate::custom_types::Bytes32(ret)
 	}
 }
 
@@ -1085,6 +1264,9 @@ impl Recipient {
 }
 
 /// A trait that describes a source of entropy.
+///
+/// (This is the interface implementations of EntropySource written against these bindings implement. An
+/// implementation is wrapped in an [`AnyEntropySource`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait EntropySource: Send + Sync {
 	/// Gets a unique, cryptographically-secure, random 32-byte value. This method must return a
@@ -1092,31 +1274,83 @@ pub trait EntropySource: Send + Sync {
 	fn get_secure_random_bytes(&self) -> crate::custom_types::Bytes32;
 }
 
-/// A holder for a (possibly foreign-language) implementation of EntropySource,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of EntropySource, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct EntropySourceAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn EntropySource>,
 }
-/// Transparent view through which [`EntropySourceAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct EntropySourceAdapterRef(EntropySourceAdapter);
-impl core::ops::Deref for EntropySourceAdapter {
-	type Target = EntropySourceAdapterRef;
-	fn deref(&self) -> &EntropySourceAdapterRef {
-		// SAFETY: EntropySourceAdapterRef is a repr(transparent) wrapper around EntropySourceAdapter
-		unsafe { &*(self as *const EntropySourceAdapter as *const EntropySourceAdapterRef) }
+impl lightning::sign::EntropySource for EntropySourceAdapter {
+	fn get_secure_random_bytes(&self) -> [u8; 32] {
+		let mut ret = self.inner.get_secure_random_bytes();
+		ret.0
 	}
 }
-impl Clone for EntropySourceAdapterRef {
-	fn clone(&self) -> Self { EntropySourceAdapterRef(self.0.clone()) }
+
+/// The implementation of EntropySource an [`AnyEntropySource`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`EntropySource`] trait, called through its adapter.
+/// This is what native code generic over a EntropySource is instantiated with (through the [`AnyEntropySource`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum EntropySourceImpl {
+	/// A [`crate::lightning::sign::InMemorySigner`]
+	InMemorySigner(std::sync::Arc<crate::lightning::sign::InMemorySigner>),
+	/// A [`crate::lightning::sign::KeysManager`]
+	KeysManager(std::sync::Arc<crate::lightning::sign::KeysManager>),
+	/// A [`crate::lightning::sign::PhantomKeysManager`]
+	PhantomKeysManager(std::sync::Arc<crate::lightning::sign::PhantomKeysManager>),
+	/// A [`crate::lightning::sign::RandomBytes`]
+	RandomBytes(std::sync::Arc<crate::lightning::sign::RandomBytes>),
+	/// A (possibly foreign-language) implementation of [`EntropySource`]
+	Foreign(EntropySourceAdapter),
 }
-impl lightning::sign::EntropySource for EntropySourceAdapterRef {
+impl lightning::sign::EntropySource for EntropySourceImpl {
+	#[inline]
 	fn get_secure_random_bytes(&self) -> [u8; 32] {
-		let mut ret = self.0.inner.get_secure_random_bytes();
-		ret.0
+		match self {
+			EntropySourceImpl::InMemorySigner(this_impl) => lightning::sign::EntropySource::get_secure_random_bytes(&*this_impl.inner.read().unwrap()),
+			EntropySourceImpl::KeysManager(this_impl) => lightning::sign::EntropySource::get_secure_random_bytes(&*this_impl.inner.read().unwrap()),
+			EntropySourceImpl::PhantomKeysManager(this_impl) => lightning::sign::EntropySource::get_secure_random_bytes(&*this_impl.inner.read().unwrap()),
+			EntropySourceImpl::RandomBytes(this_impl) => lightning::sign::EntropySource::get_secure_random_bytes(&*this_impl.inner.read().unwrap()),
+			EntropySourceImpl::Foreign(this_impl) => lightning::sign::EntropySource::get_secure_random_bytes(this_impl),
+		}
+	}
+}
+
+/// Some implementation of EntropySource: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`InMemorySigner`], [`KeysManager`], [`PhantomKeysManager`], [`RandomBytes`]) return this from
+/// their `as_entropy_source` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`EntropySource`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyEntropySource {
+	/// The implementation held
+	pub(crate) inner: EntropySourceImpl,
+}
+impl core::ops::Deref for AnyEntropySource {
+	type Target = EntropySourceImpl;
+	fn deref(&self) -> &EntropySourceImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyEntropySource {
+	/// Wraps an implementation of the [`EntropySource`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn EntropySource>) -> Self {
+		Self { inner: EntropySourceImpl::Foreign(EntropySourceAdapter { inner: implementation }) }
+	}
+	/// Gets a unique, cryptographically-secure, random 32-byte value. This method must return a
+	/// different value each time it is called.
+	pub fn get_secure_random_bytes(&self) -> crate::custom_types::Bytes32 {
+		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&self.inner);
+		crate::custom_types::Bytes32(ret)
 	}
 }
 
@@ -1128,6 +1362,9 @@ impl lightning::sign::EntropySource for EntropySourceAdapterRef {
 ///
 /// [`PeerManager`]: crate::ln::peer_handler::PeerManager
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+///
+/// (This is the interface implementations of NodeSigner written against these bindings implement. An
+/// implementation is wrapped in an [`AnyNodeSigner`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait NodeSigner: Send + Sync {
 	/// Get the [`ExpandedKey`] which provides cryptographic material for various Lightning Network operations.
@@ -1228,77 +1465,63 @@ pub trait NodeSigner: Send + Sync {
 	fn sign_message(&self, msg: Vec<u8>) -> Result<String, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of NodeSigner,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of NodeSigner, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct NodeSignerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn NodeSigner>,
 }
-/// Transparent view through which [`NodeSignerAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct NodeSignerAdapterRef(NodeSignerAdapter);
-impl core::ops::Deref for NodeSignerAdapter {
-	type Target = NodeSignerAdapterRef;
-	fn deref(&self) -> &NodeSignerAdapterRef {
-		// SAFETY: NodeSignerAdapterRef is a repr(transparent) wrapper around NodeSignerAdapter
-		unsafe { &*(self as *const NodeSignerAdapter as *const NodeSignerAdapterRef) }
-	}
-}
-impl Clone for NodeSignerAdapterRef {
-	fn clone(&self) -> Self { NodeSignerAdapterRef(self.0.clone()) }
-}
-impl lightning::sign::NodeSigner for NodeSignerAdapterRef {
+impl lightning::sign::NodeSigner for NodeSignerAdapter {
 	fn get_expanded_key(&self) -> lightning::ln::inbound_payment::ExpandedKey {
-		let mut ret = self.0.inner.get_expanded_key();
+		let mut ret = self.inner.get_expanded_key();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn get_peer_storage_key(&self) -> lightning::sign::PeerStorageKey {
-		let mut ret = self.0.inner.get_peer_storage_key();
+		let mut ret = self.inner.get_peer_storage_key();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn get_receive_auth_key(&self) -> lightning::sign::ReceiveAuthKey {
-		let mut ret = self.0.inner.get_receive_auth_key();
+		let mut ret = self.inner.get_receive_auth_key();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn get_node_id(&self, recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, ()> {
-		let mut ret = self.0.inner.get_node_id(crate::lightning::sign::Recipient::from_native(&recipient));
+		let mut ret = self.inner.get_node_id(crate::lightning::sign::Recipient::from_native(&recipient));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn ecdh(&self, recipient: lightning::sign::Recipient, other_key: &bitcoin::secp256k1::PublicKey, tweak: Option<&bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, ()> {
-		let mut ret = self.0.inner.ecdh(crate::lightning::sign::Recipient::from_native(&recipient), Clone::clone(other_key), tweak.map(|inner_val| Clone::clone(inner_val)));
+		let mut ret = self.inner.ecdh(crate::lightning::sign::Recipient::from_native(&recipient), Clone::clone(other_key), tweak.map(|inner_val| Clone::clone(inner_val)));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_invoice(&self, invoice: &lightning_invoice::RawBolt11Invoice, recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, ()> {
-		let mut ret = self.0.inner.sign_invoice(std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(Clone::clone(invoice)) }), crate::lightning::sign::Recipient::from_native(&recipient));
+		let mut ret = self.inner.sign_invoice(std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(Clone::clone(invoice)) }), crate::lightning::sign::Recipient::from_native(&recipient));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_bolt12_invoice(&self, invoice: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
-		let mut ret = self.0.inner.sign_bolt12_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(invoice)) }));
+		let mut ret = self.inner.sign_bolt12_invoice(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(invoice)) }));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_gossip_message(&self, msg: lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
-		let mut ret = self.0.inner.sign_gossip_message(crate::lightning::ln::msgs::UnsignedGossipMessage::from_native(&msg));
+		let mut ret = self.inner.sign_gossip_message(crate::lightning::ln::msgs::UnsignedGossipMessage::from_native(&msg));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_message(&self, msg: &[u8]) -> Result<String, ()> {
-		let mut ret = self.0.inner.sign_message(msg.iter().map(|inner_val| *inner_val).collect());
+		let mut ret = self.inner.sign_message(msg.iter().map(|inner_val| *inner_val).collect());
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
@@ -1306,8 +1529,271 @@ impl lightning::sign::NodeSigner for NodeSignerAdapterRef {
 	}
 }
 
+/// The implementation of NodeSigner an [`AnyNodeSigner`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`NodeSigner`] trait, called through its adapter.
+/// This is what native code generic over a NodeSigner is instantiated with (through the [`AnyNodeSigner`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum NodeSignerImpl {
+	/// A [`crate::lightning::sign::KeysManager`]
+	KeysManager(std::sync::Arc<crate::lightning::sign::KeysManager>),
+	/// A [`crate::lightning::sign::PhantomKeysManager`]
+	PhantomKeysManager(std::sync::Arc<crate::lightning::sign::PhantomKeysManager>),
+	/// A (possibly foreign-language) implementation of [`NodeSigner`]
+	Foreign(NodeSignerAdapter),
+}
+impl lightning::sign::NodeSigner for NodeSignerImpl {
+	#[inline]
+	fn get_expanded_key(&self) -> lightning::ln::inbound_payment::ExpandedKey {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::get_expanded_key(&*this_impl.inner.read().unwrap()),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::get_expanded_key(&*this_impl.inner.read().unwrap()),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::get_expanded_key(this_impl),
+		}
+	}
+	#[inline]
+	fn get_peer_storage_key(&self) -> lightning::sign::PeerStorageKey {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::get_peer_storage_key(&*this_impl.inner.read().unwrap()),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::get_peer_storage_key(&*this_impl.inner.read().unwrap()),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::get_peer_storage_key(this_impl),
+		}
+	}
+	#[inline]
+	fn get_receive_auth_key(&self) -> lightning::sign::ReceiveAuthKey {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::get_receive_auth_key(&*this_impl.inner.read().unwrap()),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::get_receive_auth_key(&*this_impl.inner.read().unwrap()),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::get_receive_auth_key(this_impl),
+		}
+	}
+	#[inline]
+	fn get_node_id(&self, recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, ()> {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::get_node_id(&*this_impl.inner.read().unwrap(), recipient),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::get_node_id(&*this_impl.inner.read().unwrap(), recipient),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::get_node_id(this_impl, recipient),
+		}
+	}
+	#[inline]
+	fn ecdh(&self, recipient: lightning::sign::Recipient, other_key: &bitcoin::secp256k1::PublicKey, tweak: Option<&bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, ()> {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::ecdh(&*this_impl.inner.read().unwrap(), recipient, other_key, tweak),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::ecdh(&*this_impl.inner.read().unwrap(), recipient, other_key, tweak),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::ecdh(this_impl, recipient, other_key, tweak),
+		}
+	}
+	#[inline]
+	fn sign_invoice(&self, invoice: &lightning_invoice::RawBolt11Invoice, recipient: lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, ()> {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::sign_invoice(&*this_impl.inner.read().unwrap(), invoice, recipient),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::sign_invoice(&*this_impl.inner.read().unwrap(), invoice, recipient),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::sign_invoice(this_impl, invoice, recipient),
+		}
+	}
+	#[inline]
+	fn sign_bolt12_invoice(&self, invoice: &lightning::offers::invoice::UnsignedBolt12Invoice) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::sign_bolt12_invoice(&*this_impl.inner.read().unwrap(), invoice),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::sign_bolt12_invoice(&*this_impl.inner.read().unwrap(), invoice),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::sign_bolt12_invoice(this_impl, invoice),
+		}
+	}
+	#[inline]
+	fn sign_gossip_message(&self, msg: lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, ()> {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::sign_gossip_message(&*this_impl.inner.read().unwrap(), msg),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::sign_gossip_message(&*this_impl.inner.read().unwrap(), msg),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::sign_gossip_message(this_impl, msg),
+		}
+	}
+	#[inline]
+	fn sign_message(&self, msg: &[u8]) -> Result<String, ()> {
+		match self {
+			NodeSignerImpl::KeysManager(this_impl) => lightning::sign::NodeSigner::sign_message(&*this_impl.inner.read().unwrap(), msg),
+			NodeSignerImpl::PhantomKeysManager(this_impl) => lightning::sign::NodeSigner::sign_message(&*this_impl.inner.read().unwrap(), msg),
+			NodeSignerImpl::Foreign(this_impl) => lightning::sign::NodeSigner::sign_message(this_impl, msg),
+		}
+	}
+}
+
+/// Some implementation of NodeSigner: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`KeysManager`], [`PhantomKeysManager`]) return this from
+/// their `as_node_signer` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`NodeSigner`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyNodeSigner {
+	/// The implementation held
+	pub(crate) inner: NodeSignerImpl,
+}
+impl core::ops::Deref for AnyNodeSigner {
+	type Target = NodeSignerImpl;
+	fn deref(&self) -> &NodeSignerImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyNodeSigner {
+	/// Wraps an implementation of the [`NodeSigner`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn NodeSigner>) -> Self {
+		Self { inner: NodeSignerImpl::Foreign(NodeSignerAdapter { inner: implementation }) }
+	}
+	/// Get the [`ExpandedKey`] which provides cryptographic material for various Lightning Network operations.
+	///
+	/// This key set is used for:
+	/// - Encrypting and decrypting inbound payment metadata
+	/// - Authenticating payment hashes (both LDK-provided and user-provided)
+	/// - Supporting BOLT 12 Offers functionality (key derivation and authentication)
+	/// - Authenticating spontaneous payments' metadata
+	///
+	/// This method must return the same value each time it is called.
+	///
+	/// If the implementor of this trait supports [phantom node payments], then every node that is
+	/// intended to be included in the phantom invoice route hints must return the same value from
+	/// this method. This is because LDK avoids storing inbound payment data. Instead, this key
+	/// is used to construct a payment secret which is received in the payment onion and used to
+	/// reconstruct the payment preimage. Therefore, for a payment to be receivable by multiple
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn get_expanded_key(&self) -> std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey> {
+		let mut ret = lightning::sign::NodeSigner::get_expanded_key(&self.inner);
+		std::sync::Arc::new(crate::lightning::ln::inbound_payment::ExpandedKey { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Defines a method to derive a 32-byte encryption key for peer storage.
+	///
+	/// Implementations of this method must derive a secure encryption key.
+	/// The key is used to encrypt or decrypt backups of our state stored with our peers.
+	///
+	/// Thus, if you wish to rely on recovery using this method, you should use a key which
+	/// can be re-derived from data which would be available after state loss (eg the wallet seed).
+	pub fn get_peer_storage_key(&self) -> std::sync::Arc<crate::lightning::sign::PeerStorageKey> {
+		let mut ret = lightning::sign::NodeSigner::get_peer_storage_key(&self.inner);
+		std::sync::Arc::new(crate::lightning::sign::PeerStorageKey { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Returns the [`ReceiveAuthKey`] used to authenticate incoming [`BlindedMessagePath`] contexts.
+	///
+	/// This key is used as additional associated data (AAD) during MAC verification of the
+	/// [`MessageContext`] at the final hop of a blinded path. It ensures that only paths
+	/// constructed by this node will be accepted, preventing unauthorized parties from forging
+	/// valid-looking messages.
+	///
+	/// Implementers must ensure that this key remains secret and consistent across invocations.
+	///
+	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+	/// [`MessageContext`]: crate::blinded_path::message::MessageContext
+	pub fn get_receive_auth_key(&self) -> std::sync::Arc<crate::lightning::sign::ReceiveAuthKey> {
+		let mut ret = lightning::sign::NodeSigner::get_receive_auth_key(&self.inner);
+		std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Get node id based on the provided [`Recipient`].
+	///
+	/// This method must return the same value each time it is called with a given [`Recipient`]
+	/// parameter.
+	///
+	/// Errors if the [`Recipient`] variant is not supported by the implementation.
+	pub fn get_node_id(&self, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, crate::UnitError> {
+		let mut ret = lightning::sign::NodeSigner::get_node_id(&self.inner, recipient.into_native());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Gets the ECDH shared secret of our node secret and `other_key`, multiplying by `tweak` if
+	/// one is provided. Note that this tweak can be applied to `other_key` instead of our node
+	/// secret, though this is less efficient.
+	///
+	/// Note that if this fails while attempting to forward an HTLC, LDK will panic. The error
+	/// should be resolved to allow LDK to resume forwarding HTLCs.
+	///
+	/// Errors if the [`Recipient`] variant is not supported by the implementation.
+	pub fn ecdh(&self, recipient: crate::lightning::sign::Recipient, other_key: bitcoin::secp256k1::PublicKey, tweak: Option<bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, crate::UnitError> {
+		let mut ret = lightning::sign::NodeSigner::ecdh(&self.inner, recipient.into_native(), &other_key, tweak.as_ref());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Sign an invoice.
+	///
+	/// By parameterizing by the raw invoice bytes instead of the hash, we allow implementors of
+	/// this trait to parse the invoice and make sure they're signing what they expect, rather than
+	/// blindly signing the hash.
+	///
+	/// The `hrp_bytes` are ASCII bytes, while the `invoice_data` is base32.
+	///
+	/// The secret key used to sign the invoice is dependent on the [`Recipient`].
+	///
+	/// Errors if the [`Recipient`] variant is not supported by the implementation.
+	pub fn sign_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice>, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, crate::UnitError> {
+		let mut ret = lightning::sign::NodeSigner::sign_invoice(&self.inner, &*invoice.inner.read().unwrap(), recipient.into_native());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Signs the [`TaggedHash`] of a BOLT 12 invoice.
+	///
+	/// May be called by a function passed to [`UnsignedBolt12Invoice::sign`] where `invoice` is the
+	/// callee.
+	///
+	/// Implementors may check that the `invoice` is expected rather than blindly signing the tagged
+	/// hash. An `Ok` result should sign `invoice.tagged_hash().as_digest()` with the node's signing
+	/// key or an ephemeral key to preserve privacy, whichever is associated with
+	/// [`UnsignedBolt12Invoice::signing_pubkey`].
+	///
+	/// [`TaggedHash`]: crate::offers::merkle::TaggedHash
+	pub fn sign_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError> {
+		let mut ret = lightning::sign::NodeSigner::sign_bolt12_invoice(&self.inner, &*invoice.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Sign a gossip message.
+	///
+	/// Note that if this fails, LDK may panic and the message will not be broadcast to the network
+	/// or a possible channel counterparty. If LDK panics, the error should be resolved to allow the
+	/// message to be broadcast, as otherwise it may prevent one from receiving funds over the
+	/// corresponding channel.
+	pub fn sign_gossip_message(&self, msg: crate::lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
+		let owned_msg = msg.into_native_owned();
+		let mut ret = lightning::sign::NodeSigner::sign_gossip_message(&self.inner, owned_msg.as_native());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Sign an arbitrary message with the node's secret key.
+	///
+	/// Creates a digital signature of a message given the node's secret. The message is prefixed
+	/// with \"Lightning Signed Message:\" before signing. See [this description of the format](https://web.archive.org/web/20191010011846/https://twitter.com/rusty_twit/status/1182102005914800128)
+	/// for more details.
+	///
+	/// A receiver knowing the node's id and the message can be sure that the signature was generated by the caller.
+	/// An `Err` can be returned to signal that the signer is unavailable / cannot produce a valid
+	/// signature, including if the prefixed message would itself be the serialization of a signed
+	/// gossip message, as its signature could otherwise be replayed as a gossip message signature.
+	pub fn sign_message(&self, msg: Vec<u8>) -> Result<String, crate::UnitError> {
+		let mut ret = lightning::sign::NodeSigner::sign_message(&self.inner, &msg.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..]);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+}
+
 /// A trait that describes a wallet capable of creating a spending [`Transaction`] from a set of
 /// [`SpendableOutputDescriptor`]s.
+///
+/// (This is the interface implementations of OutputSpender written against these bindings implement. An
+/// implementation is wrapped in an [`AnyOutputSpender`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait OutputSpender: Send + Sync {
 	/// Creates a [`Transaction`] which spends the given descriptors to the given outputs, plus an
@@ -1325,33 +1811,92 @@ pub trait OutputSpender: Send + Sync {
 	fn spend_spendable_outputs(&self, descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>) -> Result<bitcoin::transaction::Transaction, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of OutputSpender,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of OutputSpender, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct OutputSpenderAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn OutputSpender>,
 }
-/// Transparent view through which [`OutputSpenderAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct OutputSpenderAdapterRef(OutputSpenderAdapter);
-impl core::ops::Deref for OutputSpenderAdapter {
-	type Target = OutputSpenderAdapterRef;
-	fn deref(&self) -> &OutputSpenderAdapterRef {
-		// SAFETY: OutputSpenderAdapterRef is a repr(transparent) wrapper around OutputSpenderAdapter
-		unsafe { &*(self as *const OutputSpenderAdapter as *const OutputSpenderAdapterRef) }
-	}
-}
-impl Clone for OutputSpenderAdapterRef {
-	fn clone(&self) -> Self { OutputSpenderAdapterRef(self.0.clone()) }
-}
-impl lightning::sign::OutputSpender for OutputSpenderAdapterRef {
+impl lightning::sign::OutputSpender for OutputSpenderAdapter {
 	fn spend_spendable_outputs(&self, descriptors: &[&lightning::sign::SpendableOutputDescriptor], outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::transaction::Transaction, ()> {
-		let mut ret = self.0.inner.spend_spendable_outputs(descriptors.iter().map(|inner_val| crate::lightning::sign::SpendableOutputDescriptor::from_native((*inner_val))).collect(), outputs.into_iter().map(|inner_ret| inner_ret).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_ret| inner_ret));
+		let mut ret = self.inner.spend_spendable_outputs(descriptors.iter().map(|inner_val| crate::lightning::sign::SpendableOutputDescriptor::from_native((*inner_val))).collect(), outputs.into_iter().map(|inner_ret| inner_ret).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_ret| inner_ret));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
+		}
+	}
+}
+
+/// The implementation of OutputSpender an [`AnyOutputSpender`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`OutputSpender`] trait, called through its adapter.
+/// This is what native code generic over a OutputSpender is instantiated with (through the [`AnyOutputSpender`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum OutputSpenderImpl {
+	/// A [`crate::lightning::sign::KeysManager`]
+	KeysManager(std::sync::Arc<crate::lightning::sign::KeysManager>),
+	/// A [`crate::lightning::sign::PhantomKeysManager`]
+	PhantomKeysManager(std::sync::Arc<crate::lightning::sign::PhantomKeysManager>),
+	/// A (possibly foreign-language) implementation of [`OutputSpender`]
+	Foreign(OutputSpenderAdapter),
+}
+impl lightning::sign::OutputSpender for OutputSpenderImpl {
+	#[inline]
+	fn spend_spendable_outputs(&self, descriptors: &[&lightning::sign::SpendableOutputDescriptor], outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>, secp_ctx: &bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>) -> Result<bitcoin::transaction::Transaction, ()> {
+		match self {
+			OutputSpenderImpl::KeysManager(this_impl) => lightning::sign::OutputSpender::spend_spendable_outputs(&*this_impl.inner.read().unwrap(), descriptors, outputs, change_destination_script, feerate_sat_per_1000_weight, locktime, secp_ctx),
+			OutputSpenderImpl::PhantomKeysManager(this_impl) => lightning::sign::OutputSpender::spend_spendable_outputs(&*this_impl.inner.read().unwrap(), descriptors, outputs, change_destination_script, feerate_sat_per_1000_weight, locktime, secp_ctx),
+			OutputSpenderImpl::Foreign(this_impl) => lightning::sign::OutputSpender::spend_spendable_outputs(this_impl, descriptors, outputs, change_destination_script, feerate_sat_per_1000_weight, locktime, secp_ctx),
+		}
+	}
+}
+
+/// Some implementation of OutputSpender: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`KeysManager`], [`PhantomKeysManager`]) return this from
+/// their `as_output_spender` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`OutputSpender`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyOutputSpender {
+	/// The implementation held
+	pub(crate) inner: OutputSpenderImpl,
+}
+impl core::ops::Deref for AnyOutputSpender {
+	type Target = OutputSpenderImpl;
+	fn deref(&self) -> &OutputSpenderImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyOutputSpender {
+	/// Wraps an implementation of the [`OutputSpender`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn OutputSpender>) -> Self {
+		Self { inner: OutputSpenderImpl::Foreign(OutputSpenderAdapter { inner: implementation }) }
+	}
+	/// Creates a [`Transaction`] which spends the given descriptors to the given outputs, plus an
+	/// output to the given change destination (if sufficient change value remains). The
+	/// transaction will have a feerate, at least, of the given value.
+	///
+	/// The `locktime` argument is used to set the transaction's locktime. If `None`, the
+	/// transaction will have a locktime of 0. It it recommended to set this to the current block
+	/// height to avoid fee sniping, unless you have some specific reason to use a different
+	/// locktime.
+	///
+	/// Returns `Err(())` if the output value is greater than the input value minus required fee,
+	/// if a descriptor was duplicated, or if an output descriptor `script_pubkey`
+	/// does not match the one we can spend.
+	pub fn spend_spendable_outputs(&self, descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
+		let mut ret = lightning::sign::OutputSpender::spend_spendable_outputs(&self.inner, &descriptors.into_iter().map(|inner_arg| inner_arg.into_native()).collect::<Vec<_>>().iter().collect::<Vec<_>>()[..], outputs.into_iter().map(|inner_arg| inner_arg).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }
@@ -1364,6 +1909,9 @@ impl lightning::sign::OutputSpender for OutputSpenderAdapterRef {
 ///
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 /// [`MonitorUpdatingPersister`]: crate::util::persist::MonitorUpdatingPersister
+///
+/// (This is the interface implementations of SignerProvider written against these bindings implement. An
+/// implementation is wrapped in an [`AnySignerProvider`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait SignerProvider: Send + Sync {
 	/// Generates a unique `channel_keys_id` that can be used to obtain a [`Self::EcdsaSigner`] through
@@ -1379,7 +1927,7 @@ pub trait SignerProvider: Send + Sync {
 	/// [`SignerProvider::generate_channel_keys_id`]. Otherwise, an existing `Signer` can be
 	/// re-derived from its `channel_keys_id`, which can be obtained through its trait method
 	/// [`ChannelSigner::channel_keys_id`].
-	fn derive_channel_signer(&self, channel_keys_id: crate::custom_types::Bytes32) -> std::sync::Arc<dyn crate::lightning::sign::ecdsa::EcdsaChannelSigner>;
+	fn derive_channel_signer(&self, channel_keys_id: crate::custom_types::Bytes32) -> std::sync::Arc<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>;
 	/// Get a script pubkey which we send funds to when claiming on-chain contestable outputs.
 	///
 	/// If this function returns an error, this will result in a channel failing to open.
@@ -1399,46 +1947,32 @@ pub trait SignerProvider: Send + Sync {
 	fn get_shutdown_scriptpubkey(&self) -> Result<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of SignerProvider,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of SignerProvider, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct SignerProviderAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn SignerProvider>,
 }
-/// Transparent view through which [`SignerProviderAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct SignerProviderAdapterRef(SignerProviderAdapter);
-impl core::ops::Deref for SignerProviderAdapter {
-	type Target = SignerProviderAdapterRef;
-	fn deref(&self) -> &SignerProviderAdapterRef {
-		// SAFETY: SignerProviderAdapterRef is a repr(transparent) wrapper around SignerProviderAdapter
-		unsafe { &*(self as *const SignerProviderAdapter as *const SignerProviderAdapterRef) }
-	}
-}
-impl Clone for SignerProviderAdapterRef {
-	fn clone(&self) -> Self { SignerProviderAdapterRef(self.0.clone()) }
-}
-impl lightning::sign::SignerProvider for SignerProviderAdapterRef {
-	type EcdsaSigner = crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter;
+impl lightning::sign::SignerProvider for SignerProviderAdapter {
+	type EcdsaSigner = crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner;
 	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> [u8; 32] {
-		let mut ret = self.0.inner.generate_channel_keys_id(inbound, user_channel_id);
+		let mut ret = self.inner.generate_channel_keys_id(inbound, user_channel_id);
 		ret.0
 	}
-	fn derive_channel_signer(&self, channel_keys_id: [u8; 32]) -> crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter {
-		let mut ret = self.0.inner.derive_channel_signer(crate::custom_types::Bytes32(channel_keys_id));
-		crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter { inner: ret }
+	fn derive_channel_signer(&self, channel_keys_id: [u8; 32]) -> crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner {
+		let mut ret = self.inner.derive_channel_signer(crate::custom_types::Bytes32(channel_keys_id));
+		Clone::clone(&*ret)
 	}
 	fn get_destination_script(&self, channel_keys_id: [u8; 32]) -> Result<bitcoin::script::ScriptBuf, ()> {
-		let mut ret = self.0.inner.get_destination_script(crate::custom_types::Bytes32(channel_keys_id));
+		let mut ret = self.inner.get_destination_script(crate::custom_types::Bytes32(channel_keys_id));
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn get_shutdown_scriptpubkey(&self) -> Result<lightning::ln::script::ShutdownScript, ()> {
-		let mut ret = self.0.inner.get_shutdown_scriptpubkey();
+		let mut ret = self.inner.get_shutdown_scriptpubkey();
 		match ret {
 			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			Err(crate::UnitError::Unit) => Err(()),
@@ -1446,7 +1980,146 @@ impl lightning::sign::SignerProvider for SignerProviderAdapterRef {
 	}
 }
 
+/// The implementation of SignerProvider an [`AnySignerProvider`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`SignerProvider`] trait, called through its adapter.
+/// This is what native code generic over a SignerProvider is instantiated with (through the [`AnySignerProvider`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum SignerProviderImpl {
+	/// A [`crate::lightning::sign::KeysManager`]
+	KeysManager(std::sync::Arc<crate::lightning::sign::KeysManager>),
+	/// A [`crate::lightning::sign::PhantomKeysManager`]
+	PhantomKeysManager(std::sync::Arc<crate::lightning::sign::PhantomKeysManager>),
+	/// A (possibly foreign-language) implementation of [`SignerProvider`]
+	Foreign(SignerProviderAdapter),
+}
+impl lightning::sign::SignerProvider for SignerProviderImpl {
+	type EcdsaSigner = crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner;
+	#[inline]
+	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> [u8; 32] {
+		match self {
+			SignerProviderImpl::KeysManager(this_impl) => lightning::sign::SignerProvider::generate_channel_keys_id(&*this_impl.inner.read().unwrap(), inbound, user_channel_id),
+			SignerProviderImpl::PhantomKeysManager(this_impl) => lightning::sign::SignerProvider::generate_channel_keys_id(&*this_impl.inner.read().unwrap(), inbound, user_channel_id),
+			SignerProviderImpl::Foreign(this_impl) => lightning::sign::SignerProvider::generate_channel_keys_id(this_impl, inbound, user_channel_id),
+		}
+	}
+	#[inline]
+	fn derive_channel_signer(&self, channel_keys_id: [u8; 32]) -> crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner {
+		match self {
+			SignerProviderImpl::KeysManager(this_impl) => {
+				let ret = lightning::sign::SignerProvider::derive_channel_signer(&*this_impl.inner.read().unwrap(), channel_keys_id);
+				let ret: std::sync::Arc<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> = std::sync::Arc::new(crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner { inner: crate::lightning::sign::ecdsa::EcdsaChannelSignerImpl::InMemorySigner(std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: std::sync::RwLock::new(ret) })) });
+				Clone::clone(&*ret)
+			},
+			SignerProviderImpl::PhantomKeysManager(this_impl) => {
+				let ret = lightning::sign::SignerProvider::derive_channel_signer(&*this_impl.inner.read().unwrap(), channel_keys_id);
+				let ret: std::sync::Arc<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> = std::sync::Arc::new(crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner { inner: crate::lightning::sign::ecdsa::EcdsaChannelSignerImpl::InMemorySigner(std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: std::sync::RwLock::new(ret) })) });
+				Clone::clone(&*ret)
+			},
+			SignerProviderImpl::Foreign(this_impl) => lightning::sign::SignerProvider::derive_channel_signer(this_impl, channel_keys_id),
+		}
+	}
+	#[inline]
+	fn get_destination_script(&self, channel_keys_id: [u8; 32]) -> Result<bitcoin::script::ScriptBuf, ()> {
+		match self {
+			SignerProviderImpl::KeysManager(this_impl) => lightning::sign::SignerProvider::get_destination_script(&*this_impl.inner.read().unwrap(), channel_keys_id),
+			SignerProviderImpl::PhantomKeysManager(this_impl) => lightning::sign::SignerProvider::get_destination_script(&*this_impl.inner.read().unwrap(), channel_keys_id),
+			SignerProviderImpl::Foreign(this_impl) => lightning::sign::SignerProvider::get_destination_script(this_impl, channel_keys_id),
+		}
+	}
+	#[inline]
+	fn get_shutdown_scriptpubkey(&self) -> Result<lightning::ln::script::ShutdownScript, ()> {
+		match self {
+			SignerProviderImpl::KeysManager(this_impl) => lightning::sign::SignerProvider::get_shutdown_scriptpubkey(&*this_impl.inner.read().unwrap()),
+			SignerProviderImpl::PhantomKeysManager(this_impl) => lightning::sign::SignerProvider::get_shutdown_scriptpubkey(&*this_impl.inner.read().unwrap()),
+			SignerProviderImpl::Foreign(this_impl) => lightning::sign::SignerProvider::get_shutdown_scriptpubkey(this_impl),
+		}
+	}
+}
+
+/// Some implementation of SignerProvider: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`KeysManager`], [`PhantomKeysManager`]) return this from
+/// their `as_signer_provider` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`SignerProvider`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnySignerProvider {
+	/// The implementation held
+	pub(crate) inner: SignerProviderImpl,
+}
+impl core::ops::Deref for AnySignerProvider {
+	type Target = SignerProviderImpl;
+	fn deref(&self) -> &SignerProviderImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnySignerProvider {
+	/// Wraps an implementation of the [`SignerProvider`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn SignerProvider>) -> Self {
+		Self { inner: SignerProviderImpl::Foreign(SignerProviderAdapter { inner: implementation }) }
+	}
+	/// Generates a unique `channel_keys_id` that can be used to obtain a [`Self::EcdsaSigner`] through
+	/// [`SignerProvider::derive_channel_signer`]. The `user_channel_id` is provided to allow
+	/// implementations of [`SignerProvider`] to maintain a mapping between itself and the generated
+	/// `channel_keys_id`.
+	///
+	/// This method must return a different value each time it is called.
+	pub fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> crate::custom_types::Bytes32 {
+		let mut ret = lightning::sign::SignerProvider::generate_channel_keys_id(&self.inner, inbound, user_channel_id);
+		crate::custom_types::Bytes32(ret)
+	}
+	/// Derives the private key material backing a `Signer`.
+	///
+	/// To derive a new `Signer`, a fresh `channel_keys_id` should be obtained through
+	/// [`SignerProvider::generate_channel_keys_id`]. Otherwise, an existing `Signer` can be
+	/// re-derived from its `channel_keys_id`, which can be obtained through its trait method
+	/// [`ChannelSigner::channel_keys_id`].
+	pub fn derive_channel_signer(&self, channel_keys_id: crate::custom_types::Bytes32) -> std::sync::Arc<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> {
+		let mut ret = lightning::sign::SignerProvider::derive_channel_signer(&self.inner, channel_keys_id.0);
+		std::sync::Arc::new(ret)
+	}
+	/// Get a script pubkey which we send funds to when claiming on-chain contestable outputs.
+	///
+	/// If this function returns an error, this will result in a channel failing to open.
+	///
+	/// This method should return a different value each time it is called, to avoid linking
+	/// on-chain funds across channels as controlled to the same user. `channel_keys_id` may be
+	/// used to derive a unique value for each channel.
+	pub fn get_destination_script(&self, channel_keys_id: crate::custom_types::Bytes32) -> Result<bitcoin::script::ScriptBuf, crate::UnitError> {
+		let mut ret = lightning::sign::SignerProvider::get_destination_script(&self.inner, channel_keys_id.0);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Get a script pubkey which we will send funds to when closing a channel.
+	///
+	/// If this function returns an error, this will result in a channel failing to open or close.
+	/// In the event of a failure when the counterparty is initiating a close, this can result in a
+	/// channel force close.
+	///
+	/// This method should return a different value each time it is called, to avoid linking
+	/// on-chain funds across channels as controlled to the same user.
+	pub fn get_shutdown_scriptpubkey(&self) -> Result<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>, crate::UnitError> {
+		let mut ret = lightning::sign::SignerProvider::get_shutdown_scriptpubkey(&self.inner);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: std::sync::RwLock::new(res) })),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+}
+
 /// A synchronous helper trait that describes an on-chain wallet capable of returning a (change) destination script.
+///
+/// (This is the interface implementations of ChangeDestinationSourceSync written against these bindings implement. An
+/// implementation is wrapped in an [`AnyChangeDestinationSourceSync`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait ChangeDestinationSourceSync: Send + Sync {
 	/// Returns a script pubkey which can be used as a change destination for
@@ -1457,35 +2130,12 @@ pub trait ChangeDestinationSourceSync: Send + Sync {
 	fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of ChangeDestinationSourceSync,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of ChangeDestinationSourceSync, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct ChangeDestinationSourceSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn ChangeDestinationSourceSync>,
-}
-/// Transparent view through which [`ChangeDestinationSourceSyncAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct ChangeDestinationSourceSyncAdapterRef(ChangeDestinationSourceSyncAdapter);
-impl core::ops::Deref for ChangeDestinationSourceSyncAdapter {
-	type Target = ChangeDestinationSourceSyncAdapterRef;
-	fn deref(&self) -> &ChangeDestinationSourceSyncAdapterRef {
-		// SAFETY: ChangeDestinationSourceSyncAdapterRef is a repr(transparent) wrapper around ChangeDestinationSourceSyncAdapter
-		unsafe { &*(self as *const ChangeDestinationSourceSyncAdapter as *const ChangeDestinationSourceSyncAdapterRef) }
-	}
-}
-impl Clone for ChangeDestinationSourceSyncAdapterRef {
-	fn clone(&self) -> Self { ChangeDestinationSourceSyncAdapterRef(self.0.clone()) }
-}
-impl lightning::sign::ChangeDestinationSourceSync for ChangeDestinationSourceSyncAdapterRef {
-	fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
-		let mut ret = self.0.inner.get_change_destination_script();
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
 }
 impl lightning::sign::ChangeDestinationSourceSync for ChangeDestinationSourceSyncAdapter {
 	fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
@@ -1497,6 +2147,67 @@ impl lightning::sign::ChangeDestinationSourceSync for ChangeDestinationSourceSyn
 	}
 }
 
+/// The implementation of ChangeDestinationSourceSync an [`AnyChangeDestinationSourceSync`] holds: a (possibly foreign-language) implementation
+/// of the [`ChangeDestinationSourceSync`] trait, called through its adapter.
+/// This is what native code generic over a ChangeDestinationSourceSync is instantiated with (through the [`AnyChangeDestinationSourceSync`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum ChangeDestinationSourceSyncImpl {
+	/// A (possibly foreign-language) implementation of [`ChangeDestinationSourceSync`]
+	Foreign(ChangeDestinationSourceSyncAdapter),
+}
+impl lightning::sign::ChangeDestinationSourceSync for ChangeDestinationSourceSyncImpl {
+	#[inline]
+	fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
+		match self {
+			ChangeDestinationSourceSyncImpl::Foreign(this_impl) => lightning::sign::ChangeDestinationSourceSync::get_change_destination_script(this_impl),
+		}
+	}
+}
+
+/// Some implementation of ChangeDestinationSourceSync: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`ChangeDestinationSourceSync`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyChangeDestinationSourceSync {
+	/// The implementation held
+	pub(crate) inner: ChangeDestinationSourceSyncImpl,
+}
+impl core::ops::Deref for AnyChangeDestinationSourceSync {
+	type Target = ChangeDestinationSourceSyncImpl;
+	fn deref(&self) -> &ChangeDestinationSourceSyncImpl { &self.inner }
+}
+impl lightning::sign::ChangeDestinationSourceSync for AnyChangeDestinationSourceSync {
+	#[inline]
+	fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
+		lightning::sign::ChangeDestinationSourceSync::get_change_destination_script(&self.inner)
+	}
+}
+#[uniffi::export]
+impl AnyChangeDestinationSourceSync {
+	/// Wraps an implementation of the [`ChangeDestinationSourceSync`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn ChangeDestinationSourceSync>) -> Self {
+		Self { inner: ChangeDestinationSourceSyncImpl::Foreign(ChangeDestinationSourceSyncAdapter { inner: implementation }) }
+	}
+	/// Returns a script pubkey which can be used as a change destination for
+	/// [`OutputSpender::spend_spendable_outputs`].
+	///
+	/// This method should return a different value each time it is called, to avoid linking
+	/// on-chain funds controlled to the same user.
+	pub fn get_change_destination_script(&self) -> Result<bitcoin::script::ScriptBuf, crate::UnitError> {
+		let mut ret = lightning::sign::ChangeDestinationSourceSync::get_change_destination_script(&self.inner);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+}
+
 /// A wrapper around [`ChangeDestinationSource`] to allow for async calls.
 ///
 /// You should likely never use this directly but rather allow LDK to build this when required to
@@ -1504,14 +2215,14 @@ impl lightning::sign::ChangeDestinationSourceSync for ChangeDestinationSourceSyn
 #[derive(uniffi::Object)]
 pub struct ChangeDestinationSourceSyncWrapper {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::sign::ChangeDestinationSourceSyncWrapper<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::sign::ChangeDestinationSourceSyncWrapper<crate::lightning::sign::AnyChangeDestinationSourceSync>>,
 }
 #[uniffi::export]
 impl ChangeDestinationSourceSyncWrapper {
 	/// Creates a new [`ChangeDestinationSourceSyncWrapper`].
 	#[uniffi::constructor]
-	pub fn new(source: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>) -> Self {
-		let mut ret = <lightning::sign::ChangeDestinationSourceSyncWrapper<crate::lightning::sign::ChangeDestinationSourceSyncAdapter>>::new(crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: source });
+	pub fn new(source: std::sync::Arc<crate::lightning::sign::AnyChangeDestinationSourceSync>) -> Self {
+		let mut ret = <lightning::sign::ChangeDestinationSourceSyncWrapper<crate::lightning::sign::AnyChangeDestinationSourceSync>>::new(Clone::clone(&*source));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 }
@@ -1645,188 +2356,25 @@ impl InMemorySigner {
 	}
 }
 
-// (Reached by foreign code through the as_entropy_source view below)
-impl crate::lightning::sign::EntropySource for InMemorySigner {
-	fn get_secure_random_bytes(&self) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&*self.inner.read().unwrap());
-		crate::custom_types::Bytes32(ret)
-	}
-}
-
-// (Reached by foreign code through the as_channel_signer view below)
-impl crate::lightning::sign::ChannelSigner for InMemorySigner {
-	fn get_per_commitment_point(&self, idx: u64) -> Result<bitcoin::secp256k1::PublicKey, crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::get_per_commitment_point(&*self.inner.read().unwrap(), idx, &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn release_commitment_secret(&self, idx: u64) -> Result<crate::custom_types::Bytes32, crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::release_commitment_secret(&*self.inner.read().unwrap(), idx);
-		match ret {
-			Ok(res) => Ok(crate::custom_types::Bytes32(res)),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn validate_holder_commitment(&self, holder_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::validate_holder_commitment(&*self.inner.read().unwrap(), &*holder_tx.inner.read().unwrap(), outbound_htlc_preimages.into_iter().map(|inner_arg| inner_arg).collect());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn validate_counterparty_revocation(&self, idx: u64, secret: bitcoin::secp256k1::SecretKey) -> Result<(), crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::validate_counterparty_revocation(&*self.inner.read().unwrap(), idx, &secret);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
-		let mut ret = lightning::sign::ChannelSigner::pubkeys(&*self.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(ret) })
-	}
-	fn new_funding_pubkey(&self, splice_parent_funding_txid: bitcoin::hash_types::Txid) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = lightning::sign::ChannelSigner::new_funding_pubkey(&*self.inner.read().unwrap(), splice_parent_funding_txid, &bitcoin::secp256k1::global::SECP256K1);
-		ret
-	}
-	fn channel_keys_id(&self) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::ChannelSigner::channel_keys_id(&*self.inner.read().unwrap());
-		crate::custom_types::Bytes32(ret)
-	}
-}
-
-// (Reached by foreign code through the as_ecdsa_channel_signer view below)
-impl crate::lightning::sign::ecdsa::EcdsaChannelSigner for InMemorySigner {
-	fn get_per_commitment_point(&self, idx: u64) -> Result<bitcoin::secp256k1::PublicKey, crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::get_per_commitment_point(&*self.inner.read().unwrap(), idx, &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn release_commitment_secret(&self, idx: u64) -> Result<crate::custom_types::Bytes32, crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::release_commitment_secret(&*self.inner.read().unwrap(), idx);
-		match ret {
-			Ok(res) => Ok(crate::custom_types::Bytes32(res)),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn validate_holder_commitment(&self, holder_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<(), crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::validate_holder_commitment(&*self.inner.read().unwrap(), &*holder_tx.inner.read().unwrap(), outbound_htlc_preimages.into_iter().map(|inner_arg| inner_arg).collect());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn validate_counterparty_revocation(&self, idx: u64, secret: bitcoin::secp256k1::SecretKey) -> Result<(), crate::UnitError> {
-		let mut ret = lightning::sign::ChannelSigner::validate_counterparty_revocation(&*self.inner.read().unwrap(), idx, &secret);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn pubkeys(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ChannelPublicKeys> {
-		let mut ret = lightning::sign::ChannelSigner::pubkeys(&*self.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		std::sync::Arc::new(crate::lightning::ln::chan_utils::ChannelPublicKeys { inner: std::sync::RwLock::new(ret) })
-	}
-	fn new_funding_pubkey(&self, splice_parent_funding_txid: bitcoin::hash_types::Txid) -> bitcoin::secp256k1::PublicKey {
-		let mut ret = lightning::sign::ChannelSigner::new_funding_pubkey(&*self.inner.read().unwrap(), splice_parent_funding_txid, &bitcoin::secp256k1::global::SECP256K1);
-		ret
-	}
-	fn channel_keys_id(&self) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::ChannelSigner::channel_keys_id(&*self.inner.read().unwrap());
-		crate::custom_types::Bytes32(ret)
-	}
-	fn sign_counterparty_commitment(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>, inbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>, outbound_htlc_preimages: Vec<lightning_types::payment::PaymentPreimage>) -> Result<crate::tuples::TupleECDSASignatureVecECDSASignature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_counterparty_commitment(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &**commitment_tx.inner.read().unwrap(), inbound_htlc_preimages.into_iter().map(|inner_arg| inner_arg).collect(), outbound_htlc_preimages.into_iter().map(|inner_arg| inner_arg).collect(), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleECDSASignatureVecECDSASignature { a: orig_a, b: orig_b.into_iter().map(|inner_ret| inner_ret).collect(), } }),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_holder_commitment(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, commitment_tx: std::sync::Arc<crate::lightning::ln::chan_utils::HolderCommitmentTransaction>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_holder_commitment(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &*commitment_tx.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_justice_revoked_output(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, justice_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_key: bitcoin::secp256k1::SecretKey) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_justice_revoked_output(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &justice_tx, input as usize, amount, &per_commitment_key, &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_justice_revoked_htlc(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, justice_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_key: bitcoin::secp256k1::SecretKey, htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_justice_revoked_htlc(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &justice_tx, input as usize, amount, &per_commitment_key, &*htlc.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_holder_htlc_transaction(&self, htlc_tx: bitcoin::transaction::Transaction, input: u64, htlc_descriptor: std::sync::Arc<crate::lightning::sign::HTLCDescriptor>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_holder_htlc_transaction(&*self.inner.read().unwrap(), &htlc_tx, input as usize, &*htlc_descriptor.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_counterparty_htlc_transaction(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, htlc_tx: bitcoin::transaction::Transaction, input: u64, amount: u64, per_commitment_point: bitcoin::secp256k1::PublicKey, htlc: std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_counterparty_htlc_transaction(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &htlc_tx, input as usize, amount, &per_commitment_point, &*htlc.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_closing_transaction(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, closing_tx: std::sync::Arc<crate::lightning::ln::chan_utils::ClosingTransaction>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_closing_transaction(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &**closing_tx.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_holder_keyed_anchor_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, anchor_tx: bitcoin::transaction::Transaction, input: u64) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_holder_keyed_anchor_input(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &anchor_tx, input as usize, &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_channel_announcement_with_funding_key(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, msg: std::sync::Arc<crate::lightning::ln::msgs::UnsignedChannelAnnouncement>) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_channel_announcement_with_funding_key(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &*msg.inner.read().unwrap(), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_splice_shared_input(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::ChannelTransactionParameters>, tx: bitcoin::transaction::Transaction, input_index: u64) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::ecdsa::EcdsaChannelSigner::sign_splice_shared_input(&*self.inner.read().unwrap(), &**channel_parameters.inner.read().unwrap(), &tx, input_index as usize, &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
 #[uniffi::export]
 impl InMemorySigner {
-	/// This InMemorySigner as an implementation of EntropySource (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::EntropySource> {
-		self
+	/// This InMemorySigner as an implementation of EntropySource (its native implementation of the trait): an
+	/// [`AnyEntropySource`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyEntropySource> {
+		std::sync::Arc::new(crate::lightning::sign::AnyEntropySource { inner: crate::lightning::sign::EntropySourceImpl::InMemorySigner(self) })
 	}
-	/// This InMemorySigner as an implementation of ChannelSigner (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_channel_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::ChannelSigner> {
-		self
+	/// This InMemorySigner as an implementation of ChannelSigner (its native implementation of the trait): an
+	/// [`AnyChannelSigner`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_channel_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyChannelSigner> {
+		std::sync::Arc::new(crate::lightning::sign::AnyChannelSigner { inner: crate::lightning::sign::ChannelSignerImpl::InMemorySigner(self) })
 	}
-	/// This InMemorySigner as an implementation of EcdsaChannelSigner (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_ecdsa_channel_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::ecdsa::EcdsaChannelSigner> {
-		self
+	/// This InMemorySigner as an implementation of EcdsaChannelSigner (its native implementation of the trait): an
+	/// [`AnyEcdsaChannelSigner`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_ecdsa_channel_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> {
+		std::sync::Arc::new(crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner { inner: crate::lightning::sign::ecdsa::EcdsaChannelSignerImpl::InMemorySigner(self) })
 	}
 }
 
@@ -1924,131 +2472,31 @@ impl KeysManager {
 	}
 }
 
-// (Reached by foreign code through the as_entropy_source view below)
-impl crate::lightning::sign::EntropySource for KeysManager {
-	fn get_secure_random_bytes(&self) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&*self.inner.read().unwrap());
-		crate::custom_types::Bytes32(ret)
-	}
-}
-
-// (Reached by foreign code through the as_node_signer view below)
-impl crate::lightning::sign::NodeSigner for KeysManager {
-	fn get_expanded_key(&self) -> std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey> {
-		let mut ret = lightning::sign::NodeSigner::get_expanded_key(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning::ln::inbound_payment::ExpandedKey { inner: std::sync::RwLock::new(ret) })
-	}
-	fn get_peer_storage_key(&self) -> std::sync::Arc<crate::lightning::sign::PeerStorageKey> {
-		let mut ret = lightning::sign::NodeSigner::get_peer_storage_key(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning::sign::PeerStorageKey { inner: std::sync::RwLock::new(ret) })
-	}
-	fn get_receive_auth_key(&self) -> std::sync::Arc<crate::lightning::sign::ReceiveAuthKey> {
-		let mut ret = lightning::sign::NodeSigner::get_receive_auth_key(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(ret) })
-	}
-	fn get_node_id(&self, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::get_node_id(&*self.inner.read().unwrap(), recipient.into_native());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn ecdh(&self, recipient: crate::lightning::sign::Recipient, other_key: bitcoin::secp256k1::PublicKey, tweak: Option<bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::ecdh(&*self.inner.read().unwrap(), recipient.into_native(), &other_key, tweak.as_ref());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice>, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::sign_invoice(&*self.inner.read().unwrap(), &*invoice.inner.read().unwrap(), recipient.into_native());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::sign_bolt12_invoice(&*self.inner.read().unwrap(), &*invoice.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_gossip_message(&self, msg: crate::lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let owned_msg = msg.into_native_owned();
-		let mut ret = lightning::sign::NodeSigner::sign_gossip_message(&*self.inner.read().unwrap(), owned_msg.as_native());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_message(&self, msg: Vec<u8>) -> Result<String, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::sign_message(&*self.inner.read().unwrap(), &msg.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..]);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
-// (Reached by foreign code through the as_output_spender view below)
-impl crate::lightning::sign::OutputSpender for KeysManager {
-	fn spend_spendable_outputs(&self, descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
-		let mut ret = lightning::sign::OutputSpender::spend_spendable_outputs(&*self.inner.read().unwrap(), &descriptors.into_iter().map(|inner_arg| inner_arg.into_native()).collect::<Vec<_>>().iter().collect::<Vec<_>>()[..], outputs.into_iter().map(|inner_arg| inner_arg).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
-// (Reached by foreign code through the as_signer_provider view below)
-impl crate::lightning::sign::SignerProvider for KeysManager {
-	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::SignerProvider::generate_channel_keys_id(&*self.inner.read().unwrap(), inbound, user_channel_id);
-		crate::custom_types::Bytes32(ret)
-	}
-	fn derive_channel_signer(&self, channel_keys_id: crate::custom_types::Bytes32) -> std::sync::Arc<dyn crate::lightning::sign::ecdsa::EcdsaChannelSigner> {
-		let mut ret = lightning::sign::SignerProvider::derive_channel_signer(&*self.inner.read().unwrap(), channel_keys_id.0);
-		std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: std::sync::RwLock::new(ret) }) as std::sync::Arc<dyn crate::lightning::sign::ecdsa::EcdsaChannelSigner>
-	}
-	fn get_destination_script(&self, channel_keys_id: crate::custom_types::Bytes32) -> Result<bitcoin::script::ScriptBuf, crate::UnitError> {
-		let mut ret = lightning::sign::SignerProvider::get_destination_script(&*self.inner.read().unwrap(), channel_keys_id.0);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn get_shutdown_scriptpubkey(&self) -> Result<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>, crate::UnitError> {
-		let mut ret = lightning::sign::SignerProvider::get_shutdown_scriptpubkey(&*self.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: std::sync::RwLock::new(res) })),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
 #[uniffi::export]
 impl KeysManager {
-	/// This KeysManager as an implementation of EntropySource (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::EntropySource> {
-		self
+	/// This KeysManager as an implementation of EntropySource (its native implementation of the trait): an
+	/// [`AnyEntropySource`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyEntropySource> {
+		std::sync::Arc::new(crate::lightning::sign::AnyEntropySource { inner: crate::lightning::sign::EntropySourceImpl::KeysManager(self) })
 	}
-	/// This KeysManager as an implementation of NodeSigner (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_node_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::NodeSigner> {
-		self
+	/// This KeysManager as an implementation of NodeSigner (its native implementation of the trait): an
+	/// [`AnyNodeSigner`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_node_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyNodeSigner> {
+		std::sync::Arc::new(crate::lightning::sign::AnyNodeSigner { inner: crate::lightning::sign::NodeSignerImpl::KeysManager(self) })
 	}
-	/// This KeysManager as an implementation of OutputSpender (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_output_spender(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::OutputSpender> {
-		self
+	/// This KeysManager as an implementation of OutputSpender (its native implementation of the trait): an
+	/// [`AnyOutputSpender`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_output_spender(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyOutputSpender> {
+		std::sync::Arc::new(crate::lightning::sign::AnyOutputSpender { inner: crate::lightning::sign::OutputSpenderImpl::KeysManager(self) })
 	}
-	/// This KeysManager as an implementation of SignerProvider (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_signer_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::SignerProvider> {
-		self
+	/// This KeysManager as an implementation of SignerProvider (its native implementation of the trait): an
+	/// [`AnySignerProvider`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_signer_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnySignerProvider> {
+		std::sync::Arc::new(crate::lightning::sign::AnySignerProvider { inner: crate::lightning::sign::SignerProviderImpl::KeysManager(self) })
 	}
 }
 
@@ -2111,131 +2559,31 @@ impl PhantomKeysManager {
 	}
 }
 
-// (Reached by foreign code through the as_entropy_source view below)
-impl crate::lightning::sign::EntropySource for PhantomKeysManager {
-	fn get_secure_random_bytes(&self) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&*self.inner.read().unwrap());
-		crate::custom_types::Bytes32(ret)
-	}
-}
-
-// (Reached by foreign code through the as_node_signer view below)
-impl crate::lightning::sign::NodeSigner for PhantomKeysManager {
-	fn get_expanded_key(&self) -> std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey> {
-		let mut ret = lightning::sign::NodeSigner::get_expanded_key(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning::ln::inbound_payment::ExpandedKey { inner: std::sync::RwLock::new(ret) })
-	}
-	fn get_peer_storage_key(&self) -> std::sync::Arc<crate::lightning::sign::PeerStorageKey> {
-		let mut ret = lightning::sign::NodeSigner::get_peer_storage_key(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning::sign::PeerStorageKey { inner: std::sync::RwLock::new(ret) })
-	}
-	fn get_receive_auth_key(&self) -> std::sync::Arc<crate::lightning::sign::ReceiveAuthKey> {
-		let mut ret = lightning::sign::NodeSigner::get_receive_auth_key(&*self.inner.read().unwrap());
-		std::sync::Arc::new(crate::lightning::sign::ReceiveAuthKey { inner: std::sync::RwLock::new(ret) })
-	}
-	fn get_node_id(&self, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::PublicKey, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::get_node_id(&*self.inner.read().unwrap(), recipient.into_native());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn ecdh(&self, recipient: crate::lightning::sign::Recipient, other_key: bitcoin::secp256k1::PublicKey, tweak: Option<bitcoin::secp256k1::Scalar>) -> Result<bitcoin::secp256k1::ecdh::SharedSecret, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::ecdh(&*self.inner.read().unwrap(), recipient.into_native(), &other_key, tweak.as_ref());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_invoice(&self, invoice: std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice>, recipient: crate::lightning::sign::Recipient) -> Result<bitcoin::secp256k1::ecdsa::RecoverableSignature, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::sign_invoice(&*self.inner.read().unwrap(), &*invoice.inner.read().unwrap(), recipient.into_native());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_bolt12_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::sign_bolt12_invoice(&*self.inner.read().unwrap(), &*invoice.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_gossip_message(&self, msg: crate::lightning::ln::msgs::UnsignedGossipMessage) -> Result<bitcoin::secp256k1::ecdsa::Signature, crate::UnitError> {
-		let owned_msg = msg.into_native_owned();
-		let mut ret = lightning::sign::NodeSigner::sign_gossip_message(&*self.inner.read().unwrap(), owned_msg.as_native());
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_message(&self, msg: Vec<u8>) -> Result<String, crate::UnitError> {
-		let mut ret = lightning::sign::NodeSigner::sign_message(&*self.inner.read().unwrap(), &msg.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..]);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
-// (Reached by foreign code through the as_output_spender view below)
-impl crate::lightning::sign::OutputSpender for PhantomKeysManager {
-	fn spend_spendable_outputs(&self, descriptors: Vec<crate::lightning::sign::SpendableOutputDescriptor>, outputs: Vec<bitcoin::transaction::TxOut>, change_destination_script: bitcoin::script::ScriptBuf, feerate_sat_per_1000_weight: u32, locktime: Option<bitcoin::locktime::absolute::LockTime>) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
-		let mut ret = lightning::sign::OutputSpender::spend_spendable_outputs(&*self.inner.read().unwrap(), &descriptors.into_iter().map(|inner_arg| inner_arg.into_native()).collect::<Vec<_>>().iter().collect::<Vec<_>>()[..], outputs.into_iter().map(|inner_arg| inner_arg).collect(), change_destination_script, feerate_sat_per_1000_weight, locktime.map(|inner_arg| inner_arg), &bitcoin::secp256k1::global::SECP256K1);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
-// (Reached by foreign code through the as_signer_provider view below)
-impl crate::lightning::sign::SignerProvider for PhantomKeysManager {
-	fn generate_channel_keys_id(&self, inbound: bool, user_channel_id: u128) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::SignerProvider::generate_channel_keys_id(&*self.inner.read().unwrap(), inbound, user_channel_id);
-		crate::custom_types::Bytes32(ret)
-	}
-	fn derive_channel_signer(&self, channel_keys_id: crate::custom_types::Bytes32) -> std::sync::Arc<dyn crate::lightning::sign::ecdsa::EcdsaChannelSigner> {
-		let mut ret = lightning::sign::SignerProvider::derive_channel_signer(&*self.inner.read().unwrap(), channel_keys_id.0);
-		std::sync::Arc::new(crate::lightning::sign::InMemorySigner { inner: std::sync::RwLock::new(ret) }) as std::sync::Arc<dyn crate::lightning::sign::ecdsa::EcdsaChannelSigner>
-	}
-	fn get_destination_script(&self, channel_keys_id: crate::custom_types::Bytes32) -> Result<bitcoin::script::ScriptBuf, crate::UnitError> {
-		let mut ret = lightning::sign::SignerProvider::get_destination_script(&*self.inner.read().unwrap(), channel_keys_id.0);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn get_shutdown_scriptpubkey(&self) -> Result<std::sync::Arc<crate::lightning::ln::script::ShutdownScript>, crate::UnitError> {
-		let mut ret = lightning::sign::SignerProvider::get_shutdown_scriptpubkey(&*self.inner.read().unwrap());
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::script::ShutdownScript { inner: std::sync::RwLock::new(res) })),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
 #[uniffi::export]
 impl PhantomKeysManager {
-	/// This PhantomKeysManager as an implementation of EntropySource (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::EntropySource> {
-		self
+	/// This PhantomKeysManager as an implementation of EntropySource (its native implementation of the trait): an
+	/// [`AnyEntropySource`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyEntropySource> {
+		std::sync::Arc::new(crate::lightning::sign::AnyEntropySource { inner: crate::lightning::sign::EntropySourceImpl::PhantomKeysManager(self) })
 	}
-	/// This PhantomKeysManager as an implementation of NodeSigner (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_node_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::NodeSigner> {
-		self
+	/// This PhantomKeysManager as an implementation of NodeSigner (its native implementation of the trait): an
+	/// [`AnyNodeSigner`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_node_signer(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyNodeSigner> {
+		std::sync::Arc::new(crate::lightning::sign::AnyNodeSigner { inner: crate::lightning::sign::NodeSignerImpl::PhantomKeysManager(self) })
 	}
-	/// This PhantomKeysManager as an implementation of OutputSpender (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_output_spender(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::OutputSpender> {
-		self
+	/// This PhantomKeysManager as an implementation of OutputSpender (its native implementation of the trait): an
+	/// [`AnyOutputSpender`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_output_spender(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyOutputSpender> {
+		std::sync::Arc::new(crate::lightning::sign::AnyOutputSpender { inner: crate::lightning::sign::OutputSpenderImpl::PhantomKeysManager(self) })
 	}
-	/// This PhantomKeysManager as an implementation of SignerProvider (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_signer_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::SignerProvider> {
-		self
+	/// This PhantomKeysManager as an implementation of SignerProvider (its native implementation of the trait): an
+	/// [`AnySignerProvider`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_signer_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnySignerProvider> {
+		std::sync::Arc::new(crate::lightning::sign::AnySignerProvider { inner: crate::lightning::sign::SignerProviderImpl::PhantomKeysManager(self) })
 	}
 }
 
@@ -2255,19 +2603,12 @@ impl RandomBytes {
 	}
 }
 
-// (Reached by foreign code through the as_entropy_source view below)
-impl crate::lightning::sign::EntropySource for RandomBytes {
-	fn get_secure_random_bytes(&self) -> crate::custom_types::Bytes32 {
-		let mut ret = lightning::sign::EntropySource::get_secure_random_bytes(&*self.inner.read().unwrap());
-		crate::custom_types::Bytes32(ret)
-	}
-}
-
 #[uniffi::export]
 impl RandomBytes {
-	/// This RandomBytes as an implementation of EntropySource (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::sign::EntropySource> {
-		self
+	/// This RandomBytes as an implementation of EntropySource (its native implementation of the trait): an
+	/// [`AnyEntropySource`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_entropy_source(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::sign::AnyEntropySource> {
+		std::sync::Arc::new(crate::lightning::sign::AnyEntropySource { inner: crate::lightning::sign::EntropySourceImpl::RandomBytes(self) })
 	}
 }

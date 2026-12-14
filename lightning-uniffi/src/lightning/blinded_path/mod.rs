@@ -89,6 +89,9 @@ pub fn direction_select_pubkey(this: crate::lightning::blinded_path::Direction, 
 /// an [`OnionMessage`].
 ///
 /// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+///
+/// (This is the interface implementations of NodeIdLookUp written against these bindings implement. An
+/// implementation is wrapped in an [`AnyNodeIdLookUp`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait NodeIdLookUp: Send + Sync {
 	/// Returns the node id of the forwarding node's channel counterparty with `short_channel_id`.
@@ -100,31 +103,81 @@ pub trait NodeIdLookUp: Send + Sync {
 	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of NodeIdLookUp,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of NodeIdLookUp, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct NodeIdLookUpAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn NodeIdLookUp>,
 }
-/// Transparent view through which [`NodeIdLookUpAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct NodeIdLookUpAdapterRef(NodeIdLookUpAdapter);
-impl core::ops::Deref for NodeIdLookUpAdapter {
-	type Target = NodeIdLookUpAdapterRef;
-	fn deref(&self) -> &NodeIdLookUpAdapterRef {
-		// SAFETY: NodeIdLookUpAdapterRef is a repr(transparent) wrapper around NodeIdLookUpAdapter
-		unsafe { &*(self as *const NodeIdLookUpAdapter as *const NodeIdLookUpAdapterRef) }
+impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpAdapter {
+	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = self.inner.next_node_id(short_channel_id);
+		ret.map(|inner_arg| inner_arg)
 	}
 }
-impl Clone for NodeIdLookUpAdapterRef {
-	fn clone(&self) -> Self { NodeIdLookUpAdapterRef(self.0.clone()) }
+
+/// The implementation of NodeIdLookUp an [`AnyNodeIdLookUp`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`NodeIdLookUp`] trait, called through its adapter.
+/// This is what native code generic over a NodeIdLookUp is instantiated with (through the [`AnyNodeIdLookUp`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum NodeIdLookUpImpl {
+	/// A [`crate::lightning::ln::channelmanager::ChannelManager`]
+	ChannelManager(std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>),
+	/// A [`crate::lightning::blinded_path::EmptyNodeIdLookUp`]
+	EmptyNodeIdLookUp(std::sync::Arc<crate::lightning::blinded_path::EmptyNodeIdLookUp>),
+	/// A (possibly foreign-language) implementation of [`NodeIdLookUp`]
+	Foreign(NodeIdLookUpAdapter),
 }
-impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpAdapterRef {
+impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpImpl {
+	#[inline]
 	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = self.0.inner.next_node_id(short_channel_id);
-		ret.map(|inner_arg| inner_arg)
+		match self {
+			NodeIdLookUpImpl::ChannelManager(this_impl) => lightning::blinded_path::NodeIdLookUp::next_node_id(&*this_impl.inner, short_channel_id),
+			NodeIdLookUpImpl::EmptyNodeIdLookUp(this_impl) => lightning::blinded_path::NodeIdLookUp::next_node_id(&*this_impl.inner.read().unwrap(), short_channel_id),
+			NodeIdLookUpImpl::Foreign(this_impl) => lightning::blinded_path::NodeIdLookUp::next_node_id(this_impl, short_channel_id),
+		}
+	}
+}
+
+/// Some implementation of NodeIdLookUp: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`ChannelManager`], [`EmptyNodeIdLookUp`]) return this from
+/// their `as_node_id_look_up` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`NodeIdLookUp`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyNodeIdLookUp {
+	/// The implementation held
+	pub(crate) inner: NodeIdLookUpImpl,
+}
+impl core::ops::Deref for AnyNodeIdLookUp {
+	type Target = NodeIdLookUpImpl;
+	fn deref(&self) -> &NodeIdLookUpImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyNodeIdLookUp {
+	/// Wraps an implementation of the [`NodeIdLookUp`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn NodeIdLookUp>) -> Self {
+		Self { inner: NodeIdLookUpImpl::Foreign(NodeIdLookUpAdapter { inner: implementation }) }
+	}
+	/// Returns the node id of the forwarding node's channel counterparty with `short_channel_id`.
+	///
+	/// Here, the forwarding node is referring to the node of the [`OnionMessenger`] parameterized
+	/// by the [`NodeIdLookUp`] and the counterparty to one of that node's peers.
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	pub fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
+		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&self.inner, short_channel_id);
+		ret.map(|inner_ret| inner_ret)
 	}
 }
 
@@ -144,20 +197,13 @@ impl EmptyNodeIdLookUp {
 	}
 }
 
-// (Reached by foreign code through the as_node_id_look_up view below)
-impl crate::lightning::blinded_path::NodeIdLookUp for EmptyNodeIdLookUp {
-	fn next_node_id(&self, short_channel_id: u64) -> Option<bitcoin::secp256k1::PublicKey> {
-		let mut ret = lightning::blinded_path::NodeIdLookUp::next_node_id(&*self.inner.read().unwrap(), short_channel_id);
-		ret.map(|inner_ret| inner_ret)
-	}
-}
-
 #[uniffi::export]
 impl EmptyNodeIdLookUp {
-	/// This EmptyNodeIdLookUp as an implementation of NodeIdLookUp (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_node_id_look_up(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::blinded_path::NodeIdLookUp> {
-		self
+	/// This EmptyNodeIdLookUp as an implementation of NodeIdLookUp (its native implementation of the trait): an
+	/// [`AnyNodeIdLookUp`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_node_id_look_up(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::blinded_path::AnyNodeIdLookUp> {
+		std::sync::Arc::new(crate::lightning::blinded_path::AnyNodeIdLookUp { inner: crate::lightning::blinded_path::NodeIdLookUpImpl::EmptyNodeIdLookUp(self) })
 	}
 }
 

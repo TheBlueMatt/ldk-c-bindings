@@ -75,6 +75,9 @@
 /// [`ChannelMonitor::initial_counterparty_commitment_tx`],
 ///
 /// (documentation truncated - see the rust-lightning documentation)
+///
+/// (This is the interface implementations of Persist written against these bindings implement. An
+/// implementation is wrapped in an [`AnyPersist`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait Persist: Send + Sync {
 	/// Persist a new channel's data in response to a [`chain::Watch::watch_channel`] call. This is
@@ -136,51 +139,19 @@ pub trait Persist: Send + Sync {
 	fn get_and_clear_completed_updates(&self) -> Vec<crate::tuples::TupleChannelIdU64>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of Persist,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of Persist, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct PersistAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn Persist>,
 }
-/// Transparent view through which [`PersistAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct PersistAdapterRef(PersistAdapter);
-impl core::ops::Deref for PersistAdapter {
-	type Target = PersistAdapterRef;
-	fn deref(&self) -> &PersistAdapterRef {
-		// SAFETY: PersistAdapterRef is a repr(transparent) wrapper around PersistAdapter
-		unsafe { &*(self as *const PersistAdapter as *const PersistAdapterRef) }
-	}
-}
-impl Clone for PersistAdapterRef {
-	fn clone(&self) -> Self { PersistAdapterRef(self.0.clone()) }
-}
-impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for PersistAdapterRef {
-	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = self.0.inner.persist_new_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
-		ret.into_native()
-	}
-	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = self.0.inner.update_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), monitor_update.map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
-		ret.into_native()
-	}
-	fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
-		let mut ret = self.0.inner.archive_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name));
-		ret
-	}
-	fn get_and_clear_completed_updates(&self) -> Vec<(lightning::ln::types::ChannelId, u64)> {
-		let mut ret = self.0.inner.get_and_clear_completed_updates();
-		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.b) }).collect()
-	}
-}
-impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for PersistAdapter {
-	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
+impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> for PersistAdapter {
+	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
 		let mut ret = self.inner.persist_new_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
 		ret.into_native()
 	}
-	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
+	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
 		let mut ret = self.inner.update_persisted_channel(crate::lightning::util::persist::MonitorName::from_native(&monitor_name), monitor_update.map(|inner_val| std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitorUpdate { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })), std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(monitor)) }));
 		ret.into_native()
 	}
@@ -191,6 +162,162 @@ impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::Ecds
 	fn get_and_clear_completed_updates(&self) -> Vec<(lightning::ln::types::ChannelId, u64)> {
 		let mut ret = self.inner.get_and_clear_completed_updates();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, tuple_conv_val.b) }).collect()
+	}
+}
+
+/// The implementation of Persist an [`AnyPersist`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`Persist`] trait, called through its adapter.
+/// This is what native code generic over a Persist is instantiated with (through the [`AnyPersist`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum PersistImpl {
+	/// A [`crate::lightning::util::persist::MonitorUpdatingPersister`]
+	MonitorUpdatingPersister(std::sync::Arc<crate::lightning::util::persist::MonitorUpdatingPersister>),
+	/// A (possibly foreign-language) implementation of [`Persist`]
+	Foreign(PersistAdapter),
+}
+impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> for PersistImpl {
+	#[inline]
+	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		match self {
+			PersistImpl::MonitorUpdatingPersister(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::persist_new_channel(&*this_impl.inner, monitor_name, monitor),
+			PersistImpl::Foreign(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::persist_new_channel(this_impl, monitor_name, monitor),
+		}
+	}
+	#[inline]
+	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		match self {
+			PersistImpl::MonitorUpdatingPersister(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::update_persisted_channel(&*this_impl.inner, monitor_name, monitor_update, monitor),
+			PersistImpl::Foreign(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::update_persisted_channel(this_impl, monitor_name, monitor_update, monitor),
+		}
+	}
+	#[inline]
+	fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
+		match self {
+			PersistImpl::MonitorUpdatingPersister(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::archive_persisted_channel(&*this_impl.inner, monitor_name),
+			PersistImpl::Foreign(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::archive_persisted_channel(this_impl, monitor_name),
+		}
+	}
+	#[inline]
+	fn get_and_clear_completed_updates(&self) -> Vec<(lightning::ln::types::ChannelId, u64)> {
+		match self {
+			PersistImpl::MonitorUpdatingPersister(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::get_and_clear_completed_updates(&*this_impl.inner),
+			PersistImpl::Foreign(this_impl) => lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::get_and_clear_completed_updates(this_impl),
+		}
+	}
+}
+
+/// Some implementation of Persist: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`MonitorUpdatingPersister`]) return this from
+/// their `as_persist` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`Persist`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyPersist {
+	/// The implementation held
+	pub(crate) inner: PersistImpl,
+}
+impl core::ops::Deref for AnyPersist {
+	type Target = PersistImpl;
+	fn deref(&self) -> &PersistImpl { &self.inner }
+}
+impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> for AnyPersist {
+	#[inline]
+	fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::persist_new_channel(&self.inner, monitor_name, monitor)
+	}
+	#[inline]
+	fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+		lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::update_persisted_channel(&self.inner, monitor_name, monitor_update, monitor)
+	}
+	#[inline]
+	fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
+		lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::archive_persisted_channel(&self.inner, monitor_name)
+	}
+	#[inline]
+	fn get_and_clear_completed_updates(&self) -> Vec<(lightning::ln::types::ChannelId, u64)> {
+		lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::get_and_clear_completed_updates(&self.inner)
+	}
+}
+#[uniffi::export]
+impl AnyPersist {
+	/// Wraps an implementation of the [`Persist`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn Persist>) -> Self {
+		Self { inner: PersistImpl::Foreign(PersistAdapter { inner: implementation }) }
+	}
+	/// Persist a new channel's data in response to a [`chain::Watch::watch_channel`] call. This is
+	/// called by [`ChannelManager`] for new channels, or may be called directly, e.g. on startup,
+	/// with the `monitor_name` returned by [`ChannelMonitor::persistence_key`].
+	///
+	/// The data can be stored any way you want, so long as `monitor_name` is used to maintain a
+	/// correct mapping with the stored channel data (i.e., calls to `update_persisted_channel` with
+	/// the same `monitor_name` must be applied to or overwrite this data). Note that you **must**
+	/// persist every new monitor to disk.
+	///
+	/// The [`ChannelMonitor::get_latest_update_id`] uniquely links this call to [`ChainMonitor::channel_monitor_updated`].
+	/// For [`Persist::persist_new_channel`], it is only necessary to call [`ChainMonitor::channel_monitor_updated`]
+	/// when you return [`ChannelMonitorUpdateStatus::InProgress`].
+	///
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn persist_new_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::persist_new_channel(&self.inner, monitor_name.into_native(), &*monitor.inner);
+		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	}
+	/// Update one channel's data. The provided [`ChannelMonitor`] has already applied the given
+	/// update.
+	///
+	/// Note that on every update, you **must** persist either the [`ChannelMonitorUpdate`] or the
+	/// updated monitor itself to disk/backups. See the [`Persist`] trait documentation for more
+	/// details.
+	///
+	/// During blockchain synchronization operations, and in some rare cases, this may be called with
+	/// no [`ChannelMonitorUpdate`], in which case the full [`ChannelMonitor`] needs to be persisted.
+	/// Note that after the full [`ChannelMonitor`] is persisted any previous
+	/// [`ChannelMonitorUpdate`]s which were persisted should be discarded - they can no longer be
+	/// applied to the persisted [`ChannelMonitor`] as they were already applied.
+	///
+	/// If an implementer chooses to persist the updates only, they need to make
+	/// sure that all the updates are applied to the `ChannelMonitors` *before*
+	/// the set of channel monitors is given to the `ChannelManager`
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn update_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName, monitor_update: Option<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::update_persisted_channel(&self.inner, monitor_name.into_native(), monitor_update.as_ref().map(|inner_arg| Clone::clone(&*inner_arg.inner.read().unwrap())).as_ref(), &*monitor.inner);
+		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
+	}
+	/// Prevents the channel monitor from being loaded on startup.
+	///
+	/// Archiving the data in a backup location (rather than deleting it fully) is useful for
+	/// hedging against data loss in case of unexpected failure.
+	///
+	/// Note that if a crash occurs during the archiving process, and its implementation is not
+	/// atomic, a state may emerge with the archival operation only being partially complete. In
+	/// that scenario, the monitor may still be loaded on startup pending successful completion of
+	/// the archive process. Additionally, because the archive operation could be retried on
+	/// restart, this method must in that case be idempotent, ensuring it can handle scenarios where
+	/// the monitor already exists in the archive.
+	pub fn archive_persisted_channel(&self, monitor_name: crate::lightning::util::persist::MonitorName) {
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::archive_persisted_channel(&self.inner, monitor_name.into_native());
+		ret
+	}
+	/// Fetches the set of [`ChannelMonitorUpdate`]s, previously persisted with
+	/// [`Self::update_persisted_channel`], which have completed.
+	///
+	/// Returning an update here is equivalent to calling
+	/// [`ChainMonitor::channel_monitor_updated`]. Because of this, this method is defaulted and
+	/// hidden in the docs.
+	pub fn get_and_clear_completed_updates(&self) -> Vec<crate::tuples::TupleChannelIdU64> {
+		let mut ret = lightning::chain::chainmonitor::Persist::<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>::get_and_clear_completed_updates(&self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleChannelIdU64 { a: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect()
 	}
 }
 
@@ -210,19 +337,19 @@ pub fn persist_get_and_clear_completed_updates_default(this: std::sync::Arc<dyn 
 	// `get_and_clear_completed_updates` to `this`, leaving that one method to the native default
 	#[derive(Clone)]
 	struct DefaultOnly(PersistAdapter);
-	impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> for DefaultOnly {
-		fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
-			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::persist_new_channel(&self.0, monitor_name, monitor)
+	impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> for DefaultOnly {
+		fn persist_new_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>>::persist_new_channel(&self.0, monitor_name, monitor)
 		}
-		fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>) -> lightning::chain::ChannelMonitorUpdateStatus {
-			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::update_persisted_channel(&self.0, monitor_name, monitor_update, monitor)
+		fn update_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName, monitor_update: Option<&lightning::chain::channelmonitor::ChannelMonitorUpdate>, monitor: &lightning::chain::channelmonitor::ChannelMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>) -> lightning::chain::ChannelMonitorUpdateStatus {
+			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>>::update_persisted_channel(&self.0, monitor_name, monitor_update, monitor)
 		}
 		fn archive_persisted_channel(&self, monitor_name: lightning::util::persist::MonitorName) {
-			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::archive_persisted_channel(&self.0, monitor_name)
+			<PersistAdapter as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>>::archive_persisted_channel(&self.0, monitor_name)
 		}
 	}
 	let mut default_only = DefaultOnly(PersistAdapter { inner: this });
-	let mut ret = <DefaultOnly as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>>::get_and_clear_completed_updates(&default_only);
+	let mut ret = <DefaultOnly as lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner>>::get_and_clear_completed_updates(&default_only);
 	ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleChannelIdU64 { a: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect()
 }
 
@@ -245,7 +372,7 @@ pub fn persist_get_and_clear_completed_updates_default(this: std::sync::Arc<dyn 
 #[derive(uniffi::Object)]
 pub struct LockedChannelMonitor {
 	/// The object whose `get_monitor` guard each call acquires
-	pub(crate) parent: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>,
+	pub(crate) parent: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>,
 	/// The arguments `get_monitor` is called with to do so
 	pub(crate) lock_args: (lightning::ln::types::ChannelId,),
 }
@@ -256,8 +383,8 @@ impl LockedChannelMonitor {
 	///
 	/// The returned value is a copy: changing it does not change this LockedChannelMonitor.
 	pub fn as_channel_monitor(&self) -> std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = <lightning::chain::chainmonitor::LockedChannelMonitor<'_, crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> as core::ops::Deref>::deref(&this_guard);
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = <lightning::chain::chainmonitor::LockedChannelMonitor<'_, crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> as core::ops::Deref>::deref(&this_guard);
 		std::sync::Arc::new(crate::lightning::chain::channelmonitor::ChannelMonitor { inner: std::sync::Arc::new(Clone::clone(ret)) })
 	}
 	/// Returns a unique id for persisting the [`ChannelMonitor`], which is used as a key in a
@@ -272,7 +399,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn persistence_key(&self) -> crate::lightning::util::persist::MonitorName {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.persistence_key();
 		crate::lightning::util::persist::MonitorName::from_native(&ret)
 	}
@@ -282,9 +409,9 @@ impl LockedChannelMonitor {
 	/// panics if the given update is not the next update by update_id.
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn update_monitor(&self, updates: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::UnitError> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.update_monitor(&*updates.inner.read().unwrap(), &(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), &(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn update_monitor(&self, updates: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Result<(), crate::UnitError> {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.update_monitor(&*updates.inner.read().unwrap(), &(Clone::clone(&*broadcaster)), &(Clone::clone(&*fee_estimator)), &(Clone::clone(&*logger)));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -297,7 +424,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_latest_update_id(&self) -> u64 {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_latest_update_id();
 		ret
 	}
@@ -305,7 +432,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_funding_txo(&self) -> std::sync::Arc<crate::lightning::chain::transaction::OutPoint> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_funding_txo();
 		std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(ret) })
 	}
@@ -313,7 +440,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_funding_script(&self) -> bitcoin::script::ScriptBuf {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_funding_script();
 		ret
 	}
@@ -321,7 +448,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn channel_id(&self) -> std::sync::Arc<crate::lightning::ln::types::ChannelId> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.channel_id();
 		std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(ret) })
 	}
@@ -329,7 +456,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn channel_type_features(&self) -> std::sync::Arc<crate::lightning_types::features::ChannelTypeFeatures> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.channel_type_features();
 		std::sync::Arc::new(crate::lightning_types::features::ChannelTypeFeatures { inner: std::sync::RwLock::new(ret) })
 	}
@@ -338,7 +465,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_outputs_to_watch(&self) -> Vec<crate::tuples::TupleTxidVecTupleU32ScriptBuf> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_outputs_to_watch();
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32ScriptBuf { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32ScriptBuf { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
@@ -348,9 +475,9 @@ impl LockedChannelMonitor {
 	/// represented in an [`OutPoint`] are skipped.
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn load_outputs_to_watch(&self, filter: std::sync::Arc<dyn crate::lightning::chain::Filter>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.load_outputs_to_watch(&(crate::lightning::chain::FilterAdapter { inner: filter }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn load_outputs_to_watch(&self, filter: std::sync::Arc<crate::lightning::chain::AnyFilter>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.load_outputs_to_watch(&(Clone::clone(&*filter)), &(Clone::clone(&*logger)));
 		ret
 	}
 	/// Get the list of HTLCs who's status has been updated on chain. This should be called by
@@ -358,7 +485,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_and_clear_pending_monitor_events(&self) -> Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::MonitorEvent>> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_and_clear_pending_monitor_events();
 		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect()
 	}
@@ -379,9 +506,9 @@ impl LockedChannelMonitor {
 	/// [`BumpTransaction`]: crate::events::Event::BumpTransaction
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<(), crate::lightning::events::ReplayEvent> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.process_pending_events(&(crate::lightning::events::EventHandlerAdapter { inner: handler }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn process_pending_events(&self, handler: std::sync::Arc<crate::lightning::events::AnyEventHandler>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Result<(), crate::lightning::events::ReplayEvent> {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.process_pending_events(&(Clone::clone(&*handler)), &(Clone::clone(&*logger)));
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::events::ReplayEvent::from_native(&e)),
@@ -402,7 +529,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn initial_counterparty_commitment_tx(&self) -> Option<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.initial_counterparty_commitment_tx();
 		ret.map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(inner_ret)) }))
 	}
@@ -429,7 +556,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn counterparty_commitment_txs_from_update(&self, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> Vec<std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction>> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.counterparty_commitment_txs_from_update(&*update.inner.read().unwrap());
 		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(inner_ret)) })).collect()
 	}
@@ -457,7 +584,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn sign_to_local_justice_tx(&self, justice_tx: bitcoin::transaction::Transaction, input_idx: u64, value: u64, commitment_number: u64) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.sign_to_local_justice_tx(justice_tx, input_idx as usize, value, commitment_number);
 		match ret {
 			Ok(res) => Ok(res),
@@ -468,7 +595,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_counterparty_node_id(&self) -> bitcoin::secp256k1::PublicKey {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_counterparty_node_id();
 		ret
 	}
@@ -493,9 +620,9 @@ impl LockedChannelMonitor {
 	/// [`Event::BumpTransaction`]: crate::events::Event::BumpTransaction
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn broadcast_latest_holder_commitment_txn(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.broadcast_latest_holder_commitment_txn(&(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }), &(crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }), &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn broadcast_latest_holder_commitment_txn(&self, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.broadcast_latest_holder_commitment_txn(&(Clone::clone(&*broadcaster)), &(Clone::clone(&*fee_estimator)), &(Clone::clone(&*logger)));
 		ret
 	}
 	/// Processes transactions in a newly connected block, which may result in any of the following:
@@ -511,18 +638,18 @@ impl LockedChannelMonitor {
 	/// [`get_outputs_to_watch`]: #method.get_outputs_to_watch
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.block_connected(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.block_connected(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), &(Clone::clone(&*logger)));
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32TxOut { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32TxOut { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
 	/// Determines if the disconnected block contained any transactions of interest and updates
 	/// appropriately.
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn blocks_disconnected(&self, fork_point: std::sync::Arc<crate::lightning::chain::BlockLocator>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.blocks_disconnected({ let inner_lock = fork_point.inner.read().unwrap(); Clone::clone(&*inner_lock) }, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn blocks_disconnected(&self, fork_point: std::sync::Arc<crate::lightning::chain::BlockLocator>, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.blocks_disconnected({ let inner_lock = fork_point.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), &(Clone::clone(&*logger)));
 		ret
 	}
 	/// Processes transactions confirmed in a block with the given header and height, returning new
@@ -534,9 +661,9 @@ impl LockedChannelMonitor {
 	/// [`block_connected`]: Self::block_connected
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.transactions_confirmed(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.transactions_confirmed(&header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height, Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), &(Clone::clone(&*logger)));
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32TxOut { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32TxOut { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
 	/// Processes a transaction that was reorganized out of the chain.
@@ -547,9 +674,9 @@ impl LockedChannelMonitor {
 	/// [`blocks_disconnected`]: Self::blocks_disconnected
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.transaction_unconfirmed(&txid, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.transaction_unconfirmed(&txid, Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), &(Clone::clone(&*logger)));
 		ret
 	}
 	/// Updates the monitor with the current best chain tip, returning new outputs to watch. See
@@ -561,9 +688,9 @@ impl LockedChannelMonitor {
 	/// [`block_connected`]: Self::block_connected
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn best_block_updated(&self, header: bitcoin::block::Header, height: u32, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.best_block_updated(&header, height, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn best_block_updated(&self, header: bitcoin::block::Header, height: u32, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Vec<crate::tuples::TupleTxidVecTupleU32TxOut> {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.best_block_updated(&header, height, Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), &(Clone::clone(&*logger)));
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleTxidVecTupleU32TxOut { a: orig_a, b: orig_b.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleU32TxOut { a: orig_a, b: orig_b, } }).collect(), } }).collect()
 	}
 	/// Returns the set of txids that should be monitored for re-organization out of the chain.
@@ -580,7 +707,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_relevant_txids();
 		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
 	}
@@ -589,7 +716,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn current_best_block(&self) -> std::sync::Arc<crate::lightning::chain::BlockLocator> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.current_best_block();
 		std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(ret) })
 	}
@@ -600,16 +727,16 @@ impl LockedChannelMonitor {
 	/// connections, like on mobile.
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn rebroadcast_pending_claims(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.rebroadcast_pending_claims(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn rebroadcast_pending_claims(&self, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.rebroadcast_pending_claims(Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), &(Clone::clone(&*logger)));
 		ret
 	}
 	/// Returns true if the monitor has pending claim requests that are not fully confirmed yet.
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn has_pending_claims(&self) -> bool {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.has_pending_claims();
 		ret
 	}
@@ -617,9 +744,9 @@ impl LockedChannelMonitor {
 	/// signature generation failure.
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn signer_unblocked(&self, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.signer_unblocked(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn signer_unblocked(&self, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.signer_unblocked(Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), &(Clone::clone(&*logger)));
 		ret
 	}
 	/// Returns the descriptors for relevant outputs (i.e., those that we can spend) within the
@@ -643,7 +770,7 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_spendable_outputs(&self, tx: bitcoin::transaction::Transaction, confirmation_height: u32) -> Vec<crate::lightning::sign::SpendableOutputDescriptor> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_spendable_outputs(&tx, confirmation_height);
 		ret.into_iter().map(|inner_ret| crate::lightning::sign::SpendableOutputDescriptor::from_native(&inner_ret)).collect()
 	}
@@ -663,9 +790,9 @@ impl LockedChannelMonitor {
 	/// resulting in spuriously empty balance sets.
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
-	pub fn check_and_update_full_resolution_status(&self, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> crate::tuples::TupleBoolBool {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		let mut ret = this_guard.check_and_update_full_resolution_status(&(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn check_and_update_full_resolution_status(&self, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> crate::tuples::TupleBoolBool {
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let mut ret = this_guard.check_and_update_full_resolution_status(&(Clone::clone(&*logger)));
 		{ let (orig_a, orig_b) = ret; crate::tuples::TupleBoolBool { a: orig_a, b: orig_b, } }
 	}
 	/// Gets the balances in this channel which are either claimable by us if we were to
@@ -685,15 +812,15 @@ impl LockedChannelMonitor {
 	///
 	/// (A method of `ChannelMonitor`, which this LockedChannelMonitor dereferences to.)
 	pub fn get_claimable_balances(&self) -> Vec<crate::lightning::chain::channelmonitor::Balance> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
 		let mut ret = this_guard.get_claimable_balances();
 		ret.into_iter().map(|inner_ret| crate::lightning::chain::channelmonitor::Balance::from_native(&inner_ret)).collect()
 	}
 	/// Serialize the ChannelMonitor this LockedChannelMonitor dereferences to into a byte array, exactly as
 	/// ChannelMonitor::write does
 	pub fn write(&self) -> Vec<u8> {
-		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
-		lightning::util::ser::Writeable::encode(<lightning::chain::chainmonitor::LockedChannelMonitor<'_, crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter> as core::ops::Deref>::deref(&this_guard))
+		let this_guard = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.parent, Clone::clone(&self.lock_args.0)).ok().expect("LockedChannelMonitor is gone: ChainMonitor::get_monitor no longer returns it for the arguments this view was created with");
+		lightning::util::ser::Writeable::encode(<lightning::chain::chainmonitor::LockedChannelMonitor<'_, crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner> as core::ops::Deref>::deref(&this_guard))
 	}
 }
 
@@ -716,7 +843,7 @@ impl LockedChannelMonitor {
 #[derive(uniffi::Object)]
 pub struct ChainMonitor {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>,
 }
 #[uniffi::export]
 impl ChainMonitor {
@@ -744,8 +871,8 @@ impl ChainMonitor {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	#[uniffi::constructor]
-	pub fn new(chain_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, feeest: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, persister: std::sync::Arc<dyn crate::lightning::chain::chainmonitor::Persist>, _entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>, deferred: bool) -> Self {
-		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::new(chain_source.map(|inner_arg| crate::lightning::chain::FilterAdapter { inner: inner_arg }), crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: feeest }, crate::lightning::chain::chainmonitor::PersistAdapter { inner: persister }, crate::lightning::sign::EntropySourceAdapter { inner: _entropy_source }, { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, deferred);
+	pub fn new(chain_source: Option<std::sync::Arc<crate::lightning::chain::AnyFilter>>, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, feeest: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, persister: std::sync::Arc<crate::lightning::chain::chainmonitor::AnyPersist>, _entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>, deferred: bool) -> Self {
+		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::new(chain_source.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*broadcaster), Clone::clone(&*logger), Clone::clone(&*feeest), Clone::clone(&*persister), Clone::clone(&*_entropy_source), { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, deferred);
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Gets the balances in the contained [`ChannelMonitor`]s which are claimable on-chain or
@@ -888,8 +1015,8 @@ impl ChainMonitor {
 	/// [`ChannelManager`], then pass the count to this method to flush the queued operations.
 	///
 	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
-	pub fn flush(&self, count: u64, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) {
-		let mut ret = self.inner.flush(count as usize, &(crate::lightning::util::logger::LoggerAdapter { inner: logger }));
+	pub fn flush(&self, count: u64, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) {
+		let mut ret = self.inner.flush(count as usize, &(Clone::clone(&*logger)));
 		ret
 	}
 	/// Gets the [`LockedChannelMonitor`] for a given channel ID, returning an `Err` if no
@@ -904,7 +1031,7 @@ impl ChainMonitor {
 	pub fn get_monitor(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>) -> Result<std::sync::Arc<crate::lightning::chain::chainmonitor::LockedChannelMonitor>, crate::UnitError> {
 		let lock_args: (lightning::ln::types::ChannelId,) = ({ let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },);
 		let view_res = {
-			let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::chain::chainmonitor::PersistAdapter, crate::lightning::sign::EntropySourceAdapter>>::get_monitor(&*self.inner, Clone::clone(&lock_args.0));
+			let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::get_monitor(&*self.inner, Clone::clone(&lock_args.0));
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(()) => Err(Err(crate::UnitError::Unit)) }.map(|(view_guard, view_extra)| { drop(view_guard); view_extra })
 		};
 		let view_res = view_res.map(|view_extra| (std::sync::Arc::new(crate::lightning::chain::chainmonitor::LockedChannelMonitor { parent: std::sync::Arc::clone(&self.inner), lock_args }), view_extra));
@@ -912,153 +1039,42 @@ impl ChainMonitor {
 	}
 }
 
-// (Reached by foreign code through the as_base_message_handler view below)
-impl crate::lightning::ln::msgs::BaseMessageHandler for ChainMonitor {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
-		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
-	}
-	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner, their_node_id);
-		ret
-	}
-	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner);
-		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
-		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
-// (Reached by foreign code through the as_send_only_message_handler view below)
-impl crate::lightning::ln::msgs::SendOnlyMessageHandler for ChainMonitor {
-	fn get_and_clear_pending_msg_events(&self) -> Vec<crate::lightning::ln::msgs::MessageSendEvent> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::get_and_clear_pending_msg_events(&*self.inner);
-		ret.into_iter().map(|inner_ret| crate::lightning::ln::msgs::MessageSendEvent::from_native(&inner_ret)).collect()
-	}
-	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_disconnected(&*self.inner, their_node_id);
-		ret
-	}
-	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_node_features(&*self.inner);
-		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::provided_init_features(&*self.inner, their_node_id);
-		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
-		let mut ret = lightning::ln::msgs::BaseMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-}
-
-// (Reached by foreign code through the as_listen view below)
-impl crate::lightning::chain::Listen for ChainMonitor {
-	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
-		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
-		ret
-	}
-	fn block_connected(&self, block: bitcoin::block::Block, height: u32) {
-		let mut ret = lightning::chain::Listen::block_connected(&*self.inner, &block, height);
-		ret
-	}
-	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BlockLocator>) {
-		let mut ret = lightning::chain::Listen::blocks_disconnected(&*self.inner, { let inner_lock = fork_point_block.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		ret
-	}
-}
-
-// (Reached by foreign code through the as_confirm view below)
-impl crate::lightning::chain::Confirm for ChainMonitor {
-	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
-		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
-		ret
-	}
-	fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid) {
-		let mut ret = lightning::chain::Confirm::transaction_unconfirmed(&*self.inner, &txid);
-		ret
-	}
-	fn best_block_updated(&self, header: bitcoin::block::Header, height: u32) {
-		let mut ret = lightning::chain::Confirm::best_block_updated(&*self.inner, &header, height);
-		ret
-	}
-	fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
-		let mut ret = lightning::chain::Confirm::get_relevant_txids(&*self.inner);
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
-	}
-}
-
-// (Reached by foreign code through the as_watch view below)
-impl crate::lightning::chain::Watch for ChainMonitor {
-	fn watch_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, monitor: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>) -> Result<crate::lightning::chain::ChannelMonitorUpdateStatus, crate::UnitError> {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::watch_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*monitor.inner));
-		match ret {
-			Ok(res) => Ok(crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&res)),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn update_channel(&self, channel_id: std::sync::Arc<crate::lightning::ln::types::ChannelId>, update: std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitorUpdate>) -> crate::lightning::chain::ChannelMonitorUpdateStatus {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::update_channel(&*self.inner, { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*update.inner.read().unwrap());
-		crate::lightning::chain::ChannelMonitorUpdateStatus::from_native(&ret)
-	}
-	fn release_pending_monitor_events(&self) -> Vec<crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey> {
-		let mut ret = lightning::chain::Watch::<crate::lightning::sign::ecdsa::EcdsaChannelSignerAdapter>::release_pending_monitor_events(&*self.inner);
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c, orig_d) = inner_ret; crate::tuples::TupleOutPointChannelIdVecMonitorEventPublicKey { a: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(orig_b) }), c: orig_c.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::chain::channelmonitor::MonitorEvent { inner: std::sync::RwLock::new(inner_ret) })).collect(), d: orig_d, } }).collect()
-	}
-}
-
-// (Reached by foreign code through the as_events_provider view below)
-impl crate::lightning::events::EventsProvider for ChainMonitor {
-	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>) {
-		let mut ret = lightning::events::EventsProvider::process_pending_events(&*self.inner, crate::lightning::events::EventHandlerAdapter { inner: handler });
-		ret
-	}
-}
-
 #[uniffi::export]
 impl ChainMonitor {
-	/// This ChainMonitor as an implementation of BaseMessageHandler (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_base_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::msgs::BaseMessageHandler> {
-		self
+	/// This ChainMonitor as an implementation of BaseMessageHandler (its native implementation of the trait): an
+	/// [`AnyBaseMessageHandler`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_base_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::ln::msgs::AnyBaseMessageHandler> {
+		std::sync::Arc::new(crate::lightning::ln::msgs::AnyBaseMessageHandler { inner: crate::lightning::ln::msgs::BaseMessageHandlerImpl::ChainMonitor(self) })
 	}
-	/// This ChainMonitor as an implementation of SendOnlyMessageHandler (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_send_only_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::msgs::SendOnlyMessageHandler> {
-		self
+	/// This ChainMonitor as an implementation of SendOnlyMessageHandler (its native implementation of the trait): an
+	/// [`AnySendOnlyMessageHandler`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_send_only_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::ln::msgs::AnySendOnlyMessageHandler> {
+		std::sync::Arc::new(crate::lightning::ln::msgs::AnySendOnlyMessageHandler { inner: crate::lightning::ln::msgs::SendOnlyMessageHandlerImpl::ChainMonitor(self) })
 	}
-	/// This ChainMonitor as an implementation of Listen (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_listen(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Listen> {
-		self
+	/// This ChainMonitor as an implementation of Listen (its native implementation of the trait): an
+	/// [`AnyListen`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_listen(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::chain::AnyListen> {
+		std::sync::Arc::new(crate::lightning::chain::AnyListen { inner: crate::lightning::chain::ListenImpl::ChainMonitor(self) })
 	}
-	/// This ChainMonitor as an implementation of Confirm (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_confirm(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Confirm> {
-		self
+	/// This ChainMonitor as an implementation of Confirm (its native implementation of the trait): an
+	/// [`AnyConfirm`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_confirm(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::chain::AnyConfirm> {
+		std::sync::Arc::new(crate::lightning::chain::AnyConfirm { inner: crate::lightning::chain::ConfirmImpl::ChainMonitor(self) })
 	}
-	/// This ChainMonitor as an implementation of Watch (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_watch(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Watch> {
-		self
+	/// This ChainMonitor as an implementation of Watch (its native implementation of the trait): an
+	/// [`AnyWatch`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_watch(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::chain::AnyWatch> {
+		std::sync::Arc::new(crate::lightning::chain::AnyWatch { inner: crate::lightning::chain::WatchImpl::ChainMonitor(self) })
 	}
-	/// This ChainMonitor as an implementation of EventsProvider (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_events_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::events::EventsProvider> {
-		self
+	/// This ChainMonitor as an implementation of EventsProvider (its native implementation of the trait): an
+	/// [`AnyEventsProvider`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_events_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::events::AnyEventsProvider> {
+		std::sync::Arc::new(crate::lightning::events::AnyEventsProvider { inner: crate::lightning::events::EventsProviderImpl::ChainMonitor(self) })
 	}
 }

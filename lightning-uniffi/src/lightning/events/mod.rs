@@ -2134,57 +2134,61 @@ pub fn event_read(ser: Vec<u8>) -> Result<Option<crate::lightning::events::Event
 	}
 }
 
-/// A trait indicating an object may generate events.
+/// The implementation of EventsProvider an [`AnyEventsProvider`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away).
+/// This is what native code generic over a EventsProvider is instantiated with (through the [`AnyEventsProvider`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum EventsProviderImpl {
+	/// A [`crate::lightning::chain::chainmonitor::ChainMonitor`]
+	ChainMonitor(std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>),
+	/// A [`crate::lightning::ln::channelmanager::ChannelManager`]
+	ChannelManager(std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>),
+	/// A [`crate::lightning::onion_message::messenger::OnionMessenger`]
+	OnionMessenger(std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>),
+}
+impl lightning::events::EventsProvider for EventsProviderImpl {
+	#[inline]
+	fn process_pending_events<H: core::ops::Deref>(&self, handler: H) where H::Target: lightning::events::EventHandler {
+		match self {
+			EventsProviderImpl::ChainMonitor(this_impl) => lightning::events::EventsProvider::process_pending_events(&*this_impl.inner, handler),
+			EventsProviderImpl::ChannelManager(this_impl) => lightning::events::EventsProvider::process_pending_events(&*this_impl.inner, handler),
+			EventsProviderImpl::OnionMessenger(this_impl) => lightning::events::EventsProvider::process_pending_events(&*this_impl.inner, handler),
+		}
+	}
+}
+
+/// Some implementation of EventsProvider: what is passed (and returned) wherever one is needed.
 ///
-/// Events are processed by passing an [`EventHandler`] to [`process_pending_events`].
+/// rust-lightning's own implementations ([`ChainMonitor`], [`ChannelManager`], [`OnionMessenger`]) return this from
+/// their `as_events_provider` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
 ///
-/// Implementations of this trait may also feature an async version of event handling, as shown with
-/// [`ChannelManager::process_pending_events_async`] and
-/// [`ChainMonitor::process_pending_events_async`].
-///
-/// # Requirements
-///
-/// When using this trait, [`process_pending_events`] will call [`handle_event`] for each pending
-/// event since the last invocation.
-///
-/// We guarantee that all [`Event`]s that existed at the start of a successful
-/// [`process_pending_events`] call will have been processed once all concurrent
-/// [`process_pending_events`] calls complete, however we do not guarantee that a concurrent call
-/// will complete all pending events before it returns.
-///
-/// In order to ensure no [`Event`]s are lost, implementors of this trait will persist [`Event`]s
-/// and replay any unhandled events on startup. An [`Event`] is considered handled when
-/// [`process_pending_events`] returns `Ok(())`, thus handlers MUST fully handle [`Event`]s and
-/// persist any relevant changes to disk *before* returning `Ok(())`. In case of an error (e.g.,
-/// persistence failure) implementors should return `Err(ReplayEvent())`, signalling to the
-/// [`EventsProvider`] to replay unhandled events on the next invocation (generally immediately).
-/// Note that some events might not be replayed, please refer to the documentation for
-/// the individual [`Event`] variants for more detail.
-///
-/// Further, because an application may crash between an [`Event`] being handled and the
-/// implementor of this trait being re-serialized, [`Event`] handling must be idempotent - in
-/// effect, [`Event`]s may be replayed.
-///
-/// Note, handlers may call back into the provider and thus deadlocking must be avoided. Be sure to
-/// consult the provider's documentation on the implication of processing events and how a handler
-/// may safely use the provider (e.g., see [`ChannelManager::process_pending_events`] and
-/// [`ChainMonitor::process_pending_events`]).
-///
-/// (C-not implementable) As there is likely no reason for a user to implement this trait on their
-/// own type(s).
-///
-/// [`process_pending_events`]: Self::process_pending_events
-/// [`handle_event`]: EventHandler::handle_event
-/// [`ChannelManager::process_pending_events`]: crate::ln::channelmanager::ChannelManager#method.process_pending_events
-/// [`ChainMonitor::process_pending_events`]: crate::chain::chainmonitor::ChainMonitor#method.process_pending_events
-/// [`ChannelManager::process_pending_events_async`]: crate::ln::channelmanager::ChannelManager::process_pending_events_async
-/// [`ChainMonitor::process_pending_events_async`]: crate::chain::chainmonitor::ChainMonitor::process_pending_events_async
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyEventsProvider {
+	/// The implementation held
+	pub(crate) inner: EventsProviderImpl,
+}
+impl core::ops::Deref for AnyEventsProvider {
+	type Target = EventsProviderImpl;
+	fn deref(&self) -> &EventsProviderImpl { &self.inner }
+}
+impl lightning::events::EventsProvider for AnyEventsProvider {
+	#[inline]
+	fn process_pending_events<H: core::ops::Deref>(&self, handler: H) where H::Target: lightning::events::EventHandler {
+		lightning::events::EventsProvider::process_pending_events(&self.inner, handler)
+	}
+}
 #[uniffi::export]
-pub trait EventsProvider: Send + Sync {
+impl AnyEventsProvider {
 	/// Processes any events generated since the last call using the given event handler.
 	///
 	/// See the trait-level documentation for requirements.
-	fn process_pending_events(&self, handler: std::sync::Arc<dyn crate::lightning::events::EventHandler>);
+	pub fn process_pending_events(&self, handler: std::sync::Arc<crate::lightning::events::AnyEventHandler>) {
+		let mut ret = lightning::events::EventsProvider::process_pending_events(&self.inner, Clone::clone(&*handler));
+		ret
+	}
 }
 
 /// An error type that may be returned to LDK in order to safely abort event handling if it can't
@@ -2228,6 +2232,9 @@ impl std::error::Error for ReplayEvent {}
 /// An async variation also exists for implementations of [`EventsProvider`] that support async
 /// event handling. The async event handler should satisfy the generic bounds: `F:
 /// core::future::Future<Output = Result<(), ReplayEvent>>, H: Fn(Event) -> F`.
+///
+/// (This is the interface implementations of EventHandler written against these bindings implement. An
+/// implementation is wrapped in an [`AnyEventHandler`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait EventHandler: Send + Sync {
 	/// Handles the given [`Event`].
@@ -2236,35 +2243,12 @@ pub trait EventHandler: Send + Sync {
 	fn handle_event(&self, event: crate::lightning::events::Event) -> Result<(), crate::lightning::events::ReplayEvent>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of EventHandler,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of EventHandler, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct EventHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn EventHandler>,
-}
-/// Transparent view through which [`EventHandlerAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct EventHandlerAdapterRef(EventHandlerAdapter);
-impl core::ops::Deref for EventHandlerAdapter {
-	type Target = EventHandlerAdapterRef;
-	fn deref(&self) -> &EventHandlerAdapterRef {
-		// SAFETY: EventHandlerAdapterRef is a repr(transparent) wrapper around EventHandlerAdapter
-		unsafe { &*(self as *const EventHandlerAdapter as *const EventHandlerAdapterRef) }
-	}
-}
-impl Clone for EventHandlerAdapterRef {
-	fn clone(&self) -> Self { EventHandlerAdapterRef(self.0.clone()) }
-}
-impl lightning::events::EventHandler for EventHandlerAdapterRef {
-	fn handle_event(&self, event: lightning::events::Event) -> Result<(), lightning::events::ReplayEvent> {
-		let mut ret = self.0.inner.handle_event(crate::lightning::events::Event::from_native(&event));
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(e.into_native()),
-		}
-	}
 }
 impl lightning::events::EventHandler for EventHandlerAdapter {
 	fn handle_event(&self, event: lightning::events::Event) -> Result<(), lightning::events::ReplayEvent> {
@@ -2272,6 +2256,65 @@ impl lightning::events::EventHandler for EventHandlerAdapter {
 		match ret {
 			Ok(res) => Ok(res),
 			Err(e) => Err(e.into_native()),
+		}
+	}
+}
+
+/// The implementation of EventHandler an [`AnyEventHandler`] holds: a (possibly foreign-language) implementation
+/// of the [`EventHandler`] trait, called through its adapter.
+/// This is what native code generic over a EventHandler is instantiated with (through the [`AnyEventHandler`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum EventHandlerImpl {
+	/// A (possibly foreign-language) implementation of [`EventHandler`]
+	Foreign(EventHandlerAdapter),
+}
+impl lightning::events::EventHandler for EventHandlerImpl {
+	#[inline]
+	fn handle_event(&self, event: lightning::events::Event) -> Result<(), lightning::events::ReplayEvent> {
+		match self {
+			EventHandlerImpl::Foreign(this_impl) => lightning::events::EventHandler::handle_event(this_impl, event),
+		}
+	}
+}
+
+/// Some implementation of EventHandler: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`EventHandler`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyEventHandler {
+	/// The implementation held
+	pub(crate) inner: EventHandlerImpl,
+}
+impl core::ops::Deref for AnyEventHandler {
+	type Target = EventHandlerImpl;
+	fn deref(&self) -> &EventHandlerImpl { &self.inner }
+}
+impl lightning::events::EventHandler for AnyEventHandler {
+	#[inline]
+	fn handle_event(&self, event: lightning::events::Event) -> Result<(), lightning::events::ReplayEvent> {
+		lightning::events::EventHandler::handle_event(&self.inner, event)
+	}
+}
+#[uniffi::export]
+impl AnyEventHandler {
+	/// Wraps an implementation of the [`EventHandler`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn EventHandler>) -> Self {
+		Self { inner: EventHandlerImpl::Foreign(EventHandlerAdapter { inner: implementation }) }
+	}
+	/// Handles the given [`Event`].
+	///
+	/// See [`EventsProvider`] for details that must be considered when implementing this method.
+	pub fn handle_event(&self, event: crate::lightning::events::Event) -> Result<(), crate::lightning::events::ReplayEvent> {
+		let mut ret = lightning::events::EventHandler::handle_event(&self.inner, event.into_native());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(e) => Err(crate::lightning::events::ReplayEvent::from_native(&e)),
 		}
 	}
 }

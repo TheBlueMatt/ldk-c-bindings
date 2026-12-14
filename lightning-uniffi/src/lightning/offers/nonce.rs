@@ -60,8 +60,8 @@ impl Nonce {
 	}
 	/// Creates a `Nonce` from the given [`EntropySource`].
 	#[uniffi::constructor]
-	pub fn from_entropy_source(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
-		let mut ret = <lightning::offers::nonce::Nonce>::from_entropy_source(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source });
+	pub fn from_entropy_source(entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>) -> Self {
+		let mut ret = <lightning::offers::nonce::Nonce>::from_entropy_source(Clone::clone(&*entropy_source));
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns a slice of the underlying bytes of size [`Nonce::LENGTH`].

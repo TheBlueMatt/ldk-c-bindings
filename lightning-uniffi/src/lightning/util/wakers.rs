@@ -61,42 +61,79 @@ impl Notifier {
 ///Rust users should use the [`std::future::Future`] implementation for [`Future`] instead.
 ///
 ///Note that the [`std::future::Future`] implementation may only work for runtimes which schedule futures when they receive a wake, rather than immediately executing them.
+///
+/// (This is the interface implementations of FutureCallback written against these bindings implement. An
+/// implementation is wrapped in an [`AnyFutureCallback`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait FutureCallback: Send + Sync {
 	/// The method which is called.
 	fn call(&self);
 }
 
-/// A holder for a (possibly foreign-language) implementation of FutureCallback,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of FutureCallback, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct FutureCallbackAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn FutureCallback>,
 }
-/// Transparent view through which [`FutureCallbackAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct FutureCallbackAdapterRef(FutureCallbackAdapter);
-impl core::ops::Deref for FutureCallbackAdapter {
-	type Target = FutureCallbackAdapterRef;
-	fn deref(&self) -> &FutureCallbackAdapterRef {
-		// SAFETY: FutureCallbackAdapterRef is a repr(transparent) wrapper around FutureCallbackAdapter
-		unsafe { &*(self as *const FutureCallbackAdapter as *const FutureCallbackAdapterRef) }
-	}
-}
-impl Clone for FutureCallbackAdapterRef {
-	fn clone(&self) -> Self { FutureCallbackAdapterRef(self.0.clone()) }
-}
-impl lightning::util::wakers::FutureCallback for FutureCallbackAdapterRef {
-	fn call(&self) {
-		let mut ret = self.0.inner.call();
-		ret
-	}
-}
 impl lightning::util::wakers::FutureCallback for FutureCallbackAdapter {
 	fn call(&self) {
 		let mut ret = self.inner.call();
+		ret
+	}
+}
+
+/// The implementation of FutureCallback an [`AnyFutureCallback`] holds: a (possibly foreign-language) implementation
+/// of the [`FutureCallback`] trait, called through its adapter.
+/// This is what native code generic over a FutureCallback is instantiated with (through the [`AnyFutureCallback`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum FutureCallbackImpl {
+	/// A (possibly foreign-language) implementation of [`FutureCallback`]
+	Foreign(FutureCallbackAdapter),
+}
+impl lightning::util::wakers::FutureCallback for FutureCallbackImpl {
+	#[inline]
+	fn call(&self) {
+		match self {
+			FutureCallbackImpl::Foreign(this_impl) => lightning::util::wakers::FutureCallback::call(this_impl),
+		}
+	}
+}
+
+/// Some implementation of FutureCallback: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`FutureCallback`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyFutureCallback {
+	/// The implementation held
+	pub(crate) inner: FutureCallbackImpl,
+}
+impl core::ops::Deref for AnyFutureCallback {
+	type Target = FutureCallbackImpl;
+	fn deref(&self) -> &FutureCallbackImpl { &self.inner }
+}
+impl lightning::util::wakers::FutureCallback for AnyFutureCallback {
+	#[inline]
+	fn call(&self) {
+		lightning::util::wakers::FutureCallback::call(&self.inner)
+	}
+}
+#[uniffi::export]
+impl AnyFutureCallback {
+	/// Wraps an implementation of the [`FutureCallback`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn FutureCallback>) -> Self {
+		Self { inner: FutureCallbackImpl::Foreign(FutureCallbackAdapter { inner: implementation }) }
+	}
+	/// The method which is called.
+	pub fn call(&self) {
+		let mut ret = lightning::util::wakers::FutureCallback::call(&self.inner);
 		ret
 	}
 }
@@ -114,10 +151,10 @@ impl Future {
 	/// completed, the callback will be called immediately.
 	///
 	/// Note that callbacks *must not* reenter this [`Future`] or the corresponding [`Notifier`].
-	pub fn register_callback_fn(&self, callback: std::sync::Arc<dyn crate::lightning::util::wakers::FutureCallback>) {
+	pub fn register_callback_fn(&self, callback: std::sync::Arc<crate::lightning::util::wakers::AnyFutureCallback>) {
 		let this_guard = self.inner.read().unwrap();
 		let mut this_lock = this_guard.as_ref().expect("Future was consumed by an earlier call and can no longer be used");
-		let mut ret = this_lock.register_callback_fn(crate::lightning::util::wakers::FutureCallbackAdapter { inner: callback });
+		let mut ret = this_lock.register_callback_fn(Clone::clone(&*callback));
 		ret
 	}
 	/// Waits until this [`Future`] completes.

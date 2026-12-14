@@ -18,14 +18,14 @@
 #[derive(uniffi::Object)]
 pub struct BumpTransactionEventHandlerSync {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::events::bump_transaction::sync::BumpTransactionEventHandlerSync<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::util::logger::LoggerAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::events::bump_transaction::sync::BumpTransactionEventHandlerSync<crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync, crate::lightning::sign::AnySignerProvider, crate::lightning::util::logger::AnyLogger>>,
 }
 #[uniffi::export]
 impl BumpTransactionEventHandlerSync {
 	/// Constructs a new instance of [`BumpTransactionEventHandlerSync`].
 	#[uniffi::constructor]
-	pub fn new(broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, utxo_source: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>, signer_provider: std::sync::Arc<dyn crate::lightning::sign::SignerProvider>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning::events::bump_transaction::sync::BumpTransactionEventHandlerSync<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::util::logger::LoggerAdapter>>::new(crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter { inner: utxo_source }, crate::lightning::sign::SignerProviderAdapter { inner: signer_provider }, crate::lightning::util::logger::LoggerAdapter { inner: logger });
+	pub fn new(broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, utxo_source: std::sync::Arc<crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync>, signer_provider: std::sync::Arc<crate::lightning::sign::AnySignerProvider>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
+		let mut ret = <lightning::events::bump_transaction::sync::BumpTransactionEventHandlerSync<crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync, crate::lightning::sign::AnySignerProvider, crate::lightning::util::logger::AnyLogger>>::new(Clone::clone(&*broadcaster), Clone::clone(&*utxo_source), Clone::clone(&*signer_provider), Clone::clone(&*logger));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Handles all variants of [`BumpTransactionEvent`].

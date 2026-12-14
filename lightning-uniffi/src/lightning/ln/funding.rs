@@ -237,9 +237,9 @@ impl FundingTemplate {
 	/// This is the synchronous variant of [`FundingTemplate::splice_in`]; `value_added`,
 	/// `min_feerate`, `max_feerate`, and `wallet` have the same meaning, including the restriction
 	/// on prior contributions with manually selected inputs.
-	pub fn splice_in_sync(&self, value_added: crate::custom_types::SatAmount, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
+	pub fn splice_in_sync(&self, value_added: crate::custom_types::SatAmount, min_feerate: bitcoin::FeeRate, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.splice_in_sync(value_added, min_feerate, max_feerate, crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter { inner: wallet });
+		let mut ret = this.splice_in_sync(value_added, min_feerate, max_feerate, Clone::clone(&*wallet));
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
@@ -301,9 +301,9 @@ impl FundingTemplate {
 	///
 	/// This is the synchronous variant of [`FundingTemplate::rbf_prior_contribution`]; `feerate`,
 	/// `max_feerate`, and `wallet` have the same meaning.
-	pub fn rbf_prior_contribution_sync(&self, feerate: Option<bitcoin::FeeRate>, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
+	pub fn rbf_prior_contribution_sync(&self, feerate: Option<bitcoin::FeeRate>, max_feerate: bitcoin::FeeRate, wallet: std::sync::Arc<crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync>) -> Result<std::sync::Arc<crate::lightning::ln::funding::FundingContribution>, crate::lightning::ln::funding::FundingContributionError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.rbf_prior_contribution_sync(feerate.map(|inner_arg| inner_arg), max_feerate, crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter { inner: wallet });
+		let mut ret = this.rbf_prior_contribution_sync(feerate.map(|inner_arg| inner_arg), max_feerate, Clone::clone(&*wallet));
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::funding::FundingContribution { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::lightning::ln::funding::FundingContributionError::from_native(&e)),
@@ -480,9 +480,9 @@ impl FundingBuilder {
 	/// The wallet is only consulted if [`SyncFundingBuilder::build`] cannot satisfy the request by
 	/// reusing a prior contribution, by using only manually selected inputs, or by constructing a
 	/// pure splice-out directly.
-	pub fn with_coin_selection_source_sync(&self, wallet: std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync>) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
+	pub fn with_coin_selection_source_sync(&self, wallet: std::sync::Arc<crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync>) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.with_coin_selection_source_sync(crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter { inner: wallet });
+		let mut ret = this.with_coin_selection_source_sync(Clone::clone(&*wallet));
 		std::sync::Arc::new(crate::lightning::ln::funding::SyncFundingBuilder { inner: std::sync::RwLock::new(ret) })
 	}
 	/// Adds a manually selected input to the request.
@@ -600,7 +600,7 @@ impl FundingBuilder {
 #[derive(uniffi::Object)]
 pub struct SyncFundingBuilder {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::ln::funding::SyncFundingBuilder<crate::lightning::util::wallet_utils::CoinSelectionSourceSyncAdapter>>,
+	pub(crate) inner: std::sync::RwLock<lightning::ln::funding::SyncFundingBuilder<crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync>>,
 }
 #[uniffi::export]
 impl SyncFundingBuilder {

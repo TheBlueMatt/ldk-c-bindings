@@ -464,6 +464,9 @@ impl CoinSelection {
 /// [`WalletSync`] to provide a default implementation to [`CoinSelectionSourceSync`].
 ///
 /// For an asynchronous version of this trait, see [`WalletSource`].
+///
+/// (This is the interface implementations of WalletSourceSync written against these bindings implement. An
+/// implementation is wrapped in an [`AnyWalletSourceSync`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait WalletSourceSync: Send + Sync {
 	/// Returns all UTXOs, with at least 1 confirmation each, that are available to spend.
@@ -485,56 +488,12 @@ pub trait WalletSourceSync: Send + Sync {
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of WalletSourceSync,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of WalletSourceSync, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct WalletSourceSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn WalletSourceSync>,
-}
-/// Transparent view through which [`WalletSourceSyncAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct WalletSourceSyncAdapterRef(WalletSourceSyncAdapter);
-impl core::ops::Deref for WalletSourceSyncAdapter {
-	type Target = WalletSourceSyncAdapterRef;
-	fn deref(&self) -> &WalletSourceSyncAdapterRef {
-		// SAFETY: WalletSourceSyncAdapterRef is a repr(transparent) wrapper around WalletSourceSyncAdapter
-		unsafe { &*(self as *const WalletSourceSyncAdapter as *const WalletSourceSyncAdapterRef) }
-	}
-}
-impl Clone for WalletSourceSyncAdapterRef {
-	fn clone(&self) -> Self { WalletSourceSyncAdapterRef(self.0.clone()) }
-}
-impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapterRef {
-	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
-		let mut ret = self.0.inner.list_confirmed_utxos();
-		match ret {
-			Ok(res) => Ok(res.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
-	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, ()> {
-		let mut ret = self.0.inner.get_prevtx(outpoint);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
-	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
-		let mut ret = self.0.inner.get_change_script();
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
-	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
-		let mut ret = self.0.inner.sign_psbt(psbt);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
 }
 impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter {
 	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
@@ -567,6 +526,126 @@ impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter
 	}
 }
 
+/// The implementation of WalletSourceSync an [`AnyWalletSourceSync`] holds: a (possibly foreign-language) implementation
+/// of the [`WalletSourceSync`] trait, called through its adapter.
+/// This is what native code generic over a WalletSourceSync is instantiated with (through the [`AnyWalletSourceSync`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum WalletSourceSyncImpl {
+	/// A (possibly foreign-language) implementation of [`WalletSourceSync`]
+	Foreign(WalletSourceSyncAdapter),
+}
+impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncImpl {
+	#[inline]
+	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
+		match self {
+			WalletSourceSyncImpl::Foreign(this_impl) => lightning::util::wallet_utils::WalletSourceSync::list_confirmed_utxos(this_impl),
+		}
+	}
+	#[inline]
+	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, ()> {
+		match self {
+			WalletSourceSyncImpl::Foreign(this_impl) => lightning::util::wallet_utils::WalletSourceSync::get_prevtx(this_impl, outpoint),
+		}
+	}
+	#[inline]
+	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
+		match self {
+			WalletSourceSyncImpl::Foreign(this_impl) => lightning::util::wallet_utils::WalletSourceSync::get_change_script(this_impl),
+		}
+	}
+	#[inline]
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
+		match self {
+			WalletSourceSyncImpl::Foreign(this_impl) => lightning::util::wallet_utils::WalletSourceSync::sign_psbt(this_impl, psbt),
+		}
+	}
+}
+
+/// Some implementation of WalletSourceSync: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`WalletSourceSync`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyWalletSourceSync {
+	/// The implementation held
+	pub(crate) inner: WalletSourceSyncImpl,
+}
+impl core::ops::Deref for AnyWalletSourceSync {
+	type Target = WalletSourceSyncImpl;
+	fn deref(&self) -> &WalletSourceSyncImpl { &self.inner }
+}
+impl lightning::util::wallet_utils::WalletSourceSync for AnyWalletSourceSync {
+	#[inline]
+	fn list_confirmed_utxos(&self) -> Result<Vec<lightning::util::wallet_utils::Utxo>, ()> {
+		lightning::util::wallet_utils::WalletSourceSync::list_confirmed_utxos(&self.inner)
+	}
+	#[inline]
+	fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, ()> {
+		lightning::util::wallet_utils::WalletSourceSync::get_prevtx(&self.inner, outpoint)
+	}
+	#[inline]
+	fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, ()> {
+		lightning::util::wallet_utils::WalletSourceSync::get_change_script(&self.inner)
+	}
+	#[inline]
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
+		lightning::util::wallet_utils::WalletSourceSync::sign_psbt(&self.inner, psbt)
+	}
+}
+#[uniffi::export]
+impl AnyWalletSourceSync {
+	/// Wraps an implementation of the [`WalletSourceSync`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn WalletSourceSync>) -> Self {
+		Self { inner: WalletSourceSyncImpl::Foreign(WalletSourceSyncAdapter { inner: implementation }) }
+	}
+	/// Returns all UTXOs, with at least 1 confirmation each, that are available to spend.
+	pub fn list_confirmed_utxos(&self) -> Result<Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Utxo>>, crate::UnitError> {
+		let mut ret = lightning::util::wallet_utils::WalletSourceSync::list_confirmed_utxos(&self.inner);
+		match ret {
+			Ok(res) => Ok(res.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::Utxo { inner: std::sync::RwLock::new(inner_ret) })).collect()),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Returns the previous transaction containing the UTXO referenced by the outpoint.
+	pub fn get_prevtx(&self, outpoint: bitcoin::transaction::OutPoint) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
+		let mut ret = lightning::util::wallet_utils::WalletSourceSync::get_prevtx(&self.inner, outpoint);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Returns a script to use for change above dust resulting from a successful coin selection
+	/// attempt.
+	pub fn get_change_script(&self) -> Result<bitcoin::script::ScriptBuf, crate::UnitError> {
+		let mut ret = lightning::util::wallet_utils::WalletSourceSync::get_change_script(&self.inner);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Signs and provides the full [`TxIn::script_sig`] and [`TxIn::witness`] for all inputs within
+	/// the transaction known to the wallet (i.e., any provided via
+	/// [`WalletSource::list_confirmed_utxos`]).
+	///
+	/// If your wallet does not support signing PSBTs you can call `psbt.extract_tx()` to get the
+	/// unsigned transaction and then sign it with your wallet.
+	///
+	/// [`TxIn::script_sig`]: bitcoin::TxIn::script_sig
+	/// [`TxIn::witness`]: bitcoin::TxIn::witness
+	pub fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
+		let mut ret = lightning::util::wallet_utils::WalletSourceSync::sign_psbt(&self.inner, psbt);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+}
+
 /// A wrapper over [`WalletSourceSync`] that implements [`CoinSelectionSourceSync`] by preferring
 /// UTXOs that would avoid conflicting double spends. If not enough UTXOs are available to do so,
 /// conflicting double spends may happen.
@@ -575,42 +654,25 @@ impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncAdapter
 #[derive(uniffi::Object)]
 pub struct WalletSync {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::util::wallet_utils::WalletSync<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter, crate::lightning::util::logger::LoggerAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::util::wallet_utils::WalletSync<crate::lightning::util::wallet_utils::AnyWalletSourceSync, crate::lightning::util::logger::AnyLogger>>,
 }
 #[uniffi::export]
 impl WalletSync {
 	/// Constructs a new [`WalletSync`] instance.
 	#[uniffi::constructor]
-	pub fn new(source: std::sync::Arc<dyn crate::lightning::util::wallet_utils::WalletSourceSync>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning::util::wallet_utils::WalletSync<crate::lightning::util::wallet_utils::WalletSourceSyncAdapter, crate::lightning::util::logger::LoggerAdapter>>::new(crate::lightning::util::wallet_utils::WalletSourceSyncAdapter { inner: source }, crate::lightning::util::logger::LoggerAdapter { inner: logger });
+	pub fn new(source: std::sync::Arc<crate::lightning::util::wallet_utils::AnyWalletSourceSync>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
+		let mut ret = <lightning::util::wallet_utils::WalletSync<crate::lightning::util::wallet_utils::AnyWalletSourceSync, crate::lightning::util::logger::AnyLogger>>::new(Clone::clone(&*source), Clone::clone(&*logger));
 		Self { inner: std::sync::Arc::new(ret) }
-	}
-}
-
-// (Reached by foreign code through the as_coin_selection_source_sync view below)
-impl crate::lightning::util::wallet_utils::CoinSelectionSourceSync for WalletSync {
-	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>, crate::UnitError> {
-		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::select_confirmed_utxos(&*self.inner, claim_id.map(|inner_arg| inner_arg), must_spend.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &must_pay_to.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..], target_feerate_sat_per_1000_weight, max_tx_weight);
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::util::wallet_utils::CoinSelection { inner: std::sync::RwLock::new(res) })),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
-		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::sign_psbt(&*self.inner, psbt);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
 	}
 }
 
 #[uniffi::export]
 impl WalletSync {
-	/// This WalletSync as an implementation of CoinSelectionSourceSync (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_coin_selection_source_sync(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::util::wallet_utils::CoinSelectionSourceSync> {
-		self
+	/// This WalletSync as an implementation of CoinSelectionSourceSync (its native implementation of the trait): an
+	/// [`AnyCoinSelectionSourceSync`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_coin_selection_source_sync(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync> {
+		std::sync::Arc::new(crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync { inner: crate::lightning::util::wallet_utils::CoinSelectionSourceSyncImpl::WalletSync(self) })
 	}
 }
 
@@ -621,6 +683,9 @@ impl WalletSync {
 /// [`WalletSync`].
 ///
 /// For an asynchronous version of this trait, see [`CoinSelectionSource`].
+///
+/// (This is the interface implementations of CoinSelectionSourceSync written against these bindings implement. An
+/// implementation is wrapped in an [`AnyCoinSelectionSourceSync`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait CoinSelectionSourceSync: Send + Sync {
 	/// Performs coin selection of a set of UTXOs, with at least 1 confirmation each, that are
@@ -646,40 +711,117 @@ pub trait CoinSelectionSourceSync: Send + Sync {
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of CoinSelectionSourceSync,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of CoinSelectionSourceSync, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct CoinSelectionSourceSyncAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn CoinSelectionSourceSync>,
 }
-/// Transparent view through which [`CoinSelectionSourceSyncAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct CoinSelectionSourceSyncAdapterRef(CoinSelectionSourceSyncAdapter);
-impl core::ops::Deref for CoinSelectionSourceSyncAdapter {
-	type Target = CoinSelectionSourceSyncAdapterRef;
-	fn deref(&self) -> &CoinSelectionSourceSyncAdapterRef {
-		// SAFETY: CoinSelectionSourceSyncAdapterRef is a repr(transparent) wrapper around CoinSelectionSourceSyncAdapter
-		unsafe { &*(self as *const CoinSelectionSourceSyncAdapter as *const CoinSelectionSourceSyncAdapterRef) }
-	}
-}
-impl Clone for CoinSelectionSourceSyncAdapterRef {
-	fn clone(&self) -> Self { CoinSelectionSourceSyncAdapterRef(self.0.clone()) }
-}
-impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSourceSyncAdapterRef {
+impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSourceSyncAdapter {
 	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<lightning::util::wallet_utils::Input>, must_pay_to: &[bitcoin::transaction::TxOut], target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<lightning::util::wallet_utils::CoinSelection, ()> {
-		let mut ret = self.0.inner.select_confirmed_utxos(claim_id.map(|inner_ret| inner_ret), must_spend.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::Input { inner: std::sync::RwLock::new(inner_ret) })).collect(), must_pay_to.iter().map(|inner_val| Clone::clone(inner_val)).collect(), target_feerate_sat_per_1000_weight, max_tx_weight);
+		let mut ret = self.inner.select_confirmed_utxos(claim_id.map(|inner_ret| inner_ret), must_spend.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning::util::wallet_utils::Input { inner: std::sync::RwLock::new(inner_ret) })).collect(), must_pay_to.iter().map(|inner_val| Clone::clone(inner_val)).collect(), target_feerate_sat_per_1000_weight, max_tx_weight);
 		match ret {
 			Ok(res) => Ok({ let inner_lock = res.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			Err(crate::UnitError::Unit) => Err(()),
 		}
 	}
 	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
-		let mut ret = self.0.inner.sign_psbt(psbt);
+		let mut ret = self.inner.sign_psbt(psbt);
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
+		}
+	}
+}
+
+/// The implementation of CoinSelectionSourceSync an [`AnyCoinSelectionSourceSync`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`CoinSelectionSourceSync`] trait, called through its adapter.
+/// This is what native code generic over a CoinSelectionSourceSync is instantiated with (through the [`AnyCoinSelectionSourceSync`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum CoinSelectionSourceSyncImpl {
+	/// A [`crate::lightning::util::wallet_utils::WalletSync`]
+	WalletSync(std::sync::Arc<crate::lightning::util::wallet_utils::WalletSync>),
+	/// A (possibly foreign-language) implementation of [`CoinSelectionSourceSync`]
+	Foreign(CoinSelectionSourceSyncAdapter),
+}
+impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSourceSyncImpl {
+	#[inline]
+	fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<lightning::util::wallet_utils::Input>, must_pay_to: &[bitcoin::transaction::TxOut], target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<lightning::util::wallet_utils::CoinSelection, ()> {
+		match self {
+			CoinSelectionSourceSyncImpl::WalletSync(this_impl) => lightning::util::wallet_utils::CoinSelectionSourceSync::select_confirmed_utxos(&*this_impl.inner, claim_id, must_spend, must_pay_to, target_feerate_sat_per_1000_weight, max_tx_weight),
+			CoinSelectionSourceSyncImpl::Foreign(this_impl) => lightning::util::wallet_utils::CoinSelectionSourceSync::select_confirmed_utxos(this_impl, claim_id, must_spend, must_pay_to, target_feerate_sat_per_1000_weight, max_tx_weight),
+		}
+	}
+	#[inline]
+	fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, ()> {
+		match self {
+			CoinSelectionSourceSyncImpl::WalletSync(this_impl) => lightning::util::wallet_utils::CoinSelectionSourceSync::sign_psbt(&*this_impl.inner, psbt),
+			CoinSelectionSourceSyncImpl::Foreign(this_impl) => lightning::util::wallet_utils::CoinSelectionSourceSync::sign_psbt(this_impl, psbt),
+		}
+	}
+}
+
+/// Some implementation of CoinSelectionSourceSync: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`WalletSync`]) return this from
+/// their `as_coin_selection_source_sync` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`CoinSelectionSourceSync`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyCoinSelectionSourceSync {
+	/// The implementation held
+	pub(crate) inner: CoinSelectionSourceSyncImpl,
+}
+impl core::ops::Deref for AnyCoinSelectionSourceSync {
+	type Target = CoinSelectionSourceSyncImpl;
+	fn deref(&self) -> &CoinSelectionSourceSyncImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyCoinSelectionSourceSync {
+	/// Wraps an implementation of the [`CoinSelectionSourceSync`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn CoinSelectionSourceSync>) -> Self {
+		Self { inner: CoinSelectionSourceSyncImpl::Foreign(CoinSelectionSourceSyncAdapter { inner: implementation }) }
+	}
+	/// Performs coin selection of a set of UTXOs, with at least 1 confirmation each, that are
+	/// available to spend. Implementations are free to pick their coin selection algorithm of
+	/// choice, as long as the following requirements are met:
+	///
+	/// 1. `must_spend` contains a set of [`Input`]s that must be included in the transaction
+	///    throughout coin selection, but must not be returned as part of the result.
+	/// 2. `must_pay_to` contains a set of [`TxOut`]s that must be included in the transaction
+	///    throughout coin selection. In some cases, like when funding an anchor transaction, this
+	///    set is empty. Implementations should ensure they handle this correctly on their end,
+	///    e.g., Bitcoin Core's `fundrawtransaction` RPC requires at least one output to be
+	///    provided, in which case a zero-value empty OP_RETURN output can be used instead.
+	/// 3. Enough inputs must be selected/contributed for the resulting transaction (including the
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn select_confirmed_utxos(&self, claim_id: Option<lightning::chain::ClaimId>, must_spend: Vec<std::sync::Arc<crate::lightning::util::wallet_utils::Input>>, must_pay_to: Vec<bitcoin::transaction::TxOut>, target_feerate_sat_per_1000_weight: u32, max_tx_weight: u64) -> Result<std::sync::Arc<crate::lightning::util::wallet_utils::CoinSelection>, crate::UnitError> {
+		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::select_confirmed_utxos(&self.inner, claim_id.map(|inner_arg| inner_arg), must_spend.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), &must_pay_to.into_iter().map(|inner_arg| inner_arg).collect::<Vec<_>>()[..], target_feerate_sat_per_1000_weight, max_tx_weight);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::util::wallet_utils::CoinSelection { inner: std::sync::RwLock::new(res) })),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Signs and provides the full witness for all inputs within the transaction known to the
+	/// trait (i.e., any provided via [`CoinSelectionSourceSync::select_confirmed_utxos`]).
+	///
+	/// If your wallet does not support signing PSBTs you can call `psbt.extract_tx()` to get the
+	/// unsigned transaction and then sign it with your wallet.
+	pub fn sign_psbt(&self, psbt: bitcoin::psbt::Psbt) -> Result<bitcoin::transaction::Transaction, crate::UnitError> {
+		let mut ret = lightning::util::wallet_utils::CoinSelectionSourceSync::sign_psbt(&self.inner, psbt);
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }

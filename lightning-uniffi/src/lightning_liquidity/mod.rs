@@ -216,7 +216,7 @@ impl LiquidityClientConfig {
 #[derive(uniffi::Object)]
 pub struct LiquidityManagerSync {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>>,
 }
 #[uniffi::export]
 impl LiquidityManagerSync {
@@ -224,8 +224,8 @@ impl LiquidityManagerSync {
 	///
 	/// Wraps [`LiquidityManager::new_with_custom_time_provider`].
 	#[uniffi::constructor]
-	pub fn new_with_custom_time_provider(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, kv_store_sync: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, transaction_broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, service_config: Option<std::sync::Arc<crate::lightning_liquidity::LiquidityServiceConfig>>, client_config: Option<std::sync::Arc<crate::lightning_liquidity::LiquidityClientConfig>>, time_provider: Option<std::sync::Arc<dyn crate::lightning_liquidity::utils::time::TimeProvider>>) -> Result<Self, crate::IoError> {
-		let mut ret = <lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>>::new_with_custom_time_provider(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }, crate::lightning::sign::NodeSignerAdapter { inner: node_signer }, std::sync::Arc::clone(&channel_manager.inner), crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store_sync }, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: transaction_broadcaster }, service_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), client_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), crate::lightning_liquidity::utils::time::TimeProviderAdapter { inner: time_provider.unwrap_or_else(|| std::sync::Arc::new(crate::lightning_liquidity::utils::time::DefaultTimeProvider { inner: std::sync::RwLock::new(lightning_liquidity::utils::time::DefaultTimeProvider) }) as std::sync::Arc<dyn crate::lightning_liquidity::utils::time::TimeProvider>) });
+	pub fn new_with_custom_time_provider(entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, kv_store_sync: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, transaction_broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, service_config: Option<std::sync::Arc<crate::lightning_liquidity::LiquidityServiceConfig>>, client_config: Option<std::sync::Arc<crate::lightning_liquidity::LiquidityClientConfig>>, time_provider: Option<std::sync::Arc<crate::lightning_liquidity::utils::time::AnyTimeProvider>>) -> Result<Self, crate::IoError> {
+		let mut ret = <lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>>::new_with_custom_time_provider(Clone::clone(&*entropy_source), Clone::clone(&*node_signer), std::sync::Arc::clone(&channel_manager.inner), Clone::clone(&*kv_store_sync), Clone::clone(&*transaction_broadcaster), service_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), client_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), time_provider.map(|handle| Clone::clone(&*handle)).unwrap_or_else(|| crate::lightning_liquidity::utils::time::AnyTimeProvider { inner: crate::lightning_liquidity::utils::time::TimeProviderImpl::DefaultTimeProvider(std::sync::Arc::new(crate::lightning_liquidity::utils::time::DefaultTimeProvider { inner: std::sync::RwLock::new(lightning_liquidity::utils::time::DefaultTimeProvider) })) }));
 		match ret {
 			Ok(res) => Ok(Self { inner: std::sync::Arc::new(res) }),
 			Err(e) => Err(crate::IoError::from_native(&e)),
@@ -286,7 +286,7 @@ impl LiquidityManagerSync {
 	/// do not show through it.
 	pub fn lsps0_client_handler(&self) -> std::sync::Arc<crate::lightning_liquidity::lsps0::client::LSPS0ClientHandler> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, crate::lightning_liquidity::lsps0::client::LSPS0ClientHandlerLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, crate::lightning_liquidity::lsps0::client::LSPS0ClientHandlerLifetime>::try_new(view_owner, |view_this| {
 			let mut ret = view_this.lsps0_client_handler();
 			Ok::<_, core::convert::Infallible>((ret, ()))
 		});
@@ -301,7 +301,7 @@ impl LiquidityManagerSync {
 	/// do not show through it.
 	pub fn lsps1_client_handler(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::client::LSPS1ClientHandler>> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, crate::lightning_liquidity::lsps1::client::LSPS1ClientHandlerLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, crate::lightning_liquidity::lsps1::client::LSPS1ClientHandlerLifetime>::try_new(view_owner, |view_this| {
 			let mut ret = view_this.lsps1_client_handler();
 			match ret { Some(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Some), None => Err(None) }
 		});
@@ -316,7 +316,7 @@ impl LiquidityManagerSync {
 	/// do not show through it.
 	pub fn lsps1_service_handler(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps1::service::LSPS1ServiceHandlerSync>> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, crate::lightning_liquidity::lsps1::service::LSPS1ServiceHandlerSyncLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, crate::lightning_liquidity::lsps1::service::LSPS1ServiceHandlerSyncLifetime>::try_new(view_owner, |view_this| {
 			let mut ret = view_this.lsps1_service_handler();
 			match ret { Some(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Some), None => Err(None) }
 		});
@@ -331,7 +331,7 @@ impl LiquidityManagerSync {
 	/// do not show through it.
 	pub fn lsps2_client_handler(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps2::client::LSPS2ClientHandler>> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, crate::lightning_liquidity::lsps2::client::LSPS2ClientHandlerLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, crate::lightning_liquidity::lsps2::client::LSPS2ClientHandlerLifetime>::try_new(view_owner, |view_this| {
 			let mut ret = view_this.lsps2_client_handler();
 			match ret { Some(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Some), None => Err(None) }
 		});
@@ -346,7 +346,7 @@ impl LiquidityManagerSync {
 	/// do not show through it.
 	pub fn lsps2_service_handler(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps2::service::LSPS2ServiceHandlerSync>> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, crate::lightning_liquidity::lsps2::service::LSPS2ServiceHandlerSyncLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, crate::lightning_liquidity::lsps2::service::LSPS2ServiceHandlerSyncLifetime>::try_new(view_owner, |view_this| {
 			let mut ret = view_this.lsps2_service_handler();
 			match ret { Some(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Some), None => Err(None) }
 		});
@@ -361,7 +361,7 @@ impl LiquidityManagerSync {
 	/// do not show through it.
 	pub fn lsps5_client_handler(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps5::client::LSPS5ClientHandler>> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, crate::lightning_liquidity::lsps5::client::LSPS5ClientHandlerLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, crate::lightning_liquidity::lsps5::client::LSPS5ClientHandlerLifetime>::try_new(view_owner, |view_this| {
 			let mut ret = view_this.lsps5_client_handler();
 			match ret { Some(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Some), None => Err(None) }
 		});
@@ -376,7 +376,7 @@ impl LiquidityManagerSync {
 	/// do not show through it.
 	pub fn lsps5_service_handler(&self) -> Option<std::sync::Arc<crate::lightning_liquidity::lsps5::service::LSPS5ServiceHandler>> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::WatchAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::EntropySourceAdapter, crate::lightning::sign::NodeSignerAdapter, crate::lightning::sign::SignerProviderAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::routing::router::RouterAdapter, crate::lightning::onion_message::messenger::MessageRouterAdapter, crate::lightning::util::logger::LoggerAdapter>>, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning_liquidity::utils::time::TimeProviderAdapter, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter>, crate::lightning_liquidity::lsps5::service::LSPS5ServiceHandlerLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, crate::lightning_liquidity::lsps5::service::LSPS5ServiceHandlerLifetime>::try_new(view_owner, |view_this| {
 			let mut ret = view_this.lsps5_service_handler();
 			match ret { Some(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Some), None => Err(None) }
 		});
@@ -385,68 +385,18 @@ impl LiquidityManagerSync {
 	}
 }
 
-// (Reached by foreign code through the as_custom_message_reader view below)
-impl crate::lightning::ln::wire::CustomMessageReader for LiquidityManagerSync {
-	fn read(&self, message_type: u16, buffer: Vec<u8>) -> Result<Option<std::sync::Arc<dyn crate::lightning::ln::wire::Type>>, crate::lightning::ln::msgs::DecodeError> {
-		let mut ret = lightning::ln::wire::CustomMessageReader::read(&*self.inner, message_type, &mut &buffer[..]);
-		match ret {
-			Ok(res) => Ok(res.map(|inner_ret| (std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::RawLSPSMessage { inner: std::sync::RwLock::new(inner_ret) }) as std::sync::Arc<dyn crate::lightning::ln::wire::Type>))),
-			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
-		}
-	}
-}
-
-// (Reached by foreign code through the as_custom_message_handler view below)
-impl crate::lightning::ln::peer_handler::CustomMessageHandler for LiquidityManagerSync {
-	fn read(&self, message_type: u16, buffer: Vec<u8>) -> Result<Option<std::sync::Arc<dyn crate::lightning::ln::wire::Type>>, crate::lightning::ln::msgs::DecodeError> {
-		let mut ret = lightning::ln::wire::CustomMessageReader::read(&*self.inner, message_type, &mut &buffer[..]);
-		match ret {
-			Ok(res) => Ok(res.map(|inner_ret| (std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::RawLSPSMessage { inner: std::sync::RwLock::new(inner_ret) }) as std::sync::Arc<dyn crate::lightning::ln::wire::Type>))),
-			Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
-		}
-	}
-	fn handle_custom_message(&self, msg: std::sync::Arc<dyn crate::lightning::ln::wire::Type>, sender_node_id: bitcoin::secp256k1::PublicKey) -> Result<(), crate::lightning::ln::msgs::LightningError> {
-		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::handle_custom_message(&*self.inner, <lightning_liquidity::lsps0::ser::RawLSPSMessage as lightning::util::ser::LengthReadable>::read_from_fixed_length_buffer(&mut &crate::lightning::ln::wire::Type::write(&*msg)[..]).expect("the passed Type is not the RawLSPSMessage the native implementation takes"), sender_node_id);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(e) => Err(crate::lightning::ln::msgs::LightningError::from_native(&e)),
-		}
-	}
-	fn get_and_clear_pending_msg(&self) -> Vec<crate::tuples::TuplePublicKeyType> {
-		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::get_and_clear_pending_msg(&*self.inner);
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TuplePublicKeyType { a: orig_a, b: (std::sync::Arc::new(crate::lightning_liquidity::lsps0::ser::RawLSPSMessage { inner: std::sync::RwLock::new(orig_b) }) as std::sync::Arc<dyn crate::lightning::ln::wire::Type>), } }).collect()
-	}
-	fn peer_disconnected(&self, their_node_id: bitcoin::secp256k1::PublicKey) {
-		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::peer_disconnected(&*self.inner, their_node_id);
-		ret
-	}
-	fn peer_connected(&self, their_node_id: bitcoin::secp256k1::PublicKey, msg: std::sync::Arc<crate::lightning::ln::msgs::Init>, inbound: bool) -> Result<(), crate::UnitError> {
-		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::peer_connected(&*self.inner, their_node_id, &*msg.inner.read().unwrap(), inbound);
-		match ret {
-			Ok(res) => Ok(res),
-			Err(()) => Err(crate::UnitError::Unit),
-		}
-	}
-	fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
-		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::provided_node_features(&*self.inner);
-		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-	fn provided_init_features(&self, their_node_id: bitcoin::secp256k1::PublicKey) -> std::sync::Arc<crate::lightning_types::features::InitFeatures> {
-		let mut ret = lightning::ln::peer_handler::CustomMessageHandler::provided_init_features(&*self.inner, their_node_id);
-		std::sync::Arc::new(crate::lightning_types::features::InitFeatures { inner: std::sync::RwLock::new(ret) })
-	}
-}
-
 #[uniffi::export]
 impl LiquidityManagerSync {
-	/// This LiquidityManagerSync as an implementation of CustomMessageReader (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_custom_message_reader(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::wire::CustomMessageReader> {
-		self
+	/// This LiquidityManagerSync as an implementation of CustomMessageReader (its native implementation of the trait): an
+	/// [`AnyCustomMessageReader`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_custom_message_reader(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::ln::wire::AnyCustomMessageReader> {
+		std::sync::Arc::new(crate::lightning::ln::wire::AnyCustomMessageReader { inner: crate::lightning::ln::wire::CustomMessageReaderImpl::LiquidityManagerSync(self) })
 	}
-	/// This LiquidityManagerSync as an implementation of CustomMessageHandler (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_custom_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::peer_handler::CustomMessageHandler> {
-		self
+	/// This LiquidityManagerSync as an implementation of CustomMessageHandler (its native implementation of the trait): an
+	/// [`AnyCustomMessageHandler`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_custom_message_handler(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::ln::peer_handler::AnyCustomMessageHandler> {
+		std::sync::Arc::new(crate::lightning::ln::peer_handler::AnyCustomMessageHandler { inner: crate::lightning::ln::peer_handler::CustomMessageHandlerImpl::LiquidityManagerSync(self) })
 	}
 }

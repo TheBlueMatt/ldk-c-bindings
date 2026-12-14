@@ -22,6 +22,9 @@
 /// A handler for an [`OnionMessage`] containing a DNS(SEC) query or a DNSSEC proof
 ///
 /// [`OnionMessage`]: crate::ln::msgs::OnionMessage
+///
+/// (This is the interface implementations of DNSResolverMessageHandler written against these bindings implement. An
+/// implementation is wrapped in an [`AnyDNSResolverMessageHandler`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait DNSResolverMessageHandler: Send + Sync {
 	/// Handle a [`DNSSECQuery`] message.
@@ -52,43 +55,133 @@ pub trait DNSResolverMessageHandler: Send + Sync {
 	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of DNSResolverMessageHandler,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of DNSResolverMessageHandler, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct DNSResolverMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn DNSResolverMessageHandler>,
 }
-/// Transparent view through which [`DNSResolverMessageHandlerAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct DNSResolverMessageHandlerAdapterRef(DNSResolverMessageHandlerAdapter);
-impl core::ops::Deref for DNSResolverMessageHandlerAdapter {
-	type Target = DNSResolverMessageHandlerAdapterRef;
-	fn deref(&self) -> &DNSResolverMessageHandlerAdapterRef {
-		// SAFETY: DNSResolverMessageHandlerAdapterRef is a repr(transparent) wrapper around DNSResolverMessageHandlerAdapter
-		unsafe { &*(self as *const DNSResolverMessageHandlerAdapter as *const DNSResolverMessageHandlerAdapterRef) }
-	}
-}
-impl Clone for DNSResolverMessageHandlerAdapterRef {
-	fn clone(&self) -> Self { DNSResolverMessageHandlerAdapterRef(self.0.clone()) }
-}
-impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DNSResolverMessageHandlerAdapterRef {
+impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DNSResolverMessageHandlerAdapter {
 	fn handle_dnssec_query(&self, message: lightning::onion_message::dns_resolution::DNSSECQuery, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.0.inner.handle_dnssec_query(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(message) }), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.inner.handle_dnssec_query(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(message) }), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn handle_dnssec_proof(&self, message: lightning::onion_message::dns_resolution::DNSSECProof, context: lightning::blinded_path::message::DNSResolverContext) {
-		let mut ret = self.0.inner.handle_dnssec_proof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(message) }), std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(context) }));
+		let mut ret = self.inner.handle_dnssec_proof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(message) }), std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(context) }));
 		ret
 	}
 	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
-		let mut ret = self.0.inner.provided_node_features();
+		let mut ret = self.inner.provided_node_features();
 		{ let inner_lock = ret.inner.read().unwrap(); Clone::clone(&*inner_lock) }
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.0.inner.release_pending_messages();
+		let mut ret = self.inner.release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
+	}
+}
+
+/// The implementation of DNSResolverMessageHandler an [`AnyDNSResolverMessageHandler`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`DNSResolverMessageHandler`] trait, called through its adapter.
+/// This is what native code generic over a DNSResolverMessageHandler is instantiated with (through the [`AnyDNSResolverMessageHandler`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum DNSResolverMessageHandlerImpl {
+	/// A [`crate::lightning::ln::peer_handler::IgnoringMessageHandler`]
+	IgnoringMessageHandler(std::sync::Arc<crate::lightning::ln::peer_handler::IgnoringMessageHandler>),
+	/// A (possibly foreign-language) implementation of [`DNSResolverMessageHandler`]
+	Foreign(DNSResolverMessageHandlerAdapter),
+}
+impl lightning::onion_message::dns_resolution::DNSResolverMessageHandler for DNSResolverMessageHandlerImpl {
+	#[inline]
+	fn handle_dnssec_query(&self, message: lightning::onion_message::dns_resolution::DNSSECQuery, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::ResponseInstruction)> {
+		match self {
+			DNSResolverMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_query(&*this_impl.inner.read().unwrap(), message, responder),
+			DNSResolverMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_query(this_impl, message, responder),
+		}
+	}
+	#[inline]
+	fn handle_dnssec_proof(&self, message: lightning::onion_message::dns_resolution::DNSSECProof, context: lightning::blinded_path::message::DNSResolverContext) {
+		match self {
+			DNSResolverMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_proof(&*this_impl.inner.read().unwrap(), message, context),
+			DNSResolverMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_proof(this_impl, message, context),
+		}
+	}
+	#[inline]
+	fn provided_node_features(&self) -> lightning_types::features::NodeFeatures {
+		match self {
+			DNSResolverMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::provided_node_features(&*this_impl.inner.read().unwrap()),
+			DNSResolverMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::provided_node_features(this_impl),
+		}
+	}
+	#[inline]
+	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::dns_resolution::DNSResolverMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+		match self {
+			DNSResolverMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::release_pending_messages(&*this_impl.inner.read().unwrap()),
+			DNSResolverMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::dns_resolution::DNSResolverMessageHandler::release_pending_messages(this_impl),
+		}
+	}
+}
+
+/// Some implementation of DNSResolverMessageHandler: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`IgnoringMessageHandler`]) return this from
+/// their `as_dns_resolver_message_handler` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`DNSResolverMessageHandler`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyDNSResolverMessageHandler {
+	/// The implementation held
+	pub(crate) inner: DNSResolverMessageHandlerImpl,
+}
+impl core::ops::Deref for AnyDNSResolverMessageHandler {
+	type Target = DNSResolverMessageHandlerImpl;
+	fn deref(&self) -> &DNSResolverMessageHandlerImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyDNSResolverMessageHandler {
+	/// Wraps an implementation of the [`DNSResolverMessageHandler`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn DNSResolverMessageHandler>) -> Self {
+		Self { inner: DNSResolverMessageHandlerImpl::Foreign(DNSResolverMessageHandlerAdapter { inner: implementation }) }
+	}
+	/// Handle a [`DNSSECQuery`] message.
+	///
+	/// If we provide DNS resolution services to third parties, we should respond with a
+	/// [`DNSSECProof`] message.
+	pub fn handle_dnssec_query(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECQuery>, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleDNSResolverMessageResponseInstruction> {
+		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_query(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleDNSResolverMessageResponseInstruction { a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&orig_a), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Handle a [`DNSSECProof`] message (in response to a [`DNSSECQuery`] we presumably sent).
+	///
+	/// The provided [`DNSResolverContext`] was authenticated by the [`OnionMessenger`] as coming from
+	/// a blinded path that we created.
+	///
+	/// With this, we should be able to validate the DNS record we requested.
+	///
+	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	pub fn handle_dnssec_proof(&self, message: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>) {
+		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::handle_dnssec_proof(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		ret
+	}
+	/// Gets the node feature flags which this handler itself supports. Useful for setting the
+	/// `dns_resolver` flag if this handler supports returning [`DNSSECProof`] messages in response
+	/// to [`DNSSECQuery`] messages.
+	pub fn provided_node_features(&self) -> std::sync::Arc<crate::lightning_types::features::NodeFeatures> {
+		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::provided_node_features(&self.inner);
+		std::sync::Arc::new(crate::lightning_types::features::NodeFeatures { inner: std::sync::RwLock::new(ret) })
+	}
+	/// Release any [`DNSResolverMessage`]s that need to be sent.
+	pub fn release_pending_messages(&self) -> Vec<crate::tuples::TupleDNSResolverMessageMessageSendInstructions> {
+		let mut ret = lightning::onion_message::dns_resolution::DNSResolverMessageHandler::release_pending_messages(&self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleDNSResolverMessageMessageSendInstructions { a: crate::lightning::onion_message::dns_resolution::DNSResolverMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 	}
 }
 
@@ -207,26 +300,11 @@ pub fn dns_resolver_message_read(ser: Vec<u8>, arg_a: u64) -> Result<crate::ligh
 	}
 }
 
-// (Reached by foreign code through the as_onion_message_contents view below)
-impl crate::lightning::onion_message::packet::OnionMessageContents for DNSResolverMessage {
-	fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&Clone::clone(self).into_native())
-	}
-	fn tlv_type(&self) -> u64 {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&Clone::clone(self).into_native());
-		ret
-	}
-	fn msg_type(&self) -> String {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&Clone::clone(self).into_native());
-		ret
-	}
-}
-
-/// The given DNSResolverMessage as an implementation of OnionMessageContents (its native implementation of the trait),
-/// usable wherever one is expected. The view's methods are the trait's.
+/// The given DNSResolverMessage as an implementation of OnionMessageContents (its native implementation of the trait): an
+/// [`AnyOnionMessageContents`] holding the value, usable wherever one is expected.
 #[uniffi::export]
-pub fn dns_resolver_message_as_onion_message_contents(this: crate::lightning::onion_message::dns_resolution::DNSResolverMessage) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
-	std::sync::Arc::new(this)
+pub fn dns_resolver_message_as_onion_message_contents(this: crate::lightning::onion_message::dns_resolution::DNSResolverMessage) -> std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents> {
+	std::sync::Arc::new(crate::lightning::onion_message::packet::AnyOnionMessageContents { inner: crate::lightning::onion_message::packet::OnionMessageContentsImpl::DNSResolverMessage(std::sync::Arc::new(this.into_native())) })
 }
 
 /// A message which is sent to a DNSSEC prover requesting a DNSSEC proof for the given name.
@@ -499,9 +577,9 @@ impl OMNameResolver {
 	///
 	/// Returns a [`DNSSECQuery`] onion message and a [`DNSResolverContext`] which should be sent
 	/// to a resolver (with the context used to generate the blinded response path) on success.
-	pub fn resolve_name(&self, payment_id: lightning::ln::channelmanager::PaymentId, name: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<crate::tuples::TupleDNSSECQueryDNSResolverContext, crate::UnitError> {
+	pub fn resolve_name(&self, payment_id: lightning::ln::channelmanager::PaymentId, name: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>) -> Result<crate::tuples::TupleDNSSECQueryDNSResolverContext, crate::UnitError> {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.resolve_name(payment_id, { let inner_lock = name.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }));
+		let mut ret = this_lock.resolve_name(payment_id, { let inner_lock = name.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &(Clone::clone(&*entropy_source)));
 		match ret {
 			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleDNSSECQueryDNSResolverContext { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::blinded_path::message::DNSResolverContext { inner: std::sync::RwLock::new(orig_b) }), } }),
 			Err(()) => Err(crate::UnitError::Unit),

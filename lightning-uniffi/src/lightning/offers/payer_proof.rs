@@ -530,9 +530,9 @@ impl UnsignedPayerProof {
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Signs the [`UnsignedPayerProof`] using the given function.
-	pub fn sign(&self, sign: std::sync::Arc<dyn crate::lightning::offers::payer_proof::SignPayerProofFn>) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProof>, crate::lightning::offers::merkle::SignError> {
+	pub fn sign(&self, sign: std::sync::Arc<crate::lightning::offers::payer_proof::AnySignPayerProofFn>) -> Result<std::sync::Arc<crate::lightning::offers::payer_proof::PayerProof>, crate::lightning::offers::merkle::SignError> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.sign(crate::lightning::offers::payer_proof::SignPayerProofFnAdapter { inner: sign });
+		let mut ret = this.sign(Clone::clone(&*sign));
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::payer_proof::PayerProof { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::lightning::offers::merkle::SignError::from_native(&e)),
@@ -550,6 +550,9 @@ impl UnsignedPayerProof {
 }
 
 /// A function for signing an [`UnsignedPayerProof`].
+///
+/// (This is the interface implementations of SignPayerProofFn written against these bindings implement. An
+/// implementation is wrapped in an [`AnySignPayerProofFn`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait SignPayerProofFn: Send + Sync {
 	/// Signs a [`TaggedHash`] computed over the payer-proof TLV stream, excluding
@@ -557,35 +560,12 @@ pub trait SignPayerProofFn: Send + Sync {
 	fn sign_payer_proof(&self, message: std::sync::Arc<crate::lightning::offers::payer_proof::UnsignedPayerProof>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of SignPayerProofFn,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of SignPayerProofFn, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct SignPayerProofFnAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn SignPayerProofFn>,
-}
-/// Transparent view through which [`SignPayerProofFnAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct SignPayerProofFnAdapterRef(SignPayerProofFnAdapter);
-impl core::ops::Deref for SignPayerProofFnAdapter {
-	type Target = SignPayerProofFnAdapterRef;
-	fn deref(&self) -> &SignPayerProofFnAdapterRef {
-		// SAFETY: SignPayerProofFnAdapterRef is a repr(transparent) wrapper around SignPayerProofFnAdapter
-		unsafe { &*(self as *const SignPayerProofFnAdapter as *const SignPayerProofFnAdapterRef) }
-	}
-}
-impl Clone for SignPayerProofFnAdapterRef {
-	fn clone(&self) -> Self { SignPayerProofFnAdapterRef(self.0.clone()) }
-}
-impl lightning::offers::payer_proof::SignPayerProofFn for SignPayerProofFnAdapterRef {
-	fn sign_payer_proof(&self, message: &lightning::offers::payer_proof::UnsignedPayerProof) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
-		let mut ret = self.0.inner.sign_payer_proof(std::sync::Arc::new(crate::lightning::offers::payer_proof::UnsignedPayerProof { inner: std::sync::RwLock::new(Clone::clone(message)) }));
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
 }
 impl lightning::offers::payer_proof::SignPayerProofFn for SignPayerProofFnAdapter {
 	fn sign_payer_proof(&self, message: &lightning::offers::payer_proof::UnsignedPayerProof) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
@@ -593,6 +573,64 @@ impl lightning::offers::payer_proof::SignPayerProofFn for SignPayerProofFnAdapte
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
+		}
+	}
+}
+
+/// The implementation of SignPayerProofFn an [`AnySignPayerProofFn`] holds: a (possibly foreign-language) implementation
+/// of the [`SignPayerProofFn`] trait, called through its adapter.
+/// This is what native code generic over a SignPayerProofFn is instantiated with (through the [`AnySignPayerProofFn`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum SignPayerProofFnImpl {
+	/// A (possibly foreign-language) implementation of [`SignPayerProofFn`]
+	Foreign(SignPayerProofFnAdapter),
+}
+impl lightning::offers::payer_proof::SignPayerProofFn for SignPayerProofFnImpl {
+	#[inline]
+	fn sign_payer_proof(&self, message: &lightning::offers::payer_proof::UnsignedPayerProof) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		match self {
+			SignPayerProofFnImpl::Foreign(this_impl) => lightning::offers::payer_proof::SignPayerProofFn::sign_payer_proof(this_impl, message),
+		}
+	}
+}
+
+/// Some implementation of SignPayerProofFn: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`SignPayerProofFn`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnySignPayerProofFn {
+	/// The implementation held
+	pub(crate) inner: SignPayerProofFnImpl,
+}
+impl core::ops::Deref for AnySignPayerProofFn {
+	type Target = SignPayerProofFnImpl;
+	fn deref(&self) -> &SignPayerProofFnImpl { &self.inner }
+}
+impl lightning::offers::payer_proof::SignPayerProofFn for AnySignPayerProofFn {
+	#[inline]
+	fn sign_payer_proof(&self, message: &lightning::offers::payer_proof::UnsignedPayerProof) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		lightning::offers::payer_proof::SignPayerProofFn::sign_payer_proof(&self.inner, message)
+	}
+}
+#[uniffi::export]
+impl AnySignPayerProofFn {
+	/// Wraps an implementation of the [`SignPayerProofFn`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn SignPayerProofFn>) -> Self {
+		Self { inner: SignPayerProofFnImpl::Foreign(SignPayerProofFnAdapter { inner: implementation }) }
+	}
+	/// Signs a [`TaggedHash`] computed over the payer-proof TLV stream, excluding
+	/// the `proof_signature` TLV being produced.
+	pub fn sign_payer_proof(&self, message: std::sync::Arc<crate::lightning::offers::payer_proof::UnsignedPayerProof>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError> {
+		let mut ret = lightning::offers::payer_proof::SignPayerProofFn::sign_payer_proof(&self.inner, &*message.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }

@@ -290,7 +290,7 @@ impl SpendingDelay {
 #[derive(uniffi::Object)]
 pub struct OutputSweeperSync {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::Arc<lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::ChangeDestinationSourceSyncAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::OutputSpenderAdapter>>,
+	pub(crate) inner: std::sync::Arc<lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyChangeDestinationSourceSync, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::chain::AnyFilter, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyOutputSpender>>,
 }
 #[uniffi::export]
 impl OutputSweeperSync {
@@ -299,8 +299,8 @@ impl OutputSweeperSync {
 	/// If chain data is provided via the [`Confirm`] interface or via filtered blocks, users also
 	/// need to register their [`Filter`] implementation via the given `chain_data_source`.
 	#[uniffi::constructor]
-	pub fn new(best_block: std::sync::Arc<crate::lightning::chain::BlockLocator>, broadcaster: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, fee_estimator: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, chain_data_source: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, output_spender: std::sync::Arc<dyn crate::lightning::sign::OutputSpender>, change_destination_source: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>, kv_store: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Self {
-		let mut ret = <lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::ChangeDestinationSourceSyncAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::OutputSpenderAdapter>>::new({ let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: broadcaster }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: fee_estimator }, chain_data_source.map(|inner_arg| crate::lightning::chain::FilterAdapter { inner: inner_arg }), crate::lightning::sign::OutputSpenderAdapter { inner: output_spender }, crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: change_destination_source }, crate::lightning::util::persist::KVStoreSyncAdapter { inner: kv_store }, crate::lightning::util::logger::LoggerAdapter { inner: logger });
+	pub fn new(best_block: std::sync::Arc<crate::lightning::chain::BlockLocator>, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, chain_data_source: Option<std::sync::Arc<crate::lightning::chain::AnyFilter>>, output_spender: std::sync::Arc<crate::lightning::sign::AnyOutputSpender>, change_destination_source: std::sync::Arc<crate::lightning::sign::AnyChangeDestinationSourceSync>, kv_store: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
+		let mut ret = <lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyChangeDestinationSourceSync, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::chain::AnyFilter, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyOutputSpender>>::new({ let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), chain_data_source.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*output_spender), Clone::clone(&*change_destination_source), Clone::clone(&*kv_store), Clone::clone(&*logger));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
 	/// Tells the sweeper to track the given outputs descriptors.
@@ -351,62 +351,28 @@ impl OutputSweeperSync {
 	}
 }
 
-// (Reached by foreign code through the as_listen view below)
-impl crate::lightning::chain::Listen for OutputSweeperSync {
-	fn filtered_block_connected(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
-		let mut ret = lightning::chain::Listen::filtered_block_connected(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
-		ret
-	}
-	fn block_connected(&self, block: bitcoin::block::Block, height: u32) {
-		let mut ret = lightning::chain::Listen::block_connected(&*self.inner, &block, height);
-		ret
-	}
-	fn blocks_disconnected(&self, fork_point_block: std::sync::Arc<crate::lightning::chain::BlockLocator>) {
-		let mut ret = lightning::chain::Listen::blocks_disconnected(&*self.inner, { let inner_lock = fork_point_block.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		ret
-	}
-}
-
-// (Reached by foreign code through the as_confirm view below)
-impl crate::lightning::chain::Confirm for OutputSweeperSync {
-	fn transactions_confirmed(&self, header: bitcoin::block::Header, txdata: Vec<crate::tuples::TupleU64Transaction>, height: u32) {
-		let mut ret = lightning::chain::Confirm::transactions_confirmed(&*self.inner, &header, &txdata.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a as usize, tuple_conv_val.b) }).collect::<Vec<_>>().iter().map(|inner_tuple| (Clone::clone(&inner_tuple.0), &inner_tuple.1)).collect::<Vec<_>>()[..], height);
-		ret
-	}
-	fn transaction_unconfirmed(&self, txid: bitcoin::hash_types::Txid) {
-		let mut ret = lightning::chain::Confirm::transaction_unconfirmed(&*self.inner, &txid);
-		ret
-	}
-	fn best_block_updated(&self, header: bitcoin::block::Header, height: u32) {
-		let mut ret = lightning::chain::Confirm::best_block_updated(&*self.inner, &header, height);
-		ret
-	}
-	fn get_relevant_txids(&self) -> Vec<crate::tuples::TupleTxidU32OptionBlockHash> {
-		let mut ret = lightning::chain::Confirm::get_relevant_txids(&*self.inner);
-		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b, orig_c) = inner_ret; crate::tuples::TupleTxidU32OptionBlockHash { a: orig_a, b: orig_b, c: orig_c.map(|inner_ret| inner_ret), } }).collect()
-	}
-}
-
 #[uniffi::export]
 impl OutputSweeperSync {
-	/// This OutputSweeperSync as an implementation of Listen (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_listen(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Listen> {
-		self
+	/// This OutputSweeperSync as an implementation of Listen (its native implementation of the trait): an
+	/// [`AnyListen`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_listen(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::chain::AnyListen> {
+		std::sync::Arc::new(crate::lightning::chain::AnyListen { inner: crate::lightning::chain::ListenImpl::OutputSweeperSync(self) })
 	}
-	/// This OutputSweeperSync as an implementation of Confirm (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_confirm(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::chain::Confirm> {
-		self
+	/// This OutputSweeperSync as an implementation of Confirm (its native implementation of the trait): an
+	/// [`AnyConfirm`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_confirm(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::chain::AnyConfirm> {
+		std::sync::Arc::new(crate::lightning::chain::AnyConfirm { inner: crate::lightning::chain::ConfirmImpl::OutputSweeperSync(self) })
 	}
 }
 
 /// Reads a OutputSweeperSync (with the other element of the native tuple it is read with) from a byte array created
 /// by its `write` method, given the additional arguments its deserialization requires.
 #[uniffi::export]
-pub fn output_sweeper_sync_read(ser: Vec<u8>, arg_a: std::sync::Arc<dyn crate::lightning::chain::chaininterface::BroadcasterInterface>, arg_b: std::sync::Arc<dyn crate::lightning::chain::chaininterface::FeeEstimator>, arg_c: Option<std::sync::Arc<dyn crate::lightning::chain::Filter>>, arg_d: std::sync::Arc<dyn crate::lightning::sign::OutputSpender>, arg_e: std::sync::Arc<dyn crate::lightning::sign::ChangeDestinationSourceSync>, arg_f: std::sync::Arc<dyn crate::lightning::util::persist::KVStoreSync>, arg_g: std::sync::Arc<dyn crate::lightning::util::logger::Logger>) -> Result<crate::tuples::TupleBlockLocatorOutputSweeperSync, crate::lightning::ln::msgs::DecodeError> {
-	let args = (crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter { inner: arg_a }, crate::lightning::chain::chaininterface::FeeEstimatorAdapter { inner: arg_b }, arg_c.map(|inner_arg| crate::lightning::chain::FilterAdapter { inner: inner_arg }), crate::lightning::sign::OutputSpenderAdapter { inner: arg_d }, crate::lightning::sign::ChangeDestinationSourceSyncAdapter { inner: arg_e }, crate::lightning::util::persist::KVStoreSyncAdapter { inner: arg_f }, crate::lightning::util::logger::LoggerAdapter { inner: arg_g });
-	let res: Result<(lightning::chain::BlockLocator, lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::BroadcasterInterfaceAdapter, crate::lightning::sign::ChangeDestinationSourceSyncAdapter, crate::lightning::chain::chaininterface::FeeEstimatorAdapter, crate::lightning::chain::FilterAdapter, crate::lightning::util::persist::KVStoreSyncAdapter, crate::lightning::util::logger::LoggerAdapter, crate::lightning::sign::OutputSpenderAdapter>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
+pub fn output_sweeper_sync_read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, arg_b: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, arg_c: Option<std::sync::Arc<crate::lightning::chain::AnyFilter>>, arg_d: std::sync::Arc<crate::lightning::sign::AnyOutputSpender>, arg_e: std::sync::Arc<crate::lightning::sign::AnyChangeDestinationSourceSync>, arg_f: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, arg_g: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Result<crate::tuples::TupleBlockLocatorOutputSweeperSync, crate::lightning::ln::msgs::DecodeError> {
+	let args = (Clone::clone(&*arg_a), Clone::clone(&*arg_b), arg_c.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*arg_d), Clone::clone(&*arg_e), Clone::clone(&*arg_f), Clone::clone(&*arg_g));
+	let res: Result<(lightning::chain::BlockLocator, lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyChangeDestinationSourceSync, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::chain::AnyFilter, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyOutputSpender>), _> = lightning::util::ser::ReadableArgs::read(&mut &ser[..], args);
 	match res {
 		Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleBlockLocatorOutputSweeperSync { a: std::sync::Arc::new(crate::lightning::chain::BlockLocator { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::util::sweep::OutputSweeperSync { inner: std::sync::Arc::new(orig_b) }), } }),
 		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),

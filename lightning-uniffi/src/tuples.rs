@@ -231,7 +231,7 @@ pub struct TupleOffersMessageResponseInstruction {
 #[derive(Clone, uniffi::Record)]
 pub struct TupleOnionMessageContentsMessageSendInstructions {
 	/// The tuple's first element
-	pub a: std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>,
+	pub a: std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents>,
 	/// The tuple's second element
 	pub b: crate::lightning::onion_message::messenger::MessageSendInstructions,
 }
@@ -240,7 +240,7 @@ pub struct TupleOnionMessageContentsMessageSendInstructions {
 #[derive(Clone, uniffi::Record)]
 pub struct TupleOnionMessageContentsResponseInstruction {
 	/// The tuple's first element
-	pub a: std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents>,
+	pub a: std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents>,
 	/// The tuple's second element
 	pub b: std::sync::Arc<crate::lightning::onion_message::messenger::ResponseInstruction>,
 }
@@ -351,7 +351,7 @@ pub struct TuplePublicKeyType {
 	/// The tuple's first element
 	pub a: bitcoin::secp256k1::PublicKey,
 	/// The tuple's second element
-	pub b: std::sync::Arc<dyn crate::lightning::ln::wire::Type>,
+	pub b: std::sync::Arc<crate::lightning::ln::wire::AnyType>,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)

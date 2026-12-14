@@ -69,23 +69,13 @@ impl RawLSPSMessage {
 	}
 }
 
-// (Reached by foreign code through the as_type view below)
-impl crate::lightning::ln::wire::Type for RawLSPSMessage {
-	fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	fn type_id(&self) -> u16 {
-		let mut ret = lightning::ln::wire::Type::type_id(&*self.inner.read().unwrap());
-		ret
-	}
-}
-
 #[uniffi::export]
 impl RawLSPSMessage {
-	/// This RawLSPSMessage as an implementation of Type (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_type(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::ln::wire::Type> {
-		self
+	/// This RawLSPSMessage as an implementation of Type (its native implementation of the trait): an
+	/// [`AnyType`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_type(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::ln::wire::AnyType> {
+		std::sync::Arc::new(crate::lightning::ln::wire::AnyType { inner: crate::lightning::ln::wire::TypeImpl::RawLSPSMessage(self) })
 	}
 }
 

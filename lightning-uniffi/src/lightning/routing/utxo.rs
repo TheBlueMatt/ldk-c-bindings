@@ -76,6 +76,9 @@ impl UtxoResult {
 }
 
 /// The `UtxoLookup` trait defines behavior for accessing on-chain UTXOs.
+///
+/// (This is the interface implementations of UtxoLookup written against these bindings implement. An
+/// implementation is wrapped in an [`AnyUtxoLookup`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait UtxoLookup: Send + Sync {
 	/// Returns the transaction output of a funding transaction encoded by [`short_channel_id`].
@@ -89,31 +92,72 @@ pub trait UtxoLookup: Send + Sync {
 	fn get_utxo(&self, chain_hash: bitcoin::constants::ChainHash, short_channel_id: u64, async_completion_notifier: std::sync::Arc<crate::lightning::routing::utxo::UtxoCompletionNotifier>) -> crate::lightning::routing::utxo::UtxoResult;
 }
 
-/// A holder for a (possibly foreign-language) implementation of UtxoLookup,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of UtxoLookup, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct UtxoLookupAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn UtxoLookup>,
 }
-/// Transparent view through which [`UtxoLookupAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct UtxoLookupAdapterRef(UtxoLookupAdapter);
-impl core::ops::Deref for UtxoLookupAdapter {
-	type Target = UtxoLookupAdapterRef;
-	fn deref(&self) -> &UtxoLookupAdapterRef {
-		// SAFETY: UtxoLookupAdapterRef is a repr(transparent) wrapper around UtxoLookupAdapter
-		unsafe { &*(self as *const UtxoLookupAdapter as *const UtxoLookupAdapterRef) }
+impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapter {
+	fn get_utxo(&self, chain_hash: &bitcoin::constants::ChainHash, short_channel_id: u64, async_completion_notifier: lightning::routing::utxo::UtxoCompletionNotifier) -> lightning::routing::utxo::UtxoResult {
+		let mut ret = self.inner.get_utxo(Clone::clone(chain_hash), short_channel_id, std::sync::Arc::new(crate::lightning::routing::utxo::UtxoCompletionNotifier { inner: std::sync::RwLock::new(async_completion_notifier) }));
+		ret.into_native()
 	}
 }
-impl Clone for UtxoLookupAdapterRef {
-	fn clone(&self) -> Self { UtxoLookupAdapterRef(self.0.clone()) }
+
+/// The implementation of UtxoLookup an [`AnyUtxoLookup`] holds: a (possibly foreign-language) implementation
+/// of the [`UtxoLookup`] trait, called through its adapter.
+/// This is what native code generic over a UtxoLookup is instantiated with (through the [`AnyUtxoLookup`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum UtxoLookupImpl {
+	/// A (possibly foreign-language) implementation of [`UtxoLookup`]
+	Foreign(UtxoLookupAdapter),
 }
-impl lightning::routing::utxo::UtxoLookup for UtxoLookupAdapterRef {
+impl lightning::routing::utxo::UtxoLookup for UtxoLookupImpl {
+	#[inline]
 	fn get_utxo(&self, chain_hash: &bitcoin::constants::ChainHash, short_channel_id: u64, async_completion_notifier: lightning::routing::utxo::UtxoCompletionNotifier) -> lightning::routing::utxo::UtxoResult {
-		let mut ret = self.0.inner.get_utxo(Clone::clone(chain_hash), short_channel_id, std::sync::Arc::new(crate::lightning::routing::utxo::UtxoCompletionNotifier { inner: std::sync::RwLock::new(async_completion_notifier) }));
-		ret.into_native()
+		match self {
+			UtxoLookupImpl::Foreign(this_impl) => lightning::routing::utxo::UtxoLookup::get_utxo(this_impl, chain_hash, short_channel_id, async_completion_notifier),
+		}
+	}
+}
+
+/// Some implementation of UtxoLookup: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`UtxoLookup`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyUtxoLookup {
+	/// The implementation held
+	pub(crate) inner: UtxoLookupImpl,
+}
+impl core::ops::Deref for AnyUtxoLookup {
+	type Target = UtxoLookupImpl;
+	fn deref(&self) -> &UtxoLookupImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyUtxoLookup {
+	/// Wraps an implementation of the [`UtxoLookup`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn UtxoLookup>) -> Self {
+		Self { inner: UtxoLookupImpl::Foreign(UtxoLookupAdapter { inner: implementation }) }
+	}
+	/// Returns the transaction output of a funding transaction encoded by [`short_channel_id`].
+	/// Returns an error if `chain_hash` is for a different chain or if such a transaction output is
+	/// unknown.
+	///
+	/// An `async_completion_notifier` is provided which should be [`Notifier::notify`]ed upon
+	/// resolution of the [`UtxoFuture`] in case this method returns [`UtxoResult::Async`].
+	///
+	/// [`short_channel_id`]: https://github.com/lightning/bolts/blob/master/07-routing-gossip.md#definition-of-short_channel_id
+	pub fn get_utxo(&self, chain_hash: bitcoin::constants::ChainHash, short_channel_id: u64, async_completion_notifier: std::sync::Arc<crate::lightning::routing::utxo::UtxoCompletionNotifier>) -> crate::lightning::routing::utxo::UtxoResult {
+		let mut ret = lightning::routing::utxo::UtxoLookup::get_utxo(&self.inner, &chain_hash, short_channel_id, { let inner_lock = async_completion_notifier.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		crate::lightning::routing::utxo::UtxoResult::from_native(&ret)
 	}
 }
 

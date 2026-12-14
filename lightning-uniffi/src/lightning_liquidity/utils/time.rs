@@ -12,42 +12,87 @@
 ///
 /// This trait is used to provide the current time for LSPS5 service operations
 /// and to convert between timestamps and durations.
+///
+/// (This is the interface implementations of TimeProvider written against these bindings implement. An
+/// implementation is wrapped in an [`AnyTimeProvider`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait TimeProvider: Send + Sync {
 	/// Get the current time as a duration since the Unix epoch.
 	fn duration_since_epoch(&self) -> std::time::Duration;
 }
 
-/// A holder for a (possibly foreign-language) implementation of TimeProvider,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of TimeProvider, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct TimeProviderAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn TimeProvider>,
 }
-/// Transparent view through which [`TimeProviderAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct TimeProviderAdapterRef(TimeProviderAdapter);
-impl core::ops::Deref for TimeProviderAdapter {
-	type Target = TimeProviderAdapterRef;
-	fn deref(&self) -> &TimeProviderAdapterRef {
-		// SAFETY: TimeProviderAdapterRef is a repr(transparent) wrapper around TimeProviderAdapter
-		unsafe { &*(self as *const TimeProviderAdapter as *const TimeProviderAdapterRef) }
-	}
-}
-impl Clone for TimeProviderAdapterRef {
-	fn clone(&self) -> Self { TimeProviderAdapterRef(self.0.clone()) }
-}
-impl lightning_liquidity::utils::time::TimeProvider for TimeProviderAdapterRef {
-	fn duration_since_epoch(&self) -> std::time::Duration {
-		let mut ret = self.0.inner.duration_since_epoch();
-		ret
-	}
-}
 impl lightning_liquidity::utils::time::TimeProvider for TimeProviderAdapter {
 	fn duration_since_epoch(&self) -> std::time::Duration {
 		let mut ret = self.inner.duration_since_epoch();
+		ret
+	}
+}
+
+/// The implementation of TimeProvider an [`AnyTimeProvider`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`TimeProvider`] trait, called through its adapter.
+/// This is what native code generic over a TimeProvider is instantiated with (through the [`AnyTimeProvider`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum TimeProviderImpl {
+	/// A [`crate::lightning_liquidity::utils::time::DefaultTimeProvider`]
+	DefaultTimeProvider(std::sync::Arc<crate::lightning_liquidity::utils::time::DefaultTimeProvider>),
+	/// A (possibly foreign-language) implementation of [`TimeProvider`]
+	Foreign(TimeProviderAdapter),
+}
+impl lightning_liquidity::utils::time::TimeProvider for TimeProviderImpl {
+	#[inline]
+	fn duration_since_epoch(&self) -> std::time::Duration {
+		match self {
+			TimeProviderImpl::DefaultTimeProvider(this_impl) => lightning_liquidity::utils::time::TimeProvider::duration_since_epoch(&*this_impl.inner.read().unwrap()),
+			TimeProviderImpl::Foreign(this_impl) => lightning_liquidity::utils::time::TimeProvider::duration_since_epoch(this_impl),
+		}
+	}
+}
+
+/// Some implementation of TimeProvider: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`DefaultTimeProvider`]) return this from
+/// their `as_time_provider` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`TimeProvider`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyTimeProvider {
+	/// The implementation held
+	pub(crate) inner: TimeProviderImpl,
+}
+impl core::ops::Deref for AnyTimeProvider {
+	type Target = TimeProviderImpl;
+	fn deref(&self) -> &TimeProviderImpl { &self.inner }
+}
+impl lightning_liquidity::utils::time::TimeProvider for AnyTimeProvider {
+	#[inline]
+	fn duration_since_epoch(&self) -> std::time::Duration {
+		lightning_liquidity::utils::time::TimeProvider::duration_since_epoch(&self.inner)
+	}
+}
+#[uniffi::export]
+impl AnyTimeProvider {
+	/// Wraps an implementation of the [`TimeProvider`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn TimeProvider>) -> Self {
+		Self { inner: TimeProviderImpl::Foreign(TimeProviderAdapter { inner: implementation }) }
+	}
+	/// Get the current time as a duration since the Unix epoch.
+	pub fn duration_since_epoch(&self) -> std::time::Duration {
+		let mut ret = lightning_liquidity::utils::time::TimeProvider::duration_since_epoch(&self.inner);
 		ret
 	}
 }
@@ -84,19 +129,12 @@ impl DefaultTimeProvider {
 	}
 }
 
-// (Reached by foreign code through the as_time_provider view below)
-impl crate::lightning_liquidity::utils::time::TimeProvider for DefaultTimeProvider {
-	fn duration_since_epoch(&self) -> std::time::Duration {
-		let mut ret = lightning_liquidity::utils::time::TimeProvider::duration_since_epoch(&*self.inner.read().unwrap());
-		ret
-	}
-}
-
 #[uniffi::export]
 impl DefaultTimeProvider {
-	/// This DefaultTimeProvider as an implementation of TimeProvider (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_time_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning_liquidity::utils::time::TimeProvider> {
-		self
+	/// This DefaultTimeProvider as an implementation of TimeProvider (its native implementation of the trait): an
+	/// [`AnyTimeProvider`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_time_provider(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning_liquidity::utils::time::AnyTimeProvider> {
+		std::sync::Arc::new(crate::lightning_liquidity::utils::time::AnyTimeProvider { inner: crate::lightning_liquidity::utils::time::TimeProviderImpl::DefaultTimeProvider(self) })
 	}
 }

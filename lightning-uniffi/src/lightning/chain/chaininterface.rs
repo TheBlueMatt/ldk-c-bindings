@@ -414,6 +414,9 @@ pub fn funding_purpose_read(ser: Vec<u8>) -> Result<crate::lightning::chain::cha
 }
 
 /// An interface to send a transaction to the Bitcoin network.
+///
+/// (This is the interface implementations of BroadcasterInterface written against these bindings implement. An
+/// implementation is wrapped in an [`AnyBroadcasterInterface`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait BroadcasterInterface: Send + Sync {
 	/// Sends a list of transactions out to (hopefully) be mined.
@@ -439,30 +442,83 @@ pub trait BroadcasterInterface: Send + Sync {
 	fn broadcast_transactions(&self, txs: Vec<crate::tuples::TupleTransactionTransactionType>);
 }
 
-/// A holder for a (possibly foreign-language) implementation of BroadcasterInterface,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of BroadcasterInterface, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct BroadcasterInterfaceAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn BroadcasterInterface>,
 }
-/// Transparent view through which [`BroadcasterInterfaceAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct BroadcasterInterfaceAdapterRef(BroadcasterInterfaceAdapter);
-impl core::ops::Deref for BroadcasterInterfaceAdapter {
-	type Target = BroadcasterInterfaceAdapterRef;
-	fn deref(&self) -> &BroadcasterInterfaceAdapterRef {
-		// SAFETY: BroadcasterInterfaceAdapterRef is a repr(transparent) wrapper around BroadcasterInterfaceAdapter
-		unsafe { &*(self as *const BroadcasterInterfaceAdapter as *const BroadcasterInterfaceAdapterRef) }
+impl lightning::chain::chaininterface::BroadcasterInterface for BroadcasterInterfaceAdapter {
+	fn broadcast_transactions(&self, txs: &[(&bitcoin::transaction::Transaction, lightning::chain::chaininterface::TransactionType)]) {
+		let mut ret = self.inner.broadcast_transactions(txs.iter().map(|inner_val| crate::tuples::TupleTransactionTransactionType { a: Clone::clone((*(&(inner_val).0))), b: crate::lightning::chain::chaininterface::TransactionType::from_native((&(inner_val).1)), }).collect());
+		ret
 	}
 }
-impl Clone for BroadcasterInterfaceAdapterRef {
-	fn clone(&self) -> Self { BroadcasterInterfaceAdapterRef(self.0.clone()) }
+
+/// The implementation of BroadcasterInterface an [`AnyBroadcasterInterface`] holds: a (possibly foreign-language) implementation
+/// of the [`BroadcasterInterface`] trait, called through its adapter.
+/// This is what native code generic over a BroadcasterInterface is instantiated with (through the [`AnyBroadcasterInterface`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum BroadcasterInterfaceImpl {
+	/// A (possibly foreign-language) implementation of [`BroadcasterInterface`]
+	Foreign(BroadcasterInterfaceAdapter),
 }
-impl lightning::chain::chaininterface::BroadcasterInterface for BroadcasterInterfaceAdapterRef {
+impl lightning::chain::chaininterface::BroadcasterInterface for BroadcasterInterfaceImpl {
+	#[inline]
 	fn broadcast_transactions(&self, txs: &[(&bitcoin::transaction::Transaction, lightning::chain::chaininterface::TransactionType)]) {
-		let mut ret = self.0.inner.broadcast_transactions(txs.iter().map(|inner_val| crate::tuples::TupleTransactionTransactionType { a: Clone::clone((*(&(inner_val).0))), b: crate::lightning::chain::chaininterface::TransactionType::from_native((&(inner_val).1)), }).collect());
+		match self {
+			BroadcasterInterfaceImpl::Foreign(this_impl) => lightning::chain::chaininterface::BroadcasterInterface::broadcast_transactions(this_impl, txs),
+		}
+	}
+}
+
+/// Some implementation of BroadcasterInterface: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`BroadcasterInterface`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyBroadcasterInterface {
+	/// The implementation held
+	pub(crate) inner: BroadcasterInterfaceImpl,
+}
+impl core::ops::Deref for AnyBroadcasterInterface {
+	type Target = BroadcasterInterfaceImpl;
+	fn deref(&self) -> &BroadcasterInterfaceImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyBroadcasterInterface {
+	/// Wraps an implementation of the [`BroadcasterInterface`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn BroadcasterInterface>) -> Self {
+		Self { inner: BroadcasterInterfaceImpl::Foreign(BroadcasterInterfaceAdapter { inner: implementation }) }
+	}
+	/// Sends a list of transactions out to (hopefully) be mined.
+	/// This only needs to handle the actual broadcasting of transactions, LDK will automatically
+	/// rebroadcast transactions that haven't made it into a block.
+	///
+	/// In some cases LDK may attempt to broadcast a transaction which double-spends another
+	/// and this isn't a bug and can be safely ignored.
+	///
+	/// If more than one transaction is given, these transactions MUST be a
+	/// single child and its parents and be broadcast together as a package
+	/// (see the [`submitpackage`](https://bitcoincore.org/en/doc/30.0.0/rpc/rawtransactions/submitpackage)
+	/// Bitcoin Core RPC).
+	///
+	/// Implementations MUST NOT assume any topological order on the transactions.
+	///
+	/// Bitcoin transaction packages are defined in BIP 331 and here:
+	/// <https://github.com/bitcoin/bitcoin/blob/master/doc/policy/packages.md>
+	///
+	/// Each transaction is paired with a [`TransactionType`] indicating the class of transaction
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	pub fn broadcast_transactions(&self, txs: Vec<crate::tuples::TupleTransactionTransactionType>) {
+		let mut ret = lightning::chain::chaininterface::BroadcasterInterface::broadcast_transactions(&self.inner, &txs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b.into_native()) }).collect::<Vec<_>>().iter().map(|inner_tuple| (&inner_tuple.0, Clone::clone(&inner_tuple.1))).collect::<Vec<_>>()[..]);
 		ret
 	}
 }
@@ -597,6 +653,9 @@ impl ConfirmationTarget {
 /// LDK may generate a substantial number of fee-estimation calls in some cases. You should
 /// pre-calculate and cache the fee estimate results to ensure you don't substantially slow HTLC
 /// handling.
+///
+/// (This is the interface implementations of FeeEstimator written against these bindings implement. An
+/// implementation is wrapped in an [`AnyFeeEstimator`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait FeeEstimator: Send + Sync {
 	/// Gets estimated satoshis of fee required per 1000 Weight-Units.
@@ -610,30 +669,71 @@ pub trait FeeEstimator: Send + Sync {
 	fn get_est_sat_per_1000_weight(&self, confirmation_target: crate::lightning::chain::chaininterface::ConfirmationTarget) -> u32;
 }
 
-/// A holder for a (possibly foreign-language) implementation of FeeEstimator,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of FeeEstimator, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct FeeEstimatorAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn FeeEstimator>,
 }
-/// Transparent view through which [`FeeEstimatorAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct FeeEstimatorAdapterRef(FeeEstimatorAdapter);
-impl core::ops::Deref for FeeEstimatorAdapter {
-	type Target = FeeEstimatorAdapterRef;
-	fn deref(&self) -> &FeeEstimatorAdapterRef {
-		// SAFETY: FeeEstimatorAdapterRef is a repr(transparent) wrapper around FeeEstimatorAdapter
-		unsafe { &*(self as *const FeeEstimatorAdapter as *const FeeEstimatorAdapterRef) }
+impl lightning::chain::chaininterface::FeeEstimator for FeeEstimatorAdapter {
+	fn get_est_sat_per_1000_weight(&self, confirmation_target: lightning::chain::chaininterface::ConfirmationTarget) -> u32 {
+		let mut ret = self.inner.get_est_sat_per_1000_weight(crate::lightning::chain::chaininterface::ConfirmationTarget::from_native(&confirmation_target));
+		ret
 	}
 }
-impl Clone for FeeEstimatorAdapterRef {
-	fn clone(&self) -> Self { FeeEstimatorAdapterRef(self.0.clone()) }
+
+/// The implementation of FeeEstimator an [`AnyFeeEstimator`] holds: a (possibly foreign-language) implementation
+/// of the [`FeeEstimator`] trait, called through its adapter.
+/// This is what native code generic over a FeeEstimator is instantiated with (through the [`AnyFeeEstimator`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum FeeEstimatorImpl {
+	/// A (possibly foreign-language) implementation of [`FeeEstimator`]
+	Foreign(FeeEstimatorAdapter),
 }
-impl lightning::chain::chaininterface::FeeEstimator for FeeEstimatorAdapterRef {
+impl lightning::chain::chaininterface::FeeEstimator for FeeEstimatorImpl {
+	#[inline]
 	fn get_est_sat_per_1000_weight(&self, confirmation_target: lightning::chain::chaininterface::ConfirmationTarget) -> u32 {
-		let mut ret = self.0.inner.get_est_sat_per_1000_weight(crate::lightning::chain::chaininterface::ConfirmationTarget::from_native(&confirmation_target));
+		match self {
+			FeeEstimatorImpl::Foreign(this_impl) => lightning::chain::chaininterface::FeeEstimator::get_est_sat_per_1000_weight(this_impl, confirmation_target),
+		}
+	}
+}
+
+/// Some implementation of FeeEstimator: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`FeeEstimator`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyFeeEstimator {
+	/// The implementation held
+	pub(crate) inner: FeeEstimatorImpl,
+}
+impl core::ops::Deref for AnyFeeEstimator {
+	type Target = FeeEstimatorImpl;
+	fn deref(&self) -> &FeeEstimatorImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyFeeEstimator {
+	/// Wraps an implementation of the [`FeeEstimator`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn FeeEstimator>) -> Self {
+		Self { inner: FeeEstimatorImpl::Foreign(FeeEstimatorAdapter { inner: implementation }) }
+	}
+	/// Gets estimated satoshis of fee required per 1000 Weight-Units.
+	///
+	/// LDK will wrap this method and ensure that the value returned is no smaller than 253
+	/// (ie 1 satoshi-per-byte rounded up to ensure later round-downs don't put us below 1 satoshi-per-byte).
+	///
+	/// The following unit conversions can be used to convert to sats/KW:
+	///  * satoshis-per-byte * 250
+	///  * satoshis-per-kbyte / 4
+	pub fn get_est_sat_per_1000_weight(&self, confirmation_target: crate::lightning::chain::chaininterface::ConfirmationTarget) -> u32 {
+		let mut ret = lightning::chain::chaininterface::FeeEstimator::get_est_sat_per_1000_weight(&self.inner, confirmation_target.into_native());
 		ret
 	}
 }

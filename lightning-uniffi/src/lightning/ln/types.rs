@@ -92,8 +92,8 @@ impl ChannelId {
 	}
 	/// Create a _temporary_ channel ID randomly, based on an entropy source.
 	#[uniffi::constructor]
-	pub fn temporary_from_entropy_source(entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Self {
-		let mut ret = <lightning::ln::types::ChannelId>::temporary_from_entropy_source(&(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }));
+	pub fn temporary_from_entropy_source(entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>) -> Self {
+		let mut ret = <lightning::ln::types::ChannelId>::temporary_from_entropy_source(&(Clone::clone(&*entropy_source)));
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Generic constructor; create a new channel ID from the provided data.

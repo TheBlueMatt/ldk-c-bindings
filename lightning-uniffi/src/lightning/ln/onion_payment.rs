@@ -99,8 +99,8 @@ impl InboundHTLCErr {
 ///
 /// [`Event::PaymentClaimable`]: crate::events::Event::PaymentClaimable
 #[uniffi::export]
-pub fn peel_payment_onion(msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>, node_signer: std::sync::Arc<dyn crate::lightning::sign::NodeSigner>, logger: std::sync::Arc<dyn crate::lightning::util::logger::Logger>, cur_height: u32, allow_skimmed_fees: bool) -> Result<std::sync::Arc<crate::lightning::ln::channelmanager::PendingHTLCInfo>, std::sync::Arc<crate::lightning::ln::onion_payment::InboundHTLCErr>> {
-	let mut ret = lightning::ln::onion_payment::peel_payment_onion(&*msg.inner.read().unwrap(), crate::lightning::sign::NodeSignerAdapter { inner: node_signer }, crate::lightning::util::logger::LoggerAdapter { inner: logger }, &bitcoin::secp256k1::global::SECP256K1, cur_height, allow_skimmed_fees);
+pub fn peel_payment_onion(msg: std::sync::Arc<crate::lightning::ln::msgs::UpdateAddHTLC>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, cur_height: u32, allow_skimmed_fees: bool) -> Result<std::sync::Arc<crate::lightning::ln::channelmanager::PendingHTLCInfo>, std::sync::Arc<crate::lightning::ln::onion_payment::InboundHTLCErr>> {
+	let mut ret = lightning::ln::onion_payment::peel_payment_onion(&*msg.inner.read().unwrap(), Clone::clone(&*node_signer), Clone::clone(&*logger), &bitcoin::secp256k1::global::SECP256K1, cur_height, allow_skimmed_fees);
 	match ret {
 		Ok(res) => Ok(std::sync::Arc::new(crate::lightning::ln::channelmanager::PendingHTLCInfo { inner: std::sync::RwLock::new(res) })),
 		Err(e) => Err(std::sync::Arc::new(crate::lightning::ln::onion_payment::InboundHTLCErr { inner: std::sync::RwLock::new(e) })),

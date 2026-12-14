@@ -1,6 +1,6 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (40 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (41 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
@@ -10,7 +10,8 @@ Lifetime-bound builders do not appear as types of their own where their methods 
 the methods returning them (only those of their methods which could not be are listed).
 The methods of generic structs which are mapped as one object per concrete instantiation are listed
 under those objects' names (the struct's name followed by those of the type arguments).
-`MultiThreadedLockableScore`'s lock is internal as well: its object fills every parameter bounded by `LockableScore`/`WriteableScore`, and its guards (`MultiThreadedScoreLockRead`/`MultiThreadedScoreLockWrite`) are
+`MultiThreadedLockableScore` is exported as `AnyScore`, the handle of `Score` (which its parameter is bounded by). Its lock is
+internal: its object fills every parameter bounded by `LockableScore`/`WriteableScore`, and its guards (`MultiThreadedScoreLockRead`/`MultiThreadedScoreLockWrite`) are
 taken and released within each call.
 
 ## `lightning::blinded_path::payment`
@@ -63,6 +64,8 @@ taken and released within each call.
 
 ## `lightning::routing::scoring`
 
+- `AnyScore::channel_penalty_msat`: `ScoreLookUp::channel_penalty_msat` takes an argument which cannot be built from a foreign value, so it cannot be called on the handle from foreign code (native code calls it on whatever the handle holds, and foreign implementations of `Score` are called with it)
+- `AnyScoreLookUp::channel_penalty_msat`: `ScoreLookUp::channel_penalty_msat` takes an argument which cannot be built from a foreign value, so it cannot be called on the handle from foreign code (native code calls it on whatever the handle holds, and foreign implementations of `ScoreLookUp` are called with it)
 - `CombinedScorer::local_only_scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
 - `CombinedScorer::scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
 
@@ -72,7 +75,6 @@ taken and released within each call.
 
 ## `lightning::util::persist`
 
-- `PaginatedKVStoreSyncWrapper`: its generic parameters cannot all be resolved to mapped types
 - `migrate_kv_store_data_async`: is `async` (or `unsafe`, `extern` or variadic)
 
 ## `lightning::util::wakers`

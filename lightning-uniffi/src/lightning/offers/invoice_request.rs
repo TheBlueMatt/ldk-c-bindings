@@ -98,9 +98,9 @@ impl UnsignedInvoiceRequest {
 	/// Signs the [`TaggedHash`] of the invoice request using the given function.
 	///
 	/// Note: The hash computation may have included unknown, odd TLV records.
-	pub fn sign(&self, sign: std::sync::Arc<dyn crate::lightning::offers::invoice_request::SignInvoiceRequestFn>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::merkle::SignError> {
+	pub fn sign(&self, sign: std::sync::Arc<crate::lightning::offers::invoice_request::AnySignInvoiceRequestFn>) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::merkle::SignError> {
 		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.sign(crate::lightning::offers::invoice_request::SignInvoiceRequestFnAdapter { inner: sign });
+		let mut ret = this_lock.sign(Clone::clone(&*sign));
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::lightning::offers::merkle::SignError::from_native(&e)),
@@ -278,41 +278,21 @@ impl UnsignedInvoiceRequest {
 }
 
 /// A function for signing an [`UnsignedInvoiceRequest`].
+///
+/// (This is the interface implementations of SignInvoiceRequestFn written against these bindings implement. An
+/// implementation is wrapped in an [`AnySignInvoiceRequestFn`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait SignInvoiceRequestFn: Send + Sync {
 	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
 	fn sign_invoice_request(&self, message: std::sync::Arc<crate::lightning::offers::invoice_request::UnsignedInvoiceRequest>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of SignInvoiceRequestFn,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of SignInvoiceRequestFn, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct SignInvoiceRequestFnAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn SignInvoiceRequestFn>,
-}
-/// Transparent view through which [`SignInvoiceRequestFnAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct SignInvoiceRequestFnAdapterRef(SignInvoiceRequestFnAdapter);
-impl core::ops::Deref for SignInvoiceRequestFnAdapter {
-	type Target = SignInvoiceRequestFnAdapterRef;
-	fn deref(&self) -> &SignInvoiceRequestFnAdapterRef {
-		// SAFETY: SignInvoiceRequestFnAdapterRef is a repr(transparent) wrapper around SignInvoiceRequestFnAdapter
-		unsafe { &*(self as *const SignInvoiceRequestFnAdapter as *const SignInvoiceRequestFnAdapterRef) }
-	}
-}
-impl Clone for SignInvoiceRequestFnAdapterRef {
-	fn clone(&self) -> Self { SignInvoiceRequestFnAdapterRef(self.0.clone()) }
-}
-impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceRequestFnAdapterRef {
-	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
-		let mut ret = self.0.inner.sign_invoice_request(std::sync::Arc::new(crate::lightning::offers::invoice_request::UnsignedInvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(message)) }));
-		match ret {
-			Ok(res) => Ok(res),
-			Err(crate::UnitError::Unit) => Err(()),
-		}
-	}
 }
 impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceRequestFnAdapter {
 	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
@@ -320,6 +300,63 @@ impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceReq
 		match ret {
 			Ok(res) => Ok(res),
 			Err(crate::UnitError::Unit) => Err(()),
+		}
+	}
+}
+
+/// The implementation of SignInvoiceRequestFn an [`AnySignInvoiceRequestFn`] holds: a (possibly foreign-language) implementation
+/// of the [`SignInvoiceRequestFn`] trait, called through its adapter.
+/// This is what native code generic over a SignInvoiceRequestFn is instantiated with (through the [`AnySignInvoiceRequestFn`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum SignInvoiceRequestFnImpl {
+	/// A (possibly foreign-language) implementation of [`SignInvoiceRequestFn`]
+	Foreign(SignInvoiceRequestFnAdapter),
+}
+impl lightning::offers::invoice_request::SignInvoiceRequestFn for SignInvoiceRequestFnImpl {
+	#[inline]
+	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		match self {
+			SignInvoiceRequestFnImpl::Foreign(this_impl) => lightning::offers::invoice_request::SignInvoiceRequestFn::sign_invoice_request(this_impl, message),
+		}
+	}
+}
+
+/// Some implementation of SignInvoiceRequestFn: what is passed (and returned) wherever one is needed.
+///
+/// An implementation of the [`SignInvoiceRequestFn`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnySignInvoiceRequestFn {
+	/// The implementation held
+	pub(crate) inner: SignInvoiceRequestFnImpl,
+}
+impl core::ops::Deref for AnySignInvoiceRequestFn {
+	type Target = SignInvoiceRequestFnImpl;
+	fn deref(&self) -> &SignInvoiceRequestFnImpl { &self.inner }
+}
+impl lightning::offers::invoice_request::SignInvoiceRequestFn for AnySignInvoiceRequestFn {
+	#[inline]
+	fn sign_invoice_request(&self, message: &lightning::offers::invoice_request::UnsignedInvoiceRequest) -> Result<bitcoin::secp256k1::schnorr::Signature, ()> {
+		lightning::offers::invoice_request::SignInvoiceRequestFn::sign_invoice_request(&self.inner, message)
+	}
+}
+#[uniffi::export]
+impl AnySignInvoiceRequestFn {
+	/// Wraps an implementation of the [`SignInvoiceRequestFn`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn SignInvoiceRequestFn>) -> Self {
+		Self { inner: SignInvoiceRequestFnImpl::Foreign(SignInvoiceRequestFnAdapter { inner: implementation }) }
+	}
+	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
+	pub fn sign_invoice_request(&self, message: std::sync::Arc<crate::lightning::offers::invoice_request::UnsignedInvoiceRequest>) -> Result<bitcoin::secp256k1::schnorr::Signature, crate::UnitError> {
+		let mut ret = lightning::offers::invoice_request::SignInvoiceRequestFn::sign_invoice_request(&self.inner, &*message.inner.read().unwrap());
+		match ret {
+			Ok(res) => Ok(res),
+			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
 }

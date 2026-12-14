@@ -1351,9 +1351,9 @@ impl BuiltCommitmentTransaction {
 		ret
 	}
 	/// Signs the holder commitment transaction because we are about to broadcast it.
-	pub fn sign_holder_commitment(&self, funding_key: bitcoin::secp256k1::SecretKey, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> bitcoin::secp256k1::ecdsa::Signature {
+	pub fn sign_holder_commitment(&self, funding_key: bitcoin::secp256k1::SecretKey, funding_redeemscript: bitcoin::script::ScriptBuf, channel_value_satoshis: u64, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>) -> bitcoin::secp256k1::ecdsa::Signature {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.sign_holder_commitment(&funding_key, &funding_redeemscript, channel_value_satoshis, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+		let mut ret = this_lock.sign_holder_commitment(&funding_key, &funding_redeemscript, channel_value_satoshis, &(Clone::clone(&*entropy_source)), &bitcoin::secp256k1::global::SECP256K1);
 		ret
 	}
 }
@@ -1793,11 +1793,11 @@ impl TrustedCommitmentTransaction {
 	/// The returned Vec has one entry for each HTLC, and in the same order.
 	///
 	/// This function is only valid in the holder commitment context, it always uses EcdsaSighashType::All.
-	pub fn get_htlc_sigs(&self, htlc_base_key: bitcoin::secp256k1::SecretKey, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::DirectedChannelTransactionParameters>, entropy_source: std::sync::Arc<dyn crate::lightning::sign::EntropySource>) -> Result<Vec<bitcoin::secp256k1::ecdsa::Signature>, crate::UnitError> {
+	pub fn get_htlc_sigs(&self, htlc_base_key: bitcoin::secp256k1::SecretKey, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::DirectedChannelTransactionParameters>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>) -> Result<Vec<bitcoin::secp256k1::ecdsa::Signature>, crate::UnitError> {
 		let view_channel_parameters_lock = channel_parameters.inner.read().unwrap(); let view_channel_parameters = view_channel_parameters_lock.as_ref().expect("DirectedChannelTransactionParameters was freed and can no longer be used").get();
 		let this_guard_lock = self.inner.read().unwrap();
 		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
-		let mut ret = this_guard.get_htlc_sigs(&htlc_base_key, view_channel_parameters, &(crate::lightning::sign::EntropySourceAdapter { inner: entropy_source }), &bitcoin::secp256k1::global::SECP256K1);
+		let mut ret = this_guard.get_htlc_sigs(&htlc_base_key, view_channel_parameters, &(Clone::clone(&*entropy_source)), &bitcoin::secp256k1::global::SECP256K1);
 		match ret {
 			Ok(res) => Ok(res.into_iter().map(|inner_ret| inner_ret).collect()),
 			Err(()) => Err(crate::UnitError::Unit),

@@ -15,6 +15,9 @@
 ///
 /// [`OnionMessage`]: crate::ln::msgs::OnionMessage
 /// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+///
+/// (This is the interface implementations of AsyncPaymentsMessageHandler written against these bindings implement. An
+/// implementation is wrapped in an [`AnyAsyncPaymentsMessageHandler`] to be handed to anything which takes one.)
 #[uniffi::export(with_foreign)]
 pub trait AsyncPaymentsMessageHandler: Send + Sync {
 	/// Handle an [`OfferPathsRequest`] message. If we are a static invoice server and the message was
@@ -54,55 +57,196 @@ pub trait AsyncPaymentsMessageHandler: Send + Sync {
 	fn release_pending_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions>;
 }
 
-/// A holder for a (possibly foreign-language) implementation of AsyncPaymentsMessageHandler,
-/// implementing the native rust-lightning trait for it.
+/// A holder for a (possibly foreign-language) implementation of AsyncPaymentsMessageHandler, implementing the
+/// native rust-lightning trait for it by converting each call's arguments and return value.
 #[derive(Clone)]
 pub struct AsyncPaymentsMessageHandlerAdapter {
 	/// The underlying implementation
 	pub inner: std::sync::Arc<dyn AsyncPaymentsMessageHandler>,
 }
-/// Transparent view through which [`AsyncPaymentsMessageHandlerAdapter`] implements the native trait for
-/// parameters bounded via `Deref`.
-#[repr(transparent)]
-pub struct AsyncPaymentsMessageHandlerAdapterRef(AsyncPaymentsMessageHandlerAdapter);
-impl core::ops::Deref for AsyncPaymentsMessageHandlerAdapter {
-	type Target = AsyncPaymentsMessageHandlerAdapterRef;
-	fn deref(&self) -> &AsyncPaymentsMessageHandlerAdapterRef {
-		// SAFETY: AsyncPaymentsMessageHandlerAdapterRef is a repr(transparent) wrapper around AsyncPaymentsMessageHandlerAdapter
-		unsafe { &*(self as *const AsyncPaymentsMessageHandlerAdapter as *const AsyncPaymentsMessageHandlerAdapterRef) }
-	}
-}
-impl Clone for AsyncPaymentsMessageHandlerAdapterRef {
-	fn clone(&self) -> Self { AsyncPaymentsMessageHandlerAdapterRef(self.0.clone()) }
-}
-impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for AsyncPaymentsMessageHandlerAdapterRef {
+impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for AsyncPaymentsMessageHandlerAdapter {
 	fn handle_offer_paths_request(&self, message: lightning::onion_message::async_payments::OfferPathsRequest, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::OfferPaths, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.0.inner.handle_offer_paths_request(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.inner.handle_offer_paths_request(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn handle_offer_paths(&self, message: lightning::onion_message::async_payments::OfferPaths, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ServeStaticInvoice, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.0.inner.handle_offer_paths(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.inner.handle_offer_paths(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn handle_serve_static_invoice(&self, message: lightning::onion_message::async_payments::ServeStaticInvoice, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) {
-		let mut ret = self.0.inner.handle_serve_static_invoice(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.inner.handle_serve_static_invoice(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret
 	}
 	fn handle_static_invoice_persisted(&self, message: lightning::onion_message::async_payments::StaticInvoicePersisted, context: lightning::blinded_path::message::AsyncPaymentsContext) {
-		let mut ret = self.0.inner.handle_static_invoice_persisted(std::sync::Arc::new(crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
+		let mut ret = self.inner.handle_static_invoice_persisted(std::sync::Arc::new(crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
 		ret
 	}
 	fn handle_held_htlc_available(&self, message: lightning::onion_message::async_payments::HeldHtlcAvailable, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ReleaseHeldHtlc, lightning::onion_message::messenger::ResponseInstruction)> {
-		let mut ret = self.0.inner.handle_held_htlc_available(std::sync::Arc::new(crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
+		let mut ret = self.inner.handle_held_htlc_available(std::sync::Arc::new(crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context), responder.map(|inner_ret| std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(inner_ret) })));
 		ret.map(|inner_arg| { let tuple_conv_val = inner_arg; ({ let inner_lock = tuple_conv_val.a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = tuple_conv_val.b.inner.read().unwrap(); Clone::clone(&*inner_lock) }) })
 	}
 	fn handle_release_held_htlc(&self, message: lightning::onion_message::async_payments::ReleaseHeldHtlc, context: lightning::blinded_path::message::AsyncPaymentsContext) {
-		let mut ret = self.0.inner.handle_release_held_htlc(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
+		let mut ret = self.inner.handle_release_held_htlc(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(message) }), crate::lightning::blinded_path::message::AsyncPaymentsContext::from_native(&context));
 		ret
 	}
 	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::async_payments::AsyncPaymentsMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
-		let mut ret = self.0.inner.release_pending_messages();
+		let mut ret = self.inner.release_pending_messages();
 		ret.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a.into_native(), tuple_conv_val.b.into_native()) }).collect()
+	}
+}
+
+/// The implementation of AsyncPaymentsMessageHandler an [`AnyAsyncPaymentsMessageHandler`] holds: one of rust-lightning's own (held as the
+/// mapped object, whose native implementation is called directly, a `match` away), or a (possibly foreign-language) implementation
+/// of the [`AsyncPaymentsMessageHandler`] trait, called through its adapter.
+/// This is what native code generic over a AsyncPaymentsMessageHandler is instantiated with (through the [`AnyAsyncPaymentsMessageHandler`]
+/// struct); it is not exposed to foreign languages.
+#[derive(Clone)]
+pub enum AsyncPaymentsMessageHandlerImpl {
+	/// A [`crate::lightning::ln::channelmanager::ChannelManager`]
+	ChannelManager(std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>),
+	/// A [`crate::lightning::ln::peer_handler::IgnoringMessageHandler`]
+	IgnoringMessageHandler(std::sync::Arc<crate::lightning::ln::peer_handler::IgnoringMessageHandler>),
+	/// A (possibly foreign-language) implementation of [`AsyncPaymentsMessageHandler`]
+	Foreign(AsyncPaymentsMessageHandlerAdapter),
+}
+impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for AsyncPaymentsMessageHandlerImpl {
+	#[inline]
+	fn handle_offer_paths_request(&self, message: lightning::onion_message::async_payments::OfferPathsRequest, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::OfferPaths, lightning::onion_message::messenger::ResponseInstruction)> {
+		match self {
+			AsyncPaymentsMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths_request(&*this_impl.inner, message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths_request(&*this_impl.inner.read().unwrap(), message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths_request(this_impl, message, context, responder),
+		}
+	}
+	#[inline]
+	fn handle_offer_paths(&self, message: lightning::onion_message::async_payments::OfferPaths, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ServeStaticInvoice, lightning::onion_message::messenger::ResponseInstruction)> {
+		match self {
+			AsyncPaymentsMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths(&*this_impl.inner, message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths(&*this_impl.inner.read().unwrap(), message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths(this_impl, message, context, responder),
+		}
+	}
+	#[inline]
+	fn handle_serve_static_invoice(&self, message: lightning::onion_message::async_payments::ServeStaticInvoice, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) {
+		match self {
+			AsyncPaymentsMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_serve_static_invoice(&*this_impl.inner, message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_serve_static_invoice(&*this_impl.inner.read().unwrap(), message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_serve_static_invoice(this_impl, message, context, responder),
+		}
+	}
+	#[inline]
+	fn handle_static_invoice_persisted(&self, message: lightning::onion_message::async_payments::StaticInvoicePersisted, context: lightning::blinded_path::message::AsyncPaymentsContext) {
+		match self {
+			AsyncPaymentsMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_static_invoice_persisted(&*this_impl.inner, message, context),
+			AsyncPaymentsMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_static_invoice_persisted(&*this_impl.inner.read().unwrap(), message, context),
+			AsyncPaymentsMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_static_invoice_persisted(this_impl, message, context),
+		}
+	}
+	#[inline]
+	fn handle_held_htlc_available(&self, message: lightning::onion_message::async_payments::HeldHtlcAvailable, context: lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<lightning::onion_message::messenger::Responder>) -> Option<(lightning::onion_message::async_payments::ReleaseHeldHtlc, lightning::onion_message::messenger::ResponseInstruction)> {
+		match self {
+			AsyncPaymentsMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_held_htlc_available(&*this_impl.inner, message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_held_htlc_available(&*this_impl.inner.read().unwrap(), message, context, responder),
+			AsyncPaymentsMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_held_htlc_available(this_impl, message, context, responder),
+		}
+	}
+	#[inline]
+	fn handle_release_held_htlc(&self, message: lightning::onion_message::async_payments::ReleaseHeldHtlc, context: lightning::blinded_path::message::AsyncPaymentsContext) {
+		match self {
+			AsyncPaymentsMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_release_held_htlc(&*this_impl.inner, message, context),
+			AsyncPaymentsMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_release_held_htlc(&*this_impl.inner.read().unwrap(), message, context),
+			AsyncPaymentsMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_release_held_htlc(this_impl, message, context),
+		}
+	}
+	#[inline]
+	fn release_pending_messages(&self) -> Vec<(lightning::onion_message::async_payments::AsyncPaymentsMessage, lightning::onion_message::messenger::MessageSendInstructions)> {
+		match self {
+			AsyncPaymentsMessageHandlerImpl::ChannelManager(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::release_pending_messages(&*this_impl.inner),
+			AsyncPaymentsMessageHandlerImpl::IgnoringMessageHandler(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::release_pending_messages(&*this_impl.inner.read().unwrap()),
+			AsyncPaymentsMessageHandlerImpl::Foreign(this_impl) => lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::release_pending_messages(this_impl),
+		}
+	}
+}
+
+/// Some implementation of AsyncPaymentsMessageHandler: what is passed (and returned) wherever one is needed.
+///
+/// rust-lightning's own implementations ([`ChannelManager`], [`IgnoringMessageHandler`]) return this from
+/// their `as_async_payments_message_handler` method: the handle then shares the object it came from, and whatever
+/// native code calls on it reaches that object's native implementation directly.
+///
+/// An implementation of the [`AsyncPaymentsMessageHandler`] trait (eg one written in a foreign language) is wrapped by the
+/// constructor, and is then called through that trait with every argument converted.
+///
+/// The methods are those of the trait, each forwarded to the implementation held.
+#[derive(uniffi::Object, Clone)]
+pub struct AnyAsyncPaymentsMessageHandler {
+	/// The implementation held
+	pub(crate) inner: AsyncPaymentsMessageHandlerImpl,
+}
+impl core::ops::Deref for AnyAsyncPaymentsMessageHandler {
+	type Target = AsyncPaymentsMessageHandlerImpl;
+	fn deref(&self) -> &AsyncPaymentsMessageHandlerImpl { &self.inner }
+}
+#[uniffi::export]
+impl AnyAsyncPaymentsMessageHandler {
+	/// Wraps an implementation of the [`AsyncPaymentsMessageHandler`] trait (eg one written in a foreign language), which is
+	/// then called through that trait, with every argument and return value converted.
+	#[uniffi::constructor]
+	pub fn new(implementation: std::sync::Arc<dyn AsyncPaymentsMessageHandler>) -> Self {
+		Self { inner: AsyncPaymentsMessageHandlerImpl::Foreign(AsyncPaymentsMessageHandlerAdapter { inner: implementation }) }
+	}
+	/// Handle an [`OfferPathsRequest`] message. If we are a static invoice server and the message was
+	/// sent over paths that we previously provided to an async recipient, an [`OfferPaths`] message
+	/// should be returned.
+	pub fn handle_offer_paths_request(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPathsRequest>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleOfferPathsResponseInstruction> {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths_request(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleOfferPathsResponseInstruction { a: std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Handle an [`OfferPaths`] message. If this is in response to an [`OfferPathsRequest`] that
+	/// we previously sent as an async recipient, we should build an [`Offer`] containing the
+	/// included [`OfferPaths::paths`] and a corresponding [`StaticInvoice`], and reply with
+	/// [`ServeStaticInvoice`].
+	///
+	/// [`Offer`]: crate::offers::offer::Offer
+	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+	pub fn handle_offer_paths(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleServeStaticInvoiceResponseInstruction> {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_offer_paths(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleServeStaticInvoiceResponseInstruction { a: std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Handle a [`ServeStaticInvoice`] message. If this is in response to an [`OfferPaths`] message
+	/// we previously sent as a static invoice server, a [`StaticInvoicePersisted`] message should be
+	/// sent once the message is handled.
+	pub fn handle_serve_static_invoice(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_serve_static_invoice(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+		ret
+	}
+	/// Handle a [`StaticInvoicePersisted`] message. If this is in response to a
+	/// [`ServeStaticInvoice`] message we previously sent as an async recipient, then the offer we
+	/// generated on receipt of a previous [`OfferPaths`] message is now ready to be used for async
+	/// payments.
+	pub fn handle_static_invoice_persisted(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::StaticInvoicePersisted>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_static_invoice_persisted(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native());
+		ret
+	}
+	/// Handle a [`HeldHtlcAvailable`] message. A [`ReleaseHeldHtlc`] should be returned to release
+	/// the held funds.
+	pub fn handle_held_htlc_available(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::HeldHtlcAvailable>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext, responder: Option<std::sync::Arc<crate::lightning::onion_message::messenger::Responder>>) -> Option<crate::tuples::TupleReleaseHeldHtlcResponseInstruction> {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_held_htlc_available(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native(), responder.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }));
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleReleaseHeldHtlcResponseInstruction { a: std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(orig_a) }), b: std::sync::Arc::new(crate::lightning::onion_message::messenger::ResponseInstruction { inner: std::sync::RwLock::new(orig_b) }), } })
+	}
+	/// Handle a [`ReleaseHeldHtlc`] message. If authentication of the message succeeds, an HTLC
+	/// should be released to the corresponding payee.
+	pub fn handle_release_held_htlc(&self, message: std::sync::Arc<crate::lightning::onion_message::async_payments::ReleaseHeldHtlc>, context: crate::lightning::blinded_path::message::AsyncPaymentsContext) {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::handle_release_held_htlc(&self.inner, { let inner_lock = message.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.into_native());
+		ret
+	}
+	/// Release any [`AsyncPaymentsMessage`]s that need to be sent.
+	///
+	/// Typically, this is used for messages initiating an async payment flow rather than in response
+	/// to another message.
+	pub fn release_pending_messages(&self) -> Vec<crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions> {
+		let mut ret = lightning::onion_message::async_payments::AsyncPaymentsMessageHandler::release_pending_messages(&self.inner);
+		ret.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleAsyncPaymentsMessageMessageSendInstructions { a: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage::from_native(&orig_a), b: crate::lightning::onion_message::messenger::MessageSendInstructions::from_native(&orig_b), } }).collect()
 	}
 }
 
@@ -245,26 +389,11 @@ pub fn async_payments_message_read(ser: Vec<u8>, arg_a: u64) -> Result<crate::li
 	}
 }
 
-// (Reached by foreign code through the as_onion_message_contents view below)
-impl crate::lightning::onion_message::packet::OnionMessageContents for AsyncPaymentsMessage {
-	fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&Clone::clone(self).into_native())
-	}
-	fn tlv_type(&self) -> u64 {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&Clone::clone(self).into_native());
-		ret
-	}
-	fn msg_type(&self) -> String {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&Clone::clone(self).into_native());
-		ret
-	}
-}
-
-/// The given AsyncPaymentsMessage as an implementation of OnionMessageContents (its native implementation of the trait),
-/// usable wherever one is expected. The view's methods are the trait's.
+/// The given AsyncPaymentsMessage as an implementation of OnionMessageContents (its native implementation of the trait): an
+/// [`AnyOnionMessageContents`] holding the value, usable wherever one is expected.
 #[uniffi::export]
-pub fn async_payments_message_as_onion_message_contents(this: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
-	std::sync::Arc::new(this)
+pub fn async_payments_message_as_onion_message_contents(this: crate::lightning::onion_message::async_payments::AsyncPaymentsMessage) -> std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents> {
+	std::sync::Arc::new(crate::lightning::onion_message::packet::AnyOnionMessageContents { inner: crate::lightning::onion_message::packet::OnionMessageContentsImpl::AsyncPaymentsMessage(std::sync::Arc::new(this.into_native())) })
 }
 
 /// A request from an async recipient for [`BlindedMessagePath`]s from a static invoice server.
@@ -402,27 +531,13 @@ impl OfferPaths {
 	}
 }
 
-// (Reached by foreign code through the as_onion_message_contents view below)
-impl crate::lightning::onion_message::packet::OnionMessageContents for OfferPaths {
-	fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	fn tlv_type(&self) -> u64 {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&*self.inner.read().unwrap());
-		ret
-	}
-	fn msg_type(&self) -> String {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&*self.inner.read().unwrap());
-		ret
-	}
-}
-
 #[uniffi::export]
 impl OfferPaths {
-	/// This OfferPaths as an implementation of OnionMessageContents (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
-		self
+	/// This OfferPaths as an implementation of OnionMessageContents (its native implementation of the trait): an
+	/// [`AnyOnionMessageContents`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents> {
+		std::sync::Arc::new(crate::lightning::onion_message::packet::AnyOnionMessageContents { inner: crate::lightning::onion_message::packet::OnionMessageContentsImpl::OfferPaths(self) })
 	}
 }
 
@@ -529,27 +644,13 @@ impl ServeStaticInvoice {
 	}
 }
 
-// (Reached by foreign code through the as_onion_message_contents view below)
-impl crate::lightning::onion_message::packet::OnionMessageContents for ServeStaticInvoice {
-	fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	fn tlv_type(&self) -> u64 {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&*self.inner.read().unwrap());
-		ret
-	}
-	fn msg_type(&self) -> String {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&*self.inner.read().unwrap());
-		ret
-	}
-}
-
 #[uniffi::export]
 impl ServeStaticInvoice {
-	/// This ServeStaticInvoice as an implementation of OnionMessageContents (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
-		self
+	/// This ServeStaticInvoice as an implementation of OnionMessageContents (its native implementation of the trait): an
+	/// [`AnyOnionMessageContents`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents> {
+		std::sync::Arc::new(crate::lightning::onion_message::packet::AnyOnionMessageContents { inner: crate::lightning::onion_message::packet::OnionMessageContentsImpl::ServeStaticInvoice(self) })
 	}
 }
 
@@ -679,26 +780,12 @@ impl ReleaseHeldHtlc {
 	}
 }
 
-// (Reached by foreign code through the as_onion_message_contents view below)
-impl crate::lightning::onion_message::packet::OnionMessageContents for ReleaseHeldHtlc {
-	fn write(&self) -> Vec<u8> {
-		lightning::util::ser::Writeable::encode(&*self.inner.read().unwrap())
-	}
-	fn tlv_type(&self) -> u64 {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::tlv_type(&*self.inner.read().unwrap());
-		ret
-	}
-	fn msg_type(&self) -> String {
-		let mut ret = lightning::onion_message::packet::OnionMessageContents::msg_type(&*self.inner.read().unwrap());
-		ret
-	}
-}
-
 #[uniffi::export]
 impl ReleaseHeldHtlc {
-	/// This ReleaseHeldHtlc as an implementation of OnionMessageContents (its native implementation of the trait),
-	/// usable wherever one is expected. The view's methods are the trait's.
-	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn crate::lightning::onion_message::packet::OnionMessageContents> {
-		self
+	/// This ReleaseHeldHtlc as an implementation of OnionMessageContents (its native implementation of the trait): an
+	/// [`AnyOnionMessageContents`] holding this object, usable wherever one is expected. Calls made through it
+	/// (by native code it was given to, or through its own methods) reach this object directly.
+	pub fn as_onion_message_contents(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::onion_message::packet::AnyOnionMessageContents> {
+		std::sync::Arc::new(crate::lightning::onion_message::packet::AnyOnionMessageContents { inner: crate::lightning::onion_message::packet::OnionMessageContentsImpl::ReleaseHeldHtlc(self) })
 	}
 }
