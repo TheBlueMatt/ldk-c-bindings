@@ -3427,6 +3427,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	}
 
 	uniffi.claimed_type_idents = claimed_idents;
+	decide_lifetime_objects(ast_storage, crate_types, &mut uniffi);
 	decide_views(ast_storage, crate_types, &mut uniffi);
 
 	// The types used as the error type of some Result-returning function, method, trait method
@@ -3749,13 +3750,17 @@ fn sig_bounds_lifetimes(sig: &syn::Signature) -> bool {
 /// (Methods taking `&self` need no such check: a struct which only holds shared references is
 /// covariant in its lifetimes, so the call may shorten them to the temporaries' for its
 /// duration. Through a mutable reference, or for a value which is kept, they cannot be.)
-fn outliving_arg(sig: &syn::Signature, resolver: &ImportResolver) -> Option<(String, String)> {
+///
+/// `self_is_static` is set for a struct held as an object at `'static` (see
+/// decide_lifetime_objects), of which any other value the caller has is `'static` as well:
+/// arguments typed `Self` are then fine.
+fn outliving_arg(sig: &syn::Signature, self_is_static: bool, resolver: &ImportResolver) -> Option<(String, String)> {
 	let declared = sig_lifetimes(sig);
 	for inp in sig.inputs.iter() {
 		if receiver_of(inp).is_some() { continue; }
 		let arg = if let syn::FnArg::Typed(arg) = inp { arg } else { continue; };
 		let outer = ty_named_lifetimes(&arg.ty).iter().any(|lt| !declared.contains(lt));
-		if (outer || ty_mentions_self(&arg.ty)) && !static_supplied_arg(&arg.ty, resolver) {
+		if (outer || (!self_is_static && ty_mentions_self(&arg.ty))) && !static_supplied_arg(&arg.ty, resolver) {
 			let name = if let syn::Pat::Ident(id) = &*arg.pat { format!("{}", id.ident) } else { "_".to_owned() };
 			return Some((name, src_str(&arg.ty)));
 		}
@@ -3811,7 +3816,7 @@ fn guard_lifetime_sources(sig: &syn::Signature, ret_use: Option<&syn::Path>, lif
 			if receiver.is_some() {
 				return Err("with the lifetimes of the value the method is called on".to_owned());
 			}
-			return match outliving_arg(sig, resolver) {
+			return match outliving_arg(sig, false, resolver) {
 				Some((arg, _)) => Err(arg_reason("(one of the struct's own)", &arg)),
 				None => Ok(vec![LifetimeSource::Static; lifetimes]),
 			};
@@ -4108,6 +4113,163 @@ fn mapped_inherent_impls<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crat
 	res
 }
 
+/// Decides which lifetime-bound structs are mapped as ordinary objects, holding the native
+/// struct by value with every lifetime parameter set to `'static` (the object's native type, see
+/// value_inst_ty, is `Struct<'static>`). Runs once all other objects are decided, before the
+/// remaining lifetime-bound structs are considered as views (see decide_views).
+///
+/// A struct qualifies if no value of it which the generated code could ever come by borrows
+/// from anything but `'static` data: every exported function returning it - its own
+/// associated functions, the methods of mapped types and free functions - must get each of its
+/// lifetimes from nothing but that (see guard_lifetime_sources: the lifetime is unconstrained,
+/// or only named by arguments which are filled from `'static` data, like the global secp256k1
+/// context). A single method returning it with the lifetime of its `&self` makes the struct a
+/// view instead, which keeps what it borrows from alive.
+///
+/// Nothing here is taken on trust by the generated code: an object's native type is spelled
+/// with `'static`, so the compiler checks every value put into one. The analysis only
+/// predicts that the code written for the struct - by the general mapping of objects, which
+/// maps a type wherever it appears - will compile, so it is conservative about where the
+/// struct appears: being a field of another type, or part of a trait method's signature
+/// (where values would be built from borrows the generated code has no hold on), leaves it to
+/// the views, which are only ever built by the functions written for the purpose.
+fn decide_lifetime_objects<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, uniffi: &mut UniffiTypes<'a>) {
+	// The structs borrowing through nothing but (options of) plain references, which are
+	// covariant in their lifetimes (see classify_guard_fields): a `Struct<'static>` then passes
+	// wherever a function takes the struct at another lifetime.
+	let mut candidates: std::collections::BTreeMap<String, (&'a syn::ItemStruct, usize)> = std::collections::BTreeMap::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let s = if let syn::Item::Struct(s) = item { s } else { continue; };
+			let path = format!("{}::{}", module, s.ident);
+			if !uniffi.lifetime_structs.contains(&path) || uniffi.snapshots.borrow().contains(&path) { continue; }
+			if uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false) { continue; }
+			if classify_guard_fields(s, &resolver) != Ok(false) { continue; }
+			let lifetimes = s.generics.params.iter().filter(|param| matches!(param, syn::GenericParam::Lifetime(_))).count();
+			candidates.insert(path, (s, lifetimes));
+		}
+	}
+	if candidates.is_empty() { return; }
+
+	// Candidates some use of which rules them out, and those something constructs
+	let mut disqualified: HashSet<String> = HashSet::new();
+	let mut constructed: HashSet<String> = HashSet::new();
+	// (Candidates mentioned where a value of one could not be relied on to be `'static`)
+	let mut mentioned: Vec<String> = Vec::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		let named_in = |ty: &syn::Type| -> Vec<String> {
+			let mut found = Vec::new();
+			collect_ty_paths(ty, &resolver, &|path| candidates.contains_key(path), &mut found);
+			found.sort();
+			found.dedup();
+			found
+		};
+		let exported = |vis: &syn::Visibility, attrs: &[syn::Attribute]| matches!(vis, syn::Visibility::Public(_)) &&
+			matches!(export_status(attrs), ExportStatus::Export|ExportStatus::NotImplementable);
+		// A function returning a candidate must give it `'static` lifetimes alone. `impl_self` is
+		// the type the function is a method or an associated function of, if any.
+		let mut check_sig = |sig: &syn::Signature, impl_self: Option<&String>| {
+			let ret_ty = if let syn::ReturnType::Type(_, ty) = &sig.output { &**ty } else { return; };
+			let own = impl_self.filter(|impl_self| candidates.contains_key(*impl_self));
+			let has_receiver = sig.inputs.iter().any(|inp| receiver_of(inp).is_some());
+			let named = named_in(ret_ty);
+			if let Some(own) = own {
+				if ty_mentions_self(ret_ty) && !named.contains(own) {
+					// `Self`: a method hands on the lifetimes of the value it is called on,
+					// while an associated function gets them from its arguments
+					if !has_receiver {
+						match guard_lifetime_sources(sig, None, candidates[own].1, &resolver) {
+							Ok(_) => { constructed.insert(own.clone()); },
+							Err(_) => { disqualified.insert(own.clone()); },
+						}
+					}
+				}
+			}
+			for path in named {
+				let use_path = find_guard_use(ret_ty, &resolver, &path).map(|(use_path, _)| use_path);
+				match guard_lifetime_sources(sig, use_path, candidates[&path].1, &resolver) {
+					Ok(sources) if sources.iter().all(|source| *source == LifetimeSource::Static) => { constructed.insert(path); },
+					_ => { disqualified.insert(path); },
+				}
+			}
+		};
+		for item in astmod.items.iter() {
+			match item {
+				syn::Item::Fn(f) if exported(&f.vis, &f.attrs) => check_sig(&f.sig, None),
+				syn::Item::Impl(i) if i.trait_.is_none() => {
+					let self_resolved = match &*i.self_ty {
+						syn::Type::Path(p) => match resolver.maybe_resolve_path(&p.path) { Some(r) => r, None => continue },
+						_ => continue,
+					};
+					// (Only the methods of mapped types, and the candidates' own, are ever written)
+					if !candidates.contains_key(&self_resolved) && !uniffi.objects.contains_key(&self_resolved) &&
+							!uniffi.mirror_enums.contains(&self_resolved) && !uniffi.unit_enums.contains_key(&self_resolved) {
+						continue;
+					}
+					for impl_item in i.items.iter() {
+						if let syn::ImplItem::Method(m) = impl_item {
+							if exported(&m.vis, &m.attrs) { check_sig(&m.sig, Some(&self_resolved)); }
+						}
+					}
+				},
+				syn::Item::Trait(t) if exported(&t.vis, &t.attrs) => {
+					for trait_item in t.items.iter() {
+						let m = if let syn::TraitItem::Method(m) = trait_item { m } else { continue; };
+						for inp in m.sig.inputs.iter() {
+							if let syn::FnArg::Typed(arg) = inp { mentioned.extend(named_in(&arg.ty)); }
+						}
+						if let syn::ReturnType::Type(_, ty) = &m.sig.output { mentioned.extend(named_in(ty)); }
+					}
+				},
+				syn::Item::Struct(s) if exported(&s.vis, &s.attrs) => {
+					for field in s.fields.iter() { mentioned.extend(named_in(&field.ty)); }
+				},
+				syn::Item::Enum(e) if exported(&e.vis, &e.attrs) => {
+					for variant in e.variants.iter() {
+						for field in variant.fields.iter() { mentioned.extend(named_in(&field.ty)); }
+					}
+				},
+				_ => {},
+			}
+		}
+	}
+	disqualified.extend(mentioned);
+
+	for (path, (s, lifetimes)) in candidates.iter() {
+		if disqualified.contains(path) || !constructed.contains(path) { continue; }
+		// (uniffi's namespace is flat; a struct whose name is taken is reported as such when
+		// it is considered as a view)
+		if uniffi.claimed_type_idents.contains(&format!("{}", s.ident)) { continue; }
+		uniffi.claimed_type_idents.insert(format!("{}", s.ident));
+		let (module, _) = split_type_path(path);
+		let items = &ast_storage.modules.get(module).unwrap().items;
+		// Like any other object held by value, the object is Clone if the struct is, and is
+		// otherwise held in an Option which its consuming methods, if it has any, take it out of
+		// (see UniffiTypes::option_held)
+		if struct_impls_clone(items, &s.ident) {
+			crate_types.set_clonable(format!("crate::{}", path));
+		} else {
+			let consumes = items.iter().any(|item| if let syn::Item::Impl(i) = item {
+				i.trait_.is_none() && match &*i.self_ty {
+					syn::Type::Path(self_p) => self_p.path.segments.last().map(|seg| seg.ident == s.ident).unwrap_or(false),
+					_ => false,
+				} && i.items.iter().any(|ii| if let syn::ImplItem::Method(m) = ii {
+					matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export &&
+						m.sig.inputs.iter().any(|inp| receiver_of(inp) == Some((false, false)))
+				} else { false })
+			} else { false });
+			if consumes { uniffi.option_held.insert(path.clone()); }
+		}
+		let native_ty = format!("{}<{}>", path, vec!["'static"; *lifetimes].join(", "));
+		set_value_inst_ty(path, native_ty.clone());
+		uniffi.objects.insert(path.clone(), (Some(native_ty), &s.ident));
+	}
+}
+
 /// Why a view cannot borrow from the mapped object at the given path, if it cannot: the object
 /// must hold its native value where a view can reach it in place, and, for a view which holds
 /// its guard (rather than re-acquiring a lock on every call, as `holds_lock` says), in an `Arc`
@@ -4173,6 +4335,9 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			let by_ref = !s.generics.params.iter().any(|param| matches!(param, syn::GenericParam::Lifetime(_)));
 			if type_params == 0 {
 				if !uniffi.lifetime_structs.contains(&path) { continue; }
+				// (Structs which never borrow from anything but `'static` data are objects in
+				// their own right, see decide_lifetime_objects)
+				if uniffi.objects.contains_key(&path) { continue; }
 				if uniffi.snapshots.borrow().contains(&path) {
 					skip_view(&path, "it is passed to trait implementations as a Record of what its accessors return, the name of which a view object would share".to_owned());
 					continue;
@@ -8251,7 +8416,7 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 		syn::Type::Path(p) if !p.path.is_ident("Self") => Some(&p.path),
 		_ => None,
 	};
-	if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, resolver) {
+	if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, false, resolver) {
 		return skip(format!("argument `{}: {}` would have to live for as long as the `{}` built from it, which only an object whose method returns one is kept alive for", arg_name, arg_ty, view_ident));
 	}
 	if let Err(reason) = guard_lifetime_sources(&m.sig, use_path, info.lifetimes, resolver) {
@@ -8964,10 +9129,13 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 
 	// A guard which a view holds keeps its lifetimes from one call to the next, so what a method
-	// taking it mutably or by value is given cannot be a temporary of that one call (which the
-	// closure the method runs in would not compile with, see above)
-	if view_holds_guard && receiver >= 2 {
-		if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, resolver) {
+	// taking it mutably or by value is given cannot be a temporary of that one call
+	// (which the closure the method runs in would not compile with, see above). The same goes
+	// for a lifetime-bound struct held as an object at `'static` (see decide_lifetime_objects),
+	// and for what its constructors are given: nothing passed in for one call is `'static`.
+	let static_obj = view.is_none() && uniffi.lifetime_structs.contains(native_path);
+	if (view_holds_guard && receiver >= 2) || (static_obj && receiver != 1) {
+		if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, static_obj, resolver) {
 			return skip(format!("argument `{}: {}` would have to live for as long as the `{}` itself borrows for, which nothing passed in for one call does", arg_name, arg_ty, path_ident(native_path)));
 		}
 		if sig_bounds_lifetimes(&m.sig) {

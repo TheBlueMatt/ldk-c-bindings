@@ -613,6 +613,27 @@ optionally with the channel signers themselves implemented in the foreign langua
    nothing: call `free()` on a builder you are done with to drop its share of, say, the
    `ChannelManager` at a known point.
 
+   **Lifetime-bound structs which need no view.** Where *every* exported function returning a
+   lifetime-bound struct - its own associated functions, the methods of mapped types, free
+   functions - gets each of the struct's lifetimes from `'static` data by the rules above, no
+   value of the struct which the bindings can come by borrows from anything that could go
+   away. Such a struct is mapped as an ordinary object holding the native struct by value
+   with its lifetimes set to `'static` (`RwLock<OfferWithExplicitMetadataBuilder<'static>>`),
+   and everything said of objects held by value goes for it: `&mut self` methods take the
+   object's write lock, consuming methods run on a copy if the struct is `Clone` and leave
+   the object consumed otherwise, it can be passed wherever the struct is taken, and there is
+   nothing to `free()`. `OfferWithExplicitMetadataBuilder`, which only its `new` constructs,
+   is one: `builder = ldk.OfferWithExplicitMetadataBuilder(signing_pubkey)`. As the object's
+   type spells out the `'static`, the compiler checks every value put into one; the analysis
+   only predicts that the generated code compiles, and is conservative about it. A single
+   mapped method returning the struct with the lifetime of its `&self` makes it a view
+   instead (`OfferWithDerivedMetadataBuilder` has a `'static` constructor,
+   `deriving_signing_pubkey`, but `ChannelManager::create_offer_builder` returns one
+   borrowing the manager's own signing context), as does the struct appearing as a field of
+   another type or in a trait method's signature. The argument rule above applies to such
+   an object's constructors, `&mut self` methods and `self` methods like it does to a view's
+   (except that `Self`-typed arguments are fine: every value of the struct is `'static`).
+
    Guards may have type parameters besides their lifetime, and a *reference* which a method
    hands out to a generic struct that is not mapped as an object in its own right is a guard
    all the same - the reference itself, a borrow-only view (with the struct's `&self`
@@ -1237,7 +1258,6 @@ became mapped or unmapped). In summary, as of LDK 0.3:
    wraps, without methods of its own for a view to offer; `DefaultRouter`'s own `find_route`
    applies it), and the per-variant candidate structs behind `CandidateRouteHop` (reachable
    only through the hop passed into a scorer, which arrives as a Record of its accessors).
- * Stand-alone `OfferWithExplicitMetadataBuilder`s.
  * Method generics bounded by `IntoIterator` (`Sleeper::from_futures`, which is
    `Sleeper::new`) or by `AsRef` of a type without a tabulated owned form (`sign_message`,
    over `T: AsRef<TaggedHash>`), and `NodeId::from_str` (see the typed errors above).
