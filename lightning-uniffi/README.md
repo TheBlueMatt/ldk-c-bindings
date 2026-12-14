@@ -150,24 +150,27 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    `Result<Self, E>` - update the object in place and return that same object, so
    `builder.set(x)` takes effect whether it is written as a statement or chained
    (`builder.set(a).set(b).build()`), where native code would rebind the builder
-   (`let builder = builder.set(x)`). Note that LDK itself takes `&mut self` in its
-   builder-style methods when built for bindings (`FundingBuilder::add_output`/`add_input`,
-   `RecipientOnionFields::with_custom_tlvs`, the `PayerProofBuilder` setters,
-   `OffersMessageFlow::with_async_payments_offers_cache`): those are thus ordinary mutating
-   methods which return nothing (or raise) and cannot be chained, a failing call leaving the
-   object unchanged, and this rule only applies to consuming builder-style methods LDK does
-   not give that treatment. The update happens
-   under the object's write lock. For `Clone` native types it is made on a copy which is
-   stored back only on success, so a failing call raises and leaves the object exactly as it
-   was. Non-`Clone` types (held in an `Option`, see the consuming methods below) have their
-   native value taken out and the result stored back: if such a call fails the native value
-   is gone, and the object is left consumed - any later use panics, as after any other
-   consuming method. An object which views borrow from replaces its `Arc` with one of the
-   updated value, like any other mutation of it: views created before the call keep showing
-   the value as it was. Consuming methods returning anything else (finishers like `build`,
-   conversions like `into_inner`) are mapped as described above and below. Note that foreign
-   languages get a new handle to the same object back, not the identical handle (in Python
-   `builder.add_output(out) is builder` is false, while both names refer to one builder).
+   (`let builder = builder.set(x)`): `funding_builder.add_output(out).add_input(utxo)`,
+   `recipient_onion_fields.with_custom_tlvs(tlvs)`,
+   `payer_proof_builder.include_offer_description().with_proof_note(note)`, the setters of
+   the BOLT12 builders. An object is a shared handle, so the native value cannot be moved out
+   of the object the method is called on into a new one: the method runs on a *copy* of the
+   value, under the object's write lock, and the result is stored back only on success - a
+   failing call raises and leaves the object exactly as it was. **This takes the type being
+   `Clone`, and a builder-style method of a type which is not fails the generation**:
+   `c-bindings-gen` exits with an error naming every such method (and `genbindings.sh` with
+   it) before writing anything, rather than leave the method out or generate an object which a
+   failing call would leave without a value. Upstream then derives `Clone` on the type, marks
+   the method as not exported to bindings (it is then listed in `UNMAPPED.md` as marked), or
+   gives it a `&mut self` form for bindings builds - which is what
+   `OffersMessageFlow::with_async_payments_offers_cache` has, the flow not being `Clone`; LDK
+   has no other such method. An object which views borrow from replaces its `Arc` with one of
+   the updated value, like any other mutation of it: views created before the call keep
+   showing the value as it was. Consuming methods returning anything else (finishers like
+   `build`, conversions like `into_inner`) are mapped as described above and below. Note that
+   foreign languages get a new handle to the same object back, not the identical handle (in
+   Python `builder.add_output(out) is builder` is false, while both names refer to one
+   builder).
  * `new` constructors taking each field, for structs where every field is public and mappable
    (unit structs included, which take nothing: `CurrencyCodeError()`).
  * Inherent `&self` methods and free-standing functions whose argument and return types are all
@@ -241,8 +244,9 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    `SyncFundingBuilder` in place (`builder.add_value(amount)`), maps
    `OffersMessageFlow::with_async_payments_offers_cache` and gives
    `KVStoreSyncWrapper` its `set_a`. Objects which are shared (`NetworkGraph`,
-   `ChannelManager`, ...) keep the `Arc`: any `&mut self` or builder-style method of theirs
-   is listed in `UNMAPPED.md` (currently there are none). Objects whose native value lives
+   `ChannelManager`, ...) keep the `Arc`: any `&mut self` method of theirs, and any
+   builder-style method of one which is `Clone`, is listed in `UNMAPPED.md` (currently there
+   are none). Objects whose native value lives
    inside a lock wrapper - the scorers, `CombinedScorer` with its `merge`/`set_scores`
    included, see "Scorers and lock wrappers" below - are neither: the wrapper is what is
    shared, and its lock is what their `&mut self` methods take. Views (see the guard types below) take part like for any
@@ -250,8 +254,8 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    its value with the view (`RwLock<Arc<Native>>`), and one whose guard is re-acquired per
    call simply lends itself to the view. If the sharing object is `Clone` it is changed
    copy-on-write, like a non-generic one. If it is not, it has no copy to move on to, so it
-   **refuses to be changed while anything borrows from it**: a `&mut self` method, in-place
-   builder method or setter called while a view (or builder) it handed out is alive panics -
+   **refuses to be changed while anything borrows from it**: a `&mut self` method or setter
+   called while a view (or builder) it handed out is alive panics -
    an `InternalError` naming the object - before changing anything and without poisoning the
    object's lock, so the object and its views go on working, and the call succeeds once those
    views are consumed, `free()`d or freed. `OffersMessageFlow`, whose builders borrow its
@@ -608,7 +612,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    builders, which thus build from the builder without using it up - and
    otherwise take the guard out of the view,
    which is then consumed: later calls panic, as on any consumed object, and what it borrowed
-   from is released. Builder-style methods (`self -> Self`) update the view in place.
+   from is released. Builder-style methods (`self -> Self`) update the view in place, via a
+   copy of the struct like those of any other object (they take the struct being `Clone`).
 
    What makes mutation sound is how the guard is handed out. A view stores its guard as if it
    borrowed for `'static`, while it really borrows for as long as the view keeps the
@@ -989,9 +994,10 @@ optionally with the channel signers themselves implemented in the foreign langua
    to bindings (the signing strategies are not), as they only ever appear inside the native
    type's path and are never themselves exposed. A derived name which is already taken (the
    namespace is flat) leaves that instantiation unmapped and listed in `UNMAPPED.md`.
-   Instantiation objects are value objects like any other (the payer proof builders are `Clone`
-   and their setters take `&mut self` in bindings builds, so a failing `include_type` leaves
-   the builder unchanged and `build`/`build_and_sign` consume a copy, leaving it usable), but
+   Instantiation objects are value objects like any other (the payer proof builders are
+   `Clone`, so their builder-style setters update the builder in place, a failing
+   `include_type` leaves it unchanged, and `build`/`build_and_sign` run on a copy, leaving it
+   usable), but
    currently carry only inherent methods: trait impls of the generic struct (serialization,
    `Display`, `as_{trait}` handles) are not mapped onto them, nor are constructors from public
    fields. Generic structs with exported type aliases (`Features`) are mapped through their
