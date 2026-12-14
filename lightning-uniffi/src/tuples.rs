@@ -193,9 +193,9 @@ pub struct TupleOfferBool {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
-pub struct TupleOfferBuilderNonce {
+pub struct TupleOfferBuilderDerivedMetadataNonce {
 	/// The tuple's first element
-	pub a: std::sync::Arc<crate::lightning::offers::offer::OfferBuilder>,
+	pub a: std::sync::Arc<crate::lightning::offers::offer::OfferBuilderDerivedMetadata>,
 	/// The tuple's second element
 	pub b: std::sync::Arc<crate::lightning::offers::nonce::Nonce>,
 }

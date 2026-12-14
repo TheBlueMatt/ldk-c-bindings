@@ -1,6 +1,6 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (61 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (58 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
@@ -48,10 +48,6 @@ taken and released within each call.
 - `OffersMessageFlow::create_invoice_builder_from_invoice_request_without_keys`: its generic parameter `F` is a closure (`Fn (u64, u32) -> Result<(PaymentHash, PaymentSecret), Bolt12SemanticError>`), which has no mapping
 - `OffersMessageFlow::create_invoice_builder_from_refund`: its generic parameter `F` is a closure (`Fn (u64, u32) -> Result<(PaymentHash, PaymentSecret), Bolt12SemanticError>`), which has no mapping
 
-## `lightning::offers::invoice`
-
-- `InvoiceBuilder`: the methods of `OffersMessageFlow` returning it return different instantiations of it (`<lightning::offers::invoice::DerivedSigningPubkey>` and `<lightning::offers::invoice::ExplicitSigningPubkey>`), while a view is of a single native type
-
 ## `lightning::offers::merkle`
 
 - `TaggedHash as AsRef<TaggedHash>`: the impl is reflexive: the accessor would return a copy of the object itself
@@ -60,12 +56,10 @@ taken and released within each call.
 ## `lightning::offers::offer`
 
 - `CurrencyCode as AsRef<[u8]>`: its accessor would be named `as_bytes`, which another method of the object is already named
-- `OfferBuilder::metadata`: is only implemented for `OfferBuilder<'a, ExplicitMetadata, secp256k1::SignOnly>`, which is not the instantiation (`OfferBuilder<'_, lightning::offers::offer::DerivedMetadata, bitcoin::secp256k1::All>`) its view is exported at
-- `OfferBuilder::new`: is only implemented for `OfferBuilder<'a, ExplicitMetadata, secp256k1::SignOnly>`, which is not the instantiation (`OfferBuilder<'_, lightning::offers::offer::DerivedMetadata, bitcoin::secp256k1::All>`) its view is exported at
 
 ## `lightning::offers::refund`
 
-- `RefundBuilder::new`: is only implemented for `RefundBuilder<'a, secp256k1::SignOnly>`, which is not the instantiation (`RefundBuilder<'_, bitcoin::secp256k1::All>`) its view is exported at
+- `RefundBuilderSignOnly::deriving_signing_pubkey`: argument `secp_ctx: &'a Secp256k1<bitcoin::secp256k1::SignOnly>` has no mapping
 
 ## `lightning::onion_message::messenger`
 

@@ -142,25 +142,25 @@ impl OfferId {
 ///
 /// [module-level documentation]: self
 ///
-/// This is a view of the OffersMessageFlow whose method returned it, as that object was at the time:
-/// later changes to the OffersMessageFlow do not show through it. It keeps that value alive until it is
-/// freed or its `free` method is called, after which calling it panics.
+/// This borrows from the object whose method returned it (ChannelManager or OffersMessageFlow),
+/// as that object was at the time: later changes to it do not show through. It keeps that
+/// value alive until it is freed or its `free` method is called, after which calling it panics.
 /// (One built by a constructor of its own borrows from no other object.)
 #[derive(uniffi::Object)]
-pub struct OfferBuilder {
+pub struct OfferBuilderDerivedMetadata {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
-	/// or None once freed or consumed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<OfferBuilderLifetime>>>,
+	/// or None once freed
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<OfferBuilderDerivedMetadataLifetime>>>,
 }
-/// Names the native OfferBuilder at any lifetime (see [`crate::GuardLifetime`])
-pub(crate) struct OfferBuilderLifetime;
-impl crate::GuardLifetime for OfferBuilderLifetime {
+/// Names the native OfferBuilderDerivedMetadata at any lifetime (see [`crate::GuardLifetime`])
+pub(crate) struct OfferBuilderDerivedMetadataLifetime;
+impl crate::GuardLifetime for OfferBuilderDerivedMetadataLifetime {
 	type Guard<'a> = lightning::offers::offer::OfferBuilder<'a, lightning::offers::offer::DerivedMetadata, bitcoin::secp256k1::All>;
 	// (Only compiles for guards which are covariant in their lifetime)
 	fn shorten<'s, 'a>(guard: &'s lightning::offers::offer::OfferBuilder<'static, lightning::offers::offer::DerivedMetadata, bitcoin::secp256k1::All>) -> &'s lightning::offers::offer::OfferBuilder<'a, lightning::offers::offer::DerivedMetadata, bitcoin::secp256k1::All> { guard }
 }
 #[uniffi::export]
-impl OfferBuilder {
+impl OfferBuilderDerivedMetadata {
 	/// Adds the chain hash of the given [`Network`] to [`Offer::chains`]. If not called,
 	/// the chain hash of [`Network::Bitcoin`] is assumed to be the only one supported.
 	///
@@ -173,12 +173,11 @@ impl OfferBuilder {
 	pub fn chain(self: std::sync::Arc<Self>, network: bitcoin::network::Network) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.chain(network))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilderDerivedMetadata was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).chain(network);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -191,12 +190,11 @@ impl OfferBuilder {
 	pub fn amount_msats(self: std::sync::Arc<Self>, amount_msats: u64) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.amount_msats(amount_msats))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilderDerivedMetadata was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).amount_msats(amount_msats);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -210,12 +208,11 @@ impl OfferBuilder {
 	pub fn absolute_expiry(self: std::sync::Arc<Self>, absolute_expiry: std::time::Duration) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.absolute_expiry(absolute_expiry))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilderDerivedMetadata was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).absolute_expiry(absolute_expiry);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -228,12 +225,11 @@ impl OfferBuilder {
 	pub fn description(self: std::sync::Arc<Self>, description: String) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.description(description))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilderDerivedMetadata was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).description(description);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -246,12 +242,11 @@ impl OfferBuilder {
 	pub fn issuer(self: std::sync::Arc<Self>, issuer: String) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.issuer(issuer))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilderDerivedMetadata was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).issuer(issuer);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -266,12 +261,11 @@ impl OfferBuilder {
 	pub fn path(self: std::sync::Arc<Self>, path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.path({ let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) }))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilderDerivedMetadata was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).path({ let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -285,26 +279,24 @@ impl OfferBuilder {
 	pub fn supported_quantity(self: std::sync::Arc<Self>, quantity: crate::lightning::offers::offer::Quantity) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.supported_quantity(quantity.into_native()))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("OfferBuilderDerivedMetadata was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).supported_quantity(quantity.into_native());
+				*this_guard = ret;
+			});
 		}
 		self
 	}
 	/// Builds an [`Offer`] from the builder's settings.
 	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let this_holder = self.inner.write().unwrap().take();
-		let this_holder = this_holder.expect("OfferBuilder was freed, or consumed by an earlier call, and can no longer be used");
-		this_holder.consume(|mut this| {
-			let mut ret = this.build();
-			match ret {
-				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("OfferBuilderDerivedMetadata was freed and can no longer be used").get();
+		let mut this = Clone::clone(this_guard);
+		let mut ret = this.build();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
 	}
 	/// Similar to [`OfferBuilder::new`] except, if [`OfferBuilder::path`] is called, the signing
 	/// pubkey is derived from the given [`ExpandedKey`] and [`Nonce`]. This provides recipient
@@ -325,12 +317,20 @@ impl OfferBuilder {
 		let mut ret = <lightning::offers::offer::OfferBuilder<'_, lightning::offers::offer::DerivedMetadata, bitcoin::secp256k1::All>>::deriving_signing_pubkey(node_id, &*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1);
 		Self { inner: std::sync::RwLock::new(Some(crate::OwnedGuard::unowned(ret))) }
 	}
-	/// Releases the native OfferBuilder and this view's share of the OffersMessageFlow it borrows from,
+	/// Releases the native OfferBuilderDerivedMetadata and its share of the object it borrows from,
 	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
+	}
+	/// Creates a copy of this OfferBuilderDerivedMetadata: a new, independent object holding a clone of the native
+	/// value, which borrows from (and keeps alive) what this one borrows from. Later changes to
+	/// either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let this_lock = self.inner.read().unwrap();
+		let native_copy = this_lock.as_ref().expect("OfferBuilderDerivedMetadata was freed and can no longer be used").derive(|this_guard, _| Clone::clone(this_guard));
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(Some(native_copy)) })
 	}
 }
 
@@ -340,17 +340,138 @@ impl OfferBuilder {
 ///
 /// [module-level documentation]: self
 #[derive(uniffi::Object)]
-pub struct OfferWithExplicitMetadataBuilder {
+pub struct OfferBuilderExplicitMetadata {
 	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::OfferWithExplicitMetadataBuilder<'static>>,
+	pub(crate) inner: std::sync::RwLock<lightning::offers::offer::OfferBuilder<'static, lightning::offers::offer::ExplicitMetadata, bitcoin::secp256k1::SignOnly>>,
 }
 #[uniffi::export]
-impl OfferWithExplicitMetadataBuilder {
-	/// Creates a copy of this OfferWithExplicitMetadataBuilder: a new, independent object holding a clone of the native
+impl OfferBuilderExplicitMetadata {
+	/// Creates a copy of this OfferBuilderExplicitMetadata: a new, independent object holding a clone of the native
 	/// value. Later changes to either object do not affect the other.
 	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
 		let native_copy = Clone::clone(&*self.inner.read().unwrap());
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
+	/// Adds the chain hash of the given [`Network`] to [`Offer::chains`]. If not called,
+	/// the chain hash of [`Network::Bitcoin`] is assumed to be the only one supported.
+	///
+	/// See [`Offer::chains`] on how this relates to the payment currency.
+	///
+	/// Successive calls to this method will add another chain hash.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn chain(self: std::sync::Arc<Self>, network: bitcoin::network::Network) -> std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.chain(network);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Sets the [`Offer::amount`] as an [`Amount::Bitcoin`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn amount_msats(self: std::sync::Arc<Self>, amount_msats: u64) -> std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.amount_msats(amount_msats);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Sets the [`Offer::absolute_expiry`] as seconds since the Unix epoch.
+	///Any expiry that has already passed is valid and can be checked for using [`Offer::is_expired`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn absolute_expiry(self: std::sync::Arc<Self>, absolute_expiry: std::time::Duration) -> std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.absolute_expiry(absolute_expiry);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Sets the [`Offer::description`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn description(self: std::sync::Arc<Self>, description: String) -> std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.description(description);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Sets the [`Offer::issuer`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn issuer(self: std::sync::Arc<Self>, issuer: String) -> std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.issuer(issuer);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Adds a blinded path to [`Offer::paths`]. Must include at least one path if only connected by
+	/// private channels or if [`Offer::issuer_signing_pubkey`] is not a public node id.
+	///
+	/// Successive calls to this method will add another blinded path. Caller is responsible for not
+	/// adding duplicate paths.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn path(self: std::sync::Arc<Self>, path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) -> std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.path({ let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Sets the quantity of items for [`Offer::supported_quantity`]. If not called, defaults to
+	/// [`Quantity::One`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn supported_quantity(self: std::sync::Arc<Self>, quantity: crate::lightning::offers::offer::Quantity) -> std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.supported_quantity(quantity.into_native());
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Builds an [`Offer`] from the builder's settings.
+	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.build();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
 	}
 	/// Creates a new builder for an offer using the `signing_pubkey` for signing invoices. The
 	/// associated secret key must be remembered while the offer is valid.
@@ -366,247 +487,26 @@ impl OfferWithExplicitMetadataBuilder {
 	/// [`ChannelManager::create_offer_builder`]: crate::ln::channelmanager::ChannelManager::create_offer_builder
 	#[uniffi::constructor]
 	pub fn new(signing_pubkey: bitcoin::secp256k1::PublicKey) -> Self {
-		let mut ret = <lightning::offers::offer::OfferWithExplicitMetadataBuilder<'static>>::new(signing_pubkey);
+		let mut ret = <lightning::offers::offer::OfferBuilder<'static, lightning::offers::offer::ExplicitMetadata, bitcoin::secp256k1::SignOnly>>::new(signing_pubkey);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Sets the [`Offer::metadata`] to the given bytes.
 	///
 	/// Successive calls to this method will override the previous setting.
-	pub fn metadata(&self, metadata: Vec<u8>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.metadata(metadata);
-		match ret {
-			Ok(res) => Ok(()),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn metadata(self: std::sync::Arc<Self>, metadata: Vec<u8>) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferBuilderExplicitMetadata>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.metadata(metadata);
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+			}
 		}
-	}
-	/// Adds the chain hash of the given [`Network`] to [`Offer::chains`]. If not called,
-	/// the chain hash of [`Network::Bitcoin`] is assumed to be the only one supported.
-	///
-	/// See [`Offer::chains`] on how this relates to the payment currency.
-	///
-	/// Successive calls to this method will add another chain hash.
-	pub fn chain(&self, network: bitcoin::network::Network) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.chain(network);
-		ret
-	}
-	/// Sets the [`Offer::amount`] as an [`Amount::Bitcoin`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn amount_msats(&self, amount_msats: u64) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.amount_msats(amount_msats);
-		ret
-	}
-	/// Sets the [`Offer::absolute_expiry`] as seconds since the Unix epoch.
-	///Any expiry that has already passed is valid and can be checked for using [`Offer::is_expired`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn absolute_expiry(&self, absolute_expiry: std::time::Duration) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.absolute_expiry(absolute_expiry);
-		ret
-	}
-	/// Sets the [`Offer::description`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn description(&self, description: String) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.description(description);
-		ret
-	}
-	/// Sets the [`Offer::issuer`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn issuer(&self, issuer: String) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.issuer(issuer);
-		ret
-	}
-	/// Adds a blinded path to [`Offer::paths`]. Must include at least one path if only connected by
-	/// private channels or if [`Offer::issuer_signing_pubkey`] is not a public node id.
-	///
-	/// Successive calls to this method will add another blinded path. Caller is responsible for not
-	/// adding duplicate paths.
-	pub fn path(&self, path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.path({ let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		ret
-	}
-	/// Sets the quantity of items for [`Offer::supported_quantity`]. If not called, defaults to
-	/// [`Quantity::One`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn supported_quantity(&self, quantity: crate::lightning::offers::offer::Quantity) {
-		let mut this_lock = self.inner.write().unwrap();
-		let mut ret = this_lock.supported_quantity(quantity.into_native());
-		ret
-	}
-	/// Builds an [`Offer`] from the builder's settings.
-	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this = Clone::clone(&*self.inner.read().unwrap());
-		let mut ret = this.build();
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		}
-	}
-}
-
-/// Builds an [`Offer`] for the \"offer to be paid\" flow.
-///
-/// See [module-level documentation] for usage.
-///
-/// [module-level documentation]: self
-///
-/// This is a view of the ChannelManager whose method returned it, as that object was at the time:
-/// later changes to the ChannelManager do not show through it. It keeps that value alive until it is
-/// freed or its `free` method is called, after which calling it panics.
-/// (One built by a constructor of its own borrows from no other object.)
-#[derive(uniffi::Object)]
-pub struct OfferWithDerivedMetadataBuilder {
-	/// The native guard along with the (shared, never mutated) native object it borrows from,
-	/// or None once freed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<OfferWithDerivedMetadataBuilderLifetime>>>,
-}
-/// Names the native OfferWithDerivedMetadataBuilder at any lifetime (see [`crate::GuardLifetime`])
-pub(crate) struct OfferWithDerivedMetadataBuilderLifetime;
-impl crate::GuardLifetime for OfferWithDerivedMetadataBuilderLifetime {
-	type Guard<'a> = lightning::offers::offer::OfferWithDerivedMetadataBuilder<'a>;
-	// (Only compiles for guards which are covariant in their lifetime)
-	fn shorten<'s, 'a>(guard: &'s lightning::offers::offer::OfferWithDerivedMetadataBuilder<'static>) -> &'s lightning::offers::offer::OfferWithDerivedMetadataBuilder<'a> { guard }
-}
-#[uniffi::export]
-impl OfferWithDerivedMetadataBuilder {
-	/// Similar to [`OfferBuilder::new`] except, if [`OfferBuilder::path`] is called, the signing
-	/// pubkey is derived from the given [`ExpandedKey`] and [`Nonce`]. This provides recipient
-	/// privacy by using a different signing pubkey for each offer. Otherwise, the provided
-	/// `node_id` is used for [`Offer::issuer_signing_pubkey`].
-	///
-	/// Also, sets the metadata when [`OfferBuilder::build`] is called such that it can be used by
-	/// [`InvoiceRequest::verify_using_metadata`] to determine if the request was produced for the
-	/// offer given an [`ExpandedKey`]. However, if [`OfferBuilder::path`] is called, then the
-	/// metadata will not be set and must be included in each [`BlindedMessagePath`] instead. In this case,
-	/// use [`InvoiceRequest::verify_using_recipient_data`].
-	///
-	/// [`InvoiceRequest::verify_using_metadata`]: crate::offers::invoice_request::InvoiceRequest::verify_using_metadata
-	/// [`InvoiceRequest::verify_using_recipient_data`]: crate::offers::invoice_request::InvoiceRequest::verify_using_recipient_data
-	/// [`ExpandedKey`]: crate::ln::inbound_payment::ExpandedKey
-	#[uniffi::constructor]
-	pub fn deriving_signing_pubkey(node_id: bitcoin::secp256k1::PublicKey, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>) -> Self {
-		let mut ret = <lightning::offers::offer::OfferWithDerivedMetadataBuilder>::deriving_signing_pubkey(node_id, &*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1);
-		Self { inner: std::sync::RwLock::new(Some(crate::OwnedGuard::unowned(ret))) }
-	}
-	/// Adds the chain hash of the given [`Network`] to [`Offer::chains`]. If not called,
-	/// the chain hash of [`Network::Bitcoin`] is assumed to be the only one supported.
-	///
-	/// See [`Offer::chains`] on how this relates to the payment currency.
-	///
-	/// Successive calls to this method will add another chain hash.
-	pub fn chain(&self, network: bitcoin::network::Network) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("OfferWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.chain(network);
-			ret
-		})
-	}
-	/// Sets the [`Offer::amount`] as an [`Amount::Bitcoin`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn amount_msats(&self, amount_msats: u64) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("OfferWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.amount_msats(amount_msats);
-			ret
-		})
-	}
-	/// Sets the [`Offer::absolute_expiry`] as seconds since the Unix epoch.
-	///Any expiry that has already passed is valid and can be checked for using [`Offer::is_expired`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn absolute_expiry(&self, absolute_expiry: std::time::Duration) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("OfferWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.absolute_expiry(absolute_expiry);
-			ret
-		})
-	}
-	/// Sets the [`Offer::description`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn description(&self, description: String) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("OfferWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.description(description);
-			ret
-		})
-	}
-	/// Sets the [`Offer::issuer`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn issuer(&self, issuer: String) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("OfferWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.issuer(issuer);
-			ret
-		})
-	}
-	/// Adds a blinded path to [`Offer::paths`]. Must include at least one path if only connected by
-	/// private channels or if [`Offer::issuer_signing_pubkey`] is not a public node id.
-	///
-	/// Successive calls to this method will add another blinded path. Caller is responsible for not
-	/// adding duplicate paths.
-	pub fn path(&self, path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("OfferWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.path({ let inner_lock = path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-			ret
-		})
-	}
-	/// Sets the quantity of items for [`Offer::supported_quantity`]. If not called, defaults to
-	/// [`Quantity::One`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	pub fn supported_quantity(&self, quantity: crate::lightning::offers::offer::Quantity) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("OfferWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.supported_quantity(quantity.into_native());
-			ret
-		})
-	}
-	/// Builds an [`Offer`] from the builder's settings.
-	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let this_guard_lock = self.inner.read().unwrap();
-		let this_guard = this_guard_lock.as_ref().expect("OfferWithDerivedMetadataBuilder was freed and can no longer be used").get();
-		let mut this = Clone::clone(this_guard);
-		let mut ret = this.build();
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		}
-	}
-	/// Releases the native OfferWithDerivedMetadataBuilder and this view's share of the ChannelManager it borrows from,
-	/// without waiting for this object to be freed. Calling anything else on this object
-	/// afterwards panics.
-	pub fn free(&self) {
-		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
-		drop(freed);
-	}
-	/// Creates a copy of this OfferWithDerivedMetadataBuilder: a new, independent object holding a clone of the native
-	/// value, which borrows from (and keeps alive) what this one borrows from. Later changes to
-	/// either object do not affect the other.
-	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
-		let this_lock = self.inner.read().unwrap();
-		let native_copy = this_lock.as_ref().expect("OfferWithDerivedMetadataBuilder was freed and can no longer be used").derive(|this_guard, _| Clone::clone(this_guard));
-		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(Some(native_copy)) })
+		Ok(self)
 	}
 }
 
@@ -687,15 +587,15 @@ impl OfferFromHrn {
 	/// [`Bolt12Invoice::verify_using_metadata`]: crate::offers::invoice::Bolt12Invoice::verify_using_metadata
 	/// [`ExpandedKey`]: crate::ln::inbound_payment::ExpandedKey
 	///
-	/// The returned InvoiceRequestWithDerivedPayerSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceRequestBuilder is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::offer::OfferFromHrn| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice_request::InvoiceRequestBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::offer::OfferFromHrn| {
 			let mut ret = view_this.request_invoice(&*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1, payment_id);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 }
@@ -907,15 +807,15 @@ impl Offer {
 	/// [`Bolt12Invoice::verify_using_metadata`]: crate::offers::invoice::Bolt12Invoice::verify_using_metadata
 	/// [`ExpandedKey`]: crate::ln::inbound_payment::ExpandedKey
 	///
-	/// The returned InvoiceRequestWithDerivedPayerSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceRequestBuilder is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn request_invoice(&self, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::offer::Offer| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice_request::InvoiceRequestBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::offer::Offer| {
 			let mut ret = view_this.request_invoice(&*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1, payment_id);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Tries to convert a Bytes into a Offer (the native type's `TryFrom<Vec<u8>>` implementation)

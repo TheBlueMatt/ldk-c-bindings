@@ -285,7 +285,7 @@ impl StaticInvoice {
 #[derive(uniffi::Object)]
 pub struct StaticInvoiceBuilder {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
-	/// or None once freed or consumed
+	/// or None once freed
 	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<StaticInvoiceBuilderLifetime>>>,
 }
 /// Names the native StaticInvoiceBuilder at any lifetime (see [`crate::GuardLifetime`])
@@ -320,27 +320,25 @@ impl StaticInvoiceBuilder {
 	/// Builds an [`UnsignedStaticInvoice`] after checking for valid semantics, returning it along with
 	/// the [`Keypair`] needed to sign it.
 	pub fn build(&self) -> Result<crate::tuples::TupleUnsignedStaticInvoiceKeypair, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let this_holder = self.inner.write().unwrap().take();
-		let this_holder = this_holder.expect("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used");
-		this_holder.consume(|mut this| {
-			let mut ret = this.build();
-			match ret {
-				Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleUnsignedStaticInvoiceKeypair { a: std::sync::Arc::new(crate::lightning::offers::static_invoice::UnsignedStaticInvoice { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("StaticInvoiceBuilder was freed and can no longer be used").get();
+		let mut this = Clone::clone(this_guard);
+		let mut ret = this.build();
+		match ret {
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleUnsignedStaticInvoiceKeypair { a: std::sync::Arc::new(crate::lightning::offers::static_invoice::UnsignedStaticInvoice { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
 	}
 	/// Builds a signed [`StaticInvoice`] after checking for valid semantics.
 	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let this_holder = self.inner.write().unwrap().take();
-		let this_holder = this_holder.expect("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used");
-		this_holder.consume(|mut this| {
-			let mut ret = this.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
-			match ret {
-				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(res) })),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("StaticInvoiceBuilder was freed and can no longer be used").get();
+		let mut this = Clone::clone(this_guard);
+		let mut ret = this.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
 	}
 	///Sets the [`StaticInvoice::relative_expiry`]
 	///as seconds since [`StaticInvoice::created_at`].
@@ -354,12 +352,11 @@ impl StaticInvoiceBuilder {
 	pub fn relative_expiry(self: std::sync::Arc<Self>, relative_expiry_secs: u32) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.relative_expiry(relative_expiry_secs))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).relative_expiry(relative_expiry_secs);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -373,12 +370,11 @@ impl StaticInvoiceBuilder {
 	pub fn fallback_v0_p2wsh(self: std::sync::Arc<Self>, script_hash: bitcoin::WScriptHash) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.fallback_v0_p2wsh(&script_hash))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).fallback_v0_p2wsh(&script_hash);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -392,12 +388,11 @@ impl StaticInvoiceBuilder {
 	pub fn fallback_v0_p2wpkh(self: std::sync::Arc<Self>, pubkey_hash: bitcoin::WPubkeyHash) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.fallback_v0_p2wpkh(&pubkey_hash))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).fallback_v0_p2wpkh(&pubkey_hash);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -411,12 +406,11 @@ impl StaticInvoiceBuilder {
 	pub fn fallback_v1_p2tr_tweaked(self: std::sync::Arc<Self>, output_key: bitcoin::key::TweakedPublicKey) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.fallback_v1_p2tr_tweaked(&output_key))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).fallback_v1_p2tr_tweaked(&output_key);
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -428,12 +422,11 @@ impl StaticInvoiceBuilder {
 	pub fn allow_mpp(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.allow_mpp())) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).allow_mpp();
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -447,12 +440,11 @@ impl StaticInvoiceBuilder {
 	pub fn disallow_mpp(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
 		{
 			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.disallow_mpp())) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).disallow_mpp();
+				*this_guard = ret;
+			});
 		}
 		self
 	}
@@ -462,6 +454,14 @@ impl StaticInvoiceBuilder {
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
+	}
+	/// Creates a copy of this StaticInvoiceBuilder: a new, independent object holding a clone of the native
+	/// value, which borrows from (and keeps alive) what this one borrows from. Later changes to
+	/// either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let this_lock = self.inner.read().unwrap();
+		let native_copy = this_lock.as_ref().expect("StaticInvoiceBuilder was freed and can no longer be used").derive(|this_guard, _| Clone::clone(this_guard));
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(Some(native_copy)) })
 	}
 }
 

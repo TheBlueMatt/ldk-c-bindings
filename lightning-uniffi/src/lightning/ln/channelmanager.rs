@@ -2296,15 +2296,15 @@ impl ChannelManager {
 	/// [`Offer`]: crate::offers::offer::Offer
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	///
-	/// The returned OfferWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// The returned OfferBuilderDerivedMetadata is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn create_offer_builder(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn create_offer_builder(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferBuilderDerivedMetadata>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferBuilderDerivedMetadataLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
 			let mut ret = view_this.create_offer_builder();
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferBuilderDerivedMetadata { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Same as [`Self::create_offer_builder`], but allows specifying a custom [`MessageRouter`]
@@ -2319,15 +2319,15 @@ impl ChannelManager {
 	/// [`Offer`]: crate::offers::offer::Offer
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	///
-	/// The returned OfferWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// The returned OfferBuilderDerivedMetadata is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn create_offer_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn create_offer_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferBuilderDerivedMetadata>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferBuilderDerivedMetadataLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
 			let mut ret = view_this.create_offer_builder_using_router(Clone::clone(&*router));
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferBuilderDerivedMetadata { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates an [`OfferBuilder`] such that the [`Offer`] it builds is recognized by any
@@ -2353,15 +2353,15 @@ impl ChannelManager {
 	///
 	/// [`ExpandedKey`]: inbound_payment::ExpandedKey
 	///
-	/// The returned OfferWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// The returned OfferBuilderDerivedMetadata is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn create_phantom_offer_builder(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn create_phantom_offer_builder(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferBuilderDerivedMetadata>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferBuilderDerivedMetadataLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
 			let mut ret = view_this.create_phantom_offer_builder(other_nodes_channels.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()) }).collect(), path_count_limit as usize);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferBuilderDerivedMetadata { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates a [`RefundBuilder`] such that the [`Refund`] it builds is recognized by the
@@ -2395,15 +2395,15 @@ impl ChannelManager {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	///
-	/// The returned RefundMaybeWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// The returned RefundBuilderAll is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn create_refund_builder(&self, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn create_refund_builder(&self, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundBuilderAll>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundBuilderAllLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
 			let mut ret = view_this.create_refund_builder(amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundBuilderAll { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Same as [`Self::create_refund_builder`], but allows specifying a custom [`MessageRouter`]
@@ -2425,15 +2425,15 @@ impl ChannelManager {
 	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	///
-	/// The returned RefundMaybeWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// The returned RefundBuilderAll is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn create_refund_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn create_refund_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundBuilderAll>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&self.inner);
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundBuilderAllLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
 			let mut ret = view_this.create_refund_builder_using_router(Clone::clone(&*router), amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundBuilderAll { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 }

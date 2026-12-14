@@ -70,15 +70,15 @@
 ///
 /// [module-level documentation]: self
 ///
-/// This is a view of the OffersMessageFlow whose method returned it, as that object was at the time:
-/// later changes to the OffersMessageFlow do not show through it. It keeps that value alive until it is
-/// freed or its `free` method is called, after which calling it panics.
+/// This borrows from the object whose method returned it (OffersMessageFlow, Offer or OfferFromHrn),
+/// as that object was at the time: later changes to it do not show through. It keeps that
+/// value alive until it is freed or its `free` method is called, after which calling it panics.
 /// It may also borrow from what that method was passed (Offer), which it
 /// keeps alive - as that was at the time - in the same way.
 #[derive(uniffi::Object)]
 pub struct InvoiceRequestBuilder {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
-	/// or None once freed or consumed
+	/// or None once freed
 	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<InvoiceRequestBuilderLifetime>>>,
 }
 /// Names the native InvoiceRequestBuilder at any lifetime (see [`crate::GuardLifetime`])
@@ -92,152 +92,8 @@ impl crate::GuardLifetime for InvoiceRequestBuilderLifetime {
 impl InvoiceRequestBuilder {
 	/// Builds a signed [`InvoiceRequest`] after checking for valid semantics.
 	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let this_holder = self.inner.write().unwrap().take();
-		let this_holder = this_holder.expect("InvoiceRequestBuilder was freed, or consumed by an earlier call, and can no longer be used");
-		this_holder.consume(|mut this| {
-			let mut ret = this.build_and_sign();
-			match ret {
-				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
-	}
-	/// Sets the [`InvoiceRequest::chain`] of the given [`Network`] for paying an invoice. If not
-	/// called, [`Network::Bitcoin`] is assumed. Errors if the chain for `network` is not supported
-	/// by the offer.
-	///
-	/// Successive calls to this method will override the previous setting.
-	///
-	/// (Updates this object in place and returns it: calls may be chained, or made for their
-	/// effect alone. If the call fails the native object has been consumed, and this object can
-	/// no longer be used.)
-	pub fn chain(self: std::sync::Arc<Self>, network: bitcoin::network::Network) -> Result<std::sync::Arc<Self>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		{
-			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| this.chain(network)) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		}
-		Ok(self)
-	}
-	/// Sets the [`InvoiceRequest::amount_msats`] for paying an invoice. Errors if `amount_msats` is
-	/// not at least the expected invoice amount (i.e., [`Offer::amount`] times [`quantity`]).
-	///
-	/// Successive calls to this method will override the previous setting.
-	///
-	/// [`quantity`]: Self::quantity
-	///
-	/// (Updates this object in place and returns it: calls may be chained, or made for their
-	/// effect alone. If the call fails the native object has been consumed, and this object can
-	/// no longer be used.)
-	pub fn amount_msats(self: std::sync::Arc<Self>, amount_msats: u64) -> Result<std::sync::Arc<Self>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		{
-			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| this.amount_msats(amount_msats)) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		}
-		Ok(self)
-	}
-	/// Sets [`InvoiceRequest::quantity`] of items. If not set, `1` is assumed. Errors if `quantity`
-	/// does not conform to [`Offer::is_valid_quantity`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	///
-	/// (Updates this object in place and returns it: calls may be chained, or made for their
-	/// effect alone. If the call fails the native object has been consumed, and this object can
-	/// no longer be used.)
-	pub fn quantity(self: std::sync::Arc<Self>, quantity: u64) -> Result<std::sync::Arc<Self>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		{
-			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| this.quantity(quantity)) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		}
-		Ok(self)
-	}
-	/// Sets the [`InvoiceRequest::payer_note`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	///
-	/// (Updates this object in place and returns it: calls may be chained, or made for their
-	/// effect alone.)
-	pub fn payer_note(self: std::sync::Arc<Self>, payer_note: String) -> std::sync::Arc<Self> {
-		{
-			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.payer_note(payer_note))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
-		}
-		self
-	}
-	/// Sets the [`InvoiceRequest::offer_from_hrn`].
-	///
-	/// Successive calls to this method will override the previous setting.
-	///
-	/// (Updates this object in place and returns it: calls may be chained, or made for their
-	/// effect alone.)
-	pub fn sourced_from_human_readable_name(self: std::sync::Arc<Self>, hrn: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) -> std::sync::Arc<Self> {
-		{
-			let mut this_lock = self.inner.write().unwrap();
-			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
-			let this_holder = this_lock.take().unwrap();
-			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.sourced_from_human_readable_name({ let inner_lock = hrn.inner.read().unwrap(); Clone::clone(&*inner_lock) }))) {
-				Ok(this_holder) => { *this_lock = Some(this_holder); },
-				Err(never) => match never {},
-			}
-		}
-		self
-	}
-	/// Releases the native InvoiceRequestBuilder and this view's share of the OffersMessageFlow it borrows from,
-	/// without waiting for this object to be freed. Calling anything else on this object
-	/// afterwards panics.
-	pub fn free(&self) {
-		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
-		drop(freed);
-	}
-}
-
-/// Builds an [`InvoiceRequest`] from an [`Offer`] for the \"offer to be paid\" flow.
-///
-/// See [module-level documentation] for usage.
-///
-/// [module-level documentation]: self
-///
-/// This borrows from the object whose method returned it (Offer or OfferFromHrn),
-/// as that object was at the time: later changes to it do not show through. It keeps that
-/// value alive until it is freed or its `free` method is called, after which calling it panics.
-#[derive(uniffi::Object)]
-pub struct InvoiceRequestWithDerivedPayerSigningPubkeyBuilder {
-	/// The native guard along with the (shared, never mutated) native object it borrows from,
-	/// or None once freed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<InvoiceRequestWithDerivedPayerSigningPubkeyBuilderLifetime>>>,
-}
-/// Names the native InvoiceRequestWithDerivedPayerSigningPubkeyBuilder at any lifetime (see [`crate::GuardLifetime`])
-pub(crate) struct InvoiceRequestWithDerivedPayerSigningPubkeyBuilderLifetime;
-impl crate::GuardLifetime for InvoiceRequestWithDerivedPayerSigningPubkeyBuilderLifetime {
-	type Guard<'a> = lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder<'a, 'a>;
-	// (Only compiles for guards which are covariant in their lifetime)
-	fn shorten<'s, 'a>(guard: &'s lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder<'static, 'static>) -> &'s lightning::offers::invoice_request::InvoiceRequestWithDerivedPayerSigningPubkeyBuilder<'a, 'a> { guard }
-}
-#[uniffi::export]
-impl InvoiceRequestWithDerivedPayerSigningPubkeyBuilder {
-	/// Builds a signed [`InvoiceRequest`] after checking for valid semantics.
-	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let this_guard_lock = self.inner.read().unwrap();
-		let this_guard = this_guard_lock.as_ref().expect("InvoiceRequestWithDerivedPayerSigningPubkeyBuilder was freed and can no longer be used").get();
+		let this_guard = this_guard_lock.as_ref().expect("InvoiceRequestBuilder was freed and can no longer be used").get();
 		let mut this = Clone::clone(this_guard);
 		let mut ret = this.build_and_sign();
 		match ret {
@@ -250,16 +106,23 @@ impl InvoiceRequestWithDerivedPayerSigningPubkeyBuilder {
 	/// by the offer.
 	///
 	/// Successive calls to this method will override the previous setting.
-	pub fn chain(&self, network: bitcoin::network::Network) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestWithDerivedPayerSigningPubkeyBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.chain(network);
-			match ret {
-				Ok(res) => Ok(()),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn chain(self: std::sync::Arc<Self>, network: bitcoin::network::Network) -> Result<std::sync::Arc<Self>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).chain(network);
+				match ret {
+					Ok(res) => { *this_guard = res; Ok(()) },
+					Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+				}
+			});
+			if let Err(e) = this_res { return Err(e); }
+		}
+		Ok(self)
 	}
 	/// Sets the [`InvoiceRequest::amount_msats`] for paying an invoice. Errors if `amount_msats` is
 	/// not at least the expected invoice amount (i.e., [`Offer::amount`] times [`quantity`]).
@@ -267,67 +130,93 @@ impl InvoiceRequestWithDerivedPayerSigningPubkeyBuilder {
 	/// Successive calls to this method will override the previous setting.
 	///
 	/// [`quantity`]: Self::quantity
-	pub fn amount_msats(&self, amount_msats: u64) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestWithDerivedPayerSigningPubkeyBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.amount_msats(amount_msats);
-			match ret {
-				Ok(res) => Ok(()),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn amount_msats(self: std::sync::Arc<Self>, amount_msats: u64) -> Result<std::sync::Arc<Self>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).amount_msats(amount_msats);
+				match ret {
+					Ok(res) => { *this_guard = res; Ok(()) },
+					Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+				}
+			});
+			if let Err(e) = this_res { return Err(e); }
+		}
+		Ok(self)
 	}
 	/// Sets [`InvoiceRequest::quantity`] of items. If not set, `1` is assumed. Errors if `quantity`
 	/// does not conform to [`Offer::is_valid_quantity`].
 	///
 	/// Successive calls to this method will override the previous setting.
-	pub fn quantity(&self, quantity: u64) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestWithDerivedPayerSigningPubkeyBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.quantity(quantity);
-			match ret {
-				Ok(res) => Ok(()),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn quantity(self: std::sync::Arc<Self>, quantity: u64) -> Result<std::sync::Arc<Self>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).quantity(quantity);
+				match ret {
+					Ok(res) => { *this_guard = res; Ok(()) },
+					Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+				}
+			});
+			if let Err(e) = this_res { return Err(e); }
+		}
+		Ok(self)
 	}
 	/// Sets the [`InvoiceRequest::payer_note`].
 	///
 	/// Successive calls to this method will override the previous setting.
-	pub fn payer_note(&self, payer_note: String) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestWithDerivedPayerSigningPubkeyBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.payer_note(payer_note);
-			ret
-		})
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn payer_note(self: std::sync::Arc<Self>, payer_note: String) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).payer_note(payer_note);
+				*this_guard = ret;
+			});
+		}
+		self
 	}
 	/// Sets the [`InvoiceRequest::offer_from_hrn`].
 	///
 	/// Successive calls to this method will override the previous setting.
-	pub fn sourced_from_human_readable_name(&self, hrn: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestWithDerivedPayerSigningPubkeyBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.sourced_from_human_readable_name({ let inner_lock = hrn.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-			ret
-		})
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn sourced_from_human_readable_name(self: std::sync::Arc<Self>, hrn: std::sync::Arc<crate::lightning::onion_message::dns_resolution::HumanReadableName>) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("InvoiceRequestBuilder was freed and can no longer be used"); }
+			let this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {
+				let mut ret = Clone::clone(&*this_guard).sourced_from_human_readable_name({ let inner_lock = hrn.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+				*this_guard = ret;
+			});
+		}
+		self
 	}
-	/// Releases the native InvoiceRequestWithDerivedPayerSigningPubkeyBuilder and its share of the object it borrows from,
+	/// Releases the native InvoiceRequestBuilder and its share of the object it borrows from,
 	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
 	}
-	/// Creates a copy of this InvoiceRequestWithDerivedPayerSigningPubkeyBuilder: a new, independent object holding a clone of the native
+	/// Creates a copy of this InvoiceRequestBuilder: a new, independent object holding a clone of the native
 	/// value, which borrows from (and keeps alive) what this one borrows from. Later changes to
 	/// either object do not affect the other.
 	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
 		let this_lock = self.inner.read().unwrap();
-		let native_copy = this_lock.as_ref().expect("InvoiceRequestWithDerivedPayerSigningPubkeyBuilder was freed and can no longer be used").derive(|this_guard, _| Clone::clone(this_guard));
+		let native_copy = this_lock.as_ref().expect("InvoiceRequestBuilder was freed and can no longer be used").derive(|this_guard, _| Clone::clone(this_guard));
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(Some(native_copy)) })
 	}
 }
@@ -894,15 +783,15 @@ impl InvoiceRequest {
 	///
 	/// [`Duration`]: core::time::Duration
 	///
-	/// The returned InvoiceWithExplicitSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceBuilderExplicitSigningPubkey is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::InvoiceRequest| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkeyLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::InvoiceRequest| {
 			let mut ret = view_this.respond_with(payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates an [`InvoiceBuilder`] for the request with the given required fields.
@@ -931,15 +820,15 @@ impl InvoiceRequest {
 	/// [`Bolt12Invoice::created_at`]: crate::offers::invoice::Bolt12Invoice::created_at
 	/// [`OfferBuilder::deriving_signing_pubkey`]: crate::offers::offer::OfferBuilder::deriving_signing_pubkey
 	///
-	/// The returned InvoiceWithExplicitSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceBuilderExplicitSigningPubkey is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::InvoiceRequest| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkeyLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::InvoiceRequest| {
 			let mut ret = view_this.respond_with_no_std(payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash, created_at);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Tries to convert a Bytes into a InvoiceRequest (the native type's `TryFrom<Vec<u8>>` implementation)
@@ -1187,15 +1076,15 @@ impl VerifiedInvoiceRequest {
 	///
 	/// [`Duration`]: core::time::Duration
 	///
-	/// The returned InvoiceWithExplicitSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceBuilderExplicitSigningPubkey is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn respond_with(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkeyLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
 			let mut ret = view_this.respond_with(payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates an [`InvoiceBuilder`] for the request with the given required fields.
@@ -1224,15 +1113,15 @@ impl VerifiedInvoiceRequest {
 	/// [`Bolt12Invoice::created_at`]: crate::offers::invoice::Bolt12Invoice::created_at
 	/// [`OfferBuilder::deriving_signing_pubkey`]: crate::offers::offer::OfferBuilder::deriving_signing_pubkey
 	///
-	/// The returned InvoiceWithExplicitSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceBuilderExplicitSigningPubkey is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn respond_with_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkeyLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
 			let mut ret = view_this.respond_with_no_std(payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash, created_at);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceBuilderExplicitSigningPubkey { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates an [`InvoiceBuilder`] for the request using the given required fields and that uses
@@ -1243,15 +1132,15 @@ impl VerifiedInvoiceRequest {
 	///
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	///
-	/// The returned InvoiceWithDerivedSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceBuilderDerivedSigningPubkey is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn respond_using_derived_keys(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn respond_using_derived_keys(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceBuilderDerivedSigningPubkey>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceBuilderDerivedSigningPubkeyLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
 			let mut ret = view_this.respond_using_derived_keys(payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceBuilderDerivedSigningPubkey { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates an [`InvoiceBuilder`] for the request using the given required fields and that uses
@@ -1262,15 +1151,15 @@ impl VerifiedInvoiceRequest {
 	///
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	///
-	/// The returned InvoiceWithDerivedSigningPubkeyBuilder is a view of this object as it is now: later changes to this object
+	/// The returned InvoiceBuilderDerivedSigningPubkey is a view of this object as it is now: later changes to this object
 	/// do not show through it.
-	pub fn respond_using_derived_keys_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+	pub fn respond_using_derived_keys_no_std(&self, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, payment_hash: lightning_types::payment::PaymentHash, created_at: std::time::Duration) -> Result<std::sync::Arc<crate::lightning::offers::invoice::InvoiceBuilderDerivedSigningPubkey>, crate::lightning::offers::parse::Bolt12SemanticError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice::InvoiceBuilderDerivedSigningPubkeyLifetime>::try_new(view_owner, |view_this: &lightning::offers::invoice_request::VerifiedInvoiceRequest| {
 			let mut ret = view_this.respond_using_derived_keys_no_std(payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_hash, created_at);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
 		});
-		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice::InvoiceBuilderDerivedSigningPubkey { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
 		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 }
