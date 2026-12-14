@@ -441,9 +441,9 @@ optionally with the channel signers themselves implemented in the foreign langua
    and the guard has `&self` methods to offer - builders, whose methods all mutate or consume
    them, are collapsed instead (see above). A producer must take `&self` and return a guard
    which borrows from nothing else. Guards and producers which do not qualify are listed in
-   `UNMAPPED.md` with the reason. Views carry the guard's own `&self` methods only: methods
-   which mutate or consume the guard, methods returning another guard, and methods the guard
-   only has through `Deref` to the object it borrows from are not on the view. Lifetime-bound
+   `UNMAPPED.md` with the reason. Views carry the guard's own `&self` methods, and what the
+   guard has through `Deref` (see the methods reached through `Deref` below): the guard's
+   own methods which mutate or consume it or return another guard are not on the view. Lifetime-bound
    structs with a `Display` impl are returned as strings rather than views, and pure guards
    which `Deref` to a mapped object and have no methods of their own
    (`ChainMonitor::get_monitor`'s `LockedChannelMonitor`) return a clone of that object.
@@ -520,6 +520,63 @@ optionally with the channel signers themselves implemented in the foreign langua
    which has several; and those of generic structs mapped per instantiation (see above).
    Lock guards which deref to the value they protect are not objects, and
    are handled as described for the guard types above and the lock wrappers below.
+ * **Methods reached through `Deref`**: where an object derefs to another mapped object,
+   native code calls that object's methods on it directly (auto-deref), and so does foreign
+   code: the target's methods are exported on the object as well, under their own names
+   (their docs say which type they come from). A foreign `EcdsaChannelSigner` handed a
+   `HolderCommitmentTransaction` reads like the native one -
+   `commitment_tx.verify(channel_parameters.as_holder_broadcastable())`,
+   `commitment_tx.trust().built_transaction()`, `commitment_tx.commitment_number()` - and
+   `signed_raw_invoice.payment_hash()` needs no `raw_invoice()` in between. The rules are
+   those of Rust's method resolution:
+   - What is inherited is what auto-deref offers: the target's public `&self` methods, and
+     its `&mut self` methods where the object implements `DerefMut` as well. Methods
+     consuming the target and associated functions (constructors) are not, and neither is
+     anything which is not a native method of the target but part of its mapping: field
+     getters and setters, `write`/`read`, accessors and `as_{trait}` views. Those are one
+     call away, on the copy of the target which the `as_{t}` accessor returns.
+   - Inherited methods run on the object's own native value, in place and under the
+     object's own lock, exactly as its own methods do: nothing is copied, and a `&mut self`
+     method reached through `DerefMut` changes the object itself.
+   - A method of the object itself wins over a method of the same name of its target, as
+     in Rust (`SignedRawBolt11Invoice::signable_hash` over `RawBolt11Invoice`'s), whether or
+     not the object's method could be mapped; the target's is skipped without further ado.
+     Only public methods shadow like this, as code outside of LDK cannot call the others and
+     so reaches the target's. A target's method is likewise not exported where its name is
+     that of something else the object exports - a field getter, a constructor, a view's
+     `free`, an accessor, the name of an `as_{trait}` view - or of a method of one of the
+     std prelude's traits (`clone`, `to_string`, `eq`, `cmp`, `max`, ...; tabulated in the
+     generator), which a call may resolve to on the object before auto-deref applies. As
+     Rust itself would have reached the target's method in those cases, they are listed in
+     `UNMAPPED.md`, like inherited methods whose signature does not map.
+   - Chains resolve as they do in Rust: where the target itself derefs to a mapped object,
+     that object's methods are passed on as well, a nearer target's methods shadowing a
+     farther one's, and `&mut self` methods only for as long as every step implements
+     `DerefMut`. A type which derefs to itself (or back to a type already passed) ends
+     the chain.
+   - A method returning a view of the target (`trust()`, `verify()`) cannot return a view
+     of the object's own native value: a view type borrows from the objects of one parent
+     type, here the target's. It returns the target's view of a **copy** of the target
+     instead - the copy the accessor would return, made once per call: `holder_tx.trust()`
+     clones the `CommitmentTransaction` (its built transaction and HTLC list included) each
+     time it is called. As with any view, the result shows the value as it was when the
+     view was created, and stays usable after the object it came from is gone. This takes a
+     target which is `Clone` and a borrow-only view; lock-holding views and views of targets
+     which cannot be copied are listed in `UNMAPPED.md`.
+   - View objects inherit by the same rule from what their guard derefs to
+     (`trusted_tx.commitment_number()`, `trusted_closing_tx.to_holder_script()`), view
+     producers included (`trusted_tx.verify(..)` returns a view of a copy, as above).
+   - Targets which are not mapped objects - custom types, strings, byte slices - pass
+     nothing on (they have no methods in the bindings; the accessor returns the value), nor
+     do objects mapped through a type alias or as one instantiation of a generic struct,
+     whose methods are collected differently (listed in `UNMAPPED.md`).
+
+   Currently this exports 7 methods of `CommitmentTransaction` on each of
+   `HolderCommitmentTransaction` and `TrustedCommitmentTransaction`, 6 of `ClosingTransaction`
+   on `TrustedClosingTransaction`, and 12 of `RawBolt11Invoice` on `SignedRawBolt11Invoice`
+   (`PrivateRoute` derefs to a `RouteHint`, which has fields but no methods). Verified from
+   Python: a channel signer written in Python verifies and signs the holder commitment
+   transaction of a force-closed channel through `verify()`/`trust()`.
  * `FromStr`/`Display` impls in private modules (`Bolt11Invoice`'s, in `lightning_invoice::de`)
    are found too, so BOLT11 invoices parse from and print to strings.
  * The **`Features` methods** (`supports_*`/`requires_*`/`set_*_optional`/`set_*_required`,
@@ -835,8 +892,9 @@ reader traits (`io::Read`) whose generic readers are drained into byte vectors, 
 (`IoError`/`IoErrorKind`/`Secp256k1Error`, defined in the generated `lib.rs`, as are the
 `StrError`/`UnitError` mirrors of string and unit errors), the serialization trait paths (and `DecodeError` as what
 deserialization fails with), the lock guard types (which make a lifetime-bound struct a
-lock-holding guard rather than a borrow-only view), and the secp256k1 context types (skipped
-entirely, as the C bindings do). No mapping *rule* is tied to a specific type: the scorer
+lock-holding guard rather than a borrow-only view), the names of the std prelude traits'
+methods (which are never taken to be reached through `Deref`), and the secp256k1 context types
+(skipped entirely, as the C bindings do). No mapping *rule* is tied to a specific type: the scorer
 handling, which used to be, follows from the shape of `MultiThreadedLockableScore` (see
 "Scorers and lock wrappers" above), without the generator knowing any scoring type or trait
 by name.
