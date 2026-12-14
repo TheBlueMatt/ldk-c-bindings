@@ -152,39 +152,57 @@ pub fn async_payments_message_handler_release_pending_messages_default(this: std
 pub enum AsyncPaymentsMessage {
 	/// A request from an async recipient for [`BlindedMessagePath`]s, sent to a static invoice
 	/// server.
-	OfferPathsRequest(std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPathsRequest>),
+	///
+	/// (Natively the `OfferPathsRequest` variant: exported as `OfferPathsRequestVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	OfferPathsRequestVariant(std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPathsRequest>),
 	/// [`BlindedMessagePath`]s to be included in an async recipient's [`Offer::paths`], sent by a
 	/// static invoice server in response to an [`OfferPathsRequest`].
 	///
 	/// [`Offer::paths`]: crate::offers::offer::Offer::paths
-	OfferPaths(std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>),
+	///
+	/// (Natively the `OfferPaths` variant: exported as `OfferPathsVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	OfferPathsVariant(std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>),
 	/// A request from an async recipient to a static invoice server that a [`StaticInvoice`] be
 	/// provided in response to [`InvoiceRequest`]s from payers.
 	///
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
-	ServeStaticInvoice(std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>),
+	///
+	/// (Natively the `ServeStaticInvoice` variant: exported as `ServeStaticInvoiceVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	ServeStaticInvoiceVariant(std::sync::Arc<crate::lightning::onion_message::async_payments::ServeStaticInvoice>),
 	/// Confirmation from a static invoice server that a [`StaticInvoice`] was persisted and the
 	/// corresponding [`Offer`] is ready to be used to receive async payments. Sent to an async
 	/// recipient in response to a [`ServeStaticInvoice`] message.
 	///
 	/// [`Offer`]: crate::offers::offer::Offer
-	StaticInvoicePersisted(std::sync::Arc<crate::lightning::onion_message::async_payments::StaticInvoicePersisted>),
+	///
+	/// (Natively the `StaticInvoicePersisted` variant: exported as `StaticInvoicePersistedVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	StaticInvoicePersistedVariant(std::sync::Arc<crate::lightning::onion_message::async_payments::StaticInvoicePersisted>),
 	/// An HTLC is being held upstream for the often-offline recipient, to be released via
 	/// [`ReleaseHeldHtlc`].
-	HeldHtlcAvailable(std::sync::Arc<crate::lightning::onion_message::async_payments::HeldHtlcAvailable>),
+	///
+	/// (Natively the `HeldHtlcAvailable` variant: exported as `HeldHtlcAvailableVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	HeldHtlcAvailableVariant(std::sync::Arc<crate::lightning::onion_message::async_payments::HeldHtlcAvailable>),
 	/// Releases the HTLC corresponding to an inbound [`HeldHtlcAvailable`] message.
-	ReleaseHeldHtlc(std::sync::Arc<crate::lightning::onion_message::async_payments::ReleaseHeldHtlc>),
+	///
+	/// (Natively the `ReleaseHeldHtlc` variant: exported as `ReleaseHeldHtlcVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	ReleaseHeldHtlcVariant(std::sync::Arc<crate::lightning::onion_message::async_payments::ReleaseHeldHtlc>),
 }
 impl AsyncPaymentsMessage {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::onion_message::async_payments::AsyncPaymentsMessage) -> Self {
 		match native {
-			lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPathsRequest(orig_a, ..) => AsyncPaymentsMessage::OfferPathsRequest(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPaths(orig_a, ..) => AsyncPaymentsMessage::OfferPaths(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::async_payments::AsyncPaymentsMessage::ServeStaticInvoice(orig_a, ..) => AsyncPaymentsMessage::ServeStaticInvoice(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::async_payments::AsyncPaymentsMessage::StaticInvoicePersisted(orig_a, ..) => AsyncPaymentsMessage::StaticInvoicePersisted(std::sync::Arc::new(crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::async_payments::AsyncPaymentsMessage::HeldHtlcAvailable(orig_a, ..) => AsyncPaymentsMessage::HeldHtlcAvailable(std::sync::Arc::new(crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::async_payments::AsyncPaymentsMessage::ReleaseHeldHtlc(orig_a, ..) => AsyncPaymentsMessage::ReleaseHeldHtlc(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPathsRequest(orig_a, ..) => AsyncPaymentsMessage::OfferPathsRequestVariant(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPathsRequest { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPaths(orig_a, ..) => AsyncPaymentsMessage::OfferPathsVariant(std::sync::Arc::new(crate::lightning::onion_message::async_payments::OfferPaths { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::async_payments::AsyncPaymentsMessage::ServeStaticInvoice(orig_a, ..) => AsyncPaymentsMessage::ServeStaticInvoiceVariant(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ServeStaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::async_payments::AsyncPaymentsMessage::StaticInvoicePersisted(orig_a, ..) => AsyncPaymentsMessage::StaticInvoicePersistedVariant(std::sync::Arc::new(crate::lightning::onion_message::async_payments::StaticInvoicePersisted { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::async_payments::AsyncPaymentsMessage::HeldHtlcAvailable(orig_a, ..) => AsyncPaymentsMessage::HeldHtlcAvailableVariant(std::sync::Arc::new(crate::lightning::onion_message::async_payments::HeldHtlcAvailable { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::async_payments::AsyncPaymentsMessage::ReleaseHeldHtlc(orig_a, ..) => AsyncPaymentsMessage::ReleaseHeldHtlcVariant(std::sync::Arc::new(crate::lightning::onion_message::async_payments::ReleaseHeldHtlc { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of AsyncPaymentsMessage are mapped"),
 		}
@@ -192,12 +210,12 @@ impl AsyncPaymentsMessage {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::onion_message::async_payments::AsyncPaymentsMessage {
 		match self {
-			AsyncPaymentsMessage::OfferPathsRequest(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPathsRequest({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			AsyncPaymentsMessage::OfferPaths(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPaths({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			AsyncPaymentsMessage::ServeStaticInvoice(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::ServeStaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			AsyncPaymentsMessage::StaticInvoicePersisted(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::StaticInvoicePersisted({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			AsyncPaymentsMessage::HeldHtlcAvailable(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::HeldHtlcAvailable({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			AsyncPaymentsMessage::ReleaseHeldHtlc(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::ReleaseHeldHtlc({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			AsyncPaymentsMessage::OfferPathsRequestVariant(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPathsRequest({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			AsyncPaymentsMessage::OfferPathsVariant(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::OfferPaths({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			AsyncPaymentsMessage::ServeStaticInvoiceVariant(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::ServeStaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			AsyncPaymentsMessage::StaticInvoicePersistedVariant(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::StaticInvoicePersisted({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			AsyncPaymentsMessage::HeldHtlcAvailableVariant(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::HeldHtlcAvailable({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			AsyncPaymentsMessage::ReleaseHeldHtlcVariant(orig_a) => lightning::onion_message::async_payments::AsyncPaymentsMessage::ReleaseHeldHtlc({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }

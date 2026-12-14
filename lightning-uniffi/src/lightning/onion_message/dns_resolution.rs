@@ -153,16 +153,22 @@ pub fn dns_resolver_message_handler_release_pending_messages_default(this: std::
 #[derive(Clone, uniffi::Enum)]
 pub enum DNSResolverMessage {
 	/// A query requesting a DNSSEC proof
-	DNSSECQuery(std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECQuery>),
+	///
+	/// (Natively the `DNSSECQuery` variant: exported as `DNSSECQueryVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	DNSSECQueryVariant(std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECQuery>),
 	/// A response containing a DNSSEC proof
-	DNSSECProof(std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>),
+	///
+	/// (Natively the `DNSSECProof` variant: exported as `DNSSECProofVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	DNSSECProofVariant(std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>),
 }
 impl DNSResolverMessage {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::onion_message::dns_resolution::DNSResolverMessage) -> Self {
 		match native {
-			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery(orig_a, ..) => DNSResolverMessage::DNSSECQuery(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof(orig_a, ..) => DNSResolverMessage::DNSSECProof(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery(orig_a, ..) => DNSResolverMessage::DNSSECQueryVariant(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECQuery { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof(orig_a, ..) => DNSResolverMessage::DNSSECProofVariant(std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::DNSSECProof { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of DNSResolverMessage are mapped"),
 		}
@@ -170,8 +176,8 @@ impl DNSResolverMessage {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::onion_message::dns_resolution::DNSResolverMessage {
 		match self {
-			DNSResolverMessage::DNSSECQuery(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			DNSResolverMessage::DNSSECProof(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			DNSResolverMessage::DNSSECQueryVariant(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECQuery({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			DNSResolverMessage::DNSSECProofVariant(orig_a) => lightning::onion_message::dns_resolution::DNSResolverMessage::DNSSECProof({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }

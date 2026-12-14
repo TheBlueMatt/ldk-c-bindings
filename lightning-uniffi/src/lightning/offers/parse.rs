@@ -34,21 +34,6 @@ impl core::cmp::PartialEq for Bolt12ParseError {
 }
 #[uniffi::export]
 impl Bolt12ParseError {
-	/// Constructs a Bolt12ParseError from a DecodeError
-	#[uniffi::constructor]
-	pub fn from_decode_error(value: crate::lightning::ln::msgs::DecodeError) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(value.into_native())) }
-	}
-	/// Constructs a Bolt12ParseError from a Bolt12SemanticError
-	#[uniffi::constructor]
-	pub fn from_bolt12_semantic_error(value: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(value.into_native())) }
-	}
-	/// Constructs a Bolt12ParseError from a Secp256k1Error
-	#[uniffi::constructor]
-	pub fn from_secp256k1_error(value: crate::Secp256k1Error) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(<bitcoin::secp256k1::Error>::from(value.into_native()))) }
-	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -82,48 +67,138 @@ impl Bolt12ParseError {
 			Some(crate::Secp256k1Error::from_native(a))
 		} else { None }
 	}
-	/// Constructs a new InvalidContinuation-variant Bolt12ParseError
-	#[uniffi::constructor]
-	pub fn invalid_continuation() -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidContinuation) }
-	}
-	/// Constructs a new InvalidLeadingWhitespace-variant Bolt12ParseError
-	#[uniffi::constructor]
-	pub fn invalid_leading_whitespace() -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidLeadingWhitespace) }
-	}
-	/// Constructs a new InvalidBech32Hrp-variant Bolt12ParseError
-	#[uniffi::constructor]
-	pub fn invalid_bech32_hrp() -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidBech32Hrp) }
-	}
-	/// Constructs a new Decode-variant Bolt12ParseError
-	#[uniffi::constructor]
-	pub fn decode(a_arg: crate::lightning::ln::msgs::DecodeError) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::Decode(
-			a_arg.into_native(),
-		)) }
-	}
-	/// Constructs a new InvalidSemantics-variant Bolt12ParseError
-	#[uniffi::constructor]
-	pub fn invalid_semantics(a_arg: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidSemantics(
-			a_arg.into_native(),
-		)) }
-	}
-	/// Constructs a new InvalidSignature-variant Bolt12ParseError
-	#[uniffi::constructor]
-	pub fn invalid_signature(a_arg: crate::Secp256k1Error) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidSignature(
-			<bitcoin::secp256k1::Error>::from(a_arg.into_native()),
-		)) }
-	}
 	/// Creates a copy of this Bolt12ParseError: a new, independent object holding a clone of the native
 	/// value. Later changes to either object do not affect the other.
 	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
 		let native_copy = Clone::clone(&*self.inner.read().unwrap());
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
+}
+// (Exported as functions below)
+impl Bolt12ParseError {
+	/// Constructs a Bolt12ParseError from a DecodeError
+	pub fn from_decode_error(value: crate::lightning::ln::msgs::DecodeError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(value.into_native())) }
+	}
+	/// Constructs a Bolt12ParseError from a Bolt12SemanticError
+	pub fn from_bolt12_semantic_error(value: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(value.into_native())) }
+	}
+	/// Constructs a Bolt12ParseError from a Secp256k1Error
+	pub fn from_secp256k1_error(value: crate::Secp256k1Error) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::from(<bitcoin::secp256k1::Error>::from(value.into_native()))) }
+	}
+	/// Constructs a new InvalidContinuation-variant Bolt12ParseError
+	pub fn invalid_continuation() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidContinuation) }
+	}
+	/// Constructs a new InvalidLeadingWhitespace-variant Bolt12ParseError
+	pub fn invalid_leading_whitespace() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidLeadingWhitespace) }
+	}
+	/// Constructs a new InvalidBech32Hrp-variant Bolt12ParseError
+	pub fn invalid_bech32_hrp() -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidBech32Hrp) }
+	}
+	/// Constructs a new Decode-variant Bolt12ParseError
+	pub fn decode(a_arg: crate::lightning::ln::msgs::DecodeError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::Decode(
+			a_arg.into_native(),
+		)) }
+	}
+	/// Constructs a new InvalidSemantics-variant Bolt12ParseError
+	pub fn invalid_semantics(a_arg: crate::lightning::offers::parse::Bolt12SemanticError) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidSemantics(
+			a_arg.into_native(),
+		)) }
+	}
+	/// Constructs a new InvalidSignature-variant Bolt12ParseError
+	pub fn invalid_signature(a_arg: crate::Secp256k1Error) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning::offers::parse::Bolt12ParseError::InvalidSignature(
+			<bitcoin::secp256k1::Error>::from(a_arg.into_native()),
+		)) }
+	}
+}
+
+/// Constructs a Bolt12ParseError from a DecodeError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_from_decode_error(value: crate::lightning::ln::msgs::DecodeError) -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::from_decode_error(value))
+}
+
+/// Constructs a Bolt12ParseError from a Bolt12SemanticError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_from_bolt12_semantic_error(value: crate::lightning::offers::parse::Bolt12SemanticError) -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::from_bolt12_semantic_error(value))
+}
+
+/// Constructs a Bolt12ParseError from a Secp256k1Error
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_from_secp256k1_error(value: crate::Secp256k1Error) -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::from_secp256k1_error(value))
+}
+
+/// Constructs a new InvalidContinuation-variant Bolt12ParseError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_invalid_continuation() -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::invalid_continuation())
+}
+
+/// Constructs a new InvalidLeadingWhitespace-variant Bolt12ParseError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_invalid_leading_whitespace() -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::invalid_leading_whitespace())
+}
+
+/// Constructs a new InvalidBech32Hrp-variant Bolt12ParseError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_invalid_bech32_hrp() -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::invalid_bech32_hrp())
+}
+
+/// Constructs a new Decode-variant Bolt12ParseError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_decode(a_arg: crate::lightning::ln::msgs::DecodeError) -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::decode(a_arg))
+}
+
+/// Constructs a new InvalidSemantics-variant Bolt12ParseError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_invalid_semantics(a_arg: crate::lightning::offers::parse::Bolt12SemanticError) -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::invalid_semantics(a_arg))
+}
+
+/// Constructs a new InvalidSignature-variant Bolt12ParseError
+///
+/// (A constructor of Bolt12ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt12_parse_error_invalid_signature(a_arg: crate::Secp256k1Error) -> std::sync::Arc<Bolt12ParseError> {
+	std::sync::Arc::new(Bolt12ParseError::invalid_signature(a_arg))
 }
 
 /// Error when interpreting a TLV stream as a specific type.

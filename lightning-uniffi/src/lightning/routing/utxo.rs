@@ -135,7 +135,10 @@ impl UtxoCompletionNotifier {
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 	/// Notifies any waiters that the pending [`UtxoFuture`] has been resolved.
-	pub fn notify(&self) {
+	///
+	/// (Natively `notify`: exported as `notify_native`, as the objects of some target languages already have
+	/// a method named `notify` which takes as many arguments.)
+	pub fn notify_native(&self) {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.notify();
 		ret

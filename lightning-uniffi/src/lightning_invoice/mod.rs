@@ -44,11 +44,6 @@ impl core::cmp::PartialEq for Bolt11ParseError {
 }
 #[uniffi::export]
 impl Bolt11ParseError {
-	/// Constructs a Bolt11ParseError from a Secp256k1Error
-	#[uniffi::constructor]
-	pub fn from_secp256k1_error(value: crate::Secp256k1Error) -> Self {
-		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::from(<bitcoin::secp256k1::Error>::from(value.into_native()))) }
-	}
 	/// Returns the name of this value's current enum variant
 	pub fn variant_name(&self) -> String {
 		match &*self.inner.read().unwrap() {
@@ -97,70 +92,70 @@ impl Bolt11ParseError {
 			Some((*c).to_owned())
 		} else { None }
 	}
+	/// Creates a copy of this Bolt11ParseError: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
+}
+// (Exported as functions below)
+impl Bolt11ParseError {
+	/// Constructs a Bolt11ParseError from a Secp256k1Error
+	pub fn from_secp256k1_error(value: crate::Secp256k1Error) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::from(<bitcoin::secp256k1::Error>::from(value.into_native()))) }
+	}
 	/// Constructs a new MalformedSignature-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn malformed_signature(a_arg: crate::Secp256k1Error) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::MalformedSignature(
 			<bitcoin::secp256k1::Error>::from(a_arg.into_native()),
 		)) }
 	}
 	/// Constructs a new BadPrefix-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn bad_prefix() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::BadPrefix) }
 	}
 	/// Constructs a new UnknownCurrency-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn unknown_currency() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::UnknownCurrency) }
 	}
 	/// Constructs a new UnknownSiPrefix-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn unknown_si_prefix() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::UnknownSiPrefix) }
 	}
 	/// Constructs a new MalformedHRP-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn malformed_hrp() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::MalformedHRP) }
 	}
 	/// Constructs a new TooShortDataPart-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn too_short_data_part() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::TooShortDataPart) }
 	}
 	/// Constructs a new UnexpectedEndOfTaggedFields-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn unexpected_end_of_tagged_fields() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::UnexpectedEndOfTaggedFields) }
 	}
 	/// Constructs a new PaddingError-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn padding_error() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::PaddingError) }
 	}
 	/// Constructs a new IntegerOverflowError-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn integer_overflow_error() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::IntegerOverflowError) }
 	}
 	/// Constructs a new InvalidSegWitProgramLength-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn invalid_seg_wit_program_length() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidSegWitProgramLength) }
 	}
 	/// Constructs a new InvalidPubKeyHashLength-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn invalid_pub_key_hash_length() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidPubKeyHashLength) }
 	}
 	/// Constructs a new InvalidScriptHashLength-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn invalid_script_hash_length() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidScriptHashLength) }
 	}
 	/// Constructs a new InvalidSliceLength-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn invalid_slice_length(a_arg: u64, b_arg: u64, c_arg: String) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::InvalidSliceLength(
 			a_arg as usize,
@@ -169,16 +164,144 @@ impl Bolt11ParseError {
 		)) }
 	}
 	/// Constructs a new Skip-variant Bolt11ParseError
-	#[uniffi::constructor]
 	pub fn skip() -> Self {
 		Self { inner: std::sync::RwLock::new(lightning_invoice::Bolt11ParseError::Skip) }
 	}
-	/// Creates a copy of this Bolt11ParseError: a new, independent object holding a clone of the native
-	/// value. Later changes to either object do not affect the other.
-	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
-		let native_copy = Clone::clone(&*self.inner.read().unwrap());
-		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
-	}
+}
+
+/// Constructs a Bolt11ParseError from a Secp256k1Error
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_from_secp256k1_error(value: crate::Secp256k1Error) -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::from_secp256k1_error(value))
+}
+
+/// Constructs a new MalformedSignature-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_malformed_signature(a_arg: crate::Secp256k1Error) -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::malformed_signature(a_arg))
+}
+
+/// Constructs a new BadPrefix-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_bad_prefix() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::bad_prefix())
+}
+
+/// Constructs a new UnknownCurrency-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_unknown_currency() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::unknown_currency())
+}
+
+/// Constructs a new UnknownSiPrefix-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_unknown_si_prefix() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::unknown_si_prefix())
+}
+
+/// Constructs a new MalformedHRP-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_malformed_hrp() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::malformed_hrp())
+}
+
+/// Constructs a new TooShortDataPart-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_too_short_data_part() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::too_short_data_part())
+}
+
+/// Constructs a new UnexpectedEndOfTaggedFields-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_unexpected_end_of_tagged_fields() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::unexpected_end_of_tagged_fields())
+}
+
+/// Constructs a new PaddingError-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_padding_error() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::padding_error())
+}
+
+/// Constructs a new IntegerOverflowError-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_integer_overflow_error() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::integer_overflow_error())
+}
+
+/// Constructs a new InvalidSegWitProgramLength-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_invalid_seg_wit_program_length() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::invalid_seg_wit_program_length())
+}
+
+/// Constructs a new InvalidPubKeyHashLength-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_invalid_pub_key_hash_length() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::invalid_pub_key_hash_length())
+}
+
+/// Constructs a new InvalidScriptHashLength-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_invalid_script_hash_length() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::invalid_script_hash_length())
+}
+
+/// Constructs a new InvalidSliceLength-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_invalid_slice_length(a_arg: u64, b_arg: u64, c_arg: String) -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::invalid_slice_length(a_arg, b_arg, c_arg))
+}
+
+/// Constructs a new Skip-variant Bolt11ParseError
+///
+/// (A constructor of Bolt11ParseError, exported as a function: an object which is raised as an error cannot
+/// have named constructors in every target language.)
+#[uniffi::export]
+pub fn bolt11_parse_error_skip() -> std::sync::Arc<Bolt11ParseError> {
+	std::sync::Arc::new(Bolt11ParseError::skip())
 }
 
 /// Indicates that something went wrong while parsing or validating the invoice. Parsing errors
@@ -1401,7 +1524,10 @@ pub enum Fallback {
 		program: Vec<u8>,
 	},
 	PubKeyHash(bitcoin::PubkeyHash),
-	ScriptHash(bitcoin::ScriptHash),
+	///
+	/// (Natively the `ScriptHash` variant: exported as `ScriptHashVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	ScriptHashVariant(bitcoin::ScriptHash),
 }
 impl Fallback {
 	#[allow(unused)]
@@ -1412,7 +1538,7 @@ impl Fallback {
 				program: program.clone(),
 			},
 			lightning_invoice::Fallback::PubKeyHash(orig_a, ..) => Fallback::PubKeyHash(Clone::clone(orig_a)),
-			lightning_invoice::Fallback::ScriptHash(orig_a, ..) => Fallback::ScriptHash(Clone::clone(orig_a)),
+			lightning_invoice::Fallback::ScriptHash(orig_a, ..) => Fallback::ScriptHashVariant(Clone::clone(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of Fallback are mapped"),
 		}
@@ -1425,7 +1551,7 @@ impl Fallback {
 				program: program,
 			},
 			Fallback::PubKeyHash(orig_a) => lightning_invoice::Fallback::PubKeyHash(orig_a),
-			Fallback::ScriptHash(orig_a) => lightning_invoice::Fallback::ScriptHash(orig_a),
+			Fallback::ScriptHashVariant(orig_a) => lightning_invoice::Fallback::ScriptHash(orig_a),
 		}
 	}
 }
@@ -1678,14 +1804,17 @@ pub enum SignOrCreationError {
 	/// An error occurred during signing
 	SignError,
 	/// An error occurred while building the transaction
-	CreationError(crate::lightning_invoice::CreationError),
+	///
+	/// (Natively the `CreationError` variant: exported as `CreationErrorVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	CreationErrorVariant(crate::lightning_invoice::CreationError),
 }
 impl SignOrCreationError {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning_invoice::SignOrCreationError<()>) -> Self {
 		match native {
 			lightning_invoice::SignOrCreationError::SignError(_, ..) => SignOrCreationError::SignError,
-			lightning_invoice::SignOrCreationError::CreationError(orig_a, ..) => SignOrCreationError::CreationError(crate::lightning_invoice::CreationError::from_native(orig_a)),
+			lightning_invoice::SignOrCreationError::CreationError(orig_a, ..) => SignOrCreationError::CreationErrorVariant(crate::lightning_invoice::CreationError::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of SignOrCreationError are mapped"),
 		}
@@ -1694,7 +1823,7 @@ impl SignOrCreationError {
 	pub(crate) fn into_native(self) -> lightning_invoice::SignOrCreationError<()> {
 		match self {
 			SignOrCreationError::SignError => lightning_invoice::SignOrCreationError::SignError(()),
-			SignOrCreationError::CreationError(orig_a) => lightning_invoice::SignOrCreationError::CreationError(orig_a.into_native()),
+			SignOrCreationError::CreationErrorVariant(orig_a) => lightning_invoice::SignOrCreationError::CreationError(orig_a.into_native()),
 		}
 	}
 }
@@ -1707,7 +1836,7 @@ impl core::fmt::Debug for SignOrCreationError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
 			SignOrCreationError::SignError { .. } => "SignError",
-			SignOrCreationError::CreationError { .. } => "CreationError",
+			SignOrCreationError::CreationErrorVariant { .. } => "CreationError",
 		})
 	}
 }

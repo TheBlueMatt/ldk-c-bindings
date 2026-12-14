@@ -102,24 +102,33 @@ pub enum OffersMessage {
 	/// A request for a [`Bolt12Invoice`] for a particular [`Offer`].
 	///
 	/// [`Offer`]: crate::offers::offer::Offer
-	InvoiceRequest(std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>),
+	///
+	/// (Natively the `InvoiceRequest` variant: exported as `InvoiceRequestVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	InvoiceRequestVariant(std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>),
 	/// A [`Bolt12Invoice`] sent in response to an [`InvoiceRequest`] or a [`Refund`].
 	///
 	/// [`Refund`]: crate::offers::refund::Refund
 	Invoice(std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>),
 	/// A [`StaticInvoice`] sent in response to an [`InvoiceRequest`].
-	StaticInvoice(std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>),
+	///
+	/// (Natively the `StaticInvoice` variant: exported as `StaticInvoiceVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	StaticInvoiceVariant(std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>),
 	/// An error from handling an [`OffersMessage`].
-	InvoiceError(std::sync::Arc<crate::lightning::offers::invoice_error::InvoiceError>),
+	///
+	/// (Natively the `InvoiceError` variant: exported as `InvoiceErrorVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	InvoiceErrorVariant(std::sync::Arc<crate::lightning::offers::invoice_error::InvoiceError>),
 }
 impl OffersMessage {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::onion_message::offers::OffersMessage) -> Self {
 		match native {
-			lightning::onion_message::offers::OffersMessage::InvoiceRequest(orig_a, ..) => OffersMessage::InvoiceRequest(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::offers::OffersMessage::InvoiceRequest(orig_a, ..) => OffersMessage::InvoiceRequestVariant(std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			lightning::onion_message::offers::OffersMessage::Invoice(orig_a, ..) => OffersMessage::Invoice(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::offers::OffersMessage::StaticInvoice(orig_a, ..) => OffersMessage::StaticInvoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::onion_message::offers::OffersMessage::InvoiceError(orig_a, ..) => OffersMessage::InvoiceError(std::sync::Arc::new(crate::lightning::offers::invoice_error::InvoiceError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::offers::OffersMessage::StaticInvoice(orig_a, ..) => OffersMessage::StaticInvoiceVariant(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::onion_message::offers::OffersMessage::InvoiceError(orig_a, ..) => OffersMessage::InvoiceErrorVariant(std::sync::Arc::new(crate::lightning::offers::invoice_error::InvoiceError { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of OffersMessage are mapped"),
 		}
@@ -127,10 +136,10 @@ impl OffersMessage {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::onion_message::offers::OffersMessage {
 		match self {
-			OffersMessage::InvoiceRequest(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceRequest({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			OffersMessage::InvoiceRequestVariant(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceRequest({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 			OffersMessage::Invoice(orig_a) => lightning::onion_message::offers::OffersMessage::Invoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			OffersMessage::StaticInvoice(orig_a) => lightning::onion_message::offers::OffersMessage::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			OffersMessage::InvoiceError(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			OffersMessage::StaticInvoiceVariant(orig_a) => lightning::onion_message::offers::OffersMessage::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			OffersMessage::InvoiceErrorVariant(orig_a) => lightning::onion_message::offers::OffersMessage::InvoiceError({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }

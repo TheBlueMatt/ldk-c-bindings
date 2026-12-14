@@ -38,7 +38,10 @@ impl Notifier {
 	/// the user [`poll`]ed a previously-generated [`Future`].
 	///
 	/// [`poll`]: core::future::Future::poll
-	pub fn notify(&self) {
+	///
+	/// (Natively `notify`: exported as `notify_native`, as the objects of some target languages already have
+	/// a method named `notify` which takes as many arguments.)
+	pub fn notify_native(&self) {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.notify();
 		ret
@@ -118,7 +121,10 @@ impl Future {
 		ret
 	}
 	/// Waits until this [`Future`] completes.
-	pub fn wait(&self) {
+	///
+	/// (Natively `wait`: exported as `wait_native`, as the objects of some target languages already have
+	/// a method named `wait` which takes as many arguments.)
+	pub fn wait_native(&self) {
 		let this_guard = self.inner.read().unwrap();
 		let mut this_lock = this_guard.as_ref().expect("Future was consumed by an earlier call and can no longer be used");
 		let mut ret = this_lock.wait();
@@ -157,7 +163,10 @@ impl Sleeper {
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Wait until one of the [`Future`]s registered with this [`Sleeper`] has completed.
-	pub fn wait(&self) {
+	///
+	/// (Natively `wait`: exported as `wait_native`, as the objects of some target languages already have
+	/// a method named `wait` which takes as many arguments.)
+	pub fn wait_native(&self) {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.wait();
 		ret

@@ -62,17 +62,23 @@
 pub enum GraphSyncError {
 	/// Error trying to read the update data, typically due to an erroneous data length indication
 	/// that is greater than the actual amount of data provided
-	DecodeError(crate::lightning::ln::msgs::DecodeError),
+	///
+	/// (Natively the `DecodeError` variant: exported as `DecodeErrorVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	DecodeErrorVariant(crate::lightning::ln::msgs::DecodeError),
 	/// Error applying the patch to the network graph, usually the result of updates that are too
 	/// old or missing prerequisite data to the application of updates out of order
-	LightningError(crate::lightning::ln::msgs::LightningError),
+	///
+	/// (Natively the `LightningError` variant: exported as `LightningErrorVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	LightningErrorVariant(crate::lightning::ln::msgs::LightningError),
 }
 impl GraphSyncError {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning_rapid_gossip_sync::GraphSyncError) -> Self {
 		match native {
-			lightning_rapid_gossip_sync::GraphSyncError::DecodeError(orig_a, ..) => GraphSyncError::DecodeError(crate::lightning::ln::msgs::DecodeError::from_native(orig_a)),
-			lightning_rapid_gossip_sync::GraphSyncError::LightningError(orig_a, ..) => GraphSyncError::LightningError(crate::lightning::ln::msgs::LightningError::from_native(orig_a)),
+			lightning_rapid_gossip_sync::GraphSyncError::DecodeError(orig_a, ..) => GraphSyncError::DecodeErrorVariant(crate::lightning::ln::msgs::DecodeError::from_native(orig_a)),
+			lightning_rapid_gossip_sync::GraphSyncError::LightningError(orig_a, ..) => GraphSyncError::LightningErrorVariant(crate::lightning::ln::msgs::LightningError::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of GraphSyncError are mapped"),
 		}
@@ -80,16 +86,16 @@ impl GraphSyncError {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning_rapid_gossip_sync::GraphSyncError {
 		match self {
-			GraphSyncError::DecodeError(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::DecodeError(orig_a.into_native()),
-			GraphSyncError::LightningError(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::LightningError(orig_a.into_native()),
+			GraphSyncError::DecodeErrorVariant(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::DecodeError(orig_a.into_native()),
+			GraphSyncError::LightningErrorVariant(orig_a) => lightning_rapid_gossip_sync::GraphSyncError::LightningError(orig_a.into_native()),
 		}
 	}
 }
 impl core::fmt::Display for GraphSyncError {
 	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
 		f.write_str(match self {
-			GraphSyncError::DecodeError { .. } => "DecodeError",
-			GraphSyncError::LightningError { .. } => "LightningError",
+			GraphSyncError::DecodeErrorVariant { .. } => "DecodeError",
+			GraphSyncError::LightningErrorVariant { .. } => "LightningError",
 		})
 	}
 }

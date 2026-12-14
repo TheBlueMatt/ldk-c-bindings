@@ -25,16 +25,22 @@ pub enum PaidBolt12Invoice {
 	/// payer metadata, so no separate [`Nonce`] needs to be stored alongside it.
 	///
 	/// [`Nonce`]: crate::offers::nonce::Nonce
-	Bolt12Invoice(std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>),
+	///
+	/// (Natively the `Bolt12Invoice` variant: exported as `Bolt12InvoiceVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	Bolt12InvoiceVariant(std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>),
 	/// A static invoice used in async payments, where proof of payment is not possible.
-	StaticInvoice(std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>),
+	///
+	/// (Natively the `StaticInvoice` variant: exported as `StaticInvoiceVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	StaticInvoiceVariant(std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>),
 }
 impl PaidBolt12Invoice {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::offers::payer_proof::PaidBolt12Invoice) -> Self {
 		match native {
-			lightning::offers::payer_proof::PaidBolt12Invoice::Bolt12Invoice(orig_a, ..) => PaidBolt12Invoice::Bolt12Invoice(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
-			lightning::offers::payer_proof::PaidBolt12Invoice::StaticInvoice(orig_a, ..) => PaidBolt12Invoice::StaticInvoice(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::offers::payer_proof::PaidBolt12Invoice::Bolt12Invoice(orig_a, ..) => PaidBolt12Invoice::Bolt12InvoiceVariant(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning::offers::payer_proof::PaidBolt12Invoice::StaticInvoice(orig_a, ..) => PaidBolt12Invoice::StaticInvoiceVariant(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of PaidBolt12Invoice are mapped"),
 		}
@@ -42,8 +48,8 @@ impl PaidBolt12Invoice {
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::offers::payer_proof::PaidBolt12Invoice {
 		match self {
-			PaidBolt12Invoice::Bolt12Invoice(orig_a) => lightning::offers::payer_proof::PaidBolt12Invoice::Bolt12Invoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
-			PaidBolt12Invoice::StaticInvoice(orig_a) => lightning::offers::payer_proof::PaidBolt12Invoice::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			PaidBolt12Invoice::Bolt12InvoiceVariant(orig_a) => lightning::offers::payer_proof::PaidBolt12Invoice::Bolt12Invoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			PaidBolt12Invoice::StaticInvoiceVariant(orig_a) => lightning::offers::payer_proof::PaidBolt12Invoice::StaticInvoice({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
 		}
 	}
 }
@@ -128,7 +134,10 @@ pub enum PayerProofError {
 	/// or TLVs in `PAYER_PROOF_DATA_TYPES`.
 	DisallowedTlvType(u64),
 	/// Error decoding the payer proof.
-	DecodeError(crate::lightning::ln::msgs::DecodeError),
+	///
+	/// (Natively the `DecodeError` variant: exported as `DecodeErrorVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	DecodeErrorVariant(crate::lightning::ln::msgs::DecodeError),
 }
 impl PayerProofError {
 	#[allow(unused)]
@@ -140,7 +149,7 @@ impl PayerProofError {
 			lightning::offers::payer_proof::PayerProofError::InvalidInvoiceSignature => PayerProofError::InvalidInvoiceSignature,
 			lightning::offers::payer_proof::PayerProofError::KeyDerivationFailed => PayerProofError::KeyDerivationFailed,
 			lightning::offers::payer_proof::PayerProofError::DisallowedTlvType(orig_a, ..) => PayerProofError::DisallowedTlvType(*orig_a),
-			lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a, ..) => PayerProofError::DecodeError(crate::lightning::ln::msgs::DecodeError::from_native(orig_a)),
+			lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a, ..) => PayerProofError::DecodeErrorVariant(crate::lightning::ln::msgs::DecodeError::from_native(orig_a)),
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of PayerProofError are mapped"),
 		}
@@ -154,7 +163,7 @@ impl PayerProofError {
 			PayerProofError::InvalidInvoiceSignature => lightning::offers::payer_proof::PayerProofError::InvalidInvoiceSignature,
 			PayerProofError::KeyDerivationFailed => lightning::offers::payer_proof::PayerProofError::KeyDerivationFailed,
 			PayerProofError::DisallowedTlvType(orig_a) => lightning::offers::payer_proof::PayerProofError::DisallowedTlvType(orig_a),
-			PayerProofError::DecodeError(orig_a) => lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a.into_native()),
+			PayerProofError::DecodeErrorVariant(orig_a) => lightning::offers::payer_proof::PayerProofError::DecodeError(orig_a.into_native()),
 		}
 	}
 }
@@ -167,7 +176,7 @@ impl core::fmt::Display for PayerProofError {
 			PayerProofError::InvalidInvoiceSignature { .. } => "InvalidInvoiceSignature",
 			PayerProofError::KeyDerivationFailed { .. } => "KeyDerivationFailed",
 			PayerProofError::DisallowedTlvType { .. } => "DisallowedTlvType",
-			PayerProofError::DecodeError { .. } => "DecodeError",
+			PayerProofError::DecodeErrorVariant { .. } => "DecodeError",
 		})
 	}
 }

@@ -30,7 +30,10 @@ pub enum FundingInfo {
 		transaction: bitcoin::transaction::Transaction,
 	},
 	/// The `OutPoint` of the funding.
-	OutPoint {
+	///
+	/// (Natively the `OutPoint` variant: exported as `OutPointVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	OutPointVariant {
 		/// The outpoint of the funding
 		outpoint: std::sync::Arc<crate::lightning::chain::transaction::OutPoint>,
 	},
@@ -49,7 +52,7 @@ impl FundingInfo {
 			lightning::events::FundingInfo::Tx { transaction, .. } => FundingInfo::Tx {
 				transaction: Clone::clone(transaction),
 			},
-			lightning::events::FundingInfo::OutPoint { outpoint, .. } => FundingInfo::OutPoint {
+			lightning::events::FundingInfo::OutPoint { outpoint, .. } => FundingInfo::OutPointVariant {
 				outpoint: std::sync::Arc::new(crate::lightning::chain::transaction::OutPoint { inner: std::sync::RwLock::new(Clone::clone(outpoint)) }),
 			},
 			lightning::events::FundingInfo::Contribution { inputs, outputs, .. } => FundingInfo::Contribution {
@@ -66,7 +69,7 @@ impl FundingInfo {
 			FundingInfo::Tx { transaction, } => lightning::events::FundingInfo::Tx {
 				transaction: transaction,
 			},
-			FundingInfo::OutPoint { outpoint, } => lightning::events::FundingInfo::OutPoint {
+			FundingInfo::OutPointVariant { outpoint, } => lightning::events::FundingInfo::OutPoint {
 				outpoint: { let inner_lock = outpoint.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			},
 			FundingInfo::Contribution { inputs, outputs, } => lightning::events::FundingInfo::Contribution {
@@ -2190,18 +2193,18 @@ pub trait EventsProvider: Send + Sync {
 /// Depending on the type, LDK may ensure the event is persisted and will eventually be replayed.
 /// Please refer to the documentation of each [`Event`] variant for more details.
 ///
-/// (Natively a struct, mapped as a single-variant error enum - named after the struct, as is
-/// its variant - so that trait implementations can raise it.)
+/// (Natively a struct, mapped as a single-variant error enum - named after the struct, its
+/// fields those of the variant `Struct` - so that trait implementations can raise it.)
 #[derive(Clone, uniffi::Error)]
 pub enum ReplayEvent {
-	/// The ReplayEvent
-	ReplayEvent,
+	/// The ReplayEvent (which is a struct natively: this variant has no native name)
+	Struct,
 }
 impl ReplayEvent {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::events::ReplayEvent) -> Self {
 		let _ = native;
-		ReplayEvent::ReplayEvent
+		ReplayEvent::Struct
 	}
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::events::ReplayEvent {

@@ -5267,7 +5267,10 @@ pub enum SocketAddress {
 		port: u16,
 	},
 	/// A hostname/port on which the peer is listening.
-	Hostname {
+	///
+	/// (Natively the `Hostname` variant: exported as `HostnameVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	HostnameVariant {
 		/// The hostname on which the node is listening.
 		hostname: std::sync::Arc<crate::lightning::util::ser::Hostname>,
 		/// The port on which the node is listening.
@@ -5293,7 +5296,7 @@ impl SocketAddress {
 				version: *version,
 				port: *port,
 			},
-			lightning::ln::msgs::SocketAddress::Hostname { hostname, port, .. } => SocketAddress::Hostname {
+			lightning::ln::msgs::SocketAddress::Hostname { hostname, port, .. } => SocketAddress::HostnameVariant {
 				hostname: std::sync::Arc::new(crate::lightning::util::ser::Hostname { inner: std::sync::RwLock::new(Clone::clone(hostname)) }),
 				port: *port,
 			},
@@ -5319,7 +5322,7 @@ impl SocketAddress {
 				version: version,
 				port: port,
 			},
-			SocketAddress::Hostname { hostname, port, } => lightning::ln::msgs::SocketAddress::Hostname {
+			SocketAddress::HostnameVariant { hostname, port, } => lightning::ln::msgs::SocketAddress::Hostname {
 				hostname: { let inner_lock = hostname.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 				port: port,
 			},
@@ -6844,12 +6847,12 @@ impl ErrorAction {
 
 /// An Err type for failure to process messages.
 ///
-/// (Natively a struct, mapped as a single-variant error enum - named after the struct, as is
-/// its variant - so that trait implementations can raise it.)
+/// (Natively a struct, mapped as a single-variant error enum - named after the struct, its
+/// fields those of the variant `Struct` - so that trait implementations can raise it.)
 #[derive(Clone, uniffi::Error)]
 pub enum LightningError {
-	/// The LightningError
-	LightningError {
+	/// The LightningError (which is a struct natively: this variant has no native name)
+	Struct {
 		/// A human-readable message describing the error
 		err: String,
 		/// The action which should be taken against the offending peer.
@@ -6859,14 +6862,14 @@ pub enum LightningError {
 impl LightningError {
 	#[allow(unused)]
 	pub(crate) fn from_native(native: &lightning::ln::msgs::LightningError) -> Self {
-		LightningError::LightningError {
+		LightningError::Struct {
 			err: (&native.err).clone(),
 			action: crate::lightning::ln::msgs::ErrorAction::from_native((&native.action)),
 		}
 	}
 	#[allow(unused)]
 	pub(crate) fn into_native(self) -> lightning::ln::msgs::LightningError {
-		let LightningError::LightningError { err, action, } = self;
+		let LightningError::Struct { err, action, } = self;
 		lightning::ln::msgs::LightningError {
 			err: err,
 			action: action.into_native(),
