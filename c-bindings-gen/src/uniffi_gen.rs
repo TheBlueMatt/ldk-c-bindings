@@ -6453,13 +6453,13 @@ fn decide_provided_methods<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Cr
 					Some(String::new())
 				} else {
 					match map_trait_method(&m.sig, &mt.assoc_substs, &chain_resolver, crate_types, uniffi) {
-						None => Some(format!("is a provided method whose signature has no mapping (`{}`), so it stays hidden: every implementation uses the native default", src_str(&m.sig))),
+						None => Some(format!("is a provided method whose signature has no mapping (`{}`), so it stays hidden: foreign implementations get the native default", src_str(&m.sig))),
 						// (A method generic over a substituted parameter could not be passed on
 						// to foreign implementations, see TraitArgConv::Param)
 						Some((_, _, _, true, _)) if mt.has_adapter =>
 							Some(format!("is a provided method generic over `{}`, which cannot be passed on to foreign implementations, so it stays hidden: every implementation uses the native default", src_str(&m.sig.generics.params))),
 						Some(_) if names.contains(&name) =>
-							Some(format!("is a provided method whose name another method of the flattened `{}` interface already has, so it stays hidden: every implementation uses the native default", path_ident(trait_path))),
+							Some(format!("is a provided method whose name another method of the flattened `{}` interface already has, so it stays hidden: foreign implementations get the native default", path_ident(trait_path))),
 						Some(_) => None,
 					}
 				};
@@ -10836,6 +10836,72 @@ impl<'a> TraitMethod<'a> {
 	}
 }
 
+/// A provided method of a mapped trait's chain which is not part of the trait's mapping (see
+/// MappedTrait::hidden_provided) but whose native signature can be spelled out in the generated
+/// crate all the same (see hidden_methods)
+struct HiddenMethod {
+	chain_idx: usize,
+	ident: String,
+	/// The head of a native implementation of the method, up to (excluding) its opening brace
+	sig: String,
+	/// The arguments, passed on as they came
+	passed_args: String,
+	mut_self: bool,
+}
+
+/// The provided methods of the mapped trait's chain which stay hidden from its mapping (every
+/// foreign implementation uses the native default) but which a native implementation may
+/// still override: where such a method's signature can be spelled out - it is not generic (nor
+/// is the trait), and every type in it resolves and involves no associated type - the trait's
+/// dispatch enum forwards it to whatever it holds like any other method (see
+/// writeln_trait_dispatch), so that a native override is what native code reaches. Otherwise
+/// everything held is left to the native default.
+fn hidden_methods(mt: &MappedTrait, libast: &FullLibraryAST) -> Vec<HiddenMethod> {
+	let mut res = Vec::new();
+	if !mt.subst_tys.is_empty() { return res; }
+	for (chain_idx, (_, chain_module, chain_t)) in mt.chain.iter().enumerate() {
+		let chain_items = &libast.modules.get(chain_module).unwrap().items;
+		let chain_crate = chain_module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(chain_crate, libast, chain_module, chain_items);
+		'methods: for item in chain_t.items.iter() {
+			let m = if let syn::TraitItem::Method(m) = item { m } else { continue; };
+			let sig = &m.sig;
+			if m.default.is_none() || !mt.hidden_provided.contains_key(&(chain_idx, format!("{}", sig.ident))) { continue; }
+			if sig.asyncness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || sig.variadic.is_some() { continue; }
+			if !sig.generics.params.is_empty() || sig.generics.where_clause.is_some() { continue; }
+			let mut mut_self = None;
+			let mut args = Vec::new();
+			let mut passed_args = String::new();
+			for inp in sig.inputs.iter() {
+				if let Some((by_ref, mutable)) = receiver_of(inp) {
+					if !by_ref { continue 'methods; }
+					mut_self = Some(mutable);
+					continue;
+				}
+				let arg = if let syn::FnArg::Typed(arg) = inp { arg } else { continue 'methods; };
+				let name = if let syn::Pat::Ident(id) = &*arg.pat { format!("{}", id.ident) } else { continue 'methods; };
+				let ty = match absolute_ty(&arg.ty, &resolver) { Some(ty) => ty, None => continue 'methods };
+				args.push(format!("{}: {}", name, src_str(&ty)));
+				passed_args.push_str(&format!(", {}", name));
+			}
+			let mut_self = match mut_self { Some(mut_self) => mut_self, None => continue };
+			let ret = match &sig.output {
+				syn::ReturnType::Default => String::new(),
+				syn::ReturnType::Type(_, ty) => match absolute_ty(ty, &resolver) {
+					Some(ty) => format!(" -> {}", src_str(&ty)),
+					None => continue,
+				},
+			};
+			res.push(HiddenMethod {
+				chain_idx, ident: format!("{}", sig.ident), passed_args, mut_self,
+				sig: format!("fn {}(&{}self{}){}", sig.ident, if mut_self { "mut " } else { "" },
+					args.iter().map(|arg| format!(", {}", arg)).collect::<Vec<_>>().join(""), ret),
+			});
+		}
+	}
+	res
+}
+
 /// The methods of the flattened chain of the mapped trait (see MappedTrait::chain) which are
 /// part of its mapping: all but the provided methods which stay hidden (see
 /// decide_provided_methods). Each chain member's signatures are resolved with its own defining
@@ -11193,6 +11259,9 @@ fn writeln_trait_dispatch<W: Write>(w: &mut W, t: &syn::ItemTrait, trait_path: &
 	let enum_ident = dispatch_ident(&trait_name);
 	let handle = handle_ident(&trait_name);
 	let variants = trait_variants(trait_path, libast, crate_types, uniffi);
+	// (A hidden method taking `&mut self` is only forwarded if everything held can be mutated)
+	let hidden: Vec<HiddenMethod> = hidden_methods(mt, libast).into_iter()
+		.filter(|method| !method.mut_self || variants.iter().all(|variant| variant.write_ref.is_some())).collect();
 	let native_target = |chain_idx: usize| {
 		let chain_path = &mt.chain[chain_idx].0;
 		if chain_idx == mt.chain.len() - 1 && !mt.subst_tys.is_empty() {
@@ -11312,6 +11381,28 @@ fn writeln_trait_dispatch<W: Write>(w: &mut W, t: &syn::ItemTrait, trait_path: &
 			}
 			writeln!(w, "\t}}").unwrap();
 		}
+		// Provided methods which are not part of the mapping are forwarded as well, where they
+		// can be (see hidden_methods), so that native overrides of them are reached. The adapter
+		// does not implement them: the native default runs against a foreign implementation.
+		for method in hidden.iter() {
+			if method.chain_idx != chain_idx { continue; }
+			writeln!(w, "\t#[inline]").unwrap();
+			writeln!(w, "\t{} {{", method.sig).unwrap();
+			if empty {
+				writeln!(w, "\t\tmatch *self {{}}").unwrap();
+			} else {
+				writeln!(w, "\t\tmatch self {{").unwrap();
+				for variant in variants.iter() {
+					let receiver = if method.mut_self { variant.write_ref.as_ref().expect("checked above") } else { &variant.read_ref };
+					writeln!(w, "\t\t\t{}::{}({}) => {}::{}({}{}),", enum_ident, variant.name, VARIANT_BINDING, native_call_path(chain_idx), method.ident, receiver, method.passed_args).unwrap();
+				}
+				if foreign {
+					writeln!(w, "\t\t\t{}::Foreign({}) => {}::{}({}{}),", enum_ident, VARIANT_BINDING, native_call_path(chain_idx), method.ident, VARIANT_BINDING, method.passed_args).unwrap();
+				}
+				writeln!(w, "\t\t}}").unwrap();
+			}
+			writeln!(w, "\t}}").unwrap();
+		}
 		writeln!(w, "}}").unwrap();
 		if is_root && mt.has_writeable {
 			writeln!(w, "impl lightning::util::ser::Writeable for {} {{", enum_ident).unwrap();
@@ -11382,6 +11473,13 @@ fn writeln_trait_dispatch<W: Write>(w: &mut W, t: &syn::ItemTrait, trait_path: &
 				writeln!(w, "\t#[inline]").unwrap();
 				method.write_native_sig(w, "\t");
 				writeln!(w, "\t\t{}::{}(&{}self.inner{})", native_call_path(chain_idx), method.ident, if method.mut_self { "mut " } else { "" }, method.passed_args()).unwrap();
+				writeln!(w, "\t}}").unwrap();
+			}
+			for method in hidden.iter() {
+				if method.chain_idx != chain_idx { continue; }
+				writeln!(w, "\t#[inline]").unwrap();
+				writeln!(w, "\t{} {{", method.sig).unwrap();
+				writeln!(w, "\t\t{}::{}(&{}self.inner{})", native_call_path(chain_idx), method.ident, if method.mut_self { "mut " } else { "" }, method.passed_args).unwrap();
 				writeln!(w, "\t}}").unwrap();
 			}
 			writeln!(w, "}}").unwrap();

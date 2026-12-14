@@ -380,9 +380,11 @@ optionally with the channel signers themselves implemented in the foreign langua
    `release_pending_messages`/`provided_node_features` methods of the onion message handler
    traits. Traits which foreign code cannot implement get no default functions (nothing could
    call them). A provided method whose signature does not map stays hidden - it is on neither
-   the foreign interface nor the handle, and every implementation then uses the native
-   default - without affecting the rest of the trait, and is listed in `UNMAPPED.md` with the
-   reason, as is any default function which cannot be generated. `bitcoin::Block` is a custom type (consensus encoding) for
+   the foreign interface nor the handle, and every foreign implementation uses the native
+   default, while a native implementation's override of it is still what native code
+   reaches (where the method's native signature can be spelled out) - without affecting the
+   rest of the trait, and is listed in `UNMAPPED.md` with the reason, as is any default
+   function which cannot be generated. `bitcoin::Block` is a custom type (consensus encoding) for
    `Listen::block_connected`.
 
  * **Typed errors**: `Result`-returning functions, methods and trait methods raise the native
