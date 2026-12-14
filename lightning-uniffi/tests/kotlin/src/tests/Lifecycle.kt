@@ -176,7 +176,7 @@ class Scenario(val opts: LifecycleOpts, seedA: Int = 1, seedB: Int = 2,
         val km = KeysManager(b.keySeed, 42uL, 42u, true)
         val phantomKeys = PhantomKeysManager(b.keySeed, 42uL, 42u, ByteArray(32), true)
         val invoice = createPhantomInvoice(42_000uL, null, "Phantom Invoice", 7200u, listOf(b.cm.getPhantomRouteHints()),
-            km.asEntropySource(), phantomKeys.asNodeSigner(), TestLogger("phantom", b.logCount), Currency.REGTEST, null,
+            km.asEntropySource(), phantomKeys.asNodeSigner(), AnyLogger(TestLogger("phantom", b.logCount)), Currency.REGTEST, null,
             Duration.ofMillis(System.currentTimeMillis()))
         val hints = invoice.routeHints()
         checkEq(hints.size, 1, "phantom route hints")

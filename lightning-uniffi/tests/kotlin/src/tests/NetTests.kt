@@ -16,8 +16,8 @@ private fun openFds(): Int = File("/proc/self/fd").list()?.size ?: -1
 private fun barePeer(seed: Int, logs: AtomicLong, custom: CustomMessageHandler? = null): BarePeer {
     val km = KeysManager(ByteArray(32) { seed.toByte() }, 1uL, 2u, true)
     val ignoring = IgnoringMessageHandler()
-    val handler = MessageHandler(ErroringMessageHandler().asChannelMessageHandler(), ignoring.asRoutingMessageHandler(), ignoring.asOnionMessageHandler(), custom, ignoring.asSendOnlyMessageHandler())
-    return BarePeer(PeerManager(handler, 42u, ByteArray(32) { (seed + it).toByte() }, TestLogger("bare$seed", logs), km.asNodeSigner()), km.asNodeSigner().getNodeId(Recipient.NODE))
+    val handler = MessageHandler(ErroringMessageHandler().asChannelMessageHandler(), ignoring.asRoutingMessageHandler(), ignoring.asOnionMessageHandler(), custom?.let { AnyCustomMessageHandler(it) }, ignoring.asSendOnlyMessageHandler())
+    return BarePeer(PeerManager(handler, 42u, ByteArray(32) { (seed + it).toByte() }, AnyLogger(TestLogger("bare$seed", logs)), km.asNodeSigner()), km.asNodeSigner().getNodeId(Recipient.NODE))
 }
 
 fun registerNetTests() {

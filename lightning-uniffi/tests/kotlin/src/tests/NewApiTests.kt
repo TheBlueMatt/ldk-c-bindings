@@ -35,7 +35,7 @@ private fun viewAndWeakParent(): Pair<DirectedChannelTransactionParameters, Weak
     return Pair(params.asCounterpartyBroadcastable(), WeakReference(params))
 }
 private fun readOnlyOfTemporaryGraph(logs: AtomicLong): ReadOnlyNetworkGraph {
-    val graph = NetworkGraph(NETWORK, TestLogger("g", logs))
+    val graph = NetworkGraph(NETWORK, AnyLogger(TestLogger("g", logs)))
     graph.addChannelFromPartialAnnouncement(5uL, 1000uL, 42uL, ChannelFeatures.empty(), NodeId.fromPubkey(PK[0]), NodeId.fromPubkey(PK[1]))
     return graph.readOnly()
 }
@@ -69,7 +69,7 @@ class DefaultingDnsResolver : DnsResolverMessageHandler {
 
 /** A scorer which fails on demand, and one which holds the handle it is wrapped in. */
 class ScriptedScore(private val state: KotlinScoreState, @Volatile var failLookups: Boolean = false, @Volatile var failUpdates: Boolean = false) : Score {
-    @Volatile var handle: MultiThreadedLockableScore? = null
+    @Volatile var handle: AnyScore? = null
     private val inner = KotlinScore(state)
     override fun channelPenaltyMsat(candidate: CandidateRouteHop, usage: ChannelUsage, scoreParams: ProbabilisticScoringFeeParameters): ULong {
         if (failLookups) throw IllegalStateException("kaboom in channelPenaltyMsat")
@@ -87,7 +87,7 @@ class ScriptedScore(private val state: KotlinScoreState, @Volatile var failLooku
 }
 private fun selfHoldingScore(): WeakReference<ScriptedScore> {
     val score = ScriptedScore(KotlinScoreState())
-    score.handle = MultiThreadedLockableScore(score)
+    score.handle = AnyScore(score)
     return WeakReference(score)
 }
 
@@ -192,7 +192,7 @@ fun registerNewApiTests() {
         }
 
         Registry.test("read-only-network-graph-view-takes-the-lock-per-call") {
-            val graph = NetworkGraph(NETWORK, TestLogger("g", logs))
+            val graph = NetworkGraph(NETWORK, AnyLogger(TestLogger("g", logs)))
             val n = (0..2).map { NodeId.fromPubkey(PK[it]) }
             val view = graph.readOnly()
             checkEq(view.listChannels().size, 0, "channels seen by a view of an empty graph")
@@ -266,7 +266,7 @@ fun registerNewApiTests() {
         Registry.test("kotlin-dns-resolver-handler-using-the-default-provided-methods") {
             val chain = newChain()
             val resolver = DefaultingDnsResolver()
-            val a = TestNode(1, NodeConfig(), chain, customize = TestNode.Customize(dnsResolver = resolver))
+            val a = TestNode(1, NodeConfig(), chain, customize = TestNode.Customize(dnsResolver = AnyDnsResolverMessageHandler(resolver)))
             val b = TestNode(2, NodeConfig(), chain)
             MemNet().use { net ->
                 net.connect(a, b)
@@ -331,18 +331,18 @@ fun registerNewApiTests() {
             // (A slot left to its default reads back as that default - the native IgnoringMessageHandler - not as null.)
             checkEq(handler.getCustomMessageHandler()!!.getAndClearPendingMsg().size, 0, "the default custom message handler, read back")
             val recording = RecordingRoutingHandler()
-            handler.setRouteHandler(recording)
+            handler.setRouteHandler(AnyRoutingMessageHandler(recording))
             handler.getRouteHandler().peerDisconnected(PK[0])
             checkEq(recording.calls.toList(), listOf("peerDisconnected"), "calls through the handler read back from the MessageHandler")
-            val pm = PeerManager(handler, 1u, ByteArray(32), TestLogger("pm", logs), km.asNodeSigner())
+            val pm = PeerManager(handler, 1u, ByteArray(32), AnyLogger(TestLogger("pm", logs)), km.asNodeSigner())
             expectThrows<InternalException>("getter of a consumed MessageHandler") { handler.getRouteHandler() }
-            expectThrows<InternalException>("setter of a consumed MessageHandler") { handler.setRouteHandler(recording) }
+            expectThrows<InternalException>("setter of a consumed MessageHandler") { handler.setRouteHandler(AnyRoutingMessageHandler(recording)) }
             checkEq(pm.listPeers().size, 0, "the PeerManager which consumed it")
 
             // A scorer moved into a CombinedScorer - refused while a handle of it is alive.
-            val graph = NetworkGraph(NETWORK, TestLogger("g", logs))
-            val prob = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, TestLogger("s", logs))
-            val handle = prob.asMultiThreadedLockableScore()
+            val graph = NetworkGraph(NETWORK, AnyLogger(TestLogger("g", logs)))
+            val prob = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, AnyLogger(TestLogger("s", logs)))
+            val handle = prob.asScore()
             val shared = expectThrows<InternalException>("moving a scorer which a handle shares") { CombinedScorer(prob) }
             check(shared.message!!.contains("shared")) { "message: ${shared.message}" }
             check(prob.write().isNotEmpty()) { "the scorer after the refused move" }
@@ -350,9 +350,9 @@ fun registerNewApiTests() {
             val combined = CombinedScorer(prob)
             val moved = expectThrows<InternalException>("the scorer moved into a CombinedScorer") { prob.write() }
             check(moved.message!!.contains("consumed")) { "message: ${moved.message}" }
-            expectThrows<InternalException>("handle of a moved scorer") { prob.asMultiThreadedLockableScore() }
+            expectThrows<InternalException>("handle of a moved scorer") { prob.asScore() }
             check(combined.write().isNotEmpty())
-            DefaultRouter(graph, TestLogger("r", logs), km.asEntropySource(), combined.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default())
+            DefaultRouter(graph, AnyLogger(TestLogger("r", logs)), km.asEntropySource(), combined.asScore(), ProbabilisticScoringFeeParameters.default())
         }
     }
 
@@ -366,7 +366,7 @@ fun registerNewApiTests() {
             val handle = a.p.scorerHandle
             val params = RouteParameters.fromPaymentParamsAndValue(PaymentParameters.fromNodeId(b.nodeId, 42u), 5_000uL)
             val before = a.kotlinScore.lookups.get()
-            val route = findRoute(a.nodeId, params, a.p.graph, a.cm.listUsableChannels(), TestLogger("fr", logs), handle, ProbabilisticScoringFeeParameters.default(), ByteArray(32))
+            val route = findRoute(a.nodeId, params, a.p.graph, a.cm.listUsableChannels(), AnyLogger(TestLogger("fr", logs)), handle, ProbabilisticScoringFeeParameters.default(), ByteArray(32))
             checkEq(route.getPaths().single().getHops().single().getPubkey(), b.nodeId, "route found with the Kotlin scorer")
             check(a.kotlinScore.lookups.get() > before) { "find_route did not consult the Kotlin scorer" }
             check(a.kotlinScore.scids.contains(1uL shl 40)) { "channels the scorer was asked about: ${a.kotlinScore.scids}" }
@@ -385,13 +385,13 @@ fun registerNewApiTests() {
             // A scorer which throws: InternalException from the lookup (read lock: the handle stays usable) ...
             val state = KotlinScoreState()
             val scripted = ScriptedScore(state, failLookups = true)
-            val h2 = MultiThreadedLockableScore(scripted)
+            val h2 = AnyScore(scripted)
             val e = expectThrows<InternalException>("find_route with a throwing scorer") {
-                findRoute(a.nodeId, params, a.p.graph, a.cm.listUsableChannels(), TestLogger("fr", logs), h2, ProbabilisticScoringFeeParameters.default(), ByteArray(32))
+                findRoute(a.nodeId, params, a.p.graph, a.cm.listUsableChannels(), AnyLogger(TestLogger("fr", logs)), h2, ProbabilisticScoringFeeParameters.default(), ByteArray(32))
             }
             check(e.message!!.contains("kaboom in channelPenaltyMsat")) { "message: ${e.message}" }
             scripted.failLookups = false
-            findRoute(a.nodeId, params, a.p.graph, a.cm.listUsableChannels(), TestLogger("fr", logs), h2, ProbabilisticScoringFeeParameters.default(), ByteArray(32))
+            findRoute(a.nodeId, params, a.p.graph, a.cm.listUsableChannels(), AnyLogger(TestLogger("fr", logs)), h2, ProbabilisticScoringFeeParameters.default(), ByteArray(32))
             // ... and from an update (write lock: the handle is poisoned; the scorer is fine in a new one).
             scripted.failUpdates = true
             val e2 = expectThrows<InternalException>("update of a throwing scorer") { h2.asScoreUpdate().paymentPathFailed(path, 1uL shl 40, Duration.ofSeconds(1)) }
@@ -399,7 +399,7 @@ fun registerNewApiTests() {
             scripted.failUpdates = false
             val poisoned = expectThrows<InternalException>("the handle after a panic under its write lock") { h2.write() }
             check(poisoned.message!!.contains("Poison")) { "message: ${poisoned.message}" }
-            checkEq(MultiThreadedLockableScore(scripted).write(), byteArrayOf(0x4b, 0x53), "the same scorer in a new handle")
+            checkEq(AnyScore(scripted).write(), byteArrayOf(0x4b, 0x53), "the same scorer in a new handle")
             s.teardown()
         }
 

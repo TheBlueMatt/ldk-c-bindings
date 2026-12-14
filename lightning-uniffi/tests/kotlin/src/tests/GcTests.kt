@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
 private fun newChain() = FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash())
 
 /** A Router which holds the ChannelManager it routes for: a reference cycle through native code. */
-class CyclicRouter(private val inner: Router) : Router {
+class CyclicRouter(private val inner: AnyRouter) : Router {
     @Volatile var cm: ChannelManager? = null
     override fun findRoute(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs): Route {
         cm?.getOurNodeId()
@@ -34,7 +34,7 @@ class CyclicRouter(private val inner: Router) : Router {
 private fun buildRouterCycle(tracker: Tracker, strongManager: Array<ChannelManager?>? = null): WeakReference<CyclicRouter> {
     var router: CyclicRouter? = null
     val node = TestNode(21, NodeConfig(dropRefs = true), newChain(), tracker = tracker,
-        customize = TestNode.Customize(router = { r, _, _ -> CyclicRouter(r).also { router = it } }))
+        customize = TestNode.Customize(router = { r, _, _ -> AnyRouter(CyclicRouter(r).also { router = it }) }))
     router!!.cm = node.cm
     strongManager?.set(0, node.cm)
     return WeakReference(router!!)
@@ -55,7 +55,7 @@ class RecordKeepingLogger(private val inner: Logger, val kept: ConcurrentLinkedQ
 }
 
 /** A Persist which keeps the very ChannelMonitor objects it is handed. */
-class MonitorKeepingPersister(private val inner: Persist, val kept: ConcurrentLinkedQueue<ChannelMonitor>) : Persist {
+class MonitorKeepingPersister(private val inner: AnyPersist, val kept: ConcurrentLinkedQueue<ChannelMonitor>) : Persist {
     override fun persistNewChannel(monitorName: MonitorName, monitor: ChannelMonitor): ChannelMonitorUpdateStatus { kept.add(monitor); return inner.persistNewChannel(monitorName, monitor) }
     override fun updatePersistedChannel(monitorName: MonitorName, monitorUpdate: ChannelMonitorUpdate?, monitor: ChannelMonitor): ChannelMonitorUpdateStatus { kept.add(monitor); return inner.updatePersistedChannel(monitorName, monitorUpdate, monitor) }
     override fun archivePersistedChannel(monitorName: MonitorName) = inner.archivePersistedChannel(monitorName)
@@ -63,7 +63,7 @@ class MonitorKeepingPersister(private val inner: Persist, val kept: ConcurrentLi
 }
 
 /** A Router which builds its answer by hand instead of passing on an object it got from native code. */
-class HandBuildingRouter(private val inner: Router, private val built: AtomicInteger, val viaDefault: AtomicInteger = AtomicInteger()) : Router {
+class HandBuildingRouter(private val inner: AnyRouter, private val built: AtomicInteger, val viaDefault: AtomicInteger = AtomicInteger()) : Router {
     override fun findRoute(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs): Route {
         val found = inner.findRoute(payer, routeParams, firstHops, inflightHtlcs)
         // Copy it field by field into fresh objects nothing else references.
@@ -103,7 +103,7 @@ private fun exerciseNativeOnlyNode(holder: Array<TestNode?>) {
 private fun eventHandlerChurn(node: TestNode, n: Int): List<WeakReference<*>> {
     val refs = ArrayList<WeakReference<*>>()
     repeat(n) {
-        val handler = CollectingEventHandler(ArrayList())
+        val handler = AnyEventHandler(CollectingEventHandler(ArrayList()))
         refs.add(WeakReference(handler))
         node.cm.asEventsProvider().processPendingEvents(handler)
     }
@@ -237,12 +237,12 @@ fun registerGcTests() = Registry.group("gc") {
 
     Registry.test("destroying-an-object-native-code-still-uses-is-harmless") {
         val logs = AtomicLong()
-        val graph = NetworkGraph(NETWORK, TestLogger("g", logs))
+        val graph = NetworkGraph(NETWORK, AnyLogger(TestLogger("g", logs)))
         val n1 = NodeId.fromSlice(ByteArray(33) { if (it == 0) 2 else 1 })
         val n2 = NodeId.fromSlice(ByteArray(33) { if (it == 0) 2 else 3 })
         graph.addChannelFromPartialAnnouncement(77uL, 1000uL, 42uL, ChannelFeatures.empty(), n1, n2)
-        val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, TestLogger("s", logs))
-        val gossip = P2pGossipSync(graph, null, TestLogger("p", logs))
+        val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, AnyLogger(TestLogger("s", logs)))
+        val gossip = P2pGossipSync(graph, null, AnyLogger(TestLogger("p", logs)))
         val chainHash = graph.getChainHash()
         val bytes = graph.write()
         graph.destroy()
@@ -256,7 +256,7 @@ fun registerGcTests() = Registry.group("gc") {
         val known = expectThrows<LightningException.Struct>("badly signed update for a known channel") { gossip.asRoutingMessageHandler().handleChannelUpdate(null, update(77uL)) }
         check(unknown.err.contains("Couldn't find channel")) { "unknown channel: ${unknown.err}" }
         check(!known.err.contains("Couldn't find channel")) { "known channel: ${known.err}" }
-        checkEq(NetworkGraph.read(bytes, TestLogger("g", logs)).readOnly().listChannels(), listOf(77uL), "graph serialized before destroy")
+        checkEq(NetworkGraph.read(bytes, AnyLogger(TestLogger("g", logs))).readOnly().listChannels(), listOf(77uL), "graph serialized before destroy")
     }
 
     Registry.test("destroy-during-a-call-on-another-thread") {
@@ -276,15 +276,51 @@ fun registerGcTests() = Registry.group("gc") {
         expectThrows<IllegalStateException>("call after the last in-flight call returned") { future.waitTimeout(java.time.Duration.ofMillis(1)) }
     }
 
-    Registry.disabled("destroyed-object-passed-as-an-argument",
-        "memory-unsafe: uniffi's Kotlin `lower()` of an object argument calls `uniffiClonePointer()` on the stored pointer without " +
-        "checking that the object was destroyed (only method *receivers* are checked), so native code increments the reference count of " +
-        "freed memory. Observed with --run-disabled: the call below never returns (native code blocks on what used to be the object's lock); " +
-        "it could as well crash the JVM or corrupt the heap.") {
+    // As generated, uniffi's Kotlin glue only checks the *receiver* of a call for having been
+    // destroyed: a destroyed object passed as an argument reached native code as a dangling
+    // pointer (observed: the call never returned). tools/FixupBindings.kt makes passing one the
+    // same IllegalStateException as calling one; this holds it to that, wherever an object can
+    // travel as an argument.
+    Registry.test("destroyed-object-passed-as-an-argument-is-refused") {
         val op = OutPoint(ByteArray(32) { 9 }, 0u)
         op.destroy()
-        // Expected: IllegalStateException, like `op.getTxid()`. Actual: use-after-free in native code.
-        expectThrows<IllegalStateException>("destroyed object as an argument") { ChannelId.v1FromFundingOutpoint(op) }
+        val e = expectThrows<IllegalStateException>("destroyed object as an argument") { ChannelId.v1FromFundingOutpoint(op) }
+        check(e.message!!.contains("OutPoint object has already been destroyed")) { "message: ${e.message}" }
+        // In a list, in an enum value, in an event
+        val hop = RouteHop(ByteArray(33) { if (it == 0) 2 else 1 }, NodeFeatures.empty(), 42uL, ChannelFeatures.empty(), 1000uL, 40u, true)
+        hop.destroy()
+        expectThrows<IllegalStateException>("destroyed object in a list argument") { Path(listOf(hop), null) }
+        val id = ChannelId.fromBytes(ByteArray(32) { 1 })
+        id.destroy()
+        expectThrows<IllegalStateException>("destroyed object in an enum value") { monitorNameToStr(MonitorName.V2Channel(id)) }
+        val path0 = Path(listOf(RouteHop(ByteArray(33) { if (it == 0) 2 else 1 }, NodeFeatures.empty(), 42uL, ChannelFeatures.empty(), 1000uL, 40u, true)), null)
+        path0.destroy()
+        expectThrows<IllegalStateException>("destroyed object inside an event") { eventWrite(Event.PaymentPathSuccessful(ByteArray(32), null, path0, emptyList())) }
+        val params = PaymentParameters.fromNodeId(ByteArray(33) { if (it == 0) 2 else 1 }, 42u)
+        params.destroy()
+        expectThrows<IllegalStateException>("destroyed object as a constructor argument") { RouteParameters(params, 1000uL, null) }
+        // A destroyed handle, and a destroyed view
+        val logger = AnyLogger(TestLogger("x", AtomicLong()))
+        logger.destroy()
+        expectThrows<IllegalStateException>("destroyed handle as an argument") { NetworkGraph(NETWORK, logger) }
+        val graph = NetworkGraph(NETWORK, AnyLogger(TestLogger("x", AtomicLong())))
+        val view = graph.readOnly()
+        view.destroy()
+        val km = KeysManager(ByteArray(32) { 9 }, 1uL, 1u, true)
+        val path = BlindedMessagePath.oneHop(km.asNodeSigner().getNodeId(Recipient.NODE), km.asNodeSigner().getReceiveAuthKey(), MessageContext.Custom(byteArrayOf(1)), false, km.asEntropySource())
+        expectThrows<IllegalStateException>("destroyed view as an argument") { path.publicIntroductionNodeId(view) }
+        // The receiver is fine, the argument is not; and the live objects involved are unharmed.
+        graph.destroy()
+        expectThrows<IllegalStateException>("destroyed object handed to a constructor of something else") { P2pGossipSync(graph, null, AnyLogger(TestLogger("x", AtomicLong()))) }
+        checkEq(path.blindedHops().size, 1, "the live receiver of a refused call")
+        // Destroyed while another thread is passing it: either the call wins or the destroy does, never native code on freed memory.
+        repeat(200) {
+            val o = OutPoint(ByteArray(32) { 3 }, 7u)
+            val t = Thread { o.destroy() }
+            t.start()
+            try { checkEq(ChannelId.v1FromFundingOutpoint(o).getA()[31], (3 xor 7).toByte(), "channel id from an outpoint destroyed concurrently") } catch (e: IllegalStateException) {}
+            t.join()
+        }
     }
 
     // e2aa598a/197962d9, 096b386b, 2c6019a5, 1f8ac33c: results of calls on temporaries, elements
@@ -354,7 +390,7 @@ fun registerGcTests() = Registry.group("gc") {
         val chain = newChain()
         val customize = TestNode.Customize(
             logger = { inner -> RecordKeepingLogger(inner, records, 100) },
-            persister = { store, entropy, signers -> MonitorKeepingPersister(TestPersister(store, false, entropy, signers), monitors) },
+            persister = { store, entropy, signers -> AnyPersist(MonitorKeepingPersister(AnyPersist(TestPersister(store, false, entropy, signers)), monitors)) },
         )
         val a = TestNode(1, NodeConfig(), chain, tracker = tracker, customize = customize)
         val b = TestNode(2, NodeConfig(), chain, tracker = tracker)
@@ -402,7 +438,7 @@ fun registerGcTests() = Registry.group("gc") {
     Registry.test("objects-built-inside-callbacks-under-gc") {
         val built = AtomicInteger()
         val chain = newChain()
-        val a = TestNode(1, NodeConfig(keys = KeysMode.FULL_WRAPPED), chain, customize = TestNode.Customize(router = { r, _, _ -> HandBuildingRouter(r, built) }))
+        val a = TestNode(1, NodeConfig(keys = KeysMode.FULL_WRAPPED), chain, customize = TestNode.Customize(router = { r, _, _ -> AnyRouter(HandBuildingRouter(r, built)) }))
         val b = TestNode(2, NodeConfig(keys = KeysMode.FULL_WRAPPED), chain)
         val s = Scenario(LifecycleOpts(), nodes = Pair(a, b), chain = chain)
         Gc.Hammer().use {
@@ -435,10 +471,10 @@ fun registerGcTests() = Registry.group("gc") {
         val erroring = ErroringMessageHandler()
         val logs = AtomicLong()
         val handler = MessageHandler(erroring.asChannelMessageHandler(), ignoring.asRoutingMessageHandler(), ignoring.asOnionMessageHandler(), null, ignoring.asSendOnlyMessageHandler())
-        val pm = PeerManager(handler, 1u, ByteArray(32), TestLogger("pm", logs), km.asNodeSigner())
+        val pm = PeerManager(handler, 1u, ByteArray(32), AnyLogger(TestLogger("pm", logs)), km.asNodeSigner())
         checkEq(pm.listPeers().size, 0, "peers of a fresh PeerManager")
         val e = expectThrows<InternalException>("second use of a consumed MessageHandler") {
-            PeerManager(handler, 1u, ByteArray(32), TestLogger("pm", logs), km.asNodeSigner())
+            PeerManager(handler, 1u, ByteArray(32), AnyLogger(TestLogger("pm", logs)), km.asNodeSigner())
         }
         Log.v { "reusing a consumed MessageHandler: ${e.message}" }
         handler.destroy()

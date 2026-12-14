@@ -72,13 +72,14 @@ class Restore(
 
 /** The LDK objects which only native code needs once the node is built. */
 class Parts(
-    val logger: Logger, val feeEstimator: FeeEstimator, val broadcaster: BroadcasterInterface,
-    val keysManager: KeysManager, val entropy: EntropySource, val nodeSigner: NodeSigner, val signerProvider: SignerProvider,
-    val persister: Persist?, val filter: Filter?, val graph: NetworkGraph, val scorer: ProbabilisticScorer,
+    // Every trait slot is filled with a handle: `AnyX(kotlinImplementation)`, or a native object's `asX()`.
+    val logger: AnyLogger, val feeEstimator: AnyFeeEstimator, val broadcaster: AnyBroadcasterInterface,
+    val keysManager: KeysManager, val entropy: AnyEntropySource, val nodeSigner: AnyNodeSigner, val signerProvider: AnySignerProvider,
+    val persister: AnyPersist?, val filter: AnyFilter?, val graph: NetworkGraph, val scorer: ProbabilisticScorer,
     /** What routers and the background processor score with: the native scorer's handle, or one wrapping a Kotlin `Score`. */
-    val scorerHandle: MultiThreadedLockableScore,
-    val defaultRouter: DefaultRouter, val router: Router, val messageRouter: MessageRouter, val userConfig: UserConfig,
-    val gossip: P2pGossipSync?, val onionMessenger: OnionMessenger, val customHandler: CustomMessageHandler?,
+    val scorerHandle: AnyScore,
+    val defaultRouter: DefaultRouter, val router: AnyRouter, val messageRouter: AnyMessageRouter, val userConfig: UserConfig,
+    val gossip: P2pGossipSync?, val onionMessenger: OnionMessenger, val customHandler: AnyCustomMessageHandler?,
 )
 
 class TestNode(
@@ -93,18 +94,18 @@ class TestNode(
 ) : NetPeer {
     class Liquidity(val service: LiquidityServiceConfig?, val client: LiquidityClientConfig?, val store: KvStoreSync, val timeProvider: TimeProvider? = null)
     class Customize(
-        val router: ((Router, NetworkGraph, EntropySource) -> Router)? = null,
-        val persister: ((MonitorStore, EntropySource, SignerProvider) -> Persist)? = null,
+        val router: ((AnyRouter, NetworkGraph, AnyEntropySource) -> AnyRouter)? = null,
+        val persister: ((MonitorStore, AnyEntropySource, AnySignerProvider) -> AnyPersist)? = null,
         /** Replaces the scorer handle the routers use (given the native scorer's own handle). */
-        val scorerHandle: ((MultiThreadedLockableScore) -> MultiThreadedLockableScore)? = null,
+        val scorerHandle: ((AnyScore) -> AnyScore)? = null,
         /** Gives the node a `LiquidityManagerSync` (which then is its custom message handler). */
         val liquidity: Liquidity? = null,
-        val dnsResolver: DnsResolverMessageHandler? = null,
+        val dnsResolver: AnyDnsResolverMessageHandler? = null,
         val logger: ((Logger) -> Logger)? = null,
-        val messageRouter: ((MessageRouter, EntropySource) -> MessageRouter)? = null,
-        val customOnionHandler: CustomOnionMessageHandler? = null,
-        val onionHandler: ((OnionMessageHandler) -> OnionMessageHandler)? = null,
-        val offersHandler: ((OffersMessageHandler) -> OffersMessageHandler)? = null,
+        val messageRouter: ((AnyMessageRouter, AnyEntropySource) -> AnyMessageRouter)? = null,
+        val customOnionHandler: AnyCustomOnionMessageHandler? = null,
+        val onionHandler: ((AnyOnionMessageHandler) -> AnyOnionMessageHandler)? = null,
+        val offersHandler: ((AnyOffersMessageHandler) -> AnyOffersMessageHandler)? = null,
         val userConfig: ((UserConfig) -> Unit)? = null,
     )
 
@@ -142,31 +143,31 @@ class TestNode(
     init {
         val now = System.currentTimeMillis()
         val logger0: Logger = tracker.track("$name.Logger", TestLogger(name, logCount))
-        val logger = customize.logger?.invoke(logger0) ?: logger0
-        val feeEstimator = tracker.track("$name.FeeEstimator", TestFeeEstimator())
-        val broadcaster = tracker.track("$name.Broadcaster", TestBroadcaster(broadcasts))
+        val logger = AnyLogger(customize.logger?.invoke(logger0) ?: logger0)
+        val feeEstimator = AnyFeeEstimator(tracker.track("$name.FeeEstimator", TestFeeEstimator()))
+        val broadcaster = AnyBroadcasterInterface(tracker.track("$name.Broadcaster", TestBroadcaster(broadcasts)))
 
         val keysManager = KeysManager(keySeed, (now / 1000).toULong(), ((now % 1000) * 1_000_000).toUInt(), true)
-        val entropy: EntropySource
-        val nodeSigner: NodeSigner
-        val signerProvider: SignerProvider
+        val entropy: AnyEntropySource
+        val nodeSigner: AnyNodeSigner
+        val signerProvider: AnySignerProvider
         if (cfg.keys == KeysMode.NATIVE) {
             entropy = keysManager.asEntropySource()
             nodeSigner = keysManager.asNodeSigner()
             signerProvider = keysManager.asSignerProvider()
         } else {
-            entropy = tracker.track("$name.WrappedEntropySource", WrappedEntropySource(keysManager.asEntropySource(), entropyCalls))
-            nodeSigner = tracker.track("$name.WrappedNodeSigner", WrappedNodeSigner(keysManager.asNodeSigner(), nodeSignerCalls))
-            signerProvider = tracker.track("$name.WrappedSignerProvider",
-                WrappedSignerProvider(keysManager.asSignerProvider(), cfg.keys == KeysMode.FULL_WRAPPED, signerProviderCalls, channelSignerCalls, tracker))
+            entropy = AnyEntropySource(tracker.track("$name.WrappedEntropySource", WrappedEntropySource(keysManager.asEntropySource(), entropyCalls)))
+            nodeSigner = AnyNodeSigner(tracker.track("$name.WrappedNodeSigner", WrappedNodeSigner(keysManager.asNodeSigner(), nodeSignerCalls)))
+            signerProvider = AnySignerProvider(tracker.track("$name.WrappedSignerProvider",
+                WrappedSignerProvider(keysManager.asSignerProvider(), cfg.keys == KeysMode.FULL_WRAPPED, signerProviderCalls, channelSignerCalls, tracker)))
         }
 
-        val filter: Filter? = if (cfg.useFilter) tracker.track("$name.Filter", TestFilter(filterAdditions)) else null
-        val persister: Persist?
-        val watch: Watch
+        val filter: AnyFilter? = if (cfg.useFilter) AnyFilter(tracker.track("$name.Filter", TestFilter(filterAdditions))) else null
+        val persister: AnyPersist?
+        val watch: AnyWatch
         if (cfg.watch == WatchMode.CHAIN_MONITOR) {
             persister = customize.persister?.invoke(monitorStore, entropy, signerProvider)
-                ?: tracker.track("$name.Persister", TestPersister(monitorStore, cfg.asyncPersist, entropy, signerProvider, viaCompletedUpdates = cfg.completeViaPersist))
+                ?: AnyPersist(tracker.track("$name.Persister", TestPersister(monitorStore, cfg.asyncPersist, entropy, signerProvider, viaCompletedUpdates = cfg.completeViaPersist)))
             chainMonitor = ChainMonitor(filter, broadcaster, logger, feeEstimator, persister, entropy, nodeSigner.getPeerStorageKey(), false)
             manualWatch = null
             watch = chainMonitor.asWatch()
@@ -174,26 +175,26 @@ class TestNode(
             persister = null
             chainMonitor = null
             manualWatch = tracker.track("$name.ManualWatch", ManualWatch(broadcaster, feeEstimator, logger))
-            watch = manualWatch
+            watch = AnyWatch(manualWatch)
         }
 
         val graph = if (restore?.graphBytes != null) NetworkGraph.read(restore.graphBytes, logger) else NetworkGraph(NETWORK, logger)
         val decay = ProbabilisticScoringDecayParameters.default()
         val scorer = if (restore?.scorerBytes != null) ProbabilisticScorer.read(restore.scorerBytes, decay, graph, logger) else ProbabilisticScorer(decay, graph, logger)
         // Scorers reach routers as a handle: the built-in scorer's own, or one wrapping a Kotlin `Score`.
-        var scorerHandle = if (cfg.kotlinScorer) MultiThreadedLockableScore(tracker.track("$name.KotlinScore", KotlinScore(kotlinScore)))
-        else scorer.asMultiThreadedLockableScore()
+        var scorerHandle = if (cfg.kotlinScorer) AnyScore(tracker.track("$name.KotlinScore", KotlinScore(kotlinScore)))
+        else scorer.asScore()
         customize.scorerHandle?.let { scorerHandle = it(scorerHandle) }
         val defaultRouter = DefaultRouter(graph, logger, entropy, scorerHandle, ProbabilisticScoringFeeParameters.default())
         // (The Kotlin router is told the node id rather than handed the ChannelManager: holding
         // the manager would make a reference cycle through native code - see GcTests.)
         val ourNodeId = nodeSigner.getNodeId(Recipient.NODE)
-        var router: Router = if (cfg.foreignRouter)
-            tracker.track("$name.ForeignRouter", ForeignRouter(defaultRouter.asRouter(), graph, ourNodeId, cfg.p2pGossip && cfg.announceChannels, routerCalls,
-                if (cfg.kotlinScorer) ForeignRouter.FreeFindRoute(scorerHandle, logger) else null))
+        var router: AnyRouter = if (cfg.foreignRouter)
+            AnyRouter(tracker.track("$name.ForeignRouter", ForeignRouter(defaultRouter.asRouter(), graph, ourNodeId, cfg.p2pGossip && cfg.announceChannels, routerCalls,
+                if (cfg.kotlinScorer) ForeignRouter.FreeFindRoute(scorerHandle, logger) else null)))
         else defaultRouter.asRouter()
         customize.router?.let { router = it(router, graph, entropy) }
-        var messageRouter: MessageRouter = if (cfg.foreignMessageRouter) tracker.track("$name.FailingMessageRouter", FailingMessageRouter(messageRouterCalls))
+        var messageRouter: AnyMessageRouter = if (cfg.foreignMessageRouter) AnyMessageRouter(tracker.track("$name.FailingMessageRouter", FailingMessageRouter(messageRouterCalls)))
         else DefaultMessageRouter(graph, entropy).asMessageRouter()
         customize.messageRouter?.let { messageRouter = it(messageRouter, entropy) }
 
@@ -223,15 +224,15 @@ class TestNode(
         nodeId = cm.getOurNodeId()
         checkEq(nodeId, ourNodeId, "ChannelManager node id vs NodeSigner node id")
 
-        val gossip = if (cfg.p2pGossip) P2pGossipSync(graph, tracker.track("$name.UtxoLookup", TestUtxoLookup(utxos)), logger) else null
+        val gossip = if (cfg.p2pGossip) P2pGossipSync(graph, AnyUtxoLookup(tracker.track("$name.UtxoLookup", TestUtxoLookup(utxos))), logger) else null
         val onionMessenger = OnionMessenger(entropy, nodeSigner, logger, cm.asNodeIdLookUp(), messageRouter,
             customize.offersHandler?.invoke(cm.asOffersMessageHandler()) ?: cm.asOffersMessageHandler(),
             cm.asAsyncPaymentsMessageHandler(), customize.dnsResolver, customize.customOnionHandler)
         liquidity = customize.liquidity?.let {
-            LiquidityManagerSync.newWithCustomTimeProvider(entropy, nodeSigner, cm, it.store, broadcaster, it.service, it.client, it.timeProvider)
+            LiquidityManagerSync.newWithCustomTimeProvider(entropy, nodeSigner, cm, AnyKvStoreSync(it.store), broadcaster, it.service, it.client, it.timeProvider?.let { tp -> AnyTimeProvider(tp) })
         }
         val customHandler = liquidity?.asCustomMessageHandler()
-            ?: if (cfg.customMessages) tracker.track("$name.CustomMessageHandler", TestCustomMessageHandler(custom)) else null
+            ?: if (cfg.customMessages) AnyCustomMessageHandler(tracker.track("$name.CustomMessageHandler", TestCustomMessageHandler(custom))) else null
         val ignoring = IgnoringMessageHandler()
         val messageHandler = MessageHandler(
             cm.asChannelMessageHandler(),
@@ -276,9 +277,9 @@ class TestNode(
             return emptyList()
         }
         // A Kotlin Watch drives its monitors itself, with whichever broadcaster etc. it likes.
-        val logger = TestLogger(name, logCount)
-        val broadcaster = TestBroadcaster(broadcasts)
-        val fee = TestFeeEstimator()
+        val logger = AnyLogger(TestLogger(name, logCount))
+        val broadcaster = AnyBroadcasterInterface(TestBroadcaster(broadcasts))
+        val fee = AnyFeeEstimator(TestFeeEstimator())
         return manualWatch!!.all().map { it.blockConnected(block.header, txdata, height, broadcaster, fee, logger) }
     }
 
@@ -296,7 +297,7 @@ class TestNode(
         val queue = java.util.concurrent.ConcurrentLinkedQueue<Event>()
         backgroundEvents = queue
         val gossip = p.gossip
-        return BackgroundProcessor.start(store, handler(queue), chainMonitor!!, cm, p.onionMessenger,
+        return BackgroundProcessor.start(AnyKvStoreSync(store), AnyEventHandler(handler(queue)), chainMonitor!!, cm, p.onionMessenger,
             if (gossip != null) GossipSync.P2p(gossip) else GossipSync.None, pm, liquidity, null, p.logger, p.scorerHandle)
     }
 
@@ -305,7 +306,7 @@ class TestNode(
         val out = ArrayList<Event>()
         val bg = backgroundEvents
         if (bg != null) { while (true) out.add(bg.poll() ?: break); return out }
-        cm.asEventsProvider().processPendingEvents(CollectingEventHandler(out))
+        cm.asEventsProvider().processPendingEvents(AnyEventHandler(CollectingEventHandler(out)))
         return out
     }
 
@@ -313,8 +314,8 @@ class TestNode(
     fun drainMonitorEvents(): List<Event> {
         val out = ArrayList<Event>()
         if (backgroundEvents != null) return drainEvents()
-        if (chainMonitor != null) chainMonitor.asEventsProvider().processPendingEvents(CollectingEventHandler(out))
-        else for (mon in manualWatch!!.all()) mon.processPendingEvents(CollectingEventHandler(out), TestLogger(name, logCount))
+        if (chainMonitor != null) chainMonitor.asEventsProvider().processPendingEvents(AnyEventHandler(CollectingEventHandler(out)))
+        else for (mon in manualWatch!!.all()) mon.processPendingEvents(AnyEventHandler(CollectingEventHandler(out)), AnyLogger(TestLogger(name, logCount)))
         return out
     }
 

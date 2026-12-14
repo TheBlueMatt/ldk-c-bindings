@@ -27,7 +27,7 @@ class ScriptedStore(private val mode: String) : KvStoreSync {
 }
 
 /** A NodeSigner of which only `ecdh` matters here, failing in a chosen way. */
-class EcdhSigner(private val inner: NodeSigner, private val mode: String) : NodeSigner {
+class EcdhSigner(private val inner: AnyNodeSigner, private val mode: String) : NodeSigner {
     val calls = AtomicInteger()
     override fun getExpandedKey() = inner.getExpandedKey()
     override fun getPeerStorageKey() = inner.getPeerStorageKey()
@@ -100,13 +100,13 @@ fun registerErrorTests() = Registry.group("errors") {
         val other = TestNode(2, NodeConfig(), chain)
         val (sa, _) = net.connectSocks(node, other)
         check(!sa.closed)
-        expectThrows<PeerHandleException>("bytes from a descriptor the PeerManager does not know") { node.pm.readEvent(net.Sock(node.pm), ByteArray(50)) }
+        expectThrows<PeerHandleException>("bytes from a descriptor the PeerManager does not know") { node.pm.readEvent(net.Sock(node.pm).handle(), ByteArray(50)) }
         // Unit and string errors
         expectThrows<UnitException.Unit>("feature bit out of range") { NodeFeatures.empty().setRequiredFeatureBit(300uL) }
         expectThrows<UnitException.Unit>("empty human readable name") { HumanReadableName("", "") }
         val str = expectThrows<StrException.Str>("route over a hop we have no channel to") {
             buildRouteFromHops(node.nodeId, listOf(other.nodeId), RouteParameters.fromPaymentParamsAndValue(PaymentParameters.fromNodeId(other.nodeId, 42u), 1000uL),
-                node.p.graph, TestLogger("x", logs), ByteArray(32))
+                node.p.graph, AnyLogger(TestLogger("x", logs)), ByteArray(32))
         }
         check(str.msg.isNotEmpty())
         expectThrows<Secp256k1Exception>("garbage message signature") { recoverPk("msg".toByteArray(), "zzzz") }
@@ -120,7 +120,7 @@ fun registerErrorTests() = Registry.group("errors") {
         expectThrows<InternalException>("33-byte channel id") { ChannelId.fromBytes(ByteArray(33)) }
         expectThrows<InternalException>("32-byte public key") { NodeId.fromPubkey(ByteArray(32) { 2 }) }
         expectThrows<InternalException>("public key not on the curve") { NodeId.fromPubkey(ByteArray(33) { 0xff.toByte() }) }
-        expectThrows<InternalException>("unknown network name") { NetworkGraph("notanetwork", TestLogger("x", logs)) }
+        expectThrows<InternalException>("unknown network name") { NetworkGraph("notanetwork", AnyLogger(TestLogger("x", logs))) }
         val node = TestNode(3, NodeConfig(), FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash()))
         val raw = Tx.funding(ByteArray(34), 1000).serialize()
         expectThrows<InternalException>("truncated transaction") {
@@ -133,10 +133,10 @@ fun registerErrorTests() = Registry.group("errors") {
     Registry.test("declared-errors-thrown-by-kotlin-implementations-reach-native-code") {
         val keys = km()
         // IoError::NotFound from a Kotlin KVStore comes back out as the same kind, with its message.
-        val mup = MonitorUpdatingPersister(ScriptedStore("notfound"), TestLogger("x", logs), 10uL, keys.asEntropySource(), keys.asSignerProvider(), TestBroadcaster(Broadcasts()), TestFeeEstimator())
+        val mup = MonitorUpdatingPersister(AnyKvStoreSync(ScriptedStore("notfound")), AnyLogger(TestLogger("x", logs)), 10uL, keys.asEntropySource(), keys.asSignerProvider(), AnyBroadcasterInterface(TestBroadcaster(Broadcasts())), AnyFeeEstimator(TestFeeEstimator()))
         val notFound = expectThrows<IoException.NotFound>("monitor missing from a Kotlin store") { mup.readChannelMonitorWithUpdates("00".repeat(32)) }
         check(notFound.msg.contains("no such key")) { "message: ${notFound.msg}" }
-        val mup2 = MonitorUpdatingPersister(ScriptedStore("denied"), TestLogger("x", logs), 10uL, keys.asEntropySource(), keys.asSignerProvider(), TestBroadcaster(Broadcasts()), TestFeeEstimator())
+        val mup2 = MonitorUpdatingPersister(AnyKvStoreSync(ScriptedStore("denied")), AnyLogger(TestLogger("x", logs)), 10uL, keys.asEntropySource(), keys.asSignerProvider(), AnyBroadcasterInterface(TestBroadcaster(Broadcasts())), AnyFeeEstimator(TestFeeEstimator()))
         expectThrows<IoException.PermissionDenied>("another io::ErrorKind") { mup2.readChannelMonitorWithUpdates("00".repeat(32)) }
 
         // Err(()) from a Kotlin NodeSigner: the native method reports its own Err(()), and nothing is poisoned.
@@ -146,14 +146,14 @@ fun registerErrorTests() = Registry.group("errors") {
             MessageContext.Custom("hi".toByteArray()), false, keys.asEntropySource())
         val path = twoHopPath()
         val failing = EcdhSigner(keys.asNodeSigner(), "unit")
-        expectThrows<UnitException.Unit>("advance with a signer returning Err(())") { path.advancePathByOne(failing, lookup) }
-        expectThrows<UnitException.Unit>("and again (nothing was poisoned)") { path.advancePathByOne(failing, lookup) }
+        expectThrows<UnitException.Unit>("advance with a signer returning Err(())") { path.advancePathByOne(AnyNodeSigner(failing), lookup) }
+        expectThrows<UnitException.Unit>("and again (nothing was poisoned)") { path.advancePathByOne(AnyNodeSigner(failing), lookup) }
         checkEq(failing.calls.get(), 2, "ecdh calls")
         path.advancePathByOne(keys.asNodeSigner(), lookup)
 
         // A &'static str error from a Kotlin Router: the payment fails as "no route".
         val chain = FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash())
-        val node = TestNode(5, NodeConfig(), chain, customize = TestNode.Customize(router = { _, _, _ -> FailingRouter("str") }))
+        val node = TestNode(5, NodeConfig(), chain, customize = TestNode.Customize(router = { _, _, _ -> AnyRouter(FailingRouter("str")) }))
         expectThrows<RetryableSendFailure.RouteNotFound>("payment through a router which says no") {
             node.cm.sendPayment(ByteArray(32), RecipientOnionFields.spontaneousEmpty(1000uL), ByteArray(32),
                 RouteParameters.fromPaymentParamsAndValue(PaymentParameters.fromNodeId(nodeId, 42u), 1000uL), Retry.Attempts(0u))
@@ -167,7 +167,7 @@ fun registerErrorTests() = Registry.group("errors") {
         s.net.settle()
         // The handler asks for a replay: the event stays queued...
         val first = ArrayList<Event>()
-        s.b.cm.asEventsProvider().processPendingEvents(CollectingEventHandler(first, replays = 1))
+        s.b.cm.asEventsProvider().processPendingEvents(AnyEventHandler(CollectingEventHandler(first, replays = 1)))
         checkEq(first.size, 0, "events accepted by a handler which asked for a replay")
         // ... and is delivered again to the next handler.
         val second = s.b.drainEvents()
@@ -182,7 +182,7 @@ fun registerErrorTests() = Registry.group("errors") {
         val keys = km()
         // Under a read lock: InternalException carrying the Kotlin exception, each time.
         val store = ScriptedStore("boom")
-        val mup = MonitorUpdatingPersister(store, TestLogger("x", logs), 10uL, keys.asEntropySource(), keys.asSignerProvider(), TestBroadcaster(Broadcasts()), TestFeeEstimator())
+        val mup = MonitorUpdatingPersister(AnyKvStoreSync(store), AnyLogger(TestLogger("x", logs)), 10uL, keys.asEntropySource(), keys.asSignerProvider(), AnyBroadcasterInterface(TestBroadcaster(Broadcasts())), AnyFeeEstimator(TestFeeEstimator()))
         val e = expectThrows<InternalException>("store throwing IllegalStateException") { mup.readChannelMonitorWithUpdates("00".repeat(32)) }
         check(e.message!!.contains("disk on fire")) { "the panic message does not carry the Kotlin exception: ${e.message}" }
         expectThrows<InternalException>("again (read lock: not poisoned, same failure)") { mup.readChannelMonitorWithUpdates("00".repeat(32)) }
@@ -194,7 +194,7 @@ fun registerErrorTests() = Registry.group("errors") {
         val path = BlindedMessagePath(listOf(MessageForwardNode(nodeId, null)), nodeId, keys.asNodeSigner().getReceiveAuthKey(),
             MessageContext.Custom("hi".toByteArray()), false, keys.asEntropySource())
         val raising = EcdhSigner(keys.asNodeSigner(), "runtime")
-        val e2 = expectThrows<InternalException>("signer throwing RuntimeException") { path.advancePathByOne(raising, lookup) }
+        val e2 = expectThrows<InternalException>("signer throwing RuntimeException") { path.advancePathByOne(AnyNodeSigner(raising), lookup) }
         check(e2.message!!.contains("kaboom")) { "message: ${e2.message}" }
         val poisoned = expectThrows<InternalException>("a good signer on the poisoned path") { path.advancePathByOne(keys.asNodeSigner(), lookup) }
         check(poisoned.message!!.contains("Poison")) { "message: ${poisoned.message}" }
@@ -204,12 +204,12 @@ fun registerErrorTests() = Registry.group("errors") {
         // A wrong-length fixed-size return value is the same kind of bug.
         val path2 = BlindedMessagePath(listOf(MessageForwardNode(nodeId, null)), nodeId, keys.asNodeSigner().getReceiveAuthKey(),
             MessageContext.Custom("hi".toByteArray()), false, keys.asEntropySource())
-        val e3 = expectThrows<InternalException>("signer returning a 31-byte shared secret") { path2.advancePathByOne(EcdhSigner(keys.asNodeSigner(), "short"), lookup) }
+        val e3 = expectThrows<InternalException>("signer returning a 31-byte shared secret") { path2.advancePathByOne(AnyNodeSigner(EcdhSigner(keys.asNodeSigner(), "short")), lookup) }
         Log.v { "31-byte shared secret: ${e3.message}" }
 
         // An undeclared exception where an error type *is* declared is still a panic, not that error.
         val chain = FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash())
-        val node = TestNode(5, NodeConfig(), chain, customize = TestNode.Customize(router = { _, _, _ -> FailingRouter("other") }))
+        val node = TestNode(5, NodeConfig(), chain, customize = TestNode.Customize(router = { _, _, _ -> AnyRouter(FailingRouter("other")) }))
         val e4 = expectThrows<InternalException>("router throwing UnsupportedOperationException") {
             node.cm.sendPayment(ByteArray(32), RecipientOnionFields.spontaneousEmpty(1000uL), ByteArray(32),
                 RouteParameters.fromPaymentParamsAndValue(PaymentParameters.fromNodeId(nodeId, 42u), 1000uL), Retry.Attempts(0u))
@@ -224,15 +224,15 @@ fun registerErrorTests() = Registry.group("errors") {
         val chain = FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash())
         // (the node's own fee estimator cannot be swapped, so build the manager around ours)
         val keys = km(11)
-        val logger = TestLogger("victim", logs)
-        val broadcaster = TestBroadcaster(Broadcasts())
-        val fee = ThrowingFeeEstimator(armed)
+        val logger = AnyLogger(TestLogger("victim", logs))
+        val broadcaster = AnyBroadcasterInterface(TestBroadcaster(Broadcasts()))
+        val fee = AnyFeeEstimator(ThrowingFeeEstimator(armed))
         val store = MonitorStore()
-        val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, TestPersister(store, false, keys.asEntropySource(), keys.asSignerProvider()),
+        val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, AnyPersist(TestPersister(store, false, keys.asEntropySource(), keys.asSignerProvider())),
             keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
         val graph = NetworkGraph(NETWORK, logger)
         val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
-        val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default())
+        val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asScore(), ProbabilisticScoringFeeParameters.default())
         val cm = ChannelManager(fee, chainMonitor.asWatch(), broadcaster, router.asRouter(), DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(),
             logger, keys.asEntropySource(), keys.asNodeSigner(), keys.asSignerProvider(), UserConfig.default(), ChainParameters(NETWORK, BlockLocator.fromNetwork(NETWORK)), 42u)
         val peer = TestNode(6, NodeConfig(announceChannels = false), chain)
@@ -254,66 +254,72 @@ fun registerErrorTests() = Registry.group("errors") {
         check(after == "usable" || after.contains("Poison")) { "unexpected state after the panic: $after" }
     }
 
-    // uniffi's Kotlin callback glue is `try { ... } catch (e: kotlin.Exception)`: a java.lang.Error
-    // is not an Exception. What the README documents for "an unexpected exception" therefore does
-    // not hold for `TODO()` (kotlin.NotImplementedError), failed `assert`s (AssertionError),
-    // StackOverflowError, OutOfMemoryError, NoClassDefFoundError...
-    val errorEscapes = "uniffi bug (Kotlin backend, 0.29.5): the generated callback glue catches only kotlin.Exception, so a java.lang.Error thrown by a " +
-        "Kotlin trait implementation (TODO()'s NotImplementedError, AssertionError, StackOverflowError, OutOfMemoryError...) escapes into JNA, " +
-        "which logs it and returns to native code with the call status still 'success' and no return value written"
-
-    Registry.xfail("error-thrown-by-a-void-callback-is-reported", "$errorEscapes: the native call carries on as if the callback had succeeded") {
-        Failures.expectEscapes = true
+    // uniffi's Kotlin callback glue is `try { ... } catch (e: kotlin.Exception)`, and a java.lang.Error
+    // is not an Exception: as generated, `TODO()` (kotlin.NotImplementedError), a failed `assert`,
+    // a stack overflow... thrown by a Kotlin trait implementation escaped into JNA, which logged it
+    // and returned to native code with the call "successful" and no return value written (a void
+    // callback silently succeeded, an integer one returned 0, one returning an object crashed the
+    // JVM). tools/FixupBindings.kt widens the catch to Throwable; these tests hold it to that.
+    Registry.test("error-thrown-by-a-void-callback-is-reported") {
         val keys = km(12)
         val throwingLogger = object : Logger { override fun log(record: Record) { throw AssertionError("logger assertion") } }
-        // Desired: an InternalException, as for any other unexpected exception. Actual: an invoice.
-        expectThrows<InternalException>("a Logger failing an assertion") {
+        val e = expectThrows<InternalException>("a Logger failing an assertion") {
             createPhantomInvoice(1000uL, null, "x", 3600u, listOf(PhantomRouteHints(emptyList(), 42uL, keys.asNodeSigner().getNodeId(Recipient.NODE))),
-                keys.asEntropySource(), PhantomKeysManager(ByteArray(32) { 12 }, 1uL, 1u, ByteArray(32), true).asNodeSigner(), throwingLogger,
+                keys.asEntropySource(), PhantomKeysManager(ByteArray(32) { 12 }, 1uL, 1u, ByteArray(32), true).asNodeSigner(), AnyLogger(throwingLogger),
                 Currency.REGTEST, null, java.time.Duration.ofSeconds(System.currentTimeMillis() / 1000))
         }
+        check(e.message!!.contains("AssertionError") && e.message!!.contains("logger assertion")) { "message: ${e.message}" }
     }
 
-    Registry.xfail("error-thrown-by-a-value-returning-callback-is-reported", "$errorEscapes: native code then uses a zeroed return value (here a fee rate of 0) or panics on an empty buffer") {
-        Failures.expectEscapes = true
+    Registry.test("error-thrown-by-a-value-returning-callback-is-reported") {
         val unfinished = object : FeeEstimator { override fun getEstSatPer1000Weight(confirmationTarget: ConfirmationTarget): UInt = TODO("fee estimation") }
-        val (cm, _) = bareManager(13, unfinished, logs)
+        val (cm, _) = bareManager(13, AnyFeeEstimator(unfinished), logs)
         val peer = TestNode(6, NodeConfig(announceChannels = false), FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash()))
         cm.asChannelMessageHandler().peerConnected(peer.nodeId, Init(peer.cm.asChannelMessageHandler().providedInitFeatures(cm.getOurNodeId()), null, null), false)
-        // Desired: an InternalException carrying the NotImplementedError. Actual: a channel opened at whatever feerate 0 turns into.
-        expectThrows<InternalException>("a FeeEstimator which is still a TODO()") { cm.createChannel(peer.nodeId, 100_000uL, 0uL, ByteArray(16), null, null) }
+        val e = expectThrows<InternalException>("a FeeEstimator which is still a TODO()") { cm.createChannel(peer.nodeId, 100_000uL, 0uL, ByteArray(16), null, null) }
+        check(e.message!!.contains("NotImplementedError") && e.message!!.contains("fee estimation")) { "message: ${e.message}" }
     }
 
-    Registry.disabled("error-thrown-by-an-object-returning-callback",
-        "$errorEscapes: for a callback returning an object, native code is left holding a null handle. Observed with --run-disabled: SIGSEGV " +
-        "in libldk_uniffi (atomic_load on the null handle) - a TODO() in a Kotlin SignerProvider takes the JVM down.") {
-        Failures.expectEscapes = true
+    Registry.test("error-thrown-by-an-object-returning-callback-is-reported") {
+        // (As generated this one was a SIGSEGV: native code was left with a null handle for the signer.)
         val keys = km(14)
         val broken = object : SignerProvider {
             val inner = keys.asSignerProvider()
             override fun generateChannelKeysId(inbound: Boolean, userChannelId: U128): Bytes32 = inner.generateChannelKeysId(inbound, userChannelId)
-            override fun deriveChannelSigner(channelKeysId: Bytes32): EcdsaChannelSigner = TODO("signer derivation")
+            override fun deriveChannelSigner(channelKeysId: Bytes32): AnyEcdsaChannelSigner = TODO("signer derivation")
             override fun getDestinationScript(channelKeysId: Bytes32): ScriptBuf = inner.getDestinationScript(channelKeysId)
             override fun getShutdownScriptpubkey(): ShutdownScript = inner.getShutdownScriptpubkey()
         }
-        val (cm, _) = bareManager(14, TestFeeEstimator(), logs, broken)
+        val (cm, _) = bareManager(14, AnyFeeEstimator(TestFeeEstimator()), logs, AnySignerProvider(broken))
         val peer = TestNode(6, NodeConfig(announceChannels = false), FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash()))
         cm.asChannelMessageHandler().peerConnected(peer.nodeId, Init(peer.cm.asChannelMessageHandler().providedInitFeatures(cm.getOurNodeId()), null, null), false)
-        expectThrows<InternalException>("a SignerProvider which is still a TODO()") { cm.createChannel(peer.nodeId, 100_000uL, 0uL, ByteArray(16), null, null) }
+        val e = expectThrows<InternalException>("a SignerProvider which is still a TODO()") { cm.createChannel(peer.nodeId, 100_000uL, 0uL, ByteArray(16), null, null) }
+        check(e.message!!.contains("signer derivation")) { "message: ${e.message}" }
+    }
+
+    Registry.test("stack-overflow-in-a-callback-is-reported") {
+        // The description of the error for native code is produced with next to no stack left.
+        fun recurse(n: Long): Long = recurse(n + 1) + 1
+        val overflowing = object : EntropySource { override fun getSecureRandomBytes(): Bytes32 { recurse(0); return ByteArray(32) } }
+        repeat(3) {
+            expectThrows<InternalException>("an EntropySource which overflows the stack") { Nonce.fromEntropySource(AnyEntropySource(overflowing)) }
+        }
+        // The thread, and the bindings, are fine afterwards.
+        checkEq(Nonce.fromEntropySource(km(15).asEntropySource()).asSlice().size, 16, "a nonce from a working entropy source")
     }
 }
 
 /** A ChannelManager assembled around a given FeeEstimator (and optionally SignerProvider), with nothing else attached. */
-fun bareManager(seed: Int, fee: FeeEstimator, logs: AtomicLong, signerProvider: SignerProvider? = null): Pair<ChannelManager, KeysManager> {
+fun bareManager(seed: Int, fee: AnyFeeEstimator, logs: AtomicLong, signerProvider: AnySignerProvider? = null): Pair<ChannelManager, KeysManager> {
     val keys = KeysManager(ByteArray(32) { seed.toByte() }, 1uL, 1u, true)
     val signers = signerProvider ?: keys.asSignerProvider()
-    val logger = TestLogger("bare$seed", logs)
-    val broadcaster = TestBroadcaster(Broadcasts())
-    val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, TestPersister(MonitorStore(), false, keys.asEntropySource(), signers),
+    val logger = AnyLogger(TestLogger("bare$seed", logs))
+    val broadcaster = AnyBroadcasterInterface(TestBroadcaster(Broadcasts()))
+    val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, AnyPersist(TestPersister(MonitorStore(), false, keys.asEntropySource(), signers)),
         keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
     val graph = NetworkGraph(NETWORK, logger)
     val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
-    val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default())
+    val router = DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asScore(), ProbabilisticScoringFeeParameters.default())
     val cm = ChannelManager(fee, chainMonitor.asWatch(), broadcaster, router.asRouter(), DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(),
         logger, keys.asEntropySource(), keys.asNodeSigner(), signers, UserConfig.default(), ChainParameters(NETWORK, BlockLocator.fromNetwork(NETWORK)), 42u)
     return Pair(cm, keys)

@@ -85,8 +85,8 @@ class MonitorStore {
 class TestPersister(
     private val store: MonitorStore,
     private val async: Boolean,
-    private val entropy: EntropySource,
-    private val signerProvider: SignerProvider,
+    private val entropy: AnyEntropySource,
+    private val signerProvider: AnySignerProvider,
     /** Insist on persist_new_channel coming first (not the case for monitors loaded as already persisted). */
     private val strict: Boolean = true,
     private val viaCompletedUpdates: Boolean = false,
@@ -133,9 +133,9 @@ class TestPersister(
  * them to a `ChainMonitor` (the old test's `use_manual_watch`).
  */
 class ManualWatch(
-    private val broadcaster: BroadcasterInterface,
-    private val feeEstimator: FeeEstimator,
-    private val logger: Logger,
+    private val broadcaster: AnyBroadcasterInterface,
+    private val feeEstimator: AnyFeeEstimator,
+    private val logger: AnyLogger,
 ) : Watch {
     val monitors = LinkedHashMap<String, ChannelMonitor>()
     private fun key(id: ChannelId) = id.getA().hex()
@@ -166,11 +166,11 @@ class ManualWatch(
 }
 
 /** Key material implemented in Kotlin by delegating to a `KeysManager`'s views (`use_km_wrapper`). */
-class WrappedEntropySource(private val inner: EntropySource, private val calls: AtomicLong) : EntropySource {
+class WrappedEntropySource(private val inner: AnyEntropySource, private val calls: AtomicLong) : EntropySource {
     override fun getSecureRandomBytes(): Bytes32 { calls.incrementAndGet(); return inner.getSecureRandomBytes() }
 }
 
-class WrappedNodeSigner(private val inner: NodeSigner, private val calls: AtomicLong) : NodeSigner {
+class WrappedNodeSigner(private val inner: AnyNodeSigner, private val calls: AtomicLong) : NodeSigner {
     override fun getExpandedKey(): ExpandedKey { calls.incrementAndGet(); return inner.getExpandedKey() }
     override fun getPeerStorageKey(): PeerStorageKey { calls.incrementAndGet(); return inner.getPeerStorageKey() }
     override fun getReceiveAuthKey(): ReceiveAuthKey { calls.incrementAndGet(); return inner.getReceiveAuthKey() }
@@ -188,24 +188,26 @@ class WrappedNodeSigner(private val inner: NodeSigner, private val calls: Atomic
  * then sits in the signing path of the `ChannelManager` and every `ChannelMonitor`.
  */
 class WrappedSignerProvider(
-    private val inner: SignerProvider,
+    private val inner: AnySignerProvider,
     private val fullWrap: Boolean,
     private val calls: AtomicLong,
     private val signerCalls: AtomicLong,
     private val tracker: Tracker,
 ) : SignerProvider {
     override fun generateChannelKeysId(inbound: Boolean, userChannelId: U128): Bytes32 { calls.incrementAndGet(); return inner.generateChannelKeysId(inbound, userChannelId) }
-    override fun deriveChannelSigner(channelKeysId: Bytes32): EcdsaChannelSigner {
+    override fun deriveChannelSigner(channelKeysId: Bytes32): AnyEcdsaChannelSigner {
         calls.incrementAndGet()
+        // The handle of the KeysManager's native signer: handed on as it is (LDK then calls it
+        // natively), or wrapped in a signer written in Kotlin.
         val native = inner.deriveChannelSigner(channelKeysId)
-        return if (fullWrap) tracker.track("WrappedChannelSigner", WrappedChannelSigner(native, signerCalls)) else native
+        return if (fullWrap) AnyEcdsaChannelSigner(tracker.track("WrappedChannelSigner", WrappedChannelSigner(native, signerCalls))) else native
     }
     override fun getDestinationScript(channelKeysId: Bytes32): ScriptBuf { calls.incrementAndGet(); return inner.getDestinationScript(channelKeysId) }
     override fun getShutdownScriptpubkey(): ShutdownScript { calls.incrementAndGet(); return inner.getShutdownScriptpubkey() }
 }
 
 /** A channel signer written in Kotlin: the flattened ChannelSigner/BaseEcdsaChannelSigner/EcdsaChannelSigner chain. */
-class WrappedChannelSigner(private val inner: EcdsaChannelSigner, private val calls: AtomicLong) : EcdsaChannelSigner {
+class WrappedChannelSigner(private val inner: AnyEcdsaChannelSigner, private val calls: AtomicLong) : EcdsaChannelSigner {
     private fun <T> c(f: () -> T): T { calls.incrementAndGet(); return f() }
     override fun getPerCommitmentPoint(idx: ULong) = c { inner.getPerCommitmentPoint(idx) }
     override fun releaseCommitmentSecret(idx: ULong) = c { inner.releaseCommitmentSecret(idx) }
@@ -252,14 +254,14 @@ class WrappedChannelSigner(private val inner: EcdsaChannelSigner, private val ca
  * letter: it calls the free-standing `findRoute` itself, with a scorer handle of its choosing.
  */
 class ForeignRouter(
-    private val inner: Router,
+    private val inner: AnyRouter,
     private val graph: NetworkGraph,
     private val ourNodeId: ByteArray,
     private val expectGraphChannel: Boolean,
     private val calls: AtomicLong,
     private val free: FreeFindRoute? = null,
 ) : Router {
-    class FreeFindRoute(val scorer: MultiThreadedLockableScore, val logger: Logger)
+    class FreeFindRoute(val scorer: AnyScore, val logger: AnyLogger)
     // Like the old test's router: the id-taking variant just routes.
     override fun findRouteWithId(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs, paymentHash: PaymentHash, paymentId: PaymentId): Route {
         check(paymentHash.size == 32 && paymentId.size == 32)
@@ -315,9 +317,9 @@ class CustomMessages {
 }
 
 class TestCustomMessageHandler(private val state: CustomMessages) : CustomMessageHandler {
-    override fun read(messageType: UShort, buffer: ByteArray): Type? =
-        if (messageType.toInt() == CustomMessages.TYPE) CustomMsg(messageType, buffer) else null
-    override fun handleCustomMessage(msg: Type, senderNodeId: PublicKey) {
+    override fun read(messageType: UShort, buffer: ByteArray): AnyType? =
+        if (messageType.toInt() == CustomMessages.TYPE) AnyType(CustomMsg(messageType, buffer)) else null
+    override fun handleCustomMessage(msg: AnyType, senderNodeId: PublicKey) {
         // `msg` is the native side's handle on the `CustomMsg` we returned from `read`.
         state.received.add(CustomMessages.Received(msg.typeId(), msg.write(), senderNodeId))
     }
@@ -325,7 +327,7 @@ class TestCustomMessageHandler(private val state: CustomMessages) : CustomMessag
         val out = ArrayList<TuplePublicKeyType>()
         while (true) {
             val (dest, payload) = state.toSend.poll() ?: break
-            out.add(TuplePublicKeyType(dest, CustomMsg(CustomMessages.TYPE.toUShort(), payload)))
+            out.add(TuplePublicKeyType(dest, AnyType(CustomMsg(CustomMessages.TYPE.toUShort(), payload))))
         }
         return out
     }

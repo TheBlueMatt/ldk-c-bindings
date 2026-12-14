@@ -151,8 +151,9 @@ fun registerValueTests() = Registry.group("values") {
         checkEq(closureReasonRead(closureReasonWrite(ClosureReason.DisconnectedPeer)), ClosureReason.DisconnectedPeer, "unit variant round trip")
         // A variant named like the type of its own field natively (`SocketAddress::Hostname { hostname: Hostname, .. }`),
         // which the bindings therefore export as `HostnameVariant` (see "Names" in the bindings' README)
-        // (`Hostname` has no constructor from a string - only its serialized form, or a parsed address.)
-        val hostname = Hostname.read(byteArrayOf(11) + "example.com".toByteArray())
+        val hostname = Hostname.tryFromString("example.com")
+        checkEq(Hostname.read(byteArrayOf(11) + "example.com".toByteArray()), hostname, "Hostname from its serialization")
+        expectThrows<UnitException.Unit>("a hostname with a space in it") { Hostname.tryFromString("not a hostname") }
         val host = SocketAddress.HostnameVariant(hostname, 443u)
         val hostBack = socketAddressRead(socketAddressWrite(host)) as SocketAddress.HostnameVariant
         checkEq(hostBack.hostname, hostname, "Hostname inside SocketAddress.HostnameVariant")
@@ -202,7 +203,7 @@ fun registerValueTests() = Registry.group("values") {
         chanCfg.setForwardingFeeBaseMsat(12345u)
         checkEq(ChannelConfig.read(chanCfg.write()).getForwardingFeeBaseMsat(), 12345u, "ChannelConfig round trip")
 
-        val logger = TestLogger("g", logs)
+        val logger = AnyLogger(TestLogger("g", logs))
         val graph = NetworkGraph(NETWORK, logger)
         val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
         val graph2 = NetworkGraph.read(graph.write(), logger)
@@ -240,91 +241,152 @@ fun registerValueTests() = Registry.group("values") {
     }
 
     // c_sharp Bolt12RespondTest: an invoice built from an offer step by step, each step in its own
-    // function with collections in between. (The old bindings' builders referenced fields of the
-    // objects they were built from; here builders are collapsed into single calls, so there is no
-    // builder object left to outlive its source - the steps below are what remains.)
+    // function with collections forced in between. The old bindings' builders referenced fields of
+    // the objects they were built from, which the collector could free under them; here a builder
+    // keeps what it borrows from alive.
     val payerKeys = { KeysManager(ByteArray(32), 42uL, 42u, true) }
-    fun buildOffer(): Pair<String, ByteArray> {
-        // (No stand-alone offer builder is mapped, so a ChannelManager makes the offer; a mainnet
-        // one, because of the gap the next test documents.)
-        val node = TestNode(77, NodeConfig(), FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash()),
-            customize = TestNode.Customize(messageRouter = { m, entropy -> OneHopRouter(null, m, entropy) }))
-        return Pair(node.cm.createOffer("bitcoin", 5_000uL, null, "step by step", null, null, null).toString(), node.keySeed)
+    val recipientKeys = { KeysManager(ByteArray(32) { if (it == 10) 42 else 0 }, 42uL, 42u, true) }
+    // With a blinded path the offer's signing key is derived from the nonce, which travels in the
+    // path's context; without one the offer is signed by the node's own key and its metadata
+    // carries what is needed to recognise requests for it.
+    fun buildOffer(nonce: Nonce, network: String, withPath: Boolean): Offer {
+        val keys = recipientKeys()
+        val nodeId = keys.asNodeSigner().getNodeId(Recipient.NODE)
+        val builder = OfferWithDerivedMetadataBuilder.derivingSigningPubkey(nodeId, keys.asNodeSigner().getExpandedKey(), nonce)
+        builder.chain(network)
+        builder.amountMsats(5_000uL)
+        builder.description("step by step")
+        if (withPath) builder.path(BlindedMessagePath.oneHop(nodeId, keys.asNodeSigner().getReceiveAuthKey(),
+            MessageContext.Offers(OffersContext.InvoiceRequest(nonce, null)), false, keys.asEntropySource()))
+        return builder.build()
     }
-    fun requestInvoice(offerStr: String, paymentId: ByteArray): ByteArray {
+    // Each of these returns a builder whose source no Kotlin code references any more.
+    fun requestBuilderOfTemporaryOffer(nonce: Nonce, network: String, paymentId: ByteArray, withPath: Boolean = true): InvoiceRequestWithDerivedPayerSigningPubkeyBuilder {
         val keys = payerKeys()
-        return Offer.fromStr(offerStr).requestInvoice(keys.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(keys.asEntropySource()), paymentId, "a note", null).write()
+        return buildOffer(nonce, network, withPath).requestInvoice(keys.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(keys.asEntropySource()), paymentId)
+    }
+    fun paymentPath(): BlindedPaymentPath {
+        val keys = recipientKeys()
+        return BlindedPaymentPath.oneHop(keys.asNodeSigner().getNodeId(Recipient.NODE), keys.asNodeSigner().getReceiveAuthKey(), dummyReceiveTlvs(), 40u, keys.asEntropySource())
+    }
+    fun invoiceBuilderOfTemporaryRequest(requestBytes: ByteArray, nonce: Nonce, paymentHash: ByteArray): InvoiceWithDerivedSigningPubkeyBuilder {
+        // The recipient recognises the request by the nonce from its path and its own keys.
+        val verified = InvoiceRequest.tryFromBytes(requestBytes).verifyUsingRecipientData(nonce, recipientKeys().asNodeSigner().getExpandedKey())
+            as? InvoiceRequestVerifiedFromOffer.DerivedKeys ?: throw CheckFailed("a request for an offer with a path did not verify with derived keys")
+        return verified.v1.respondUsingDerivedKeys(listOf(paymentPath()), paymentHash)
     }
 
-    Registry.test("bolt12-invoice-request-and-unsigned-invoice-step-by-step-under-gc") {
+    Registry.test("bolt12-invoice-built-step-by-step-from-builders-under-gc") {
         Gc.Hammer().use {
-            val (offerStr, _) = buildOffer()
-            Gc.collect()
-            val requestBytes = requestInvoice(offerStr, ByteArray(32) { 0x33 })
-            Gc.collect()
-            val request = InvoiceRequest.read(requestBytes)
+            val nonce = Nonce.fromEntropySource(recipientKeys().asEntropySource())
+            val paymentId = ByteArray(32) { 0x33 }
+            val requestBuilder = requestBuilderOfTemporaryOffer(nonce, "bitcoin", paymentId)
+            repeat(3) { Gc.collect() }
+            requestBuilder.payerNote("a note")
+            val request = requestBuilder.buildAndSign()
             checkEq(request.payerNote(), "a note", "payer note")
             checkEq(request.amountMsats(), 5_000uL, "requested amount")
             checkEq(request.description(), "step by step", "offer description inside the request")
             checkEq(request.supportedQuantity(), Quantity.One, "quantity")
-            // Respond without verification, with explicit signing: an unsigned invoice carrying an on-chain fallback.
-            val recipient = KeysManager(ByteArray(32) { if (it == 10) 42 else 0 }, 42uL, 42u, true)
-            val path = BlindedPaymentPath.oneHop(recipient.asNodeSigner().getNodeId(Recipient.NODE), recipient.asNodeSigner().getReceiveAuthKey(),
-                dummyReceiveTlvs(), 40u, recipient.asEntropySource())
-            val unsigned = request.respondWith(listOf(path), ByteArray(32) { 0x44 }, 3600u, null, ByteArray(20) { 7 }, null)
-            Gc.collect()
-            checkEq(unsigned.paymentHash(), ByteArray(32) { 0x44 }, "invoice payment hash")
-            checkEq(unsigned.amountMsats(), 5_000uL, "invoice amount")
-            checkEq(unsigned.relativeExpiry(), Duration.ofSeconds(3600), "invoice expiry")
-            checkEq(unsigned.paymentPaths().size, 1, "payment paths")
-            // `Address` is a string over the FFI (the c_sharp SimpleAddressTest's subject): a mainnet P2WPKH fallback.
-            checkEq(unsigned.fallbacks().size, 1, "fallback addresses")
-            check(unsigned.fallbacks()[0].startsWith("bc1q")) { "fallback address ${unsigned.fallbacks()[0]}" }
-            // Signing with a Kotlin function which does not hold the offer's (derived) key is refused.
-            val calls = java.util.concurrent.atomic.AtomicInteger()
-            expectThrows<SignException>("signature by the wrong key") {
-                unsigned.sign(object : SignBolt12InvoiceFn {
-                    override fun signInvoice(message: UnsignedBolt12Invoice): SchnorrSignature {
-                        calls.incrementAndGet()
-                        checkEq(message.paymentHash(), ByteArray(32) { 0x44 }, "invoice handed to the signing function")
-                        return ByteArray(64) { 1 }
-                    }
-                })
+            expectThrows<UnitException.Unit>("request verified with keys which did not make the offer") {
+                request.verifyUsingRecipientData(nonce, payerKeys().asNodeSigner().getExpandedKey())
             }
-            checkEq(calls.get(), 1, "calls of the Kotlin signing function")
+            // The recipient answers with an invoice signed by the offer's derived key.
+            val paymentHash = ByteArray(32) { 0x44 }
+            val invoiceBuilder = invoiceBuilderOfTemporaryRequest(request.write(), nonce, paymentHash)
+            repeat(3) { Gc.collect() }
+            invoiceBuilder.relativeExpiry(3600u)
+            invoiceBuilder.fallbackV0P2wpkh(ByteArray(20) { 7 })
+            val invoice = invoiceBuilder.buildAndSign()
+            checkEq(invoice.paymentHash(), paymentHash, "invoice payment hash")
+            checkEq(invoice.amountMsats(), 5_000uL, "invoice amount")
+            checkEq(invoice.relativeExpiry(), Duration.ofSeconds(3600), "invoice expiry")
+            // `Address` is a string over the FFI (the c_sharp SimpleAddressTest's subject): a mainnet P2WPKH fallback.
+            checkEq(invoice.fallbacks().size, 1, "fallback addresses")
+            check(invoice.fallbacks()[0].startsWith("bc1q")) { "fallback address ${invoice.fallbacks()[0]}" }
+            // The payer recognises the invoice as the answer to its request.
+            checkEq(invoice.verifyUsingMetadata(payerKeys().asNodeSigner().getExpandedKey()), paymentId, "payment id recovered from the invoice")
+            expectThrows<UnitException.Unit>("invoice verified with the wrong keys") { invoice.verifyUsingMetadata(recipientKeys().asNodeSigner().getExpandedKey()) }
+            checkEq(Bolt12Invoice.tryFromBytes(invoice.write()), invoice, "invoice TLV round trip")
         }
     }
 
-    Registry.xfail("bolt12-invoice-request-for-an-offer-on-another-chain",
-        "gap: the collapsed `offer.requestInvoice(...)` exposes only the builder's infallible setters (payer_note, " +
-        "sourced_from_human_readable_name); `chain()`, `amount_msats()` and `quantity()` (which return Result<Self, _>) are dropped, so a " +
-        "request for a non-mainnet offer (or with an explicit amount/quantity) cannot be built by hand: Bolt12SemanticError::UnsupportedChain") {
-        val chain = FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash())
-        val node = TestNode(78, NodeConfig(), chain, customize = TestNode.Customize(messageRouter = { m, entropy -> OneHopRouter(null, m, entropy) }))
-        val offer = node.cm.createOffer(null, 5_000uL, null, "regtest offer", null, null, null)
-        checkEq(offer.chains().single(), BlockLocator.fromNetwork(NETWORK).getBlockHash(), "the offer's chain is the node's")
-        val payer = payerKeys()
-        offer.requestInvoice(payer.asNodeSigner().getExpandedKey(), Nonce.fromEntropySource(payer.asEntropySource()), ByteArray(32), null, null)
+    Registry.test("bolt12-invoice-request-for-an-offer-on-another-chain") {
+        val nonce = Nonce.fromEntropySource(recipientKeys().asEntropySource())
+        val regtest = BlockLocator.fromNetwork(NETWORK).getBlockHash()
+        checkEq(buildOffer(nonce, NETWORK, true).chains().single(), regtest, "the offer's chain")
+        // A request defaults to mainnet, which a regtest offer does not support ...
+        expectThrows<Bolt12SemanticException.UnsupportedChain>("request for a regtest offer without naming the chain") {
+            requestBuilderOfTemporaryOffer(nonce, NETWORK, ByteArray(32)).buildAndSign()
+        }
+        // ... and the builder's fallible setters say so themselves, each leaving the builder as it was.
+        val builder = requestBuilderOfTemporaryOffer(nonce, NETWORK, ByteArray(32) { 1 })
+        expectThrows<Bolt12SemanticException.UnsupportedChain>("a chain the offer is not for") { builder.chain("bitcoin") }
+        builder.chain(NETWORK)
+        expectThrows<Bolt12SemanticException.InsufficientAmount>("an amount below the offer's") { builder.amountMsats(4_999uL) }
+        builder.amountMsats(6_000uL)
+        expectThrows<Bolt12SemanticException.UnexpectedQuantity>("a quantity for an offer of one item") { builder.quantity(2uL) }
+        val request = builder.buildAndSign()
+        checkEq(request.chain(), regtest, "the request's chain")
+        checkEq(request.amountMsats(), 6_000uL, "the request's amount")
+        // And the recipient's builder for it yields a regtest invoice.
+        val invoice = invoiceBuilderOfTemporaryRequest(request.write(), nonce, ByteArray(32) { 2 }).buildAndSign()
+        checkEq(invoice.chain(), regtest, "the invoice's chain")
+        checkEq(invoice.amountMsats(), 6_000uL, "the invoice's amount")
     }
 
-    Registry.xfail("bolt12-recipient-side-by-hand",
-        "gap: the recipient half of the C# Bolt12RespondTest cannot be expressed. No stand-alone offer builder is mapped " +
-        "(`OfferBuilder`/`OfferWithDerivedMetadataBuilder::deriving_signing_pubkey`; not listed in UNMAPPED.md), and an offer made by " +
-        "`ChannelManager.createOffer` keeps its nonce in its blinded path's context, so neither `verifyUsingMetadata` nor " +
-        "`verifyUsingRecipientData` can be satisfied outside the ChannelManager (the full flow through the manager works: see " +
-        "messages/channel-and-bolt12-payment-by-hand-carried-messages)") {
-        val (offerStr, seed) = buildOffer()
+    // The other recipient flavour: an offer without paths is signed by the node's own key, so the
+    // verified request carries no derived keys and the invoice is signed by a signing function -
+    // here one written in Kotlin, which asks the native NodeSigner.
+    Registry.test("bolt12-recipient-side-by-hand-with-a-kotlin-signing-function") {
+        val nonce = Nonce.fromEntropySource(recipientKeys().asEntropySource())
         val paymentId = ByteArray(32) { 0x33 }
-        val request = InvoiceRequest.read(requestInvoice(offerStr, paymentId))
-        val offerKeys = KeysManager(seed, 1uL, 1u, true)
-        val verified = when (val v = request.verifyUsingMetadata(offerKeys.asNodeSigner().getExpandedKey())) {
-            is InvoiceRequestVerifiedFromOffer.DerivedKeys -> v.v1
-            is InvoiceRequestVerifiedFromOffer.ExplicitKeys -> v.v1
+        val request = requestBuilderOfTemporaryOffer(nonce, "bitcoin", paymentId, withPath = false).buildAndSign()
+        val verified = request.verifyUsingMetadata(recipientKeys().asNodeSigner().getExpandedKey())
+            as? InvoiceRequestVerifiedFromOffer.ExplicitKeys ?: throw CheckFailed("a request for a path-less offer verified with derived keys")
+        expectThrows<UnitException.Unit>("request verified with keys which did not make the offer") { request.verifyUsingMetadata(payerKeys().asNodeSigner().getExpandedKey()) }
+        expectThrows<Bolt12SemanticException.InvalidMetadata>("derived-key response to an explicit-key request") { verified.v1.respondUsingDerivedKeys(listOf(paymentPath()), ByteArray(32)) }
+        val builder = verified.v1.respondWith(listOf(paymentPath()), ByteArray(32) { 0x44 })
+        builder.relativeExpiry(1800u)
+        val unsigned = builder.build()
+        checkEq(unsigned.paymentHash(), ByteArray(32) { 0x44 }, "invoice payment hash")
+        checkEq(unsigned.relativeExpiry(), Duration.ofSeconds(1800), "invoice expiry")
+        checkEq(unsigned.paymentPaths().size, 1, "payment paths")
+        // A signature by anything but the offer's key is refused ...
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        expectThrows<SignException>("signature by the wrong key") {
+            unsigned.sign(AnySignBolt12InvoiceFn(object : SignBolt12InvoiceFn {
+                override fun signInvoice(message: UnsignedBolt12Invoice): SchnorrSignature {
+                    calls.incrementAndGet()
+                    checkEq(message.paymentHash(), ByteArray(32) { 0x44 }, "invoice handed to the signing function")
+                    return ByteArray(64) { 1 }
+                }
+            }))
         }
-        val path = BlindedPaymentPath.oneHop(offerKeys.asNodeSigner().getNodeId(Recipient.NODE), offerKeys.asNodeSigner().getReceiveAuthKey(),
-            dummyReceiveTlvs(), 40u, offerKeys.asEntropySource())
-        val invoice = verified.respondUsingDerivedKeys(listOf(path), ByteArray(32) { 0x44 }, 3600u, null, null, null)
+        checkEq(calls.get(), 1, "calls of the Kotlin signing function")
+        // ... and the node's signature makes it an invoice the payer recognises.
+        val signer = recipientKeys().asNodeSigner()
+        val invoice = unsigned.sign(AnySignBolt12InvoiceFn(object : SignBolt12InvoiceFn {
+            override fun signInvoice(message: UnsignedBolt12Invoice): SchnorrSignature = signer.signBolt12Invoice(message)
+        }))
+        checkEq(invoice.signingPubkey(), signer.getNodeId(Recipient.NODE), "the invoice's signing key")
         checkEq(invoice.verifyUsingMetadata(payerKeys().asNodeSigner().getExpandedKey()), paymentId, "payment id recovered from the invoice")
+    }
+
+    // An offer with explicit metadata, signed by an explicit key: the stand-alone builder.
+    Registry.test("bolt12-offer-from-the-stand-alone-builder") {
+        val keys = recipientKeys()
+        val builder = OfferWithExplicitMetadataBuilder(keys.asNodeSigner().getNodeId(Recipient.NODE))
+        builder.metadata(byteArrayOf(1, 2, 3))
+        builder.description("explicit")
+        builder.supportedQuantity(Quantity.Bounded(3uL))
+        val copy = builder.clone()
+        copy.amountMsats(7_000uL)
+        val offer = builder.build()
+        check(offer.metadata().contentEquals(byteArrayOf(1, 2, 3)) && offer.description() == "explicit" && offer.amount() == null) { "offer from the builder" }
+        checkEq(offer.supportedQuantity(), Quantity.Bounded(3uL), "supported quantity")
+        checkEq(copy.build().amount(), Amount.Bitcoin(7_000uL), "amount set on a clone of the builder only")
+        checkEq(Offer.fromStr(offer.toString()), offer, "offer string round trip")
     }
 }
 

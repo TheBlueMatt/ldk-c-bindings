@@ -57,28 +57,34 @@ class MemNet(private val threaded: Boolean = false) : TestNet {
             if (closed) return
             closed = true
             val dest = peer
-            enqueue { if (!dest.closed) { dest.closed = true; dest.ownerPm.socketDisconnected(dest) } }
+            enqueue { if (!dest.closed) { dest.closed = true; dest.ownerPm.socketDisconnected(dest.handle()) } }
         }
         override fun eq(other: SocketDescriptor): Boolean = other.hash() == id
         override fun hash(): ULong = id
+        /**
+         * What the PeerManager is given: a handle wrapping this object. A fresh one each time - they
+         * compare by `eq`/`hash`, so any of them names this socket - because a socket which kept
+         * its own handle would be a reference cycle through native code (see GcTests).
+         */
+        fun handle(): AnySocketDescriptor = AnySocketDescriptor(this)
 
         fun deliver(data: ByteArray) {
             if (closed) return
             try {
-                ownerPm.readEvent(this, data)
+                ownerPm.readEvent(handle(), data)
             } catch (e: PeerHandleException) {
                 // The PeerManager wants the connection gone (and has forgotten the descriptor).
                 closed = true
                 val other = peer
-                if (!other.closed) { other.closed = true; other.ownerPm.socketDisconnected(other) }
+                if (!other.closed) { other.closed = true; other.ownerPm.socketDisconnected(other.handle()) }
             }
         }
         /** The application noticed the connection dropped (e.g. a test simulating a network failure). */
         fun dropConnection() {
             if (closed) return
             closed = true; peer.closed = true
-            ownerPm.socketDisconnected(this)
-            peer.ownerPm.socketDisconnected(peer)
+            ownerPm.socketDisconnected(handle())
+            peer.ownerPm.socketDisconnected(peer.handle())
         }
     }
 
@@ -91,8 +97,8 @@ class MemNet(private val threaded: Boolean = false) : TestNet {
         val sa = Sock(a.pm)
         val sb = Sock(b.pm)
         sa.peer = sb; sb.peer = sa
-        val firstAct = a.pm.newOutboundConnection(b.nodeId, sa, null)
-        b.pm.newInboundConnection(sb, SocketAddress.TcpIpV4(byteArrayOf(127, 0, 0, 1), 9735u))
+        val firstAct = a.pm.newOutboundConnection(b.nodeId, sa.handle(), null)
+        b.pm.newInboundConnection(sb.handle(), SocketAddress.TcpIpV4(byteArrayOf(127, 0, 0, 1), 9735u))
         enqueue { sb.deliver(firstAct) }
         settle()
         check(a.pm.peerByNodeId(b.nodeId) != null && b.pm.peerByNodeId(a.nodeId) != null) { "handshake did not complete" }

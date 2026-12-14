@@ -67,10 +67,12 @@ class TcpPeerHandler(private val pm: PeerManager, private val sendBufferBytes: I
         }
         override fun eq(other: SocketDescriptor): Boolean = other.hash() == id
         override fun hash(): ULong = id
+        /** A handle naming this socket to the PeerManager (see MemNet.Sock.handle). */
+        fun handle(): AnySocketDescriptor = AnySocketDescriptor(this)
         fun closeFromOurSide(tellLdk: Boolean) {
             if (!conns.remove(this)) return
             try { key?.cancel(); chan.close() } catch (e: IOException) {}
-            if (tellLdk) pm.socketDisconnected(this)
+            if (tellLdk) pm.socketDisconnected(handle())
         }
     }
 
@@ -100,7 +102,7 @@ class TcpPeerHandler(private val pm: PeerManager, private val sendBufferBytes: I
                             conn.key = chan.register(selector, SelectionKey.OP_READ, conn)
                             val remote = chan.remoteAddress as InetSocketAddress
                             try {
-                                pm.newInboundConnection(conn, SocketAddress.TcpIpV4(remote.address.address, remote.port.toUShort()))
+                                pm.newInboundConnection(conn.handle(), SocketAddress.TcpIpV4(remote.address.address, remote.port.toUShort()))
                             } catch (e: PeerHandleException) { conn.closeFromOurSide(false) }
                             continue
                         }
@@ -109,7 +111,7 @@ class TcpPeerHandler(private val pm: PeerManager, private val sendBufferBytes: I
                             spaceAvailCalls.incrementAndGet()
                             // (Room again: LDK resumes writing, and says in `send_data` whether to resume reading.)
                             synchronized(conn) { key.interestOps(key.interestOps() and SelectionKey.OP_WRITE.inv()) }
-                            try { pm.writeBufferSpaceAvail(conn) } catch (e: PeerHandleException) { conn.closeFromOurSide(false); continue }
+                            try { pm.writeBufferSpaceAvail(conn.handle()) } catch (e: PeerHandleException) { conn.closeFromOurSide(false); continue }
                         }
                         if (key.isValid && key.isReadable) {
                             buf.clear()
@@ -120,7 +122,7 @@ class TcpPeerHandler(private val pm: PeerManager, private val sendBufferBytes: I
                                 bytesRead.addAndGet(n.toLong())
                                 buf.flip()
                                 val data = ByteArray(n); buf.get(data)
-                                try { pm.readEvent(conn, data) } catch (e: PeerHandleException) { conn.closeFromOurSide(false) }
+                                try { pm.readEvent(conn.handle(), data) } catch (e: PeerHandleException) { conn.closeFromOurSide(false) }
                             }
                         }
                     } catch (e: CancelledKeyException) {
@@ -154,7 +156,7 @@ class TcpPeerHandler(private val pm: PeerManager, private val sendBufferBytes: I
         } catch (e: IOException) { chan.close(); throw e }
         val conn = setup(chan)
         val firstAct = try {
-            pm.newOutboundConnection(theirNodeId, conn, SocketAddress.TcpIpV4(byteArrayOf(127, 0, 0, 1), port.toUShort()))
+            pm.newOutboundConnection(theirNodeId, conn.handle(), SocketAddress.TcpIpV4(byteArrayOf(127, 0, 0, 1), port.toUShort()))
         } catch (e: PeerHandleException) { conn.closeFromOurSide(false); throw IOException("LDK refused the outbound connection") }
         if (chan.write(ByteBuffer.wrap(firstAct)) != firstAct.size) { conn.closeFromOurSide(true); throw IOException("could not write the first handshake message") }
         conn.key = chan.register(selector, SelectionKey.OP_READ, conn)

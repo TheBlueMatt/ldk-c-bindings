@@ -126,9 +126,9 @@ fun registerBackgroundTests() = Registry.group("background") {
         val dir = java.nio.file.Files.createTempDirectory("ldk-kotlin-test")
         try {
             val memory = MemoryKvStore()
-            fun kv(): KvStoreSync = if (kind == "kotlin-kvstore") memory else FilesystemStore(dir.toString()).asKvStoreSync()
+            fun kv(): AnyKvStoreSync = if (kind == "kotlin-kvstore") AnyKvStoreSync(memory) else FilesystemStore(dir.toString()).asKvStoreSync()
             val customize = { TestNode.Customize(persister = { _, entropy, signers ->
-                MonitorUpdatingPersister(kv(), TestLogger("mup", logs), 3uL, entropy, signers, TestBroadcaster(Broadcasts()), TestFeeEstimator()).asPersist() }) }
+                MonitorUpdatingPersister(kv(), AnyLogger(TestLogger("mup", logs)), 3uL, entropy, signers, AnyBroadcasterInterface(TestBroadcaster(Broadcasts())), AnyFeeEstimator(TestFeeEstimator())).asPersist() }) }
             val a = TestNode(1, NodeConfig(), chain, customize = customize())
             val b = TestNode(2, NodeConfig(), chain)
             val s = Scenario(LifecycleOpts(), nodes = Pair(a, b), chain = chain)
@@ -146,7 +146,7 @@ fun registerBackgroundTests() = Registry.group("background") {
             val managerBytes = a.cm.write()
             s.net.shutdown(a); s.net.shutdown(b)
             val keys = KeysManager(a.keySeed, 1uL, 1u, true)
-            val reader = MonitorUpdatingPersister(kv(), TestLogger("mup", logs), 3uL, keys.asEntropySource(), keys.asSignerProvider(), TestBroadcaster(Broadcasts()), TestFeeEstimator())
+            val reader = MonitorUpdatingPersister(kv(), AnyLogger(TestLogger("mup", logs)), 3uL, keys.asEntropySource(), keys.asSignerProvider(), AnyBroadcasterInterface(TestBroadcaster(Broadcasts())), AnyFeeEstimator(TestFeeEstimator()))
             val monitors = reader.readAllChannelMonitorsWithUpdates()
             checkEq(monitors.size, 1, "monitors read back")
             checkEq(monitors[0].b.getFundingTxo().getTxid(), s.fundingTx.txid(), "restored monitor's funding txid")
@@ -181,15 +181,15 @@ fun registerBackgroundTests() = Registry.group("background") {
         val keys = KeysManager(s.a.keySeed, 1uL, 1u, true)
         fun read(manager: ByteArray, monitors: List<ChannelMonitor>): TupleBlockLocatorChannelManager {
             // A throw-away set of components, as a restarting application would build.
-            val logger = TestLogger("restore", logs)
-            val broadcaster = TestBroadcaster(Broadcasts())
-            val fee = TestFeeEstimator()
-            val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, TestPersister(MonitorStore(), false, keys.asEntropySource(), keys.asSignerProvider()),
+            val logger = AnyLogger(TestLogger("restore", logs))
+            val broadcaster = AnyBroadcasterInterface(TestBroadcaster(Broadcasts()))
+            val fee = AnyFeeEstimator(TestFeeEstimator())
+            val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, AnyPersist(TestPersister(MonitorStore(), false, keys.asEntropySource(), keys.asSignerProvider())),
                 keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
             val graph = NetworkGraph(NETWORK, logger)
             val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
             return channelManagerRead(manager, keys.asEntropySource(), keys.asNodeSigner(), keys.asSignerProvider(), fee, chainMonitor.asWatch(), broadcaster,
-                DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default()).asRouter(),
+                DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asScore(), ProbabilisticScoringFeeParameters.default()).asRouter(),
                 DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(), logger, UserConfig.default(), monitors)
         }
         fun monitor(bytes: ByteArray) = channelMonitorRead(bytes, keys.asEntropySource(), keys.asSignerProvider()).b
@@ -228,18 +228,18 @@ fun registerBackgroundTests() = Registry.group("background") {
         s.net.shutdown(s.a); s.net.shutdown(s.b)
 
         val keys = KeysManager(s.a.keySeed, 1uL, 1u, true)
-        val logger = TestLogger("node1", logs)
+        val logger = AnyLogger(TestLogger("node1", logs))
         val broadcasts = Broadcasts()
-        val broadcaster = TestBroadcaster(broadcasts)
-        val fee = TestFeeEstimator()
+        val broadcaster = AnyBroadcasterInterface(TestBroadcaster(broadcasts))
+        val fee = AnyFeeEstimator(TestFeeEstimator())
         val store = MonitorStore()
-        val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, TestPersister(store, false, keys.asEntropySource(), keys.asSignerProvider(), strict = false),
+        val chainMonitor = ChainMonitor(null, broadcaster, logger, fee, AnyPersist(TestPersister(store, false, keys.asEntropySource(), keys.asSignerProvider(), strict = false)),
             keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
         val graph = NetworkGraph(NETWORK, logger)
         val scorer = ProbabilisticScorer(ProbabilisticScoringDecayParameters.default(), graph, logger)
         val mon = channelMonitorRead(snap.monitorBytes[0], keys.asEntropySource(), keys.asSignerProvider()).b
         val cm = channelManagerRead(snap.managerBytes, keys.asEntropySource(), keys.asNodeSigner(), keys.asSignerProvider(), fee, chainMonitor.asWatch(), broadcaster,
-            DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asMultiThreadedLockableScore(), ProbabilisticScoringFeeParameters.default()).asRouter(),
+            DefaultRouter(graph, logger, keys.asEntropySource(), scorer.asScore(), ProbabilisticScoringFeeParameters.default()).asRouter(),
             DefaultMessageRouter(graph, keys.asEntropySource()).asMessageRouter(), logger, UserConfig.default(), listOf(mon)).b
         // `load_existing_monitor`: registers a monitor known to be persisted already, without a persist call.
         checkEq(chainMonitor.loadExistingMonitor(mon.channelId(), mon), ChannelMonitorUpdateStatus.COMPLETED, "load_existing_monitor")

@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * A Router and MessageRouter written in Kotlin, like the C# test's `TestRouter`: routes come from
  * LDK's routers, blinded paths are built here as one-hop paths to ourselves.
  */
-class OneHopRouter(private val inner: Router?, private val innerMsg: MessageRouter?, private val entropy: EntropySource) : Router, MessageRouter {
+class OneHopRouter(private val inner: AnyRouter?, private val innerMsg: AnyMessageRouter?, private val entropy: AnyEntropySource) : Router, MessageRouter {
     val paymentPathCalls = AtomicInteger()
     val messagePathCalls = AtomicInteger()
     override fun findRoute(payer: PublicKey, routeParams: RouteParameters, firstHops: List<ChannelDetails>?, inflightHtlcs: InFlightHtlcs): Route =
@@ -166,7 +166,7 @@ class RecordingRoutingHandler : RoutingMessageHandler {
 }
 
 /** An OnionMessageHandler in Kotlin which passes everything on to a native one (the TS test's `om_a`). */
-class ForwardingOnionHandler(private val inner: OnionMessageHandler) : OnionMessageHandler {
+class ForwardingOnionHandler(private val inner: AnyOnionMessageHandler) : OnionMessageHandler {
     val calls = ConcurrentLinkedQueue<String>()
     override fun getAndClearPendingMsgEvents(): List<MessageSendEvent> = inner.getAndClearPendingMsgEvents()
     override fun peerDisconnected(theirNodeId: PublicKey) { calls.add("peerDisconnected"); inner.peerDisconnected(theirNodeId) }
@@ -192,16 +192,16 @@ class CustomOnionContents(private val tlv: ULong, private val bytes: ByteArray?)
 class ExpectingOnionHandler(private val expectType: ULong, private val expectLen: Int, private val expectByte: Byte, private val decodedAs: ULong) : CustomOnionMessageHandler {
     val handled = AtomicInteger()
     val problems = ConcurrentLinkedQueue<String>()
-    override fun handleCustomMessage(message: OnionMessageContents, context: ByteArray?, responder: Responder?): TupleOnionMessageContentsResponseInstruction? {
+    override fun handleCustomMessage(message: AnyOnionMessageContents, context: ByteArray?, responder: Responder?): TupleOnionMessageContentsResponseInstruction? {
         if (message.tlvType() != decodedAs) problems.add("handled tlv type ${message.tlvType()}")
         if (message.msgType() != "Custom Kotlin Message") problems.add("msg type ${message.msgType()}")
         handled.incrementAndGet()
         return null
     }
-    override fun readCustomMessage(messageType: ULong, buffer: ByteArray): OnionMessageContents? {
+    override fun readCustomMessage(messageType: ULong, buffer: ByteArray): AnyOnionMessageContents? {
         if (messageType != expectType) problems.add("read type $messageType")
         if (buffer.size != expectLen || buffer.any { it != expectByte }) problems.add("read contents ${buffer.hex()}")
-        return CustomOnionContents(decodedAs, null)
+        return AnyOnionMessageContents(CustomOnionContents(decodedAs, null))
     }
     override fun releasePendingCustomMessages(): List<TupleOnionMessageContentsMessageSendInstructions> = emptyList()
 }
@@ -214,12 +214,13 @@ class SyncSock(private val id: ULong) : SocketDescriptor {
     val continueReadFalse = AtomicInteger()
     override fun sendData(data: ByteArray, continueRead: Boolean): ULong {
         if (!continueRead) continueReadFalse.incrementAndGet()
-        peerPm.readEvent(peer, data)
+        peerPm.readEvent(peer.handle(), data)
         return data.size.toULong()
     }
     override fun disconnectSocket() { disconnects.incrementAndGet() }
     override fun eq(other: SocketDescriptor): Boolean = other.hash() == hash()
     override fun hash(): ULong = id
+    fun handle(): AnySocketDescriptor = AnySocketDescriptor(this)
 }
 
 fun registerMessageTests() = Registry.group("messages") {
@@ -231,8 +232,8 @@ fun registerMessageTests() = Registry.group("messages") {
         val routers = ArrayList<OneHopRouter>()
         val msgRouters = ArrayList<OneHopRouter>()
         fun customize() = TestNode.Customize(
-            router = { r, _, entropy -> OneHopRouter(r, null, entropy).also { routers.add(it) } },
-            messageRouter = { m, entropy -> OneHopRouter(null, m, entropy).also { msgRouters.add(it) } },
+            router = { r, _, entropy -> AnyRouter(OneHopRouter(r, null, entropy).also { routers.add(it) }) },
+            messageRouter = { m, entropy -> AnyMessageRouter(OneHopRouter(null, m, entropy).also { msgRouters.add(it) }) },
         )
         val a = TestNode(1, cfg, chain, customize = customize())
         val b = TestNode(2, cfg, chain, customize = customize())
@@ -283,7 +284,7 @@ fun registerMessageTests() = Registry.group("messages") {
         checkEq(a.cm.listUsableChannels().size, 1, "usable channels")
 
         // Now that we have a channel, pay using a BOLT 12 offer!
-        val offer = b.cm.createOffer(null, null, null, null, null, null, null)
+        val offer = b.cm.createOfferBuilder().build()
         check(msgRouters[1].messagePathCalls.get() > 0) { "the Kotlin MessageRouter was not asked for blinded paths" }
         checkEq(Offer.fromStr(offer.toString()), offer, "offer string round trip")
         val paymentId = ByteArray(32) { 7 }
@@ -378,8 +379,8 @@ fun registerMessageTests() = Registry.group("messages") {
         val routeHandler = RecordingRoutingHandler()
         val ignoring = IgnoringMessageHandler()
         val logs = java.util.concurrent.atomic.AtomicLong()
-        val pm = PeerManager(MessageHandler(chanHandler, routeHandler, ignoring.asOnionMessageHandler(), null, ignoring.asSendOnlyMessageHandler()),
-            42u, ByteArray(32) { it.toByte() }, TestLogger("manual", logs), km.asNodeSigner())
+        val pm = PeerManager(MessageHandler(AnyChannelMessageHandler(chanHandler), AnyRoutingMessageHandler(routeHandler), ignoring.asOnionMessageHandler(), null, ignoring.asSendOnlyMessageHandler()),
+            42u, ByteArray(32) { it.toByte() }, AnyLogger(TestLogger("manual", logs)), km.asNodeSigner())
         val manual = BarePeer(pm, km.asNodeSigner().getNodeId(Recipient.NODE))
 
         MemNet().use { net ->
@@ -431,13 +432,13 @@ fun registerMessageTests() = Registry.group("messages") {
         a.cm.getAndClearNeedsPersistence()
         val future = a.cm.getEventOrPersistenceNeededFuture()
         val fired = AtomicInteger()
-        future.registerCallbackFn(object : FutureCallback { override fun call() { fired.incrementAndGet() } })
+        future.registerCallbackFn(AnyFutureCallback(object : FutureCallback { override fun call() { fired.incrementAndGet() } }))
         checkEq(fired.get(), 0, "future callbacks before anything happened")
         check(!future.waitTimeout(java.time.Duration.ofMillis(20))) { "future completed before anything happened" }
 
-        b.pm.newInboundConnection(sockB, SocketAddress.TcpIpV4(byteArrayOf(42, 0, 42, 1), 9735u))
-        val firstAct = a.pm.newOutboundConnection(b.nodeId, sockA, null)
-        b.pm.readEvent(sockB, firstAct)
+        b.pm.newInboundConnection(sockB.handle(), SocketAddress.TcpIpV4(byteArrayOf(42, 0, 42, 1), 9735u))
+        val firstAct = a.pm.newOutboundConnection(b.nodeId, sockA.handle(), null)
+        b.pm.readEvent(sockB.handle(), firstAct)
         checkEq(a.pm.listPeers().size, 0, "peers before the handshake completed")
         checkEq(b.pm.listPeers().size, 0, "peers before the handshake completed")
         b.pm.processEvents(); a.pm.processEvents(); b.pm.processEvents(); a.pm.processEvents()
@@ -471,20 +472,20 @@ fun registerMessageTests() = Registry.group("messages") {
         val handlerA = ExpectingOnionHandler(4343uL, 44, 67, 9998uL)
         val handlerB = ExpectingOnionHandler(4242uL, 43, 66, 9999uL)
         var wrapper: ForwardingOnionHandler? = null
-        val a = TestNode(1, cfg, chain, customize = TestNode.Customize(customOnionHandler = handlerA,
-            onionHandler = { inner -> ForwardingOnionHandler(inner).also { wrapper = it } }))
-        val b = TestNode(2, cfg, chain, customize = TestNode.Customize(customOnionHandler = handlerB))
+        val a = TestNode(1, cfg, chain, customize = TestNode.Customize(customOnionHandler = AnyCustomOnionMessageHandler(handlerA),
+            onionHandler = { inner -> AnyOnionMessageHandler(ForwardingOnionHandler(inner).also { wrapper = it }) }))
+        val b = TestNode(2, cfg, chain, customize = TestNode.Customize(customOnionHandler = AnyCustomOnionMessageHandler(handlerB)))
         MemNet().use { net ->
             net.connect(a, b)
             check(wrapper!!.calls.contains("peerConnected")) { "the Kotlin OnionMessageHandler was not told about the peer" }
 
-            a.p.onionMessenger.sendOnionMessage(CustomOnionContents(4242uL, ByteArray(43) { 66 }),
+            a.p.onionMessenger.sendOnionMessage(AnyOnionMessageContents(CustomOnionContents(4242uL, ByteArray(43) { 66 })),
                 MessageSendInstructions.WithoutReplyPath(Destination.Node(b.nodeId)))
             net.settle()
             checkEq(handlerB.handled.get(), 1, "messages handled by b")
             check(wrapper!!.calls.contains("nextOnionMessageForPeer")) { "a's message did not pass through the Kotlin OnionMessageHandler" }
 
-            b.p.onionMessenger.sendOnionMessage(CustomOnionContents(4343uL, ByteArray(44) { 67 }),
+            b.p.onionMessenger.sendOnionMessage(AnyOnionMessageContents(CustomOnionContents(4343uL, ByteArray(44) { 67 })),
                 MessageSendInstructions.WithoutReplyPath(Destination.Node(a.nodeId)))
             net.settle()
             checkEq(handlerA.handled.get(), 1, "messages handled by a")
@@ -497,7 +498,7 @@ fun registerMessageTests() = Registry.group("messages") {
     // ts/test/tests.mts: "basic locking of a NetworkGraph" - read, write and read again, from two threads.
     Registry.test("network-graph-read-write-interleaving") {
         val logs = java.util.concurrent.atomic.AtomicLong()
-        val graph = NetworkGraph(NETWORK, TestLogger("graph", logs))
+        val graph = NetworkGraph(NETWORK, AnyLogger(TestLogger("graph", logs)))
         checkEq(graph.readOnly().listChannels().size, 0, "channels in an empty graph")
         val n1 = NodeId.fromSlice(ByteArray(33) { if (it == 0) 2 else 1 })
         val n2 = NodeId.fromSlice(ByteArray(33) { if (it == 0) 2 else 3 })
@@ -520,6 +521,6 @@ fun registerMessageTests() = Registry.group("messages") {
         errors.poll()?.let { throw it }
         checkEq(graph.readOnly().listChannels().size, 800, "channels added")
         checkEq(graph.readOnly().node(n1)!!.getChannels().size, 800, "channels of node one")
-        checkEq(NetworkGraph.read(graph.write(), TestLogger("graph", logs)).readOnly().listChannels().size, 800, "channels after a serialization round trip")
+        checkEq(NetworkGraph.read(graph.write(), AnyLogger(TestLogger("graph", logs))).readOnly().listChannels().size, 800, "channels after a serialization round trip")
     }
 }
