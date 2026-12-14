@@ -34,8 +34,9 @@ class ZeroScore(ldk.Score):
     def write(self): return b""
 
 logger = CountingLogger()
-graph = ldk.NetworkGraph.read(open(bench_dir + "/graph.bin", "rb").read(), logger)
-scorer = ldk.ProbabilisticScorer.read(open(bench_dir + "/scorer.bin", "rb").read(), ldk.ProbabilisticScoringDecayParameters.default(), graph, logger)
+logger_handle = ldk.AnyLogger(logger)
+graph = ldk.NetworkGraph.read(open(bench_dir + "/graph.bin", "rb").read(), logger_handle)
+scorer = ldk.ProbabilisticScorer.read(open(bench_dir + "/scorer.bin", "rb").read(), ldk.ProbabilisticScoringDecayParameters.default(), graph, logger_handle)
 queries = [(bytes.fromhex(payer), bytes.fromhex(payee), int(amount_msat))
            for payer, payee, amount_msat in (line.split() for line in open(bench_dir + "/queries.txt"))]
 fee_params = ldk.ProbabilisticScoringFeeParameters.default()
@@ -63,19 +64,19 @@ def report(name, res):
     return res[0]
 
 print("%-62s %12s %8s %16s" % ("mode", "us/route", "routes", "total fees msat"))
-prob_handle = scorer.as_multi_threaded_lockable_score()
+prob_handle = scorer.as_score()
 logger.records = 0
-res = time_routes(prob_handle, logger)
+res = time_routes(prob_handle, logger_handle)
 records = logger.records / (res[3] * ROUNDS)
 py_prob = report("(b)  Python, ProbabilisticScorer handle, Python logger", res)
-fixed_handle = ldk.FixedPenaltyScorer.with_penalty(0).as_multi_threaded_lockable_score()
-py_fixed = report("(b0) Python, FixedPenaltyScorer(0) handle, Python logger", time_routes(fixed_handle, logger))
+fixed_handle = ldk.FixedPenaltyScorer.with_penalty(0).as_score()
+py_fixed = report("(b0) Python, FixedPenaltyScorer(0) handle, Python logger", time_routes(fixed_handle, logger_handle))
 zero = ZeroScore()
 # (far slower, so fewer queries and rounds)
-res = time_routes(ldk.MultiThreadedLockableScore(zero), logger, rounds=2, limit=40)
+res = time_routes(ldk.AnyScore(zero), logger_handle, rounds=2, limit=40)
 lookups = zero.lookups / (res[3] * 2)
 py_zero = report("(c)  Python, Python `Score` (0 penalty), first %d queries" % res[3], res)
-py_fixed_sub = report("(b0) Python, FixedPenaltyScorer(0) handle, first %d queries" % res[3], time_routes(fixed_handle, logger, limit=res[3]))
+py_fixed_sub = report("(b0) Python, FixedPenaltyScorer(0) handle, first %d queries" % res[3], time_routes(fixed_handle, logger_handle, limit=res[3]))
 
 # What handing one record to a Python logger costs: the scorer logs one record per channel it has
 # data on, which the Rust half timed with a logger implemented in Rust (so what remains after

@@ -957,10 +957,14 @@ handle is a reference cycle through native code, which no garbage collector sees
 
 **Cost.** `benches/TRAIT-SLOTS.md` has the measurements (and the script which made them): in
 two nodes built from Python with every slot rust-lightning can fill itself filled natively,
-connecting, opening a channel and making a payment used to make several hundred calls from
+connecting, opening a channel and making a payment used to make 121, 297 and 231 calls from
 native code into Python and back into native code, and now makes none - the only calls into
 Python left are those of the Python implementations (logger, fee estimator, broadcaster,
-persister, sockets, event handler).
+persister, sockets, event handler), exactly as many as before. Driven from Python, a payment
+over a channel takes half the time it did and a gossip message synced from one node's
+`P2PGossipSync` to another's 2.4 times less. Natively, a call through a handle costs nothing
+measurable where the object holds its native value in an `Arc`, and about 12 ns (the read
+lock) where it is a value object.
 
 ### Scorers and lock wrappers
 

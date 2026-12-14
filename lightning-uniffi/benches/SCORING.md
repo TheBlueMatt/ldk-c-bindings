@@ -28,7 +28,7 @@ route count and the fee total are compared).
 |------|-----------|
 | (a)  | plain rust-lightning: `find_route` with a `ProbabilisticScorer`, a native no-op `Logger` |
 | (a') | plain rust-lightning's `find_route` instantiated with the generated dispatch enum (`ScoreImpl::ProbabilisticScorer`) - the cost of the enum's `match` by itself |
-| (b)  | the uniffi API: the exported `find_route` with the scorer's `MultiThreadedLockableScore` handle, mapped objects for every argument, and an implementation of the uniffi `Logger` trait |
+| (b)  | the uniffi API: the exported `find_route` with the scorer's handle (an `AnyScore`, which is rust-lightning's `MultiThreadedLockableScore`), mapped objects for every argument, and an implementation of the uniffi `Logger` trait in its handle |
 | (a0), (b0) | the same as (a) and (b) with `FixedPenaltyScorer(0)` |
 | (c') | the uniffi API with a zero-penalty implementation of the uniffi `Score` trait written in Rust: every lookup pays the adapter's argument conversions and a `dyn` call, but no foreign-language call |
 | (c)  | the uniffi API from Python with a zero-penalty scorer written in Python |
@@ -107,3 +107,9 @@ The Rust half was run again (pinned, same machine) once `lightning-liquidity` an
 held-by-value and view rules for generic objects had joined the bindings: (a) 11,328 µs, (a')
 11,164 (−1.5%), (b) 11,167 (−1.4%), (a0) 4,643, (b0) 4,662 (+0.4%), (c') 6,566, and 73 ns of
 adapter conversions per lookup - unchanged within the noise.
+
+Both halves were run once more, against the crate before and after every trait slot became a
+handle over a dispatch enum (which renamed the scorer's handle to `AnyScore` and put the logger
+behind the `Logger` handle's `match`, and changed nothing else on this path): see "The scorer
+rows" in `TRAIT-SLOTS.md` - no difference beyond the noise of a machine which was busier than
+when the table above was recorded.

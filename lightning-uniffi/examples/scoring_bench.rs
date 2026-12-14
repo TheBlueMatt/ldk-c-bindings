@@ -252,34 +252,35 @@ fn main() {
 	// (a') Plain rust-lightning's find_route instantiated with the generated dispatch enum (the
 	// same ProbabilisticScorer state inside it): what the enum's `match` costs by itself
 	let counting_logger = Arc::new(CountingLogger(AtomicU64::new(0)));
-	let adapter = || u_logger::LoggerAdapter { inner: Arc::clone(&counting_logger) as Arc<dyn u_logger::Logger> };
-	let adapter_graph = Arc::new(<NetworkGraph<u_logger::LoggerAdapter> as ReadableArgs<u_logger::LoggerAdapter>>::read(&mut &graph_bytes[..], adapter()).unwrap());
-	let adapter_scorer = <ProbabilisticScorer<Arc<NetworkGraph<u_logger::LoggerAdapter>>, u_logger::LoggerAdapter> as ReadableArgs<_>>::read(
+	// (The logger slot is filled as the bindings fill it: with the `Logger` trait's handle)
+	let adapter = || u_logger::AnyLogger::new(Arc::clone(&counting_logger) as Arc<dyn u_logger::Logger>);
+	let adapter_graph = Arc::new(<NetworkGraph<u_logger::AnyLogger> as ReadableArgs<u_logger::AnyLogger>>::read(&mut &graph_bytes[..], adapter()).unwrap());
+	let adapter_scorer = <ProbabilisticScorer<Arc<NetworkGraph<u_logger::AnyLogger>>, u_logger::AnyLogger> as ReadableArgs<_>>::read(
 		&mut &scorer_bytes[..], (ProbabilisticScoringDecayParameters::default(), Arc::clone(&adapter_graph), adapter())).unwrap();
 	let dispatch = u_scoring::ScoreImpl::ProbabilisticScorer(adapter_scorer);
 
 	// (b) The uniffi-exported API, as foreign-language bindings call it (minus the FFI crossing):
 	// mapped objects, the scorer through its handle, and a uniffi `Logger` implementation
-	let u_logger_dyn = || Arc::clone(&counting_logger) as Arc<dyn u_logger::Logger>;
+	let u_logger_dyn = || Arc::new(u_logger::AnyLogger::new(Arc::clone(&counting_logger) as Arc<dyn u_logger::Logger>));
 	let u_graph = Arc::new(u_gossip::NetworkGraph::read(graph_bytes.clone(), u_logger_dyn()).unwrap());
 	let u_decay = || Arc::new(u_scoring::ProbabilisticScoringDecayParameters::default());
 	let u_scorer = u_scoring::ProbabilisticScorer::read(scorer_bytes.clone(), u_decay(), Arc::clone(&u_graph), u_logger_dyn()).unwrap();
 	let u_fee_params = Arc::new(u_scoring::ProbabilisticScoringFeeParameters::default());
-	let u_find = |handle: &Arc<u_scoring::MultiThreadedLockableScore>, (payer, payee, amount_msat): &Query| {
+	let u_find = |handle: &Arc<u_scoring::AnyScore>, (payer, payee, amount_msat): &Query| {
 		let params = Arc::new(u_router::RouteParameters::from_payment_params_and_value(
 			Arc::new(u_router::PaymentParameters::for_keysend(*payee, 42, true)), *amount_msat));
 		u_router::find_route(*payer, params, Arc::clone(&u_graph), None, u_logger_dyn(), Arc::clone(handle),
 			Arc::clone(&u_fee_params), ldk_uniffi::custom_types::Bytes32(seed))
 			.ok().map(|route| route.get_total_fees())
 	};
-	let prob_handle = u_scorer.as_multi_threaded_lockable_score();
-	let fixed_handle = u_scoring::FixedPenaltyScorer::with_penalty(0).as_multi_threaded_lockable_score();
+	let prob_handle = u_scorer.as_score();
+	let fixed_handle = u_scoring::FixedPenaltyScorer::with_penalty(0).as_score();
 
 	// (c') A trivial implementation of the mapped `Score` trait, in Rust: every lookup goes
 	// through the adapter's conversions (the candidate Record, the usage and parameter objects)
 	// and a `dyn` call, but no foreign-language call
 	let zero = Arc::new(ZeroScore(AtomicU64::new(0)));
-	let zero_handle = Arc::new(u_scoring::MultiThreadedLockableScore::new(Arc::clone(&zero) as Arc<dyn u_scoring::Score>));
+	let zero_handle = Arc::new(u_scoring::AnyScore::new(Arc::clone(&zero) as Arc<dyn u_scoring::Score>));
 
 	let mut modes: Vec<(&str, Box<dyn FnMut(&Query) -> Option<u64> + '_>)> = vec![
 		("(a)  native, ProbabilisticScorer", Box::new(|(payer, payee, amount_msat)|
