@@ -38,7 +38,7 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    its error (see the typed errors below: `LSPSDateTime.from_str("2035-05-20T08:30:45Z")`,
    whose `Err` is `()`, raises `UnitError`). Objects export their native
    `Display`/`Debug`/`PartialEq`/`Hash` impls (derived or manual, where an impl's bounds are
-   satisfied by the substituted adapters) as uniffi's `Display`/`Debug`/`Eq`/`Hash` traits,
+   satisfied by the substituted handles) as uniffi's `Display`/`Debug`/`Eq`/`Hash` traits,
    so `str(offer)` prints the encoding and `ChannelId`s, `NodeId`s, `OutPoint`s etc. compare
    by value and work as dictionary keys in every language (mirrored enums get
    `{enum}_to_str` free functions instead, as uniffi enums carry no methods). Methods returning
@@ -100,10 +100,10 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    types, and mirrored enums, Records and lists made of those alone) carry no such note:
    these cross the FFI by value and are values in every foreign language, so there is no
    handle through which the object could seem to change, and repeating the note on every
-   getter would bury it where it matters. Nor do accessors returning a trait object or an
-   object substituted for a generic parameter (`kv_store_sync_wrapper.get_a()`,
-   `message_handler.get_chan_handler()`), which are not copies but handles to the very thing
-   the object holds.
+   getter would bury it where it matters. Nor do accessors returning (or setters taking) a
+   trait's handle or an object substituted for a generic parameter
+   (`kv_store_sync_wrapper.get_a()`, `message_handler.get_chan_handler()`), which are not
+   copies but handles to the very thing the object holds.
  * **`clone()`**: uniffi objects are shared handles - `b = a` in a foreign language makes `b`
    another name for the one object, setters included. Every object whose native type is
    `Clone` therefore has a `clone()` method (the C bindings' `X_clone`) returning a new,
@@ -119,11 +119,17 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
      when they were created, and the copy starts out without any;
    - generic objects whose native value sits in an `Arc` shared with other native objects
      (`ChannelMonitor`) get the clone in a new `Arc` which nothing else holds - the copy is
-     not the one any other object was given (trait objects the native value itself holds,
-     like its signer, are shared by the clone, as natively);
+     not the one any other object was given (the trait implementations the native value
+     itself holds, like its signer, are shared by the clone, as natively);
    - objects living inside a lock wrapper (`FixedPenaltyScorer`, see "Scorers and lock
      wrappers" below) get a wrapper, and so a lock, of their own: a handle obtained from the
      original does not reach the copy.
+   The same goes for every trait handle (see "Traits: handles and dispatch enums" below): an
+   `as_{trait}()` handle holds the object it was taken from, and keeps holding that object
+   whatever is cloned from it later - `copy.as_{trait}()` is what holds the copy. Handles
+   themselves have no `clone()`: a handle is a reference to an implementation, which a foreign
+   language copies by assignment, and nothing a handle could copy would be the implementation
+   (which may be foreign).
 
    There is no `clone()` on objects whose native type is not `Clone` (`ChannelManager`,
    `NetworkGraph`, `KeysManager`, `ProbabilisticScorer`, ..., and every object held in an
@@ -165,52 +171,59 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    below). Associated functions returning `Self` are exported as named constructors. Where a native method's name conflicts with a synthesized
    method, the native method wins.
  * Traits whose methods are all mappable (and whose supertraits are limited to
-   Send/Sync/Clone/Debug) as uniffi callback interfaces, implementable in foreign languages
-   (currently `Logger`, `FeeEstimator`, `BroadcasterInterface`, `UtxoLookup`, `NodeIdLookUp`,
-   `FutureCallback`, `EntropySource`, `EventHandler`, `KVStoreSync`, `Filter`, and several
-   more). For each, a `*Adapter` struct implements the native rust-lightning trait for
-   (possibly-foreign) implementations, for use by the generic machinery as it gets mapped.
-   Adapters are substituted by value whether a parameter is bounded directly by the trait or
-   through `Deref` (as upstream mixes the two, eg `NetworkGraph<L: Logger>` inside
-   `BackgroundProcessor::start`'s `L: Deref<Target: Logger>`): like the C bindings' trait
-   structs, each derefs to a transparent `*AdapterRef` carrying the native impl, so that for
-   traits upstream blanket-implements for any `Deref` to an implementor the adapter's own
-   impl comes from that blanket impl rather than conflicting with it.
+   Send/Sync/Clone/Debug) are mapped the same way, every one of them (see "Traits: handles
+   and dispatch enums" below for the whole rule and what it costs). For a trait `Trait`:
+   - `Trait` itself is a uniffi callback interface, **implementable in foreign languages**
+     (`Logger`, `FeeEstimator`, `BroadcasterInterface`, `Persist`, `KVStoreSync`,
+     `EventHandler`, `NodeSigner`, `Router`, the message handlers, and several more);
+   - **`AnyTrait`** is the trait's *handle*: a concrete object holding "some implementation
+     of `Trait`", which is what every API taking (or returning) one takes (or returns). A
+     foreign implementation is wrapped by its constructor - `ldk.AnyLogger(MyLogger())` -
+     and rust-lightning's own implementations hand theirs out, see the next point. The
+     handle has the trait's methods itself, so whatever it holds can be called through it:
+     `keys_manager.as_node_signer().get_node_id(recipient)`,
+     `ldk.AnyLogger(my_logger).log(record)`.
+   Nothing but a handle is accepted where one is expected: passing a bare implementation (or
+   the object where its handle is meant) is a type error in the foreign language
+   (`TypeError: Expected AnyLogger instance, MyLogger found` in Python).
    Trait methods returning fixed-size byte arrays panic if the implementation returns the wrong
    number of bytes, and methods returning `Result`s are mapped when the native error type is a
    mapped enum, a string, or the unit type (see the typed errors below).
  * Where a mapped object's native type implements a mapped trait, the object gets an
-   `as_{trait}` **view** method returning it as that trait's object, usable wherever one is
-   expected and carrying exactly the trait's methods - `keys_manager.as_entropy_source()`,
+   **`as_{trait}`** method returning the trait's handle holding that object, usable wherever
+   one is expected - `keys_manager.as_entropy_source()` (an `AnyEntropySource`),
    `filesystem_store.as_kv_store_sync()`, `channel_manager.as_channel_message_handler()`,
    `chain_monitor.as_listen().block_connected(...)`, like the C bindings' `as_Trait`
-   accessors. uniffi cannot attach methods to an object through an interface alone (an
-   exported trait impl always adds the methods to the object itself, flat), so the views are
-   what keep an object's own namespace free of its trait methods, and what lets objects
-   implementing several traits with overlapping method names (`ChannelManager`'s
-   `ChannelMessageHandler` and `BaseMessageHandler`, `InMemorySigner`'s `ChannelSigner` and
-   `EcdsaChannelSigner`, `IgnoringMessageHandler`'s eleven handler traits) expose every one
-   of them. Slots typed by a *concrete* mapped object (eg `BackgroundProcessor.start`'s
-   `ChainMonitor`) still take the object itself. Note that uniffi's Python lowering of trait
-   arguments does not type-check: passing the object where its view is expected makes a
-   broken foreign implementation of it (an `InternalError` naming the missing method).
+   accessors. The handle shares the object (state changed through either is seen through
+   both, and the handle keeps the object alive), and **what native code calls on it reaches
+   the object's native implementation directly**: a `ChannelManager` given
+   `chain_monitor.as_watch()` calls the `ChainMonitor` natively, without converting anything
+   and without a call into the foreign language. As the trait's methods are the handle's,
+   an object's own namespace stays free of them, and objects implementing several traits
+   with overlapping method names (`ChannelManager`'s `ChannelMessageHandler` and
+   `BaseMessageHandler`, `InMemorySigner`'s `ChannelSigner` and `EcdsaChannelSigner`,
+   `IgnoringMessageHandler`'s eleven handler traits) expose every one of them. Slots typed
+   by a *concrete* mapped object (eg `BackgroundProcessor.start`'s `ChainMonitor`) still
+   take the object itself.
    Mirrored enums implementing a mapped trait are plain values without methods, so their
-   view is a `{snake_case_enum}_as_{trait}` function taking the value: the built-in onion
-   message enums (`OffersMessage`, `AsyncPaymentsMessage`, `DNSResolverMessage`,
-   `ParsedOnionMessageContents`) become the `OnionMessageContents` which
-   `OnionMessenger.send_onion_message` takes via eg
-   `offers_message_as_onion_message_contents(msg)`. The view holds the value it was given,
-   and each of its methods - the trait's provided methods included, see below - runs the
-   enum's native implementation on it (only traits without `&mut self` methods get one, as
-   nothing could keep the mutation).
- * Generic types whose type parameters are all `Deref`s to either mapped traits (substituted
-   with the trait's adapter) or to other mapped generic types (substituted with the shared
-   native object). Such objects hold their native type via an `Arc` so they can be shared
+   handle is returned by a `{snake_case_enum}_as_{trait}` function taking the value: the
+   built-in onion message enums (`OffersMessage`, `AsyncPaymentsMessage`,
+   `DNSResolverMessage`, `ParsedOnionMessageContents`) become the `AnyOnionMessageContents`
+   which `OnionMessenger.send_onion_message` takes via eg
+   `offers_message_as_onion_message_contents(msg)`. The handle holds the value it was
+   given, and each of its methods - the trait's provided methods included, see below - runs
+   the enum's native implementation on it (only traits without `&mut self` methods get one,
+   as nothing could keep the mutation).
+ * Generic types whose type parameters are all bounded by mapped traits, directly or through
+   `Deref` (and substituted with the trait's handle either way, as upstream mixes the two, eg
+   `NetworkGraph<L: Logger>` inside `BackgroundProcessor::start`'s
+   `L: Deref<Target: Logger>`), or `Deref`s to other mapped generic types (substituted with
+   the shared native object). Such objects hold their native type via an `Arc` so they can be shared
    between the pieces of machinery consuming them. This currently covers the gossip/scoring
    stack: `NetworkGraph`, `P2PGossipSync`, `ProbabilisticScorer`, `CombinedScorer`, and
    `RapidGossipSync` - eg `NetworkGraph("bitcoin", logger)` works from any foreign language
-   with a foreign `Logger`. Public fields of such types which are typed as one of the
-   parameters get getters returning what was substituted (the trait object or shared object),
+   with a foreign `Logger` (wrapped: `NetworkGraph("bitcoin", AnyLogger(logger))`). Public fields of such types which are typed as one of the
+   parameters get getters returning what was substituted (the handle or shared object),
    and where every field is public and mappable there is a `new` constructor taking each
    (`KVStoreSyncWrapper(store)`, `.get_a()`). Objects which are shared have no setters.
  * The `Arc` is what rules out anything requiring exclusive access to a generic object's
@@ -242,36 +255,41 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    `(Signature, Vec<Signature>)` return.
  * Traits whose supertraits are themselves mappable traits flatten the whole chain's methods
    into a single uniffi interface (uniffi has no trait inheritance; the C bindings similarly
-   embed supertrait jump tables in the subtrait's struct), with the adapter implementing each
-   chain member's native trait. This maps the **channel signer traits** (`ChannelSigner` ->
+   embed supertrait jump tables in the subtrait's struct), with the handle (and the adapter
+   behind a foreign implementation) implementing each chain member's native trait. This maps
+   the **channel signer traits** (`ChannelSigner` ->
    `BaseEcdsaChannelSigner` -> `EcdsaChannelSigner` under `cfg=c_bindings`) as
    foreign-implementable interfaces: `EcdsaChannelSigner`-bounded type parameters substitute
-   the trait's adapter (and generic traits like `Persist<ChannelSigner>` are mapped with their
+   the trait's handle (and generic traits like `Persist<ChannelSigner>` are mapped with their
    parameters substituted the same way), so **custom signers written in any supported language
    sit directly in the signing path** of `ChannelMonitor`, `ChainMonitor`, and
-   `ChannelManager`. Note that LDK clones signers internally and the adapter's clone shares
-   the foreign instance (unlike the C bindings' `cloned` callback, which lets foreign code
-   deep-copy), so signer implementations must tolerate concurrent shared use. (An object
-   implementing several chain members has a view for each: `in_memory_signer
+   `ChannelManager`. Note that LDK clones signers internally and a handle's clone shares
+   what it holds - the foreign instance, or the `InMemorySigner` object - (unlike the C
+   bindings' `cloned` callback, which lets foreign code deep-copy), so signer implementations
+   must tolerate concurrent shared use. (An object
+   implementing several chain members has a handle for each: `in_memory_signer
    .as_ecdsa_channel_signer()` and `.as_channel_signer()`.)
    Trait methods with default implementations are regular methods of the uniffi interface
    (see the provided methods below).
  * Traits with associated types bounded by a mapped trait project the associated type to that
-   trait's adapter, and methods returning such an associated type return the `dyn` uniffi
-   trait itself. This (along with `Scalar`/`SharedSecret`/`RecoverableSignature`/`u128` custom
+   trait's handle, which is what methods taking or returning such an associated type take
+   or return. This (along with `Scalar`/`SharedSecret`/`RecoverableSignature`/`u128` custom
    types) maps the `NodeSigner` and `SignerProvider` signer traits - a foreign
-   `SignerProvider.derive_channel_signer` can return its own signer implementation or a
-   derived native one (`KeysManager`'s exported impl wraps its `InMemorySigner`s the same
-   way). Where a generic parameter is bounded by a trait which cannot be mapped
-   (eg `chain::Watch`), but exactly one mapped generic type implements it natively (eg
-   `ChainMonitor`), that object is substituted instead (deferred until trait mapping decisions
-   settle, so the two never disagree).
+   `SignerProvider.derive_channel_signer` returns an `AnyEcdsaChannelSigner`: its own signer
+   implementation wrapped in one, or a derived native one's
+   (`keys_manager.as_signer_provider().derive_channel_signer(id)` returns the handle of a
+   native `InMemorySigner`, which is then called natively). Where a generic parameter is
+   bounded by a trait which cannot be mapped (eg the `LockableScore` a `DefaultRouter`
+   scores through), but exactly one mapped generic type implements it natively, that object
+   is substituted instead (deferred until trait mapping decisions settle, so the two never
+   disagree).
  * Trait methods generic over a `Deref` parameter whose target is a mapped trait (eg the
    `EventHandler` in `EventsProvider::process_pending_events`) substitute the parameter like a
    generic type's. Such traits (and traits marked `(C-not implementable)`, like
-   `EventsProvider`) are exported without `with_foreign` - foreign code can hold and call
-   native implementations (eg `channel_manager.as_events_provider()
-   .process_pending_events(handler)`, the event loop) but cannot provide its own.
+   `EventsProvider`) have a handle like any other, but no interface for foreign code to
+   implement - foreign code can hold and call native implementations (eg
+   `channel_manager.as_events_provider().process_pending_events(AnyEventHandler(handler))`,
+   the event loop) but cannot provide its own.
  * Secp256k1 context arguments are skipped entirely (mirroring the C bindings): they never
    appear in foreign-facing signatures, and the global context is passed when calling native
    functions. Methods generic only over context types are thus mappable. Docstrings are capped
@@ -279,13 +297,13 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    `Router`/`MessageRouter`/`ChannelSigner` traits this maps **`ChannelManager`** -
    constructible entirely from a foreign language (with `KeysManager` serving as the entropy
    source, node signer, and signer provider via its `as_entropy_source()`/`as_node_signer()`/
-   `as_signer_provider()` views, and `ChainMonitor` as the `chain::Watch` via `as_watch()`).
+   `as_signer_provider()` handles, and `ChainMonitor` as the `chain::Watch` via `as_watch()`).
 
  * Generic structs which are pure aggregations of their parameters (eg `MessageHandler`) are
    constructible one-shot objects, consumed when passed to a native function (the safe analog
    of the C bindings' `take_inner` move semantics; using them again panics). Until then
    each field is readable and replaceable (`message_handler.get_chan_handler()`,
-   `set_route_handler(handler)`), as the substituted trait object. Parameters whose
+   `set_route_handler(handler)`), as the substituted trait's handle. Parameters whose
    only mapped implementor is an empty struct (eg `IgnoringMessageHandler`) substitute a
    freshly-constructed instance, and substitution decisions defer until all trait *and* generic
    struct candidates settle, so instantiations never disagree. Together with `SocketDescriptor`
@@ -309,7 +327,7 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
 
  * Chain synchronization: a `Header` custom type (80-byte consensus encoding) and the
    `TransactionData` transaction list (mapped as a `Vec` of `TupleU64Transaction` Records) map
-   the `Confirm` and `Listen` traits, reached through the `as_confirm()`/`as_listen()` views of
+   the `Confirm` and `Listen` traits, reached through the `as_confirm()`/`as_listen()` handles of
    `ChannelManager` and `ChainMonitor` - foreign code drives block connection (`transactions_confirmed`/`best_block_updated`, or
    `filtered_block_connected`) and reorg handling (`get_relevant_txids`) directly. This also
    maps **`OutputSweeperSync`**, which slots into `BackgroundProcessor.start`.
@@ -334,11 +352,11 @@ optionally with the channel signers themselves implemented in the foreign langua
    named `SatAmount` (a plain sat count over the FFI) so the offers `Amount` enum can mirror.
  * **Provided trait methods** (those with a default body natively): uniffi traits cannot carry
    default method bodies, so there is one rule for all of them, whatever the default does. A
-   provided method whose signature maps is a regular method of the uniffi trait: callable on
-   any implementation (`channel_manager.as_listen().block_connected(block, height)`,
+   provided method whose signature maps is a regular method of the trait's mapping: callable on
+   any implementation through its handle (`channel_manager.as_listen().block_connected(block, height)`,
    `default_router.as_router().find_route_with_id(...)`), forwarded to the native
-   implementation by objects implementing the trait natively (so native overrides are kept
-   when the object is passed as a trait object, eg a `ChannelManager` releasing its queued
+   implementation of objects implementing the trait natively (so native overrides are kept
+   when the object fills a slot, eg a `ChannelManager` releasing its queued
    BOLT12 messages as an `OnionMessenger`'s offers handler), and **required of foreign
    implementations**. For each, the native default is exported as a free function named
    `{trait}_{method}_default`, taking the implementation followed by the method's arguments,
@@ -356,14 +374,15 @@ optionally with the channel signers themselves implemented in the foreign langua
    default calls reach the implementation as usual (`listen_block_connected_default` calls
    back into its `filtered_block_connected`). It does so through a private implementation of
    the native trait which forwards every other method to the implementation and leaves just
-   that one method to its default. Currently these are `Listen::block_connected`,
+   that one method to its default. The default functions take the implementation itself (it
+   is what calls them, on itself), not a handle. Currently these are `Listen::block_connected`,
    `Persist::get_and_clear_completed_updates`, `Router::find_route_with_id`, and the
    `release_pending_messages`/`provided_node_features` methods of the onion message handler
    traits. Traits which foreign code cannot implement get no default functions (nothing could
-   call them). A provided method whose signature does not map stays hidden - every
-   implementation then uses the native default - without affecting the rest of the trait, and
-   is listed in `UNMAPPED.md` with the reason, as is any default function which cannot be
-   generated. `bitcoin::Block` is a custom type (consensus encoding) for
+   call them). A provided method whose signature does not map stays hidden - it is on neither
+   the foreign interface nor the handle, and every implementation then uses the native
+   default - without affecting the rest of the trait, and is listed in `UNMAPPED.md` with the
+   reason, as is any default function which cannot be generated. `bitcoin::Block` is a custom type (consensus encoding) for
    `Listen::block_connected`.
 
  * **Typed errors**: `Result`-returning functions, methods and trait methods raise the native
@@ -382,12 +401,9 @@ optionally with the channel signers themselves implemented in the foreign langua
    implementations of the **message-handler traits** (`BaseMessageHandler`,
    `ChannelMessageHandler`, `RoutingMessageHandler`, `OnionMessageHandler`,
    `SendOnlyMessageHandler`, `CustomMessageHandler`) thus control the `ErrorAction` taken
-   against a peer, and custom message readers report the exact `DecodeError`. Note that every
-   trait slot of the built-in stack (`PeerManager` et al) is filled by the trait's adapter, and
-   that uniffi lowers any trait object handed back to native code as a foreign implementation:
-   a native object passed as `x.as_<trait>()` is therefore called through the foreign language
-   (native -> foreign -> native, converting arguments both ways) on every call. Only the scorer
-   slot avoids this, through its dispatch enum (see below).
+   against a peer, and custom message readers report the exact `DecodeError`. (Only foreign
+   implementations are ever called through the foreign language: a native object in a slot
+   is called natively, see "Traits: handles and dispatch enums" below.)
    There is **no bindings-level error type**: every raised error is the native one (or the
    generated mirror of a well-known external one), and the few native error types which fit
    neither are handled as follows.
@@ -592,7 +608,7 @@ optionally with the channel signers themselves implemented in the foreign langua
    `Offer`, `Refund` and `PayerProof`. An accessor is not generated (and the impl is listed
    in `UNMAPPED.md`) where its name is that of another method of the object
    (`CurrencyCode::as_bytes`, the native method winning as always) or of one of the object's
-   `as_{trait}` views, where the impl is reflexive (`AsRef<TaggedHash> for TaggedHash`), or
+   `as_{trait}` methods, where the impl is reflexive (`AsRef<TaggedHash> for TaggedHash`), or
    where the type is a mirrored enum (which has no object).
  * `Deref` impls on objects are one more way to borrow a value, and map by the same rule:
    `impl Deref for X { type Target = T }` becomes an `as_{t}` accessor returning the `T` as an
@@ -626,7 +642,7 @@ optionally with the channel signers themselves implemented in the foreign langua
      its `&mut self` methods where the object implements `DerefMut` as well. Methods
      consuming the target and associated functions (constructors) are not, and neither is
      anything which is not a native method of the target but part of its mapping: field
-     getters and setters, `write`/`read`, accessors and `as_{trait}` views. Those are one
+     getters and setters, `write`/`read`, accessors and `as_{trait}` handles. Those are one
      call away, on the copy of the target which the `as_{t}` accessor returns. (The one
      exception: a *view* has a `write` serializing the object its guard derefs to where that
      is serializable and the view has no `write` otherwise - `locked_monitor.write()`,
@@ -642,7 +658,7 @@ optionally with the channel signers themselves implemented in the foreign langua
      Only public methods shadow like this, as code outside of LDK cannot call the others and
      so reaches the target's. A target's method is likewise not exported where its name is
      that of something else the object exports - a field getter, a constructor, a view's
-     `free`, an accessor, the name of an `as_{trait}` view - or of a method of one of the
+     `free`, an accessor, the name of an `as_{trait}` method - or of a method of one of the
      std prelude's traits (`clone`, `to_string`, `eq`, `cmp`, `max`, ...; tabulated in the
      generator), which a call may resolve to on the object before auto-deref applies. As
      Rust itself would have reached the target's method in those cases, they are listed in
@@ -747,20 +763,22 @@ optionally with the channel signers themselves implemented in the foreign langua
    and their setters take `&mut self` in bindings builds, so a failing `include_type` leaves
    the builder unchanged and `build`/`build_and_sign` consume a copy, leaving it usable), but
    currently carry only inherent methods: trait impls of the generic struct (serialization,
-   `Display`, `as_{trait}` views) are not mapped onto them, nor are constructors from public
+   `Display`, `as_{trait}` handles) are not mapped onto them, nor are constructors from public
    fields. Generic structs with exported type aliases (`Features`) are mapped through their
    aliases instead, see above.
 
  * **Custom messages**: `Writeable` supertraits are satisfied by injecting a `write` method
    (the adapter's native `Writeable` impl calls it), trait methods generic over a reader take
    the reader's remaining contents as a byte `Vec`, foreign `DecodeError`s are raised as
-   such, and associated types projected to a trait's adapter are mapped wherever
+   such, and associated types projected to a trait's handle are mapped wherever
    they appear (`Option<Self::CustomMessage>`, `Vec<(PublicKey, Self::CustomMessage)>`) as
-   the trait object. This maps the **`Type`**/`CustomMessageReader`/**`CustomMessageHandler`**
+   that handle: a custom message handler's `read` returns an `AnyType` (its own message
+   implementation wrapped in one) and is handed `AnyType`s, whose methods (`type_id()`,
+   `write()`) reach the message. This maps the **`Type`**/`CustomMessageReader`/**`CustomMessageHandler`**
    and **`OnionMessageContents`**/**`CustomOnionMessageHandler`** traits as foreign-implementable
    interfaces, plus `OnionMessenger::send_onion_message`. `MessageHandler`'s and
-   `OnionMessenger`'s custom-handler slots take an `Option`-al handler, defaulting to the
-   native `IgnoringMessageHandler` (through its own, unexported, impls of the uniffi traits),
+   `OnionMessenger`'s custom-handler slots take an `Option`-al handle, defaulting to the
+   native `IgnoringMessageHandler` (a handle holding a fresh one, called natively),
    whether the slot's parameter is bounded through `Deref` or directly by the trait. Only
    the implementors in the trait's own crate decide whether a slot has such a default: that
    lightning-liquidity's `LiquidityManagerSync` is a `CustomMessageHandler`, too, does not
@@ -779,11 +797,13 @@ optionally with the channel signers themselves implemented in the foreign langua
      `LSPS{0,1,2,5}ClientHandler`s, the `LSPS5ServiceHandler`, and the synchronous
      `LSPS1ServiceHandlerSync`/`LSPS2ServiceHandlerSync`.
    - Where an object's native trait impl binds an associated type to a concrete mapped type
-     (`LiquidityManagerSync`'s `CustomMessage = RawLSPSMessage`) while the uniffi trait names
-     the associated type's bounding trait (`Type`), the object's view of the trait hands
-     native values out as the mapped object viewed as that trait, and converts trait objects
-     passed in by serializing them (through the trait's `write`) and reading the concrete
-     type back - there being no way to downcast a trait object. Passing an object which does
+     (`LiquidityManagerSync`'s `CustomMessage = RawLSPSMessage`) while the trait's mapping
+     binds it to the handle of the associated type's bounding trait (`AnyType`), native
+     values are handed out as that handle holding the mapped object (a `RawLSPSMessage`,
+     also available as `raw_lsps_message.as_type()`), and of the handles passed in those
+     holding such an object yield its native value directly, while whatever else a handle
+     holds (a foreign `Type`) is serialized (through the trait's `write`) and the concrete
+     type read back. Passing something which does
      not serialize as the concrete type panics, like any other mistyped foreign value. So
      `liquidity_manager.as_custom_message_handler()` fills `MessageHandler`'s custom message
      slot, and `BackgroundProcessor.start` takes the `LiquidityManagerSync` itself.
@@ -798,6 +818,147 @@ optionally with the channel signers themselves implemented in the foreign langua
    `GetInfo`/`Buy`), a webhook registration (LSPS5) and a channel order (LSPS1) over two
    in-memory `PeerManager`s, with the LSP's state persisted by the `BackgroundProcessor` and
    restored on restart.
+
+### Traits: handles and dispatch enums
+
+rust-lightning is assembled from parts which only know each other through traits: a
+`PeerManager` calls its `ChannelMessageHandler` and `RoutingMessageHandler` for every message, a
+`ChannelManager` its `chain::Watch`, `NodeSigner` and `Router`, nearly everything a `Logger`. In
+a node built from these bindings most of those slots are filled with rust-lightning's own
+implementations (`ChannelManager`, `P2PGossipSync`, `ChainMonitor`, `KeysManager`, ...), and
+some with implementations written in the foreign language.
+
+uniffi can pass "some implementation of a trait" as a trait object, but its generated foreign
+code lowers *every* trait object handed back to Rust as a foreign callback handle, whether a
+foreign object or a Rust one is behind it - a native object passed that way is afterwards called
+through the foreign language (native -> foreign -> native, converting every argument both ways,
+on the foreign runtime: the Python GIL, a JNA thread attach). So trait objects never cross the
+FFI in these bindings. One rule, the same for every mapped trait and following from the shapes
+of the traits and their implementors alone, replaces them:
+
+ * **The interface.** Where foreign code may implement the native trait `Trait` (it is not
+   marked `(C-not implementable)`, and no method is generic over an argument's type), `Trait`
+   is a uniffi callback interface of that name, and a generated `TraitAdapter` implements
+   the native trait(s) for its implementations by converting each call's arguments and return
+   value. This is the only place arguments are converted for a call between native code and
+   a trait implementation.
+ * **The dispatch enum** `TraitImpl`, a plain Rust type which foreign code never sees: one
+   variant per mapped type implementing the trait natively (named after it), plus a `Foreign`
+   variant holding the adapter where there is one. It implements each native trait of the
+   (flattened) chain by matching on itself and calling the variant's native implementation
+   *with the arguments as they came*:
+
+   ```rust
+   impl lightning::sign::EntropySource for EntropySourceImpl {
+       fn get_secure_random_bytes(&self) -> [u8; 32] {
+           match self {
+               EntropySourceImpl::KeysManager(this) => lightning::sign::EntropySource::get_secure_random_bytes(&*this.inner.read().unwrap()),
+               ..
+               EntropySourceImpl::Foreign(this) => lightning::sign::EntropySource::get_secure_random_bytes(this),
+           }
+       }
+   }
+   ```
+
+   A trait with only foreign implementations has just the `Foreign` variant, and one foreign
+   code cannot implement (`EventsProvider`) just the native ones - the rule is the same.
+ * **The handle** `AnyTrait`, a uniffi object holding a value of the enum, which is what
+   crosses the FFI: every argument, return value and field which natively is "some
+   implementation of `Trait`" - a generic parameter bounded by the trait, directly or
+   through `Deref`, of a type, function or method, or an associated type bounded by it - is an
+   `AnyTrait`. Its (native) struct is also what those generic parameters are instantiated
+   with: it implements the native traits by forwarding to the enum (or gets them from
+   upstream's blanket impl for `Deref`s to an implementor, where there is one) and derefs to
+   the enum, a plain field access, for parameters bounded through `Deref`. A
+   `ChannelManager` is thus a `ChannelManager<AnyWatch, AnyBroadcasterInterface,
+   AnyEntropySource, AnyNodeSigner, ...>`.
+   - Mapped objects implementing the trait natively return the handle from `as_{trait}()`
+     (mirrored enums from `{enum}_as_{trait}(value)`): it holds the object - the very wrapper
+     foreign code holds, by reference count - so state is shared and the object stays usable.
+   - An implementation of the interface is wrapped by the constructor: `AnyTrait(my_impl)`.
+   - The handle exports the trait's methods (provided ones included), each forwarded to what
+     it holds - so native implementations can be called from foreign code
+     (`chain_monitor.as_confirm().best_block_updated(..)`), and a foreign implementation
+     which wraps a native one just calls the native one's handle.
+   - A foreign trait method which returns an implementation of another trait returns its
+     handle (`SignerProvider.derive_channel_signer` an `AnyEcdsaChannelSigner`, a custom
+     message reader an `AnyType`): of a foreign implementation or of a native object, and
+     the native object is then called natively.
+   - A slot of a foreign-implementable trait for which the trait's own crate has exactly one
+     mapped implementation, an empty struct, is `Option`-al: `None` fills it with that
+     implementation (`IgnoringMessageHandler` for the custom message handlers,
+     `DefaultTimeProvider`), as a native variant of the enum.
+   - Copying a handle (which is all native code holding one in a slot ever does to it, and
+     what passing or returning one does) shares what it holds, never copies it.
+
+The names are derived from the trait's by one rule, defined in one place in the generator
+(`handle_ident`, `dispatch_ident`, `view_fn_name`): `Trait` (the interface), `AnyTrait` (the
+handle), `TraitImpl` (the enum), `as_trait()` (the accessor).
+
+**How a variant reaches the native value** follows from how the object holds it, as for the
+object's own methods:
+
+| the object holds its native value | a call through the handle costs, on top of the `match` |
+|---|---|
+| in an `Arc` (generic objects handed to other native objects: `ChannelManager`, `ChainMonitor`, `P2PGossipSync`, `DefaultRouter`, ...) | nothing: a pointer dereference |
+| behind its `RwLock` (value objects: `KeysManager`, `InMemorySigner`, `FilesystemStore`, `IgnoringMessageHandler`, ...; also copy-on-write ones and those in an `Option`, see above) | taking and releasing that lock for reading, uncontended two atomic operations (for writing, for a native `&mut self` method) |
+| inside a lock wrapper (the scorers, see below) | taking the wrapper's lock for the call |
+| it is a mirrored enum (a plain value): the handle holds the native value itself, in an `Arc` | nothing |
+
+Nothing is copied or converted in any of them. Value objects keep their lock (rather than being
+moved into an `Arc`, which would cost them their setters, in-place builder methods and `&mut
+self` methods): their handle holds the object itself, so a setter called on the object is seen
+by whatever native code holds the handle, a native `&mut self` trait method called through a
+slot mutates the object (copy-on-write, for objects with live views, like any other mutation),
+and consuming the object - a non-`Clone` one taken by value, or one with a consuming method -
+leaves its handles holding a consumed object: **a call through a handle of a consumed object
+panics** (an `InternalError` to whoever made the call), exactly like a call on the object
+itself. (Scorers are stricter: moving one whose handle is still alive is refused, see below.)
+The calls made through a value object's handle take its lock like the object's own methods do,
+so the same care applies: a foreign callback reached from within such a call (a `Logger`, say)
+must not call a mutating method of that same object.
+
+What the rule cannot do is reported in `UNMAPPED.md`, never dropped silently:
+
+ * A native implementation whose trait has a `&mut self` method is only held by the enum if
+   something can give exclusive access to it: the object's own lock, or the lock wrapper it
+   lives in. A generic object sharing its native value in an `Arc`, and a mirrored enum's
+   plain value, have neither, so they have no `as_{trait}()` for such a trait (there is no
+   instance in rust-lightning; listed as `Type as Trait`).
+ * Associated types: the enum binds each to the handle of the trait bounding it, while a
+   native implementation binds it to a type of its own. Where that type is uninhabited
+   (`IgnoringMessageHandler`'s custom message) nothing ever needs converting. Where it is a
+   mapped value object which the bounding trait's enum holds (`KeysManager`'s
+   `EcdsaSigner = InMemorySigner`), values returned are wrapped as that variant, and values
+   taken are unwrapped from it - or, if the handle passed holds anything else, read back
+   from what that serializes as, where the traits involved allow (`LiquidityManagerSync`'s
+   `CustomMessage = RawLSPSMessage`). Any other binding leaves that implementation without
+   an `as_{trait}()`.
+ * Methods which cannot be called from foreign code because an argument cannot be built from
+   a foreign value (`ScoreLookUp::channel_penalty_msat`'s candidate, a one-way Record) are
+   not on the handle; native code holding the handle calls them all the same (listed as
+   `AnyTrait::method`).
+ * Traits with injected `eq`/`hash` methods (`SocketDescriptor`, which `PeerManager` keys its
+   peers by) only have the `Foreign` variant: a native implementation could not answer them
+   for a foreign one. Their handles compare and hash by those methods, natively and
+   (exported as uniffi's `Eq`/`Hash`) in foreign code - so a peer's socket is identified by
+   what its `eq`/`hash` say, however many handles wrap it.
+ * A trait whose method is generic in a way the enum's implementation cannot spell out, or
+   whose handle's or enum's name another mapped type already has, is not mapped.
+
+**Lifetimes.** A handle keeps what it holds alive: a native object's handle the object, a
+wrapped foreign implementation that implementation (through uniffi's handle map, until the
+last native copy of the handle is dropped). Native code given a handle keeps its own copy, so
+the foreign handle object itself may be dropped right after the call it was passed to. As
+before, a foreign implementation which holds (directly or not) a native object which holds its
+handle is a reference cycle through native code, which no garbage collector sees.
+
+**Cost.** `benches/TRAIT-SLOTS.md` has the measurements (and the script which made them): in
+two nodes built from Python with every slot rust-lightning can fill itself filled natively,
+connecting, opening a channel and making a payment used to make several hundred calls from
+native code into Python and back into native code, and now makes none - the only calls into
+Python left are those of the Python implementations (logger, fee estimator, broadcaster,
+persister, sockets, event handler).
 
 ### Scorers and lock wrappers
 
@@ -1031,7 +1192,9 @@ them.
    `Future.wait_native()` / `waitNative()`, `Sleeper.wait_native()`,
    `Notifier.notify_native()`, `UtxoCompletionNotifier.notify_native()` - while
    `Future.wait_timeout(max_wait)` is no collision and keeps its name. Renamed trait methods are
-   implemented under the new name by foreign code, and a method an object has through `Deref`
+   implemented under the new name by foreign code and exported under it on the trait's handle
+   (the `{trait}_{method}_default` functions keep the native name, which nothing else has), and
+   a method an object has through `Deref`
    (see above) has the name there which it has on the object it comes from. (`getClass()` is
    not in the table: on the JVM a method only collides with it if it returns a
    `java.lang.Class`.)
@@ -1063,10 +1226,14 @@ reader traits (`io::Read`) whose generic readers are drained into byte vectors, 
 deserialization fails with), the lock guard types (which make a lifetime-bound struct a
 lock-holding guard rather than a borrow-only view), the names of the std prelude traits'
 methods (which are never taken to be reached through `Deref`), and the secp256k1 context types
-(skipped entirely, as the C bindings do). No mapping *rule* is tied to a specific type: the scorer
-handling, which used to be, follows from the shape of `MultiThreadedLockableScore` (see
-"Scorers and lock wrappers" above), without the generator knowing any scoring type or trait
-by name.
+(skipped entirely, as the C bindings do). No mapping *rule* is tied to a specific type: which traits
+have handles, what their dispatch enums hold and how each object is reached through them
+follows from the traits' and their implementors' shapes alone (see "Traits: handles and
+dispatch enums"), and the scorer handling follows from the shape of
+`MultiThreadedLockableScore` (see "Scorers and lock wrappers" above), without the generator
+knowing any trait or implementor by name. The names of handles and dispatch enums are derived
+from the trait's by one rule (`Any{Trait}`, `{Trait}Impl`, `as_{trait}()`), defined in one place
+in the generator.
 
 ## Building
 
