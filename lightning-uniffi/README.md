@@ -134,9 +134,13 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    There is no `clone()` on objects whose native type is not `Clone` (`ChannelManager`,
    `NetworkGraph`, `KeysManager`, `ProbabilisticScorer`, ..., and every object held in an
    `Option` for its consuming methods, which is only done for non-`Clone` types), on the
-   one-shot aggregates consumed when passed on (`MessageHandler`), nor on view objects, which
-   have no state of their own to copy (a borrow-only view is an immutable snapshot, a
-   lock-holding one holds nothing but its parent). Mirrored enums and Records are plain
+   one-shot aggregates consumed when passed on (`MessageHandler`), nor on view objects which
+   have no state of their own to copy (a borrow-only view of a guard which none of its
+   methods change is an immutable snapshot, a lock-holding one holds nothing but its parent).
+   A view holding a `Clone` struct which its methods do change or consume - the offer and
+   refund builders the `ChannelManager` hands out - has `clone()` like the objects above: the
+   copy holds a clone of the struct, which borrows from what the original borrows from and
+   keeps a share of its own of that alive. Mirrored enums and Records are plain
    values in every foreign language already. A native method named `clone` would win, as for
    every synthesized method. (uniffi calls exported methods with method-call syntax on the
    object's `Arc`, where a `&self` method named `clone` would lose to `Arc::clone` and hand
@@ -338,11 +342,16 @@ by feeding blocks in via `Confirm`), routing a payment over it with the native
 `DefaultRouter`, and claiming it (`PaymentClaimable` -> `claim_funds` -> `PaymentSent`) -
 optionally with the channel signers themselves implemented in the foreign language.
 
- * **BOLT12 offers**: methods returning lifetime-bound builders (eg `create_offer_builder`)
-   are collapsed into one-shot methods which construct the builder, apply each of its setters
-   (exposed as `Option`-al arguments), and build - all in one call, so the builder's borrows
-   never escape (`channel_manager.create_offer(amount_msats=..., description=..., ...)` and
-   `create_refund(...)`). By-value arguments of non-`Clone` value objects (eg
+ * **BOLT12 offers**: the lifetime-bound builders are objects with all of their setters and
+   finishers, returned by the methods which natively return them (see the view objects
+   below): `builder = channel_manager.create_offer_builder()`, `builder.amount_msats(1000)`,
+   `offer = builder.build()`, likewise `create_refund_builder(...)`,
+   `offer.request_invoice(...)`, `invoice_request.respond_with(...)` and
+   `verified_request.respond_using_derived_keys(...)`. (A
+   method returning a lifetime-bound builder which is not exported as an object is still
+   collapsed into a one-shot method instead, which constructs the builder, applies each of
+   its infallible setters from an `Option`-al argument, and builds.) By-value arguments of
+   non-`Clone` value objects (eg
    `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
    wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`, as are the elements of a
    `Vec` or an `Option` of such objects taken by value (the
@@ -460,35 +469,47 @@ optionally with the channel signers themselves implemented in the foreign langua
    (the `channel_monitors` taken as a list of `ChannelMonitor` objects). `read_channel_monitors`
    maps as a free function generic over its `Deref` parameters. A node can thus be fully
    restarted from a `KVStoreSync`.
- * Lifetime-bound **guard types** (structs with a lifetime parameter, borrowing from the object
-   whose method returns them) are exported as **view objects** of their own, returned by the
-   methods producing them under their native names and carrying the guard's `&self` methods,
-   so that foreign code reads like the Rust: `commitment_tx.trust().txid()`,
+ * Lifetime-bound structs (those with a lifetime parameter, borrowing from the object whose
+   method returns them: **guard types** like `TrustedCommitmentTransaction`, and the BOLT12
+   **builders**) are exported as **view objects** of their own, returned by the methods
+   producing them under their native names and carrying the struct's methods, so that foreign
+   code reads like the Rust: `commitment_tx.trust().txid()`,
    `commitment_tx.verify(params.as_holder_broadcastable())` (raising `verify`'s error),
    `trusted.get_htlc_sigs(key, params.as_counterparty_broadcastable(), entropy_source)`,
-   `network_graph.read_only().channel(scid)`. Guard-typed arguments take the view object
+   `network_graph.read_only().channel(scid)`, and
+
+   ```python
+   builder = offer.request_invoice(expanded_key, nonce, payment_id)
+   builder.chain("testnet")          # (fallible: raises Bolt12SemanticError.UnsupportedChain)
+   invoice_request = builder.build_and_sign()
+   ```
+
+   Guard-typed arguments take the view object
    (`blinded_path.public_introduction_node_id(network_graph.read_only())`). Producers may take
    arguments (other views among them) and may return the guard directly, in an `Option`, in a
    `Result`, or in a tuple with other mappable elements - `channel_info.as_directed_to(target)`
    returns an optional `TupleDirectedChannelInfoNodeId` Record of the view and the source
    node. A guard is one of two kinds, decided by its fields alone:
-   - *Borrow-only views* - every lifetime-carrying field is a plain reference
-     (`TrustedCommitmentTransaction`, `TrustedClosingTransaction`,
-     `DirectedChannelTransactionParameters`, `DirectedChannelInfo`) - hold the **real native
-     guard**, created by running the producing method exactly once (so `verify` verifies
-     once), next to a share of the native value it borrows from. The objects such views
-     borrow from hold their native value as `RwLock<Arc<Native>>`: creating a view clones the
-     `Arc` (no data is copied), and whatever mutates the object (setters, `&mut self` methods)
-     does so copy-on-write (`Arc::make_mut`). A live view thus keeps showing the value as it
-     was when the view was created - what the Rust borrow guarantees - while the object itself
-     never blocks on its views and shows the new value, as do views created afterwards.
-     (Objects wrapping a generic native type hold it in an `Arc` anyway, and are never mutated
-     through it.) Each view has a `free()` method which drops the native guard and its share
-     of the value early; anything called on a freed view panics (an `InternalError`), like on a
-     consumed object, and destroying the view frees it too. The lifetime erasure this takes is
-     confined to one small helper in the generated `lib.rs` (`OwnedGuard`, which holds the
-     only `unsafe` involved, along with the argument for its soundness); the views are
-     `Send + Sync` because the native guards are, without any `unsafe impl`.
+   - *Borrow-only views* - every lifetime-carrying field is a plain reference or an `Option`
+     of one (`TrustedCommitmentTransaction`, `TrustedClosingTransaction`,
+     `DirectedChannelTransactionParameters`, `DirectedChannelInfo`, and the builders: an
+     invoice request builder borrows the `Offer`, an invoice builder the bytes of the invoice
+     request it answers, an offer or refund builder the signing context of the
+     `ChannelManager` which made it) - hold the **real native guard**, created by running the
+     producing method exactly once (so `verify` verifies once), next to a share of the native
+     value it borrows from. The objects such views borrow from hold their native value as
+     `RwLock<Arc<Native>>`: creating a view clones the `Arc` (no data is copied), and whatever
+     mutates the object (setters, `&mut self` methods) does so copy-on-write
+     (`Arc::make_mut`). A live view thus keeps showing the value as it was when the view was
+     created - what the Rust borrow guarantees - while the object itself never blocks on its
+     views and shows the new value, as do views created afterwards. (Objects wrapping a
+     generic native type hold it in an `Arc` anyway, and are never mutated through it.) Each
+     view has a `free()` method which drops the native guard and its share of the value early;
+     anything called on a freed view panics (an `InternalError`), like on a consumed object,
+     and destroying the view frees it too. The lifetime erasure this takes is confined to one
+     small helper in the generated `lib.rs` (`OwnedGuard`, which holds the only `unsafe`
+     involved, along with the argument for its soundness); the views are `Send + Sync` because
+     the native guards are, without any `unsafe impl`.
    - *Lock-holding guards* - some field is a lock guard (`ReadOnlyNetworkGraph`,
      `LockedChannelMonitor`) - must never be kept alive by a foreign object: std lock guards
      are not `Send`, and a forgotten object would hold an LDK lock indefinitely. Their view
@@ -512,11 +533,86 @@ optionally with the channel signers themselves implemented in the foreign langua
      arguments this view was created with"), like a call on a freed view or a consumed object:
      nothing is ever answered from an earlier state. The panic happens before any guard
      exists, so it poisons nothing: the parent and its other views go on working, and so does
-     the view itself if the producer finds its guard again.
+     the view itself if the producer finds its guard again. Only the guard's `&self` methods are
+     mapped on such a view.
+
+   **Mutating and consuming methods.** A borrow-only view holds its guard, so it carries the
+   guard's `&mut self` and `self` methods along with the `&self` ones, with the semantics
+   they have on any other object. `&mut self` methods run on the guard itself under the view's
+   write lock: a fallible setter raises its error and leaves the builder as the native method
+   left it, and a finisher which only borrows the builder - as those of LDK's builders do when
+   built for bindings (`build(&mut self)`) - leaves it usable as far as the native builder
+   is: an offer or refund builder can be changed and built again, while a second
+   `build_and_sign` on LDK's invoice request builder panics natively (its signing keys are
+   gone), which surfaces as an `InternalError` like any native panic and leaves the builder
+   unusable (it can still be `free()`d). Methods consuming `self` run on a copy where the
+   struct is `Clone`
+   (like those of other objects held by value) and otherwise take the guard out of the view,
+   which is then consumed: later calls panic, as on any consumed object, and what it borrowed
+   from is released. Builder-style methods (`self -> Self`) update the view in place.
+
+   What makes mutation sound is how the guard is handed out. A view stores its guard as if it
+   borrowed for `'static`, while it really borrows for as long as the view keeps the
+   borrowed-from object alive. A `&self` method gets a shared reference to the guard at a
+   *shortened* lifetime, which is fine for a struct holding nothing but shared references
+   (it is covariant in its lifetimes, which the generated code has the compiler confirm). A
+   mutable reference cannot be shortened like that: through a `&mut Guard<'short>` a method
+   could store a reference to something short-lived - an argument which only lives for the
+   call - in a guard which lives on. So `&mut self` and `self` methods run inside a closure
+   which `OwnedGuard` hands the guard to at a lifetime the closure must be generic over
+   (`for<'a> FnOnce(&mut Guard<'a>) -> R`). Code which has to compile for *every* `'a` can
+   store nothing in the guard but `'static` data and what it took from the guard itself, and
+   can let nothing borrowed from the guard out (`R` cannot name `'a`). It is thus the
+   compiler which rules out every call that could leave a dangling reference behind, not the
+   generator's reading of signatures, and it takes no `unsafe` beyond the one line in
+   `OwnedGuard` which extends the borrow of the owner in the first place. The generator
+   applies the same condition up front, from the signatures, so as never to emit a call the
+   compiler would reject. For a constructor, a `&mut self` method or a `self` method of a
+   lifetime-bound struct:
+   - an argument whose type names one of the struct's lifetimes (or `Self`) is only accepted
+     if the generated code fills it from `'static` data, which is the case for references to
+     a secp256k1 context (the process-global context is passed) - anything a caller passes
+     in is a temporary of the generated function, which cannot be made to live as long as the
+     struct borrows for;
+   - the method must not bound one of its own lifetimes by another (`'b: 'a`);
+   - what it returns must be something the generated code turns into an owned value before
+     the closure ends - returned references are cloned out, as everywhere - so a method
+     returning another lifetime-bound struct is not mapped.
+
+   Methods which do not meet this are listed in `UNMAPPED.md` (LDK currently has none).
+
+   **Where a view's lifetimes come from.** Each lifetime with which a method returns a guard
+   is traced through the method's signature. It must either be that of `&self` (elided or
+   named), in which case the view borrows from, and holds a share of, that object; or be one
+   nothing but `'static` data can pin down: `'static` itself, a lifetime no argument
+   mentions, or one mentioned only by arguments the generated code fills from `'static` data.
+   `Offer::request_invoice<'a, 'b>(&'a self, .., secp_ctx: &'b Secp256k1<All>, ..) ->
+   Result<InvoiceRequestWithDerivedPayerSigningPubkeyBuilder<'a, 'b>, _>` thus borrows from
+   the `Offer` alone (a guard with several lifetime parameters is held with all of them set
+   to the one lifetime of its borrow). A method returning a guard with the lifetime of any
+   other argument is not mapped: only the object whose method was called is kept alive. As a
+   view just needs *some* object kept alive, methods of several types of objects may return
+   the same guard - `InvoiceWithExplicitSigningPubkeyBuilder` comes from
+   `InvoiceRequest::respond_with` and from `VerifiedInvoiceRequest::respond_with`, each
+   view holding the request it answers - and the
+   struct's own associated functions returning `Self` are constructors of the view where
+   every lifetime is `'static` by the rules above
+   (`OfferWithDerivedMetadataBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`,
+   `RefundMaybeWithDerivedMetadataBuilder(metadata, signing_pubkey, amount_msats)`): a view
+   built that way borrows from, and keeps alive, nothing. (Lock-holding guards, guards with
+   type parameters and references standing as guards, see below, are still produced by a
+   single type of object, which their view names.)
+
+   What a view keeps alive is released when the view is destroyed (collected, in
+   garbage-collected languages), when it is `free()`d, and when a method consumes its guard.
+   A finisher which only borrows the builder leaves the builder usable and so releases
+   nothing: call `free()` on a builder you are done with to drop its share of, say, the
+   `ChannelManager` at a known point.
 
    Guards may have type parameters besides their lifetime, and a *reference* which a method
    hands out to a generic struct that is not mapped as an object in its own right is a guard
-   all the same - the reference itself, a borrow-only view. Either is exported at the one
+   all the same - the reference itself, a borrow-only view (with the struct's `&self`
+   methods only). Either is exported at the one
    instantiation the methods producing it return, spelled with what the producing object's
    own parameters are substituted with: `LiquidityManagerSync::lsps2_client_handler` returns
    an `Option<&LSPS2ClientHandler<ES, KVStoreSyncWrapper<KS>>>` and `lsps2_service_handler` an
@@ -531,15 +627,15 @@ optionally with the channel signers themselves implemented in the foreign langua
    one struct leave it unmapped, and a method returning such a struct by value rather than
    by reference is not a producer (nor mapped).
 
-   A guard is exported when the methods returning it all belong to one mapped object (which,
-   for a borrow-only view, must be `Clone` or `Arc`-held), at least one of those methods maps,
-   and the guard has `&self` methods to offer, of its own or of a mapped object it derefs to
-   - builders, whose methods all mutate or consume
-   them, are collapsed instead (see above). A producer must take `&self` and return a guard
-   which borrows from nothing else. Guards and producers which do not qualify are listed in
-   `UNMAPPED.md` with the reason. Views carry the guard's own `&self` methods, and what the
-   guard has through `Deref` (see the methods reached through `Deref` below): the guard's
-   own methods which mutate or consume it or return another guard are not on the view. Lifetime-bound
+   A guard is exported when it has methods to offer - of its own, or of a mapped object it
+   derefs to - and something mappable produces it: a method of a mapped object whose value a
+   view can share (for a borrow-only view the object must be `Clone` or `Arc`-held), which
+   must take `&self`, or a constructor as described above. Guards and producers which do not
+   qualify are listed in `UNMAPPED.md` with the reason. Views carry the guard's own methods,
+   and what the guard has through `Deref` (see the methods reached through `Deref` below);
+   the guard's own methods returning another guard are not on the view. A view whose guard
+   struct is `Clone` and has methods which change or consume it has `clone()` (see above).
+   Lifetime-bound
    structs with a `Display` impl are returned as strings rather than views.
 
    A *pure guard* - one without methods of its own, which only `Deref`s to a mapped object -
@@ -733,11 +829,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    instantiation, their parameter-typed fields holding the substituted objects or trait
    objects (`GossipSync.P2P(p2p_gossip_sync)`, `.RAPID(rapid_gossip_sync)`, `.NONE()`), which
    also maps `peel_onion_message`.
- * The builder collapse also covers builders returned in a `Result` and parameterized builders
-   with `build_and_sign` terminal methods, mapping the manual BOLT12 flows
-   (`invoice_request.respond_with(...)`, `verified_request.respond_using_derived_keys(...)`,
-   `offer.request_invoice(...)`), and free functions and constructors may mix secp-context
-   generics with substitutable `Deref` parameters (`BlindedMessagePath.new(...)`,
+ * Free functions and constructors may mix secp-context generics with substitutable `Deref`
+   parameters (`BlindedMessagePath.new(...)`,
    `BuiltCommitmentTransaction::sign_holder_commitment`).
  * **Generic structs mapped per instantiation**: a generic struct (without lifetimes) whose
    parameters do not resolve like the generic objects' above - typically because they are
@@ -1119,7 +1212,7 @@ Smaller shape rules worth knowing when reading the generated API:
  * Array lengths which are constant integer expressions are evaluated (`[u8; 20 * 65]` is the
    length-checked `Bytes1300`), and `NonZeroU64` is a `u64` which rejects zero on the way in
    (which lets `Quantity` be mirrored as a plain enum).
- * Builder-returning methods, methods returning views and the methods of views may be generic
+ * Methods returning views (builders among them) and the methods of views may be generic
    like any other method (over secp contexts, or over parameters which substitute to mapped
    traits, eg `create_offer_builder_using_router`'s `MessageRouter` or `get_htlc_sigs`'
    `EntropySource`).
@@ -1241,7 +1334,11 @@ reader traits (`io::Read`) whose generic readers are drained into byte vectors, 
 deserialization fails with), the lock guard types (which make a lifetime-bound struct a
 lock-holding guard rather than a borrow-only view), the names of the std prelude traits'
 methods (which are never taken to be reached through `Deref`), and the secp256k1 context types
-(skipped entirely, as the C bindings do). No mapping *rule* is tied to a specific type: which traits
+(skipped entirely, as the C bindings did - which, the process-global context being what is
+passed for them, also makes context references the one kind of argument the generated code
+fills from `'static` data, see the lifetime-bound structs above). No mapping *rule* is tied to
+a specific type: the BOLT12 builders are objects because of what their fields borrow and where
+their lifetimes come from, not because they are builders; which traits
 have handles, what their dispatch enums hold and how each object is reached through them
 follows from the traits' and their implementors' shapes alone (see "Traits: handles and
 dispatch enums"), and the scorer handling follows from the shape of

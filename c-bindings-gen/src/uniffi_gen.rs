@@ -354,9 +354,10 @@ pub struct UniffiTypes<'a> {
 	/// of `from_impls`, mapped as `try_from_{x}` constructors (`{snake}_try_from_{x}` free
 	/// functions for mirrored enums) raising the impl's `Error` type, see TryFromImpl.
 	pub try_from_impls: HashMap<String, Vec<TryFromImpl>>,
-	/// Lifetime-bound guard structs (eg ReadOnlyNetworkGraph, TrustedCommitmentTransaction)
-	/// exported as view objects of their own, returned by the methods producing them (see
-	/// ViewInfo), by the guard's path.
+	/// Lifetime-bound structs (guards like ReadOnlyNetworkGraph and TrustedCommitmentTransaction,
+	/// and builders like InvoiceRequestWithDerivedPayerSigningPubkeyBuilder) exported as view
+	/// objects of their own, returned by the methods producing them (see ViewInfo), by the
+	/// struct's path.
 	pub views: HashMap<String, ViewInfo>,
 	/// The value objects which some borrow-only view (see ViewKind::Borrow) borrows from. These
 	/// hold their native value as `RwLock<Arc<Native>>` rather than `RwLock<Native>`: creating a
@@ -564,10 +565,13 @@ impl HeldIn {
 /// struct's fields (see classify_guard_fields)
 #[derive(Clone, PartialEq, Eq)]
 pub enum ViewKind {
-	/// Every lifetime-carrying field is a plain reference (eg TrustedCommitmentTransaction): the
-	/// view object holds the native guard itself, alongside an Arc of the native value it
-	/// borrows from (see the generated lib.rs' OwnedGuard), created by running the producing
-	/// method exactly once.
+	/// Every lifetime-carrying field is a plain reference or an `Option` of one (eg
+	/// TrustedCommitmentTransaction, or the offer builders with their signing context): the view
+	/// object holds the native guard itself, alongside an Arc of the native value it borrows
+	/// from (see the generated lib.rs' OwnedGuard), created by running the producing method
+	/// exactly once. It lends the guard out to all of its methods - those taking `&self`, and
+	/// (through closures which cannot tell how long the guard really borrows for, see
+	/// write_native_method) those taking `&mut self` or `self`.
 	Borrow,
 	/// Some field is a lock guard (eg ReadOnlyNetworkGraph, LockedChannelMonitor): the view
 	/// object holds only the producing object (and the arguments its producing method was
@@ -611,8 +615,29 @@ impl LockProducer {
 pub struct ViewInfo {
 	pub kind: ViewKind,
 	/// The path of the mapped object whose methods produce the guard, and which the guard
-	/// borrows from
+	/// borrows from: the first of `parents` (empty if there are none).
 	pub parent: String,
+	/// The paths of the mapped objects whose methods produce the guard, each of which a view
+	/// returned by one of its methods borrows from (and keeps alive). Lock-holding guards,
+	/// guards with type parameters and guards which are plain references (see `by_ref`) have
+	/// exactly one; a borrow-only view may have several (eg an invoice builder, which borrows
+	/// from the InvoiceRequest or the VerifiedInvoiceRequest it answers), or none at all if only
+	/// the guard's own associated functions construct it, from `'static` data alone.
+	pub parents: Vec<String>,
+	/// The number of lifetime parameters the guard struct has (zero for a `by_ref` guard). The
+	/// view holds the guard with all of them set to the one lifetime of its borrow (see the
+	/// generated lib.rs' GuardLifetime).
+	pub lifetimes: usize,
+	/// Whether the guard struct is `Clone`, in which case methods consuming it run on a copy
+	/// (like those of any other object held by value)
+	pub clonable: bool,
+	/// Whether some exported method of the guard takes it by value (and so, for a guard which is
+	/// not `Clone`, leaves the view consumed)
+	pub consumed: bool,
+	/// Whether some exported method of the guard takes it mutably or by value: the guard then
+	/// has state of its own, which can be copied (see writeln_uniffi_view on `clone`), rather
+	/// than being an immutable snapshot of what it borrows from
+	pub mutable: bool,
 	/// Whether the view stands for a plain reference to a generic struct (without lifetime
 	/// parameters, and not mapped as an object in its own right) which methods of the parent
 	/// hand out - eg LiquidityManagerSync::lsps2_client_handler's `Option<&LSPS2ClientHandler<ES,
@@ -638,12 +663,21 @@ impl ViewInfo {
 	/// The native type the view of the struct at `path` holds a value of, borrowing for the
 	/// given lifetime
 	fn guard_ty(&self, path: &str, lifetime: &str) -> String {
+		let lifetimes = vec![lifetime; self.lifetimes.max(1)].join(", ");
 		if self.by_ref {
 			format!("&{} {}<{}>", lifetime, path, self.type_args.join(", "))
 		} else if self.type_args.is_empty() {
-			format!("{}<{}>", path, lifetime)
+			format!("{}<{}>", path, lifetimes)
 		} else {
-			format!("{}<{}, {}>", path, lifetime, self.type_args.join(", "))
+			format!("{}<{}, {}>", path, lifetimes, self.type_args.join(", "))
+		}
+	}
+	/// What a view which can no longer be used says when it is used regardless
+	fn gone_msg(&self, path: &str) -> String {
+		if self.consumed && !self.clonable {
+			format!("{} was freed, or consumed by an earlier call, and can no longer be used", path_ident(path))
+		} else {
+			format!("{} was freed and can no longer be used", path_ident(path))
 		}
 	}
 }
@@ -3507,7 +3541,7 @@ pub fn walk_ast_uniffi<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateT
 	let holding = |path: &String, uniffi: &UniffiTypes| -> Option<(bool, bool)> {
 		let clonable = crate_types.is_clonable(&format!("crate::{}", path));
 		let held = (consumed.contains(path) || taken_by_value.contains(path)) && !clonable;
-		let mut views = uniffi.views.values().filter(|info| info.parent == *path).peekable();
+		let mut views = uniffi.views.values().filter(|info| info.parents.contains(path)).peekable();
 		if views.peek().is_none() { return Some((held, false)); }
 		let cow = views.any(|info| info.kind == ViewKind::Borrow);
 		if held || (cow && !clonable) { None } else { Some((false, cow)) }
@@ -3659,35 +3693,233 @@ fn ty_named_lifetimes(ty: &syn::Type) -> HashSet<String> {
 	res
 }
 
+/// Returns true if the given type mentions `Self` anywhere
+fn ty_mentions_self(ty: &syn::Type) -> bool {
+	use quote::ToTokens;
+	fn scan(tokens: proc_macro2::TokenStream) -> bool {
+		tokens.into_iter().any(|tt| match tt {
+			TokenTree::Ident(i) => i == "Self",
+			TokenTree::Group(g) => scan(g.stream()),
+			_ => false,
+		})
+	}
+	scan(ty.to_token_stream())
+}
+
+/// Returns true if the generated code fills an argument of the given type from `'static` data,
+/// whatever lifetime the argument is declared with: a reference to a secp256k1 context, which
+/// is never taken from the caller - the process-global context is passed (see
+/// ArgConv::SkipSecp).
+fn static_supplied_arg(ty: &syn::Type, resolver: &ImportResolver) -> bool {
+	match ty {
+		syn::Type::Reference(r) if r.mutability.is_none() => match &*r.elem {
+			syn::Type::Path(p) if p.qself.is_none() =>
+				resolver.maybe_resolve_path(&p.path).map(|resolved| is_secp_ctx_path(&resolved)).unwrap_or(false),
+			_ => false,
+		},
+		syn::Type::Paren(p) => static_supplied_arg(&p.elem, resolver),
+		syn::Type::Group(g) => static_supplied_arg(&g.elem, resolver),
+		_ => false,
+	}
+}
+
+/// The names of the lifetime parameters the given signature declares itself (as opposed to
+/// those of the impl block it is in)
+fn sig_lifetimes(sig: &syn::Signature) -> HashSet<String> {
+	sig.generics.lifetimes().map(|def| format!("{}", def.lifetime.ident)).collect()
+}
+
+/// Returns true if the given signature relates lifetimes to each other (`'a: 'b`): what a
+/// lifetime may be then depends on another, which the rules on where the lifetimes of a
+/// lifetime-bound struct come from (see guard_lifetime_sources and outliving_arg) do not track.
+fn sig_bounds_lifetimes(sig: &syn::Signature) -> bool {
+	sig.generics.lifetimes().any(|def| !def.bounds.is_empty()) ||
+		sig.generics.where_clause.as_ref().map(|wc| wc.predicates.iter()
+			.any(|pred| matches!(pred, syn::WherePredicate::Lifetime(_)))).unwrap_or(false)
+}
+
+/// For a function called on (or constructing) a value of a lifetime-bound struct whose
+/// lifetimes are fixed by the time of the call - a constructor, or a method taking `&mut self`
+/// or `self` - finds an argument which would have to live as long as that value borrows for:
+/// one whose type names a lifetime the function does not declare itself (so one of the impl
+/// block's, ie the struct's), or `Self`. Only arguments the generated code fills from `'static`
+/// data (see static_supplied_arg) can do so, as every other argument is a temporary of the
+/// generated function. Returns the name and type of the first argument which cannot.
+///
+/// (Methods taking `&self` need no such check: a struct which only holds shared references is
+/// covariant in its lifetimes, so the call may shorten them to the temporaries' for its
+/// duration. Through a mutable reference, or for a value which is kept, they cannot be.)
+fn outliving_arg(sig: &syn::Signature, resolver: &ImportResolver) -> Option<(String, String)> {
+	let declared = sig_lifetimes(sig);
+	for inp in sig.inputs.iter() {
+		if receiver_of(inp).is_some() { continue; }
+		let arg = if let syn::FnArg::Typed(arg) = inp { arg } else { continue; };
+		let outer = ty_named_lifetimes(&arg.ty).iter().any(|lt| !declared.contains(lt));
+		if (outer || ty_mentions_self(&arg.ty)) && !static_supplied_arg(&arg.ty, resolver) {
+			let name = if let syn::Pat::Ident(id) = &*arg.pat { format!("{}", id.ident) } else { "_".to_owned() };
+			return Some((name, src_str(&arg.ty)));
+		}
+	}
+	None
+}
+
+/// Where a lifetime which a function returns a lifetime-bound struct with comes from (see
+/// guard_lifetime_sources)
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LifetimeSource {
+	/// From nothing which could not be had for `'static`: the lifetime is `'static`, is not
+	/// constrained by any argument (so the caller picks it), or is only named by arguments which
+	/// the generated code fills from `'static` data (see static_supplied_arg).
+	Static,
+	/// It is the lifetime of the function's `&self`: the struct borrows from the receiver.
+	Receiver,
+}
+
+/// Works out, from a function's signature alone, where each lifetime comes from which the
+/// function returns a lifetime-bound struct with. `ret_use` is the path naming the struct in
+/// the return type (None if it is spelled `Self`), and `lifetimes` the number of lifetime
+/// parameters the struct has. Fails with the reason if some lifetime is (or may be) that of
+/// anything but `&self` or `'static` data: that of another argument, or one fixed by the type
+/// the function is implemented on.
+fn guard_lifetime_sources(sig: &syn::Signature, ret_use: Option<&syn::Path>, lifetimes: usize, resolver: &ImportResolver) -> Result<Vec<LifetimeSource>, String> {
+	if sig_bounds_lifetimes(sig) {
+		return Err("with a lifetime which the method bounds by another".to_owned());
+	}
+	let declared = sig_lifetimes(sig);
+	// The receiver, if any: whether it is a reference, and the lifetimes its type names
+	let mut receiver: Option<(bool, HashSet<String>)> = None;
+	let mut args: Vec<(String, &syn::Type)> = Vec::new();
+	for inp in sig.inputs.iter() {
+		if let Some((by_ref, _)) = receiver_of(inp) {
+			let named = match inp {
+				syn::FnArg::Receiver(recv) => recv.reference.as_ref().and_then(|(_, lt)| lt.as_ref())
+					.map(|lt| format!("{}", lt.ident)).into_iter().collect::<HashSet<String>>(),
+				syn::FnArg::Typed(arg) => ty_named_lifetimes(&arg.ty),
+			};
+			receiver = Some((by_ref, named));
+		} else if let syn::FnArg::Typed(arg) = inp {
+			let name = if let syn::Pat::Ident(id) = &*arg.pat { format!("{}", id.ident) } else { "_".to_owned() };
+			args.push((name, &*arg.ty));
+		}
+	}
+	let arg_reason = |lt: &str, arg: &str| format!("whose lifetime {} is that of argument `{}`, while only the object whose method returns it (or `'static` data) can be borrowed from", lt, arg);
+	let ret_use = match ret_use {
+		Some(ret_use) => ret_use,
+		None => {
+			// `Self`: the lifetimes are the impl block's, which a function without a receiver
+			// leaves to its caller except where an argument names them
+			if receiver.is_some() {
+				return Err("with the lifetimes of the value the method is called on".to_owned());
+			}
+			return match outliving_arg(sig, resolver) {
+				Some((arg, _)) => Err(arg_reason("(one of the struct's own)", &arg)),
+				None => Ok(vec![LifetimeSource::Static; lifetimes]),
+			};
+		},
+	};
+	let mut names: Vec<String> = match &ret_use.segments.last().unwrap().arguments {
+		syn::PathArguments::AngleBracketed(use_args) => use_args.args.iter().filter_map(|arg|
+			if let syn::GenericArgument::Lifetime(lt) = arg { Some(format!("{}", lt.ident)) } else { None }).collect(),
+		_ => Vec::new(),
+	};
+	if names.is_empty() { names = vec!["_".to_owned(); lifetimes]; }
+	if names.len() != lifetimes {
+		return Err("without spelling out each of its lifetimes".to_owned());
+	}
+	let mut res = Vec::new();
+	for name in names.iter() {
+		if name == "static" {
+			res.push(LifetimeSource::Static);
+		} else if name == "_" {
+			// An elided lifetime is that of `&self`, or else of the one argument which has one
+			match &receiver {
+				Some((true, _)) => res.push(LifetimeSource::Receiver),
+				Some((false, _)) => return Err("with an elided lifetime, of a method taking `self` by value".to_owned()),
+				None => {
+					let mut borrowed = args.iter().filter(|(_, ty)| ty_mentions_lifetime(ty));
+					match (borrowed.next(), borrowed.next()) {
+						(Some((_, ty)), None) if static_supplied_arg(ty, resolver) => res.push(LifetimeSource::Static),
+						(Some((arg, _)), _) => return Err(arg_reason("(elided)", arg)),
+						(None, _) => return Err("with an elided lifetime which nothing binds".to_owned()),
+					}
+				},
+			}
+		} else {
+			// (An argument sharing the lifetime may be what is borrowed from, whatever else is)
+			let mut naming = args.iter().filter(|(_, ty)| ty_named_lifetimes(ty).contains(name)).peekable();
+			let named_by_arg = naming.peek().is_some();
+			if let Some((arg, _)) = naming.find(|(_, ty)| !static_supplied_arg(ty, resolver)) {
+				return Err(arg_reason(&format!("`'{}`", name), arg));
+			}
+			if receiver.as_ref().map(|(_, named)| named.contains(name)).unwrap_or(false) {
+				res.push(LifetimeSource::Receiver);
+			} else {
+				// Named by nothing the function is given: the caller's to pick, unless it is a
+				// parameter of the type a method is called on
+				if !named_by_arg && !declared.contains(name) && receiver.is_some() {
+					return Err(format!("whose lifetime `'{}` is a parameter of the type the method is implemented on", name));
+				}
+				res.push(LifetimeSource::Static);
+			}
+		}
+	}
+	Ok(res)
+}
+
+/// Returns true if the struct of the given name has a `Clone` impl (a derive's expansion or a
+/// manual one) among the given items of its module
+fn struct_impls_clone(items: &[syn::Item], ident: &syn::Ident) -> bool {
+	items.iter().any(|item| if let syn::Item::Impl(i) = item {
+		i.trait_.as_ref().map(|(_, trait_p, _)| trait_p.segments.last().unwrap().ident == "Clone").unwrap_or(false) &&
+			match &*i.self_ty {
+				syn::Type::Path(self_p) => self_p.qself.is_none() && self_p.path.segments.last().unwrap().ident == *ident,
+				_ => false,
+			}
+	} else { false })
+}
+
 /// Classifies an exported struct with lifetime parameters as a guard by its fields alone (see
 /// ViewKind): returns whether some field is a lock guard (true) or all its lifetime-carrying
 /// fields are plain references (false), or why it is neither.
 fn classify_guard_fields(s: &syn::ItemStruct, resolver: &ImportResolver) -> Result<bool, String> {
-	if s.generics.params.iter().filter(|param| matches!(param, syn::GenericParam::Lifetime(_))).count() != 1 {
-		return Err("it has several lifetime parameters".to_owned());
+	// A plain shared reference to something which does not itself borrow, possibly in an
+	// `Option`: all a field of such a type does with its lifetime is to hold a reference valid
+	// for it, so the struct is covariant in the lifetime (which the generated code has the
+	// compiler confirm, see the generated lib.rs' GuardLifetime::shorten).
+	fn plain_ref(ty: &syn::Type, resolver: &ImportResolver) -> bool {
+		match ty {
+			syn::Type::Reference(r) => r.mutability.is_none() && !ty_mentions_lifetime(&r.elem),
+			syn::Type::Paren(p) => plain_ref(&p.elem, resolver),
+			syn::Type::Group(g) => plain_ref(&g.elem, resolver),
+			syn::Type::Path(p) if p.qself.is_none() =>
+				resolver.maybe_resolve_path(&p.path).as_deref() == Some("Option") &&
+					first_type_arg(&p.path).map(|inner| plain_ref(inner, resolver)).unwrap_or(false),
+			_ => false,
+		}
 	}
+	let lifetimes = s.generics.params.iter().filter(|param| matches!(param, syn::GenericParam::Lifetime(_))).count();
 	let mut holds_lock = false;
 	let mut borrows = false;
 	for (idx, field) in s.fields.iter().enumerate() {
 		if !ty_mentions_lifetime(&field.ty) { continue; }
-		match &field.ty {
-			syn::Type::Reference(r) if r.mutability.is_none() && !ty_mentions_lifetime(&r.elem) => {
-				borrows = true;
+		if plain_ref(&field.ty, resolver) {
+			borrows = true;
+			continue;
+		}
+		if let syn::Type::Path(p) = &field.ty {
+			if p.qself.is_none() && resolver.maybe_resolve_path(&p.path).map(|resolved| well_known_lock_guard(&resolved)).unwrap_or(false) {
+				holds_lock = true;
 				continue;
-			},
-			syn::Type::Path(p) if p.qself.is_none() => {
-				if resolver.maybe_resolve_path(&p.path).map(|resolved| well_known_lock_guard(&resolved)).unwrap_or(false) {
-					holds_lock = true;
-					continue;
-				}
-			},
-			_ => {},
+			}
 		}
 		let name = field.ident.as_ref().map(|ident| format!("{}", ident)).unwrap_or_else(|| format!("{}", idx));
-		return Err(format!("it borrows from another object through its field `{}: {}`, which is neither a plain reference nor a lock guard", name, src_str(&field.ty)));
+		return Err(format!("it borrows from another object through its field `{}: {}`, which is neither a plain reference (or an `Option` of one) nor a lock guard", name, src_str(&field.ty)));
 	}
 	if !holds_lock && !borrows {
 		return Err("it has a lifetime parameter which none of its fields uses in a reference or a lock guard".to_owned());
+	}
+	if holds_lock && lifetimes != 1 {
+		return Err("it holds a lock and has several lifetime parameters".to_owned());
 	}
 	Ok(holds_lock)
 }
@@ -3876,14 +4108,38 @@ fn mapped_inherent_impls<'a>(ast_storage: &'a FullLibraryAST, crate_types: &Crat
 	res
 }
 
+/// Why a view cannot borrow from the mapped object at the given path, if it cannot: the object
+/// must hold its native value where a view can reach it in place, and, for a view which holds
+/// its guard (rather than re-acquiring a lock on every call, as `holds_lock` says), in an `Arc`
+/// the view can share - which a value object only does copy-on-write, so it must be `Clone`.
+fn unshareable_view_parent(parent: &str, holds_lock: bool, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<String> {
+	let parent_ident = path_ident(parent);
+	if uniffi.held_in.contains_key(parent) || uniffi.consumable.contains(parent) || uniffi.option_held.contains(parent) {
+		return Some(format!("the `{}` it borrows from is held in a way a view cannot share (behind a lock of its own, or until consumed)", parent_ident));
+	}
+	if holds_lock { return None; }
+	let shared = matches!(uniffi.objects.get(parent), Some((Some(_), _)));
+	if !shared && !crate_types.is_clonable(&format!("crate::{}", parent)) {
+		return Some(format!("the `{}` it borrows from is not `Clone`, so it could not be modified while a view borrows from it", parent_ident));
+	}
+	// (Field-less structs are constructed from nothing wherever one is needed, see
+	// UniffiTypes::unit_structs, rather than held copy-on-write)
+	if !shared && uniffi.unit_structs.contains_key(parent) {
+		return Some(format!("the `{}` it borrows from has no fields to borrow", parent_ident));
+	}
+	None
+}
+
 /// Decides which lifetime-bound guard structs are exported as view objects (see
 /// UniffiTypes::views), and with them which value objects are held copy-on-write (see
 /// UniffiTypes::cow_objects). Runs once all objects are decided.
 ///
-/// A guard struct becomes a view if its fields classify it (see classify_guard_fields), the
-/// methods returning it all belong to a single mapped object whose native value a view can
-/// share, and at least one of those methods maps (see analyze_view_producer). Everything else
-/// is recorded with the reason, for the unmapped API report.
+/// A guard struct becomes a view if its fields classify it (see classify_guard_fields), it has
+/// methods for a view to offer, and something mappable produces it: a method of a mapped object
+/// whose native value a view can share (see analyze_view_producer; of a single such object for
+/// a view which names its parent's type), or, for a view which holds its guard, one of the
+/// struct's own associated functions (see write_view_ctor). Everything else is recorded with
+/// the reason, for the unmapped API report.
 fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, uniffi: &mut UniffiTypes<'a>) {
 	let skip_view = |path: &str, reason: String| {
 		VIEW_SKIPS.with(|skips| { skips.borrow_mut().insert(path.to_owned(), reason); });
@@ -3899,6 +4155,12 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 	let mut generic_candidates: HashMap<String, usize> = HashMap::new();
 	let mut by_ref_candidates: HashSet<String> = HashSet::new();
 	let mut methodless: HashSet<String> = HashSet::new();
+	// Each candidate's number of lifetime parameters, whether it is Clone, and whether some
+	// exported method takes it by value (see ViewInfo)
+	let mut guard_shapes: HashMap<String, (usize, bool, bool, bool)> = HashMap::new();
+	// Each candidate's own exported associated functions returning it (`Self`, or a `Result`
+	// of it), with their module
+	let mut own_ctors: HashMap<String, Vec<(&'a String, &'a syn::ImplItemMethod)>> = HashMap::new();
 	for (module, astmod) in ast_storage.modules.iter() {
 		let orig_crate = module.splitn(2, "::").next().unwrap();
 		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
@@ -3934,27 +4196,51 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			};
 			if type_params != 0 { generic_candidates.insert(path.clone(), type_params); }
 			if by_ref { by_ref_candidates.insert(path.clone()); }
-			// A view lends its guard out as `&self` only, so a struct without any `&self` method
-			// (eg a builder, whose methods all mutate or consume it) has nothing to offer as one
-			let has_ref_method = astmod.items.iter().any(|it| if let syn::Item::Impl(i) = it {
+			// The struct's exported methods, by how they take it. A view which holds its guard
+			// (see ViewKind::Borrow) lends it out to all of them; one which stands for a
+			// reference, or which re-acquires its guard on every call, only has the `&self`
+			// methods to offer.
+			let has_method = |wanted: &dyn Fn((bool, bool)) -> bool| astmod.items.iter().any(|it| if let syn::Item::Impl(i) = it {
 				i.trait_.is_none() && match &*i.self_ty {
 					syn::Type::Path(self_p) => self_p.path.segments.last().map(|seg| seg.ident == s.ident).unwrap_or(false),
 					_ => false,
 				} && i.items.iter().any(|ii| if let syn::ImplItem::Method(m) = ii {
 					matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export &&
-						m.sig.inputs.iter().any(|inp| receiver_of(inp) == Some((true, false)))
+						m.sig.inputs.iter().any(|inp| receiver_of(inp).map(|recv| wanted(recv)).unwrap_or(false))
 				} else { false })
 			} else { false });
 			// ... unless it derefs to a mapped object (see UniffiTypes::guard_derefs), whose `&self`
 			// methods the guard then lends out
-			if !has_ref_method && !uniffi.guard_derefs.contains_key(&path) {
+			let shared_only = by_ref || holds_lock;
+			if !has_method(&|(by_ref, mutable)| by_ref && !mutable) && (shared_only || !has_method(&|_| true)) &&
+					!uniffi.guard_derefs.contains_key(&path) {
 				// (A generic struct is only a guard at all if some method hands out a
 				// reference to it, which is found out below)
 				if by_ref {
 					methodless.insert(path.clone());
-				} else {
-					skip_view(&path, "it borrows from another object, and has no `&self` methods for a view of it to offer".to_owned());
+				} else if shared_only {
+					skip_view(&path, "it holds a lock, and has no `&self` methods for a view of it (which takes the lock for each call) to offer".to_owned());
 					continue;
+				} else {
+					skip_view(&path, "it borrows from another object, and has no methods for a view of it to offer".to_owned());
+					continue;
+				}
+			}
+			let lifetimes = s.generics.params.iter().filter(|param| matches!(param, syn::GenericParam::Lifetime(_))).count();
+			guard_shapes.insert(path.clone(), (lifetimes, struct_impls_clone(&astmod.items, &s.ident),
+				has_method(&|(by_ref, _)| !by_ref), has_method(&|(by_ref, mutable)| !by_ref || mutable)));
+			for it in astmod.items.iter() {
+				let i = if let syn::Item::Impl(i) = it { i } else { continue; };
+				let own = i.trait_.is_none() && match &*i.self_ty {
+					syn::Type::Path(self_p) => self_p.path.segments.last().map(|seg| seg.ident == s.ident).unwrap_or(false),
+					_ => false,
+				};
+				if !own { continue; }
+				for ii in i.items.iter() {
+					let m = if let syn::ImplItem::Method(m) = ii { m } else { continue; };
+					if !matches!(m.vis, syn::Visibility::Public(_)) || export_status(&m.attrs) != ExportStatus::Export { continue; }
+					if m.sig.inputs.iter().any(|inp| receiver_of(inp).is_some()) || !sig_returns_self(&m.sig, &path, &resolver) { continue; }
+					own_ctors.entry(path.clone()).or_insert_with(Vec::new).push((module, m));
 				}
 			}
 			candidates.insert(path, holds_lock);
@@ -3991,34 +4277,42 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 	for (guard_path, holds_lock) in candidates.iter() {
 		let guard_ident = path_ident(guard_path);
 		let by_ref = by_ref_candidates.contains(guard_path);
-		let guard_producers = match producers.get(guard_path) {
-			Some(guard_producers) => guard_producers,
-			None => {
-				if !by_ref {
-					skip_view(guard_path, "it borrows from another object, and no method of a mapped object returns it".to_owned());
-				}
-				continue;
-			},
-		};
+		let no_producers = Vec::new();
+		let guard_producers = producers.get(guard_path).unwrap_or(&no_producers);
+		// A view which holds its guard may also be built by the struct's own associated
+		// functions (see write_view_ctor), in which case it need not borrow from any object
+		let constructible = !by_ref && !*holds_lock && !generic_candidates.contains_key(guard_path) && own_ctors.contains_key(guard_path);
+		if guard_producers.is_empty() && !constructible {
+			if !by_ref {
+				skip_view(guard_path, "it borrows from another object, and no method of a mapped object returns it".to_owned());
+			}
+			continue;
+		}
 		if methodless.contains(guard_path) {
 			skip_view(guard_path, format!("`{}` hands out references to it, and it has no `&self` methods for a view of it to offer", path_ident(guard_producers[0].0)));
 			continue;
 		}
-		let parent = guard_producers[0].0;
-		let parent_ident = path_ident(parent);
-		if guard_producers.iter().any(|(other, _, _, _)| *other != parent) {
-			let mut parents: Vec<&str> = guard_producers.iter().map(|(other, _, _, _)| path_ident(other)).collect();
-			parents.sort();
-			parents.dedup();
-			skip_view(guard_path, format!("methods of several objects return it (`{}`), while a view borrows from a single type of object", parents.join("`, `")));
-			continue;
-		}
-		let shared = matches!(uniffi.objects.get(parent), Some((Some(_), _)));
-		if uniffi.held_in.contains_key(parent) || uniffi.consumable.contains(parent) || uniffi.option_held.contains(parent) {
-			skip_view(guard_path, format!("the `{}` it borrows from is held in a way a view cannot share (behind a lock of its own, or until consumed)", parent_ident));
+		// The objects whose methods return the guard, each of which the views its methods return
+		// borrow from. A view which holds its guard holds whichever object that guard borrows
+		// from, so its producers may be of several types (eg the invoice builders, returned by
+		// plain and by verified invoice requests alike); the other kinds name their one parent's
+		// type.
+		let mut parents: Vec<&String> = guard_producers.iter().map(|(parent, _, _, _)| *parent).collect();
+		parents.sort();
+		parents.dedup();
+		if parents.len() > 1 && (by_ref || *holds_lock || generic_candidates.contains_key(guard_path)) {
+			let parent_idents: Vec<&str> = parents.iter().map(|parent| path_ident(parent)).collect();
+			skip_view(guard_path, format!("methods of several objects return it (`{}`), while a view which {} borrows from a single type of object", parent_idents.join("`, `"),
+				if by_ref { "stands for a reference" } else if *holds_lock { "holds a lock" } else { "has type parameters" }));
 			continue;
 		}
 		let kind = if *holds_lock {
+			let parent = parents[0];
+			let parent_ident = path_ident(parent);
+			if let Some(reason) = unshareable_view_parent(parent, true, crate_types, uniffi) {
+				skip_view(guard_path, reason);
+				continue;
+			}
 			// A lock-holding guard is re-acquired within each call by running the method which
 			// produced it again, so there must be exactly one such method (what it may take and
 			// return is checked with the rest of it, see lock_producer)
@@ -4029,18 +4323,20 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			}
 			ViewKind::Lock(format!("{}", guard_producers[0].2.sig.ident))
 		} else {
-			if !shared && !crate_types.is_clonable(&format!("crate::{}", parent)) {
-				skip_view(guard_path, format!("the `{}` it borrows from is not `Clone`, so it could not be modified while a view borrows from it", parent_ident));
-				continue;
-			}
-			// (Field-less structs are constructed from nothing wherever one is needed, see
-			// UniffiTypes::unit_structs, rather than held copy-on-write)
-			if !shared && uniffi.unit_structs.contains_key(parent) {
-				skip_view(guard_path, format!("the `{}` it borrows from has no fields to borrow", parent_ident));
+			// (The methods of an object whose value a view cannot share are not mapped as its
+			// producers, see analyze_view_producer)
+			let mut refused = Vec::new();
+			parents.retain(|parent| match unshareable_view_parent(parent, false, crate_types, uniffi) {
+				Some(reason) => { refused.push(reason); false },
+				None => true,
+			});
+			if parents.is_empty() && !constructible {
+				skip_view(guard_path, refused.join("; "));
 				continue;
 			}
 			ViewKind::Borrow
 		};
+		let parent_ident = parents.first().map(|parent| path_ident(parent)).unwrap_or("");
 		// A generic guard is exported at the instantiation its producers return, which the
 		// native type of the guard the view holds is spelled with
 		let mut type_args: Option<(Vec<String>, Vec<Option<ParamSubst>>)> = None;
@@ -4115,21 +4411,32 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 			continue;
 		}
 		let (type_args, type_substs) = type_args.unwrap_or_default();
-		uniffi.views.insert(guard_path.clone(), ViewInfo { kind, parent: parent.clone(), by_ref, type_args, type_substs, lock: LockProducer::default() });
+		let (lifetimes, clonable, consumed, mutable) = guard_shapes.get(guard_path).copied().unwrap_or((0, false, false, false));
+		uniffi.views.insert(guard_path.clone(), ViewInfo {
+			kind, parent: parents.first().map(|parent| (*parent).clone()).unwrap_or_default(),
+			parents: parents.iter().map(|parent| (*parent).clone()).collect(),
+			lifetimes, clonable, consumed, mutable, by_ref, type_args, type_substs, lock: LockProducer::default(),
+		});
 	}
 
-	// A view which no mapped method produces would be dead weight: drop such views until none
-	// remain (methods may take other views as arguments, so one removal can lead to another).
+	// A view which nothing mapped produces would be dead weight, as would holding an object
+	// copy-on-write for a view none of its methods ends up returning: drop the parents without
+	// a mappable producer, and the views left with neither a parent nor a mappable constructor,
+	// until nothing changes (methods may take other views as arguments, so one removal can lead
+	// to another).
 	loop {
-		uniffi.cow_objects = uniffi.views.values()
-			.filter(|info| info.kind == ViewKind::Borrow && matches!(uniffi.objects.get(&info.parent), Some((None, _))))
-			.map(|info| info.parent.clone()).collect();
+		uniffi.cow_objects = uniffi.views.values().filter(|info| info.kind == ViewKind::Borrow)
+			.flat_map(|info| info.parents.iter())
+			.filter(|parent| matches!(uniffi.objects.get(*parent), Some((None, _))))
+			.cloned().collect();
 		let mut dead = Vec::new();
+		let mut pruned = Vec::new();
 		for guard_path in candidates.keys() {
-			if !uniffi.views.contains_key(guard_path) { continue; }
+			let info = match uniffi.views.get(guard_path) { Some(info) => info, None => continue };
 			let mut reasons = Vec::new();
-			let mut produced = false;
-			for (parent, module, m, param_substs) in producers.get(guard_path).expect("views have producers").iter() {
+			let mut live_parents: Vec<String> = Vec::new();
+			for (parent, module, m, param_substs) in producers.get(guard_path).map(|producers| &producers[..]).unwrap_or(&[]).iter() {
+				if live_parents.contains(*parent) { continue; }
 				let orig_crate = module.splitn(2, "::").next().unwrap();
 				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
 				let self_native_ty = match uniffi.objects.get(*parent) {
@@ -4137,17 +4444,37 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 					_ => (*parent).clone(),
 				};
 				if analyze_view_producer(m, parent, &self_native_ty, param_substs, &resolver, crate_types, uniffi).is_some() {
-					produced = true;
+					live_parents.push((*parent).clone());
+				} else {
+					reasons.push(format!("`{}::{}` {}", path_ident(parent), m.sig.ident, take_skip_reason()));
+				}
+			}
+			let mut constructed = false;
+			for (module, m) in own_ctors.get(guard_path).map(|ctors| &ctors[..]).unwrap_or(&[]).iter() {
+				let orig_crate = module.splitn(2, "::").next().unwrap();
+				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
+				if write_view_ctor(&mut Vec::new(), m, guard_path, &resolver, crate_types, uniffi, &HashSet::new()).is_some() {
+					constructed = true;
 					break;
 				}
-				reasons.push(format!("`{}::{}` {}", path_ident(parent), m.sig.ident, take_skip_reason()));
+				reasons.push(format!("`{}::{}` {}", path_ident(guard_path), m.sig.ident, take_skip_reason()));
 			}
-			if !produced { dead.push((guard_path.clone(), reasons)); }
+			if live_parents.is_empty() && !constructed {
+				dead.push((guard_path.clone(), reasons));
+			} else if live_parents.len() != info.parents.len() {
+				live_parents.sort();
+				pruned.push((guard_path.clone(), live_parents));
+			}
 		}
-		if dead.is_empty() { break; }
+		if dead.is_empty() && pruned.is_empty() { break; }
 		for (guard_path, reasons) in dead {
 			uniffi.views.remove(&guard_path);
 			skip_view(&guard_path, format!("none of the methods returning it can be mapped: {}", reasons.join("; ")));
+		}
+		for (guard_path, live_parents) in pruned {
+			let info = uniffi.views.get_mut(&guard_path).expect("only views are pruned");
+			info.parent = live_parents.first().cloned().unwrap_or_default();
+			info.parents = live_parents;
 		}
 	}
 
@@ -4452,13 +4779,29 @@ fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native
 	let shape = map_view_ret_shape(ret_ty, resolver, crate_types, uniffi, true)?;
 	let info = uniffi.views.get(shape.view_path()).expect("shapes hold mapped views");
 	let view_ident = path_ident(shape.view_path());
-	if info.parent != native_path {
-		return skip(format!("returns a `{}`, which is mapped as a view of `{}`", view_ident, path_ident(&info.parent)));
+	if !info.parents.iter().any(|parent| parent == native_path) {
+		// (Either the object's value cannot be shared with a view, or its other methods
+		// returning the guard could not be mapped either)
+		return skip(match unshareable_view_parent(native_path, matches!(info.kind, ViewKind::Lock(_)), crate_types, uniffi) {
+			Some(reason) => format!("returns a `{}`, and {}", view_ident, reason),
+			None if info.parents.is_empty() => format!("returns a `{}`, which is only mapped as constructed by its own associated functions", view_ident),
+			None => format!("returns a `{}`, which is mapped as a view of `{}`", view_ident,
+				info.parents.iter().map(|parent| path_ident(parent)).collect::<Vec<_>>().join("`/`")),
+		});
 	}
 
-	// The guard may only borrow from the receiver: its lifetime is either elided (and thus the
-	// receiver's) or names the receiver's and no argument's
-	let ret_lifetimes = ty_named_lifetimes(ret_ty);
+	// The guard may only borrow from the receiver or from `'static` data. For a struct with
+	// lifetime parameters each of them is traced through the signature (see
+	// guard_lifetime_sources); a reference standing as the guard itself (see ViewInfo::by_ref)
+	// has its lifetime either elided (and thus the receiver's) or naming the receiver's and no
+	// argument's.
+	if !info.by_ref {
+		let use_path = find_guard_use(ret_ty, resolver, shape.view_path()).map(|(use_path, _)| use_path);
+		if let Err(reason) = guard_lifetime_sources(&m.sig, use_path, info.lifetimes, resolver) {
+			return skip(format!("returns a `{}` {}", view_ident, reason));
+		}
+	}
+	let ret_lifetimes = if info.by_ref { ty_named_lifetimes(ret_ty) } else { HashSet::new() };
 	let mut have_receiver = false;
 	let mut args = Vec::new();
 	for inp in m.sig.inputs.iter() {
@@ -7644,8 +7987,12 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 /// guard it stands for (see ViewKind)
 #[derive(Clone)]
 enum ViewRecv {
-	/// The view holds the native guard in an OwnedGuard, behind an Option which `free` empties
-	Borrow,
+	/// The view holds the native guard in an OwnedGuard, behind an Option which `free` (or a
+	/// method consuming a guard which is not `Clone`) empties. Contains whether the view holds a
+	/// guard struct by value - which it can then also lend out mutably or hand over - rather than
+	/// a reference standing as the guard (see ViewInfo::by_ref), whether the guard is `Clone`,
+	/// and what the view says when it is used after it was emptied.
+	Borrow(bool, bool, String),
 	/// The view holds only its parent, whose producing method re-acquires the guard per call.
 	/// Contains the parent's native type, whether the parent is a shared (Arc-held) object
 	/// rather than a value object, whether a value parent is held copy-on-write, the
@@ -7657,7 +8004,7 @@ enum ViewRecv {
 fn view_recv(view_path: &str, uniffi: &UniffiTypes) -> ViewRecv {
 	let info = uniffi.views.get(view_path).expect("only mapped views are received");
 	match &info.kind {
-		ViewKind::Borrow => ViewRecv::Borrow,
+		ViewKind::Borrow => ViewRecv::Borrow(!info.by_ref, info.clonable, info.gone_msg(view_path)),
 		ViewKind::Lock(producer) => {
 			// (A generic parent which holds its instantiation by value is a value object)
 			let (parent_ty, shared) = match uniffi.objects.get(&info.parent) {
@@ -7675,9 +8022,9 @@ impl ViewRecv {
 	/// and guard_ref gives the reference to pass it by.
 	fn bind_stmts(&self, view_path: &str, obj: &str, var: &str) -> Vec<String> {
 		match self {
-			ViewRecv::Borrow => vec![
+			ViewRecv::Borrow(_, _, gone_msg) => vec![
 				format!("let {}_lock = {}.inner.read().unwrap();", var, obj),
-				format!("let {} = {}_lock.as_ref().expect(\"{} was freed and can no longer be used\").get();", var, var, path_ident(view_path)),
+				format!("let {} = {}_lock.as_ref().expect(\"{}\").get();", var, var, gone_msg),
 			],
 			ViewRecv::Lock(parent_ty, true, _, producer, lock) => vec![
 				format!("let {} = <{}>::{}(&*{}.parent{}){};", var, parent_ty, producer, obj,
@@ -7706,7 +8053,7 @@ impl ViewRecv {
 	/// The expression referring to the native guard bound by bind_stmts
 	fn guard_ref(&self, var: &str) -> String {
 		match self {
-			ViewRecv::Borrow => var.to_owned(),
+			ViewRecv::Borrow(_, _, _) => var.to_owned(),
 			ViewRecv::Lock(_, _, _, _, _) => format!("&{}", var),
 		}
 	}
@@ -7789,7 +8136,7 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			writeln!(out, "\t}}").unwrap();
 			return Some(name);
 		},
-		ViewRecv::Borrow => {},
+		ViewRecv::Borrow(_, _, _) => {},
 	}
 
 	writeln!(out, "\t///").unwrap();
@@ -7817,7 +8164,7 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "\t\t{}", stmt).unwrap(); }
 	}
-	writeln!(out, "\t\tlet view_res = crate::OwnedGuard::<{}, crate::{}Lifetime>::try_new(view_owner, |view_this| {{", self_native_ty, view_path).unwrap();
+	writeln!(out, "\t\tlet view_res = crate::OwnedGuard::<crate::{}Lifetime>::try_new(view_owner, |view_this: &{}| {{", view_path, self_native_ty).unwrap();
 	write!(out, "\t\t\tlet mut ret = view_this.{}(", m.sig.ident).unwrap();
 	for (idx, (arg_name, conv)) in args.iter().enumerate() {
 		if idx != 0 { write!(out, ", ").unwrap(); }
@@ -7832,9 +8179,127 @@ fn write_view_producer(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	Some(name)
 }
 
+/// Writes out (into the given method block buffer) an associated function of a lifetime-bound
+/// struct exported as a view which holds its guard (see ViewKind::Borrow) as a constructor of
+/// that view, if it returns the struct (`Self`, or a `Result` of it) and takes mappable
+/// arguments. Returns the name if the constructor was written, or None with the reason (see
+/// skip).
+///
+/// A value built this way has no object to borrow from, so every one of its lifetimes must be
+/// `'static` (see guard_lifetime_sources): the view holds it without an owner (see the
+/// generated lib.rs' OwnedGuard::unowned, which only accepts a guard at `'static`).
+fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
+	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
+	if export_status(&m.attrs) != ExportStatus::Export { return None; }
+	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() || m.sig.variadic.is_some() {
+		return skip("is `async` (or `unsafe`, `extern` or variadic)".to_owned());
+	}
+	let info = uniffi.views.get(native_path).expect("only mapped views have constructors");
+	let view_ident = path_ident(native_path);
+	let param_substs: HashMap<String, ParamSubst> = match secp_only_generics(&m.sig.generics, resolver) {
+		Some(_) if where_clause_trivial(&m.sig.generics) => HashMap::new(),
+		_ => match resolve_generic_params(&m.sig.generics, resolver, crate_types, uniffi, &HashSet::new(), &HashSet::new(), false) {
+			Some(substs) => substs.into_iter().collect(),
+			None => return skip(format!("its generic parameters `{}` cannot be resolved", src_str(&m.sig.generics.params))),
+		},
+	};
+	let name = format!("{}", m.sig.ident);
+	if used_names.contains(&name) {
+		return skip("another method of the same name is already exported".to_owned());
+	}
+	if !sig_returns_self(&m.sig, native_path, resolver) {
+		return skip("is an associated function which does not return `Self`".to_owned());
+	}
+	let ret_ty = match &m.sig.output {
+		syn::ReturnType::Type(_, ty) => &**ty,
+		syn::ReturnType::Default => unreachable!("functions returning `Self` return something"),
+	};
+	// (sig_returns_self accepts the struct itself or a `Result` of it)
+	let (self_ty, err_ty) = match ret_ty {
+		syn::Type::Path(p) if resolver.maybe_resolve_path(&p.path).as_deref() == Some("Result") =>
+			(first_type_arg(&p.path).expect("`Result`s of `Self` have an Ok type"), nth_type_arg(&p.path, 1)),
+		ty => (ty, None),
+	};
+	let use_path = match self_ty {
+		syn::Type::Path(p) if !p.path.is_ident("Self") => Some(&p.path),
+		_ => None,
+	};
+	if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, resolver) {
+		return skip(format!("argument `{}: {}` would have to live for as long as the `{}` built from it, which only an object whose method returns one is kept alive for", arg_name, arg_ty, view_ident));
+	}
+	if let Err(reason) = guard_lifetime_sources(&m.sig, use_path, info.lifetimes, resolver) {
+		return skip(format!("returns a `{}` {}", view_ident, reason));
+	}
+	let err = match err_ty {
+		Some(err_ty) => match map_err_ty(err_ty, resolver, crate_types, uniffi) {
+			Some(err) => Some(err),
+			None => return skip(format!("error type `{}` has no mapping", src_str(err_ty))),
+		},
+		None => None,
+	};
+	let mut args = Vec::new();
+	for inp in m.sig.inputs.iter() {
+		let arg = match inp {
+			syn::FnArg::Typed(arg) if receiver_of(inp).is_none() => arg,
+			_ => return skip("takes `self`, so is not an associated function".to_owned()),
+		};
+		let arg_name = if let syn::Pat::Ident(id) = &*arg.pat {
+			format!("{}", id.ident)
+		} else { return skip("an argument is a pattern".to_owned()); };
+		match map_arg_ty(&arg.ty, resolver, crate_types, uniffi, &param_substs) {
+			Some(conv) => args.push((arg_name, conv)),
+			None => return skip(format!("argument `{}: {}` has no mapping", arg_name, src_str(&arg.ty))),
+		}
+	}
+
+	// Constructors which cannot keep their name in some target language are exported under another
+	let native_name = name;
+	let name = exported_method_name(&native_name, args.iter().filter(|(_, conv)| !matches!(conv, ArgConv::SkipSecp(_))).count(), true, used_names);
+	writeln_docs_capped(out, &m.attrs, "\t", 1500);
+	writeln_renamed_method_docs(out, &native_name, &name);
+	writeln!(out, "\t#[uniffi::constructor]").unwrap();
+	write!(out, "\tpub fn {}(", name).unwrap();
+	let mut first_arg = true;
+	for (arg_name, conv) in args.iter() {
+		if let ArgConv::SkipSecp(_) = conv { continue; }
+		if !first_arg { write!(out, ", ").unwrap(); }
+		first_arg = false;
+		write!(out, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
+	}
+	match &err {
+		Some(err) => writeln!(out, ") -> Result<Self, {}> {{", err.uniffi_ty()).unwrap(),
+		None => writeln!(out, ") -> Self {{").unwrap(),
+	}
+	for (prelude_arg, prelude_conv) in args.iter() {
+		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "\t\t{}", stmt).unwrap(); }
+	}
+	write!(out, "\t\tlet mut ret = <{}>::{}(", native_path, m.sig.ident).unwrap();
+	for (idx, (arg_name, conv)) in args.iter().enumerate() {
+		if idx != 0 { write!(out, ", ").unwrap(); }
+		write!(out, "{}", conv.conv_expr(arg_name)).unwrap();
+	}
+	writeln!(out, ");").unwrap();
+	// (The native value borrows from nothing but `'static` data, which `unowned` has the
+	// compiler confirm)
+	let wrap = |expr: &str| format!("Self {{ inner: std::sync::RwLock::new(Some(crate::OwnedGuard::unowned({}))) }}", expr);
+	match &err {
+		Some(err) => {
+			writeln!(out, "\t\tmatch ret {{").unwrap();
+			writeln!(out, "\t\t\tOk(res) => Ok({}),", wrap("res")).unwrap();
+			writeln!(out, "\t\t\t{}", err.arm()).unwrap();
+			writeln!(out, "\t\t}}").unwrap();
+		},
+		None => writeln!(out, "\t\t{}", wrap("ret")).unwrap(),
+	}
+	writeln!(out, "\t}}").unwrap();
+	Some(name)
+}
+
 /// Writes out a uniffi Object standing for the lifetime-bound guard struct at module::(s.ident)
-/// (see UniffiTypes::views), with the guard's mappable `&self` methods. The methods producing
-/// the guard return it (see write_view_producer), and guard-typed arguments take it.
+/// (see UniffiTypes::views), with the guard's mappable methods: its `&self` methods, and, for a
+/// view which holds its guard (see ViewKind::Borrow), those taking `&mut self` or `self` and
+/// the associated functions constructing it (see write_view_ctor). The methods producing the
+/// guard return it (see write_view_producer), and guard-typed arguments take it.
 fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &[(&syn::ImplItemMethod, HashMap<String, ParamSubst>)], module: &str, libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	let native_path = format!("{}::{}", module, s.ident);
 	let info = uniffi.views.get(&native_path).expect("only mapped views are written");
@@ -7844,6 +8309,43 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 		_ => (info.parent.clone(), false),
 	};
 	let parent_ident = path_ident(&info.parent);
+
+	// (What `Self` stands for in the guard's methods)
+	let self_native_ty = if info.by_ref {
+		format!("{}<{}>", native_path, info.type_args.join(", "))
+	} else if info.type_args.is_empty() {
+		native_path.clone()
+	} else {
+		info.guard_ty(&native_path, "'_")
+	};
+	let mut used_names = HashSet::new();
+	let mut methods = Vec::new();
+	let mut constructed = false;
+	for (m, param_substs) in impl_methods.iter() {
+		let associated = !m.sig.inputs.iter().any(|inp| receiver_of(inp).is_some());
+		let written = if associated && info.kind == ViewKind::Borrow && !info.by_ref && info.type_args.is_empty() {
+			let written = write_view_ctor(&mut methods, m, &native_path, resolver, crate_types, uniffi, &used_names);
+			constructed |= written.is_some();
+			written
+		} else {
+			write_native_method(&mut methods, m, &native_path, &self_native_ty, false, None, false, Some(&recv), param_substs, resolver, crate_types, uniffi, &used_names)
+		};
+		if let Some(name) = written {
+			used_names.insert(name);
+		} else if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
+			note_unmapped(module, format!("{}::{}", s.ident, m.sig.ident), take_skip_reason());
+		}
+	}
+	// What a view which holds its guard borrows from, as a noun phrase
+	let borrowed = match &info.parents[..] {
+		[] => None,
+		[_] => Some(format!("the {} whose method returned it", parent_ident)),
+		parents => {
+			let idents: Vec<&str> = parents.iter().map(|parent| path_ident(parent)).collect();
+			Some(format!("the object whose method returned it ({} or {})", idents[..idents.len() - 1].join(", "), idents[idents.len() - 1]))
+		},
+	};
+	let gone = if info.consumed && !info.clonable { "freed or consumed" } else { "freed" };
 
 	writeln!(w, "").unwrap();
 	writeln_docs_capped(w, &s.attrs, "", 4000);
@@ -7856,14 +8358,34 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 	}
 	match &info.kind {
 		ViewKind::Borrow => {
-			writeln!(w, "/// This is a view of the {} whose method returned it, as that object was at the time:", parent_ident).unwrap();
-			writeln!(w, "/// later changes to the {} do not show through it. It keeps that value alive until it is", parent_ident).unwrap();
-			writeln!(w, "/// destroyed or `free`d, after which calling it panics.").unwrap();
+			match (&borrowed, info.parents.len()) {
+				(Some(_), 1) => {
+					writeln!(w, "/// This is a view of the {} whose method returned it, as that object was at the time:", parent_ident).unwrap();
+					writeln!(w, "/// later changes to the {} do not show through it. It keeps that value alive until it is", parent_ident).unwrap();
+					writeln!(w, "/// destroyed or `free`d, after which calling it panics.").unwrap();
+				},
+				(Some(borrowed), _) => {
+					writeln!(w, "/// This borrows from {},", borrowed).unwrap();
+					writeln!(w, "/// as that object was at the time: later changes to it do not show through. It keeps that").unwrap();
+					writeln!(w, "/// value alive until it is destroyed or `free`d, after which calling it panics.").unwrap();
+				},
+				(None, _) => {
+					writeln!(w, "/// (This holds its native value until it is destroyed or `free`d, after which calling it").unwrap();
+					writeln!(w, "/// panics.)").unwrap();
+				},
+			}
+			if constructed && borrowed.is_some() {
+				writeln!(w, "/// (One built by a constructor of its own borrows from no other object.)").unwrap();
+			}
 			writeln!(w, "#[derive(uniffi::Object)]").unwrap();
 			writeln!(w, "pub struct {} {{", s.ident).unwrap();
-			writeln!(w, "\t/// The native guard along with the (shared, never mutated) native object it borrows from,").unwrap();
-			writeln!(w, "\t/// or None once freed").unwrap();
-			writeln!(w, "\tpub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<{}, {}Lifetime>>>,", parent_ty, s.ident).unwrap();
+			if borrowed.is_some() {
+				writeln!(w, "\t/// The native guard along with the (shared, never mutated) native object it borrows from,").unwrap();
+				writeln!(w, "\t/// or None once {}", gone).unwrap();
+			} else {
+				writeln!(w, "\t/// The native value (which borrows from nothing but `'static` data), or None once {}", gone).unwrap();
+			}
+			writeln!(w, "\tpub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<{}Lifetime>>>,", s.ident).unwrap();
 			writeln!(w, "}}").unwrap();
 			writeln!(w, "/// Names the native {} at any lifetime (see [`crate::GuardLifetime`])", s.ident).unwrap();
 			writeln!(w, "pub(crate) struct {}Lifetime;", s.ident).unwrap();
@@ -7898,30 +8420,39 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 		},
 	}
 
-	// (What `Self` stands for in the guard's methods)
-	let self_native_ty = if info.by_ref {
-		format!("{}<{}>", native_path, info.type_args.join(", "))
-	} else if info.type_args.is_empty() {
-		native_path.clone()
-	} else {
-		info.guard_ty(&native_path, "'_")
-	};
-	let mut used_names = HashSet::new();
-	let mut methods = Vec::new();
-	for (m, param_substs) in impl_methods.iter() {
-		if let Some(name) = write_native_method(&mut methods, m, &native_path, &self_native_ty, false, None, false, Some(&recv), param_substs, resolver, crate_types, uniffi, &used_names) {
-			used_names.insert(name);
-		} else if matches!(m.vis, syn::Visibility::Public(_)) && export_status(&m.attrs) == ExportStatus::Export {
-			note_unmapped(module, format!("{}::{}", s.ident, m.sig.ident), take_skip_reason());
-		}
-	}
 	if info.kind == ViewKind::Borrow && !used_names.contains("free") {
-		writeln!(&mut methods, "\t/// Releases the native {} and this view's share of the {} it borrows from,", s.ident, parent_ident).unwrap();
+		match (&borrowed, info.parents.len()) {
+			(Some(_), 1) => writeln!(&mut methods, "\t/// Releases the native {} and this view's share of the {} it borrows from,", s.ident, parent_ident).unwrap(),
+			(Some(_), _) => writeln!(&mut methods, "\t/// Releases the native {} and its share of the object it borrows from,", s.ident).unwrap(),
+			(None, _) => writeln!(&mut methods, "\t/// Releases the native {},", s.ident).unwrap(),
+		}
 		writeln!(&mut methods, "\t/// without waiting for this object to be destroyed. Calling anything else on this object").unwrap();
 		writeln!(&mut methods, "\t/// afterwards panics.").unwrap();
 		writeln!(&mut methods, "\tpub fn free(&self) {{").unwrap();
-		writeln!(&mut methods, "\t\tlet freed = self.inner.write().unwrap().take();").unwrap();
+		// (A view can be freed even if a native method panicked while it held the view's write
+		// lock, which every other use of the view then reports)
+		writeln!(&mut methods, "\t\tlet freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();").unwrap();
 		writeln!(&mut methods, "\t\tdrop(freed);").unwrap();
+		writeln!(&mut methods, "\t}}").unwrap();
+	}
+	// A view holding a guard struct which is Clone and has state of its own - methods which
+	// change or consume it, as a builder's do - can be copied like any other object whose
+	// native type is Clone (see write_clone_method): the copy holds a clone of the guard, which
+	// borrows from what the original borrows from, next to a share of its own of that (see the
+	// generated lib.rs' OwnedGuard::derive). (A view without such methods is an immutable
+	// snapshot, which a copy of would be indistinguishable from.)
+	if info.kind == ViewKind::Borrow && !info.by_ref && info.clonable && info.mutable && !used_names.contains("clone") {
+		writeln!(&mut methods, "\t/// Creates a copy of this {}: a new, independent object holding a clone of the native", s.ident).unwrap();
+		if borrowed.is_some() {
+			writeln!(&mut methods, "\t/// value, which borrows from (and keeps alive) what this one borrows from. Later changes to").unwrap();
+			writeln!(&mut methods, "\t/// either object do not affect the other.").unwrap();
+		} else {
+			writeln!(&mut methods, "\t/// value. Later changes to either object do not affect the other.").unwrap();
+		}
+		writeln!(&mut methods, "\tpub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {{").unwrap();
+		writeln!(&mut methods, "\t\tlet this_lock = self.inner.read().unwrap();").unwrap();
+		writeln!(&mut methods, "\t\tlet native_copy = this_lock.as_ref().expect(\"{}\").derive(|this_guard, _| Clone::clone(this_guard));", info.gone_msg(&native_path)).unwrap();
+		writeln!(&mut methods, "\t\tstd::sync::Arc::new(Self {{ inner: std::sync::RwLock::new(Some(native_copy)) }})").unwrap();
 		writeln!(&mut methods, "\t}}").unwrap();
 	}
 	// What the guard derefs to, as a copy, and the methods it has through that
@@ -8033,8 +8564,12 @@ fn try_write_builder_method(methods: &mut Vec<u8>, m: &syn::ImplItemMethod, self
 		if p.qself.is_some() { return None; }
 		resolver.maybe_resolve_path(&p.path)?
 	} else { return None; };
-	// (...nor mapped as one object per instantiation, the builder being returned as one)
-	if uniffi.objects.contains_key(&builder_path) || uniffi.instantiations.contains_key(&builder_path) { return None; }
+	// (...nor mapped as one object per instantiation, or as a view of the object it borrows
+	// from, the builder being returned as one)
+	if uniffi.objects.contains_key(&builder_path) || uniffi.instantiations.contains_key(&builder_path) ||
+			uniffi.views.contains_key(&builder_path) {
+		return None;
+	}
 	let builder_type_path = builder_path.clone();
 	// The builder may have (concrete) type arguments, eg InvoiceBuilder<ExplicitSigningPubkey>
 	let mut builder_args: Vec<String> = Vec::new();
@@ -8297,9 +8832,21 @@ fn receiver_of(inp: &syn::FnArg) -> Option<(bool, bool)> {
 ///
 /// `view` is given for the methods of a guard exported as a view object (see
 /// UniffiTypes::views), which reach the native guard as it describes rather than through an
-/// `inner` field holding the native value; only their `&self` methods map.
+/// `inner` field holding the native value. A view which holds a guard struct (see
+/// ViewRecv::Borrow) maps the methods taking `&mut self` and `self` as well, through the
+/// generated lib.rs' OwnedGuard: the native method then runs in a closure which is given the
+/// guard at a lifetime it knows nothing about, so that nothing can be stored in the guard
+/// which does not live as long as what the guard already borrows from, and nothing borrowing
+/// from it can leave. (That is checked by the compiler, not here; what is checked here - see
+/// outliving_arg - is that the generated closure will compile.)
 fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str, self_native_ty: &str, shared: bool, locked: Option<&HeldIn>, held: bool, view: Option<&ViewRecv>, param_substs: &HashMap<String, ParamSubst>, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, used_names: &HashSet<String>) -> Option<String> {
 	let cow = uniffi.cow_objects.contains(native_path);
+	// Whether the method is that of a view which holds a guard struct by value, whether that
+	// struct is Clone, and what the view says once it is gone
+	let (view_holds_guard, view_clonable, view_gone_msg) = match view {
+		Some(ViewRecv::Borrow(true, clonable, gone_msg)) => (true, *clonable, gone_msg.clone()),
+		_ => (false, false, String::new()),
+	};
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
@@ -8344,8 +8891,12 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		match inp {
 			_ if receiver_of(inp).is_some() => {
 				let (by_ref, mutable) = receiver_of(inp).unwrap();
-				if view.is_some() && (!by_ref || mutable) {
-					return skip(format!("takes `{}self`, while a view only lends its guard out as `&self`", if by_ref { "&mut " } else { "" }));
+				// A view which holds a guard struct by value lends it out mutably or hands it
+				// over like any other object does its native value; one which re-acquires its
+				// guard on every call, or which stands for a shared reference, cannot.
+				if view.is_some() && !view_holds_guard && (!by_ref || mutable) {
+					return skip(format!("takes `{}self`, while a view which {} only has the guard's `&self` methods to offer", if by_ref { "&mut " } else { "" },
+						if let Some(ViewRecv::Lock(_, _, _, _, _)) = view { "takes its lock anew on every call" } else { "stands for a shared reference" }));
 				}
 				if !by_ref {
 					// Consuming methods are mapped by consuming a clone of the native object
@@ -8353,7 +8904,8 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 					// option-held (non-Clone) objects, by taking the native object out of the
 					// wrapper (which can no longer be used, like the native semantics).
 					// Objects held inside a lock wrapper are only ever accessed through its lock.
-					if locked.is_some() || (!held && !crate_types.is_clonable(&format!("crate::{}", native_path))) {
+					// (The guard a view holds can always be taken out of it, if it is not Clone.)
+					if view.is_none() && (locked.is_some() || (!held && !crate_types.is_clonable(&format!("crate::{}", native_path)))) {
 						receiver_skip = Some("consumes `self`, which cannot be taken out of its wrapper");
 					}
 					receiver = 3;
@@ -8384,8 +8936,36 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		}
 	}
 
+	// A guard which a view holds keeps its lifetimes from one call to the next, so what a method
+	// taking it mutably or by value is given cannot be a temporary of that one call (which the
+	// closure the method runs in would not compile with, see above)
+	if view_holds_guard && receiver >= 2 {
+		if let Some((arg_name, arg_ty)) = outliving_arg(&m.sig, resolver) {
+			return skip(format!("argument `{}: {}` would have to live for as long as the `{}` itself borrows for, which nothing passed in for one call does", arg_name, arg_ty, path_ident(native_path)));
+		}
+		if sig_bounds_lifetimes(&m.sig) {
+			return skip("bounds one of its lifetimes by another, which may be that of what the object borrows from".to_owned());
+		}
+	}
+
+	// A builder-style method (see below) of a guard which a view holds returns that guard, which
+	// is stored back into the view rather than mapped as a return value
+	let view_in_place = view_holds_guard && receiver == 3 && sig_returns_self(&m.sig, native_path, resolver);
 	let ret = match &m.sig.output {
 		syn::ReturnType::Default => RetKind::Unit,
+		syn::ReturnType::Type(_, ty) if view_in_place => {
+			let err_ty = match &**ty {
+				syn::Type::Path(p) if resolver.maybe_resolve_path(&p.path).as_deref() == Some("Result") => nth_type_arg(&p.path, 1),
+				_ => None,
+			};
+			match err_ty {
+				Some(err_ty) => match map_err_ty(err_ty, resolver, crate_types, uniffi) {
+					Some(err) => RetKind::ResultOk(Box::new(RetKind::Unit), err),
+					None => return skip(format!("return type `{}` has no mapping", src_str(&**ty))),
+				},
+				None => RetKind::Unit,
+			}
+		},
 		syn::ReturnType::Type(_, ty) => {
 			let ret_ty = subst_self(&ty, self_native_ty);
 			match map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, true) {
@@ -8430,7 +9010,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	// methods, on a clone which is returned as a new object, silently drops the update of any
 	// caller not using the return value.) Shared objects cannot be updated through their
 	// `Arc`, so have no such methods.
-	let in_place = receiver == 3 && ret_is_self(&ret, native_path);
+	let in_place = view_in_place || (receiver == 3 && ret_is_self(&ret, native_path));
 	if in_place && inout.is_some() {
 		return skip("is a builder-style method with an in-out buffer argument, which it cannot return alongside the object".to_owned());
 	}
@@ -8448,7 +9028,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	if in_place {
 		writeln!(out, "\t///").unwrap();
 		writeln!(out, "\t/// (Updates this object in place and returns it: calls may be chained, or made for their").unwrap();
-		if held && err_ty.is_some() {
+		if (held || (view_in_place && !view_clonable)) && err_ty.is_some() {
 			writeln!(out, "\t/// effect alone. If the call fails the native object has been consumed, and this object can").unwrap();
 			writeln!(out, "\t/// no longer be used.)").unwrap();
 		} else if err_ty.is_some() {
@@ -8477,7 +9057,8 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		write!(out, "{}: {}", arg_name, conv.uniffi_ty()).unwrap();
 	}
 	write!(out, ")").unwrap();
-	let ok_ty = if is_ctor { Some("Self".to_owned()) } else if let Some(inout) = &inout { Some(inout.ok_ty.clone()) } else { ret.uniffi_ok_ty() };
+	let ok_ty = if is_ctor { Some("Self".to_owned()) } else if view_in_place { Some("std::sync::Arc<Self>".to_owned()) }
+		else if let Some(inout) = &inout { Some(inout.ok_ty.clone()) } else { ret.uniffi_ok_ty() };
 	if let Some(err_ty) = &err_ty {
 		write!(out, " -> Result<{}, {}>", ok_ty.unwrap_or_else(|| "()".to_owned()), err_ty).unwrap();
 	} else if let Some(ty) = &ok_ty {
@@ -8515,6 +9096,61 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	// Bind the receiver (or, for consuming methods, a clone of the native object) as a named
 	// local so that returned references outlive the call statement
 	let consumed_msg = format!("{} was consumed by an earlier call and can no longer be used", path_ident(native_path));
+	if view_in_place {
+		// The guard a view holds is updated in place like the native value of any other object
+		// (see below), under the view's write lock: a Clone guard via a copy which is stored
+		// back on success, any other by taking it out of the view and storing the result back
+		// (with what it borrows from, see the generated lib.rs' OwnedGuard::try_map), which
+		// leaves the view consumed if the call fails.
+		let mut call_args = String::new();
+		for (idx, (arg_name, conv)) in args.iter().enumerate() {
+			if idx != 0 { call_args.push_str(", "); }
+			call_args.push_str(&if moved(conv) { format!("moved_{}", arg_name) } else { conv.conv_expr(arg_name) });
+		}
+		let err = if let RetKind::ResultOk(_, err) = &ret { Some(err) } else { None };
+		writeln!(out, "\t\t{{").unwrap();
+		writeln!(out, "\t\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap();
+		// (The lock is released before panicking on a view which is gone, so that it is not
+		// poisoned and every later use reports the same thing)
+		writeln!(out, "\t\t\tif this_lock.is_none() {{ drop(this_lock); panic!(\"{}\"); }}", view_gone_msg).unwrap();
+		if view_clonable {
+			writeln!(out, "\t\t\tlet this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {{").unwrap();
+			writeln!(out, "\t\t\t\tlet mut ret = Clone::clone(&*this_guard).{}({});", m.sig.ident, call_args).unwrap();
+			match err {
+				Some(err) => {
+					writeln!(out, "\t\t\t\tmatch ret {{").unwrap();
+					writeln!(out, "\t\t\t\t\tOk(res) => {{ *this_guard = res; Ok(()) }},").unwrap();
+					writeln!(out, "\t\t\t\t\t{}", err.arm()).unwrap();
+					writeln!(out, "\t\t\t\t}}").unwrap();
+				},
+				None => writeln!(out, "\t\t\t\t*this_guard = ret;").unwrap(),
+			}
+			writeln!(out, "\t\t\t}});").unwrap();
+			if err.is_some() {
+				writeln!(out, "\t\t\tif let Err(e) = this_res {{ return Err(e); }}").unwrap();
+			}
+		} else {
+			writeln!(out, "\t\t\tlet this_holder = this_lock.take().unwrap();").unwrap();
+			match err {
+				Some(err) => {
+					writeln!(out, "\t\t\tmatch this_holder.try_map(|this, _| this.{}({})) {{", m.sig.ident, call_args).unwrap();
+					writeln!(out, "\t\t\t\tOk(this_holder) => {{ *this_lock = Some(this_holder); }},").unwrap();
+					writeln!(out, "\t\t\t\t{} => return Err({}),", err.pat(), err.conv_expr("e")).unwrap();
+					writeln!(out, "\t\t\t}}").unwrap();
+				},
+				None => {
+					writeln!(out, "\t\t\tmatch this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.{}({}))) {{", m.sig.ident, call_args).unwrap();
+					writeln!(out, "\t\t\t\tOk(this_holder) => {{ *this_lock = Some(this_holder); }},").unwrap();
+					writeln!(out, "\t\t\t\tErr(never) => match never {{}},").unwrap();
+					writeln!(out, "\t\t\t}}").unwrap();
+				},
+			}
+		}
+		writeln!(out, "\t\t}}").unwrap();
+		writeln!(out, "\t\t{}", if err.is_some() { "Ok(self)" } else { "self" }).unwrap();
+		writeln!(out, "\t}}").unwrap();
+		return Some(name);
+	}
 	if in_place {
 		// The native value is replaced under the wrapper's write lock, held across the call so
 		// that concurrent in-place updates apply one after the other. Clone types are updated
@@ -8562,11 +9198,46 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		writeln!(out, "\t}}").unwrap();
 		return Some(name);
 	}
+	// (Where the native call runs in a closure - see the views below - it and the conversion of
+	// what it returns are indented once more, and followed by the closure's end)
+	let mut call_indent = body_indent;
+	let mut call_close = None;
 	match receiver {
 		1 if view.is_some() => {
 			for stmt in view.unwrap().bind_stmts(native_path, "self", "this_guard") {
 				writeln!(out, "\t\t{}", stmt).unwrap();
 			}
+		},
+		// A guard which a view holds is lent out mutably, under the view's write lock, to a
+		// closure which is given it at a lifetime of the helper's choosing (see the generated
+		// lib.rs' OwnedGuard::with_mut): everything the method returns is converted to owned
+		// values before the closure ends. (The lock is released before panicking on a view which
+		// is gone, so that it is not poisoned.)
+		2 if view_holds_guard => {
+			writeln!(out, "\t\tlet mut this_lock = self.inner.write().unwrap();").unwrap();
+			writeln!(out, "\t\tif this_lock.is_none() {{ drop(this_lock); panic!(\"{}\"); }}", view_gone_msg).unwrap();
+			writeln!(out, "\t\tthis_lock.as_mut().unwrap().with_mut(|this_guard| {{").unwrap();
+			call_indent = "\t\t\t";
+			call_close = Some("\t\t})");
+		},
+		// A method consuming the guard runs on a copy of it where it is Clone (as for any other
+		// object, see above), made through the view's read lock like a `&self` method's guard...
+		3 if view_holds_guard && view_clonable => {
+			for stmt in view.unwrap().bind_stmts(native_path, "self", "this_guard") {
+				writeln!(out, "\t\t{}", stmt).unwrap();
+			}
+			writeln!(out, "\t\tlet mut this = Clone::clone(this_guard);").unwrap();
+		},
+		// ...and otherwise takes the guard out of the view, which can no longer be used: the
+		// method runs in a closure given the guard by value, and what the guard borrowed from is
+		// released once it returns (see the generated lib.rs' OwnedGuard::consume). The write
+		// lock is only held for the taking.
+		3 if view_holds_guard => {
+			writeln!(out, "\t\tlet this_holder = self.inner.write().unwrap().take();").unwrap();
+			writeln!(out, "\t\tlet this_holder = this_holder.expect(\"{}\");", view_gone_msg).unwrap();
+			writeln!(out, "\t\tthis_holder.consume(|mut this| {{").unwrap();
+			call_indent = "\t\t\t";
+			call_close = Some("\t\t})");
 		},
 		1 if locked.is_some() => {
 			writeln!(out, "\t\tlet this_guard = {};", locked.unwrap().read_guard("self")).unwrap();
@@ -8598,13 +9269,14 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		3 => writeln!(out, "\t\tlet mut this = Clone::clone({}self.inner.read().unwrap());", value_deref(cow)).unwrap(),
 		_ => {},
 	}
-	write!(out, "{}let mut ret = ", body_indent).unwrap();
+	write!(out, "{}let mut ret = ", call_indent).unwrap();
 	match receiver {
 		0 => {
 			// Note the angle brackets, required for associated fns on instantiated generic types
 			write!(out, "<{}>::{}(", self_native_ty, m.sig.ident).unwrap();
 		},
 		1 if view.is_some() => write!(out, "this_guard.{}(", m.sig.ident).unwrap(),
+		2 if view_holds_guard => write!(out, "this_guard.{}(", m.sig.ident).unwrap(),
 		1 if shared && locked.is_none() => write!(out, "self.inner.{}(", m.sig.ident).unwrap(),
 		1|2 => write!(out, "this_lock.{}(", m.sig.ident).unwrap(),
 		3 => write!(out, "this.{}(", m.sig.ident).unwrap(),
@@ -8624,10 +9296,11 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	let inout_ok = |expr: &str| inout.as_ref().map(|inout| inout.ok_expr(expr)).unwrap_or_default();
 	let ok_override: Option<&dyn Fn(&str) -> String> = if is_ctor { Some(&wrap_self) } else if inout.is_some() { Some(&inout_ok) } else { None };
 	if let (Some(_), RetKind::Unit) = (&inout, &ret) {
-		writeln!(out, "{}{}", body_indent, inout_ok("ret")).unwrap();
+		writeln!(out, "{}{}", call_indent, inout_ok("ret")).unwrap();
 	} else {
-		ret.write_ret_conv(out, body_indent, false, ok_override);
+		ret.write_ret_conv(out, call_indent, false, ok_override);
 	}
+	if let Some(close) = call_close { writeln!(out, "{}", close).unwrap(); }
 	writeln!(out, "\t}}").unwrap();
 	Some(name)
 }
@@ -13617,7 +14290,8 @@ fn write_lib_common<W: Write>(out: &mut W) {
 /// lifetime-bound guard next to the value it borrows from, see ViewKind::Borrow.
 const OWNED_GUARD_SRC: &str = r#"/// Names a native lifetime-bound guard type (eg `TrustedCommitmentTransaction<'a>`) at any
 /// lifetime, so that [`OwnedGuard`] can be generic over guard types. Implemented by a marker
-/// type next to each view object.
+/// type next to each view object. (A guard type with several lifetime parameters is named with
+/// all of them set to the one lifetime.)
 pub(crate) trait GuardLifetime: 'static {
 	/// The native guard, borrowing for `'a`
 	type Guard<'a>;
@@ -13628,21 +14302,29 @@ pub(crate) trait GuardLifetime: 'static {
 }
 
 /// A native lifetime-bound guard (eg the `TrustedCommitmentTransaction<'_>` returned by
-/// `CommitmentTransaction::trust`) stored alongside a share of the native value it borrows from,
-/// which is what a view object holds.
-pub(crate) struct OwnedGuard<O: 'static, G: GuardLifetime> {
+/// `CommitmentTransaction::trust`, or an offer builder borrowing its `ChannelManager`'s signing
+/// context) stored alongside a share of the native value it borrows from, which is what a view
+/// object holds.
+///
+/// The guard's real lifetime - "for as long as `owner` is alive" - cannot be written down, so
+/// it is stored as `'static` and never handed out as that. All the `unsafe` this takes is the
+/// one line in [`Self::try_new`]; the comment there is the argument for why it is sound, and
+/// every other function here is safe code which that argument covers.
+pub(crate) struct OwnedGuard<G: GuardLifetime> {
 	// NOTE: `guard` must stay declared before `owner`: fields are dropped in declaration order,
 	// and the guard borrows from the owner.
 	guard: G::Guard<'static>,
-	owner: std::sync::Arc<O>,
+	/// The object the guard borrows from, of whichever type (nothing is ever done with it but to
+	/// drop it), or None for a guard which really is `'static` (see [`Self::unowned`])
+	owner: Option<std::sync::Arc<dyn Send + Sync>>,
 }
 
-impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
+impl<G: GuardLifetime> OwnedGuard<G> {
 	/// Runs `make` (once) against the given owner, storing the guard it returns next to the
 	/// owner it borrows from. Whatever else `make` returns (alongside the guard, or instead of
 	/// one) is handed back as is; as `X` and `E` are chosen by the caller outside of the
 	/// borrow's lifetime, neither can borrow from the owner.
-	pub(crate) fn try_new<X, E>(
+	pub(crate) fn try_new<O: Send + Sync + 'static, X, E>(
 		owner: std::sync::Arc<O>, make: impl for<'a> FnOnce(&'a O) -> Result<(G::Guard<'a>, X), E>,
 	) -> Result<(Self, X), E> {
 		// SAFETY: this extends the borrow of the owner's value (and with it the lifetime of the
@@ -13650,10 +14332,13 @@ impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
 		// sound because the reference never outlives, and never sees a change to, what it points
 		// at, and because the made-up `'static` never becomes visible:
 		//  * The value lives in the heap allocation of `owner`, an `Arc` which is stored in
-		//    `Self` right next to the guard, is never taken back out of it, and is dropped after
-		//    the guard (field order above). Moving the `Arc` (into `Self`, or `Self` around) does
-		//    not move the value. If `make` fails or panics, no guard exists by the time `owner`
-		//    is dropped at the end of this function, as `E` and `X` cannot borrow (see above).
+		//    `Self` right next to the guard, is never taken back out of it or replaced while the
+		//    guard (or anything made from it) is around, and is dropped after the guard (field
+		//    order above; `consume` and `try_map`, which take `Self` apart, keep it until the
+		//    guard has been dealt with). Moving the `Arc` (into `Self`, or `Self` around), or
+		//    forgetting its concrete type, does not move the value. If `make` fails or panics, no
+		//    guard exists by the time `owner` is dropped at the end of this function, as `E` and
+		//    `X` cannot borrow (see above).
 		//  * The value is not mutated while it is borrowed here: an `Arc` only ever hands out
 		//    shared references, `Arc::get_mut` is never called on `self.owner` (the field is
 		//    private to this type, which does not call it), and `Arc::get_mut`/`Arc::make_mut`
@@ -13661,13 +14346,28 @@ impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
 		//    exists and thus refuse or copy the value instead (this is how the objects views
 		//    borrow from are mutated, see their `inner` field). Interior mutability inside the
 		//    value is as visible through the extended borrow as through any shared reference.
-		//  * `make` must work for every lifetime (`for<'a>`), so it cannot tell that it was given
-		//    `'static` and cannot stash the reference or the guard anywhere outliving its call,
-		//    and the guard is only ever handed out again by `get`, at a lifetime no longer than
-		//    the borrow of `self` (see there).
+		//  * No code outside of this function ever sees the lifetime `'static` on the guard or on
+		//    anything borrowed through it. `make` must work for every lifetime (`for<'a>`), so it
+		//    cannot tell that it was given `'static` and cannot stash the reference or the guard
+		//    anywhere outliving its call. Afterwards the guard is only handed out
+		//     - by `get`, as a shared reference at a lifetime no longer than the borrow of `self`
+		//       (see there), which is sound as the guard is covariant (see `shorten`) and nothing
+		//       can be stored through a shared reference to it, and
+		//     - by `with_mut`, `consume`, `try_map` and `derive`, mutably, by value or to be
+		//       copied, to a closure which must likewise work for every lifetime the guard could
+		//       have (see `with_mut`); a guard `derive` makes is held with a share of the same
+		//       owner.
 		let owner_ref: &'static O = unsafe { &*std::sync::Arc::as_ptr(&owner) };
 		let (guard, extra) = make(owner_ref)?;
-		Ok((Self { guard, owner }, extra))
+		Ok((Self { guard, owner: Some(owner) }, extra))
+	}
+
+	/// Holds a guard which borrows from nothing that could go away, for a view built by one of
+	/// the guard type's own constructors rather than by a method of the object it borrows from.
+	/// The guard is taken at `'static` - which, here, it really is: the compiler checks every
+	/// reference it was built from at the call site - so there is no owner to keep alive.
+	pub(crate) fn unowned(guard: G::Guard<'static>) -> Self {
+		Self { guard, owner: None }
 	}
 
 	/// The native guard, claiming to borrow only for as long as `self` is borrowed (rather than
@@ -13676,6 +14376,70 @@ impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
 	/// whatever they return from them into owned values first.
 	pub(crate) fn get<'a>(&'a self) -> &'a G::Guard<'a> {
 		G::shorten(&self.guard)
+	}
+
+	/// Lends the native guard out mutably, for the methods taking it as `&mut self`.
+	///
+	/// A mutable reference cannot be handed out the way `get` hands out a shared one: through a
+	/// `&mut Guard<'short>` the caller could store a reference which only lives for `'short` in a
+	/// guard which lives on. Instead the guard is passed to a closure which must compile for
+	/// *every* lifetime `'a` the guard might have (`for<'a>`), and so with none it can name:
+	///  * Whatever `access` stores in the guard has to be valid for that unknown `'a`. Only two
+	///    kinds of things are: `'static` data, and what it got out of the guard itself (which
+	///    borrows from the owner, like the guard did before). A reference to anything
+	///    shorter-lived - a local of the caller, a temporary made for the call - does not
+	///    type-check, as the compiler cannot show it to outlive `'a`.
+	///  * Nothing borrowed from the guard can leave the closure: `R` is chosen by the caller
+	///    outside of the `for<'a>`, so cannot mention `'a`, and neither can the type of anything
+	///    the closure captured. The caller thus converts what the native method returns into
+	///    owned values inside the closure.
+	/// The stored `'static` is therefore as invisible to `access` as it was to `make`, and the
+	/// guard still borrows from nothing but the owner (or `'static` data) afterwards - which is
+	/// all that `try_new`'s argument needs. There is no `unsafe` here: the body is an ordinary
+	/// call of `access` at `'a = 'static`.
+	pub(crate) fn with_mut<R>(&mut self, access: impl for<'a> FnOnce(&mut G::Guard<'a>) -> R) -> R {
+		access(&mut self.guard)
+	}
+
+	/// Hands the native guard over by value, for the methods consuming it (`self`), dropping the
+	/// owner once `access` is done with the guard. `access` must again work for every lifetime
+	/// (see `with_mut`), so it can neither keep the guard, nor return anything borrowing from
+	/// it or from the owner.
+	pub(crate) fn consume<R>(self, access: impl for<'a> FnOnce(G::Guard<'a>) -> R) -> R {
+		// (The guard is moved into `access`, so it is gone by the time `owner` is dropped: below,
+		// or - if `access` panics - when the unwinding gets from `access` back to here)
+		let Self { guard, owner } = self;
+		let res = access(guard);
+		drop(owner);
+		res
+	}
+
+	/// Replaces the native guard by what `map` makes of it, for the methods consuming the guard
+	/// and returning a new one (`self -> Self`). The new guard has the lifetime of the old one,
+	/// whatever that is (see `with_mut`), so it borrows from the same owner (or from `'static`
+	/// data) and is stored next to it again. If `map` fails the guard is gone, and the owner
+	/// with it. (The second, empty argument of `map` only serves to name the lifetime: a
+	/// closure's return type may only mention a lifetime which one of its argument types pins
+	/// down, which a projection like `G::Guard<'a>` does not count as doing.)
+	pub(crate) fn try_map<E>(
+		self, map: impl for<'a> FnOnce(G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> Result<G::Guard<'a>, E>,
+	) -> Result<Self, E> {
+		// (As in `consume`, the owner outlives whatever `map` does with the guard)
+		let Self { guard, owner } = self;
+		let guard = map(guard, core::marker::PhantomData)?;
+		Ok(Self { guard, owner })
+	}
+
+	/// Makes a second, independent holder out of this one, for copying a view (`clone`): `make`
+	/// is lent the guard and returns a new one of the same lifetime, whatever that is (see
+	/// `with_mut`, and `try_map` on the empty argument). The new guard thus borrows from the
+	/// same owner as this one (or from `'static` data), and is stored next to a share of its own
+	/// of that owner.
+	pub(crate) fn derive(
+		&self, make: impl for<'a> FnOnce(&G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> G::Guard<'a>,
+	) -> Self {
+		let guard = make(&self.guard, core::marker::PhantomData);
+		Self { guard, owner: self.owner.clone() }
 	}
 }
 "#;
