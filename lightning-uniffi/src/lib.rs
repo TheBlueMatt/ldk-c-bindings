@@ -566,7 +566,7 @@ impl<G: GuardLifetime> OwnedGuard<G> {
 		//  * The value lives in the heap allocation of `owner`, an `Arc` which is stored in
 		//    `Self` right next to the guard, is never taken back out of it or replaced while the
 		//    guard (or anything made from it) is around, and is dropped after the guard (field
-		//    order above; `consume` and `try_map`, which take `Self` apart, keep it until the
+		//    order above; `consume`, which takes `Self` apart, keeps it until the
 		//    guard has been dealt with). Moving the `Arc` (into `Self`, or `Self` around), or
 		//    forgetting its concrete type, does not move the value. If `make` fails or panics, no
 		//    guard exists by the time `owner` is dropped at the end of this function, as `E` and
@@ -585,7 +585,7 @@ impl<G: GuardLifetime> OwnedGuard<G> {
 		//     - by `get`, as a shared reference at a lifetime no longer than the borrow of `self`
 		//       (see there), which is sound as the guard is covariant (see `shorten`) and nothing
 		//       can be stored through a shared reference to it, and
-		//     - by `with_mut`, `consume`, `try_map` and `derive`, mutably, by value or to be
+		//     - by `with_mut`, `consume` and `derive`, mutably, by value or to be
 		//       copied, to a closure which must likewise work for every lifetime the guard could
 		//       have (see `with_mut`); a guard `derive` makes is held with a share of the same
 		//       owner.
@@ -646,27 +646,13 @@ impl<G: GuardLifetime> OwnedGuard<G> {
 		res
 	}
 
-	/// Replaces the native guard by what `map` makes of it, for the methods consuming the guard
-	/// and returning a new one (`self -> Self`). The new guard has the lifetime of the old one,
-	/// whatever that is (see `with_mut`), so it borrows from the same owner (or from `'static`
-	/// data) and is stored next to it again. If `map` fails the guard is gone, and the owner
-	/// with it. (The second, empty argument of `map` only serves to name the lifetime: a
-	/// closure's return type may only mention a lifetime which one of its argument types pins
-	/// down, which a projection like `G::Guard<'a>` does not count as doing.)
-	pub(crate) fn try_map<E>(
-		self, map: impl for<'a> FnOnce(G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> Result<G::Guard<'a>, E>,
-	) -> Result<Self, E> {
-		// (As in `consume`, the owner outlives whatever `map` does with the guard)
-		let Self { guard, owner } = self;
-		let guard = map(guard, core::marker::PhantomData)?;
-		Ok(Self { guard, owner })
-	}
-
 	/// Makes a second, independent holder out of this one, for copying a view (`clone`): `make`
 	/// is lent the guard and returns a new one of the same lifetime, whatever that is (see
-	/// `with_mut`, and `try_map` on the empty argument). The new guard thus borrows from the
-	/// same owner as this one (or from `'static` data), and is stored next to a share of its own
-	/// of that owner.
+	/// `with_mut`). The new guard thus borrows from the same owner as this one (or from
+	/// `'static` data), and is stored next to a share of its own of that owner. (The second,
+	/// empty argument of `make` only serves to name the lifetime: a closure's return type may
+	/// only mention a lifetime which one of its argument types pins down, which a projection
+	/// like `G::Guard<'a>` does not count as doing.)
 	pub(crate) fn derive(
 		&self, make: impl for<'a> FnOnce(&G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> G::Guard<'a>,
 	) -> Self {
