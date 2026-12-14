@@ -93,6 +93,12 @@ impl BlockLocator {
 		let mut ret = <lightning::chain::BlockLocator>::from_network(network);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Returns a `BlockLocator` as identified by the given block hash and height.
+	#[uniffi::constructor]
+	pub fn new(block_hash: bitcoin::hash_types::BlockHash, height: u32) -> Self {
+		let mut ret = <lightning::chain::BlockLocator>::new(block_hash, height);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Advances to a new block at height [`Self::height`] + 1.
 	pub fn advance(&self, new_hash: bitcoin::hash_types::BlockHash) {
 		let mut this_lock = self.inner.write().unwrap();

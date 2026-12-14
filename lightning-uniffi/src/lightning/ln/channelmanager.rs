@@ -169,7 +169,7 @@ impl PendingHTLCRouting {
 				custom_tlvs: custom_tlvs.iter().map(|inner_val| crate::tuples::TupleU64Bytes { a: *(&(inner_val).0), b: (&(inner_val).1).clone(), }).collect(),
 				requires_blinded_error: *requires_blinded_error,
 				has_recipient_created_payment_secret: *has_recipient_created_payment_secret,
-				invoice_request: invoice_request.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })),
+				invoice_request: invoice_request.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(inner_val))) })),
 				payment_context: payment_context.as_ref().map(|inner_val| crate::lightning::blinded_path::payment::PaymentContext::from_native(inner_val)),
 			},
 			#[allow(unreachable_patterns)]
@@ -210,7 +210,7 @@ impl PendingHTLCRouting {
 				custom_tlvs: custom_tlvs.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b) }).collect(),
 				requires_blinded_error: requires_blinded_error,
 				has_recipient_created_payment_secret: has_recipient_created_payment_secret,
-				invoice_request: invoice_request.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+				invoice_request: invoice_request.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&**inner_lock) }),
 				payment_context: payment_context.map(|inner_arg| inner_arg.into_native()),
 			},
 		}
@@ -1368,7 +1368,7 @@ impl ChannelManager {
 	/// async recipient, in case the recipient is online to provide the payer with a fresh
 	/// [`Bolt12Invoice`].
 	pub fn respond_to_static_invoice_request(&self, invoice: std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, responder: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, invoice_request_path: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.respond_to_static_invoice_request({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = invoice_request_path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		let mut ret = self.inner.respond_to_static_invoice_request({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = responder.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&**inner_lock) }, { let inner_lock = invoice_request_path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -1957,7 +1957,7 @@ impl ChannelManager {
 	pub fn get_async_receive_offer(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::UnitError> {
 		let mut ret = self.inner.get_async_receive_offer();
 		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
 			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
@@ -2005,7 +2005,7 @@ impl ChannelManager {
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	pub fn pay_for_offer(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, amount_msats: Option<u64>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.pay_for_offer(&*offer.inner.read().unwrap(), amount_msats.map(|inner_arg| inner_arg), payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } });
+		let mut ret = self.inner.pay_for_offer(&**offer.inner.read().unwrap(), amount_msats.map(|inner_arg| inner_arg), payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } });
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -2014,7 +2014,7 @@ impl ChannelManager {
 	/// Pays for an [`Offer`] which was built by resolving a human readable name. It is otherwise
 	/// identical to [`Self::pay_for_offer`].
 	pub fn pay_for_offer_from_hrn(&self, offer: std::sync::Arc<crate::lightning::offers::offer::OfferFromHrn>, amount_msats: u64, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.pay_for_offer_from_hrn(&*offer.inner.read().unwrap(), amount_msats, payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } });
+		let mut ret = self.inner.pay_for_offer_from_hrn(&**offer.inner.read().unwrap(), amount_msats, payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } });
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -2036,7 +2036,7 @@ impl ChannelManager {
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	/// [`InvoiceRequest::quantity`]: crate::offers::invoice_request::InvoiceRequest::quantity
 	pub fn pay_for_offer_with_quantity(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, amount_msats: Option<u64>, payment_id: lightning::ln::channelmanager::PaymentId, optional_params: std::sync::Arc<crate::lightning::ln::channelmanager::OptionalOfferPaymentParams>, quantity: u64) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.pay_for_offer_with_quantity(&*offer.inner.read().unwrap(), amount_msats.map(|inner_arg| inner_arg), payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } }, quantity);
+		let mut ret = self.inner.pay_for_offer_with_quantity(&**offer.inner.read().unwrap(), amount_msats.map(|inner_arg| inner_arg), payment_id, { let obj_lock = optional_params.inner.read().unwrap(); lightning::ln::channelmanager::OptionalOfferPaymentParams { payer_note: Clone::clone(&obj_lock.payer_note), route_params_config: Clone::clone(&obj_lock.route_params_config), retry_strategy: Clone::clone(&obj_lock.retry_strategy), } }, quantity);
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -2066,7 +2066,7 @@ impl ChannelManager {
 	/// [`BlindedPaymentPath`]: crate::blinded_path::payment::BlindedPaymentPath
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	pub fn request_refund_payment(&self, refund: std::sync::Arc<crate::lightning::offers::refund::Refund>) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut ret = self.inner.request_refund_payment(&*refund.inner.read().unwrap());
+		let mut ret = self.inner.request_refund_payment(&**refund.inner.read().unwrap());
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -2284,26 +2284,16 @@ impl ChannelManager {
 	/// [`Offer`]: crate::offers::offer::Offer
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	///
-	/// The builder this returns in native Rust is applied immediately: each Option-al
-	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_offer(&self, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<crate::lightning::offers::offer::Quantity>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::create_offer_builder(&*self.inner);
-		let mut builder = match builder {
-			Ok(builder) => builder,
-			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		};
-		if let Some(setter_val) = chain { builder.chain(setter_val); }
-		if let Some(setter_val) = amount_msats { builder.amount_msats(setter_val); }
-		if let Some(setter_val) = absolute_expiry { builder.absolute_expiry(setter_val); }
-		if let Some(setter_val) = description { builder.description(setter_val); }
-		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
-		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
-		if let Some(setter_val) = supported_quantity { builder.supported_quantity(setter_val.into_native()); }
-		let mut ret = builder.build();
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		}
+	/// The returned OfferWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_offer_builder(&self) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&self.inner);
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_offer_builder();
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Same as [`Self::create_offer_builder`], but allows specifying a custom [`MessageRouter`]
 	/// instead of using the [`MessageRouter`] provided to the [`ChannelManager`] at construction.
@@ -2317,26 +2307,16 @@ impl ChannelManager {
 	/// [`Offer`]: crate::offers::offer::Offer
 	/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
 	///
-	/// The builder this returns in native Rust is applied immediately: each Option-al
-	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_offer_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<crate::lightning::offers::offer::Quantity>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::create_offer_builder_using_router(&*self.inner, Clone::clone(&*router));
-		let mut builder = match builder {
-			Ok(builder) => builder,
-			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		};
-		if let Some(setter_val) = chain { builder.chain(setter_val); }
-		if let Some(setter_val) = amount_msats { builder.amount_msats(setter_val); }
-		if let Some(setter_val) = absolute_expiry { builder.absolute_expiry(setter_val); }
-		if let Some(setter_val) = description { builder.description(setter_val); }
-		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
-		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
-		if let Some(setter_val) = supported_quantity { builder.supported_quantity(setter_val.into_native()); }
-		let mut ret = builder.build();
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		}
+	/// The returned OfferWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_offer_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&self.inner);
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_offer_builder_using_router(Clone::clone(&*router));
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates an [`OfferBuilder`] such that the [`Offer`] it builds is recognized by any
 	/// [`ChannelManager`] (or [`OffersMessageFlow`]) using the same [`ExpandedKey`] (as returned
@@ -2354,29 +2334,23 @@ impl ChannelManager {
 	/// [`Offer`]. Note that if this is less than the number of participating nodes (i.e.
 	/// `other_nodes_channels.len() + 1`) not all nodes will participate in receiving funds.
 	/// Because the parameterized [`MessageRouter`] will only get a chance to limit the number of
+	/// paths *per-node*, it is important to set this for offers that will be included in a QR
+	/// code.
 	///
-	/// (documentation truncated - see the rust-lightning documentation)
+	/// See [`Self::create_offer_builder`] for more details on the blinded path construction.
 	///
-	/// The builder this returns in native Rust is applied immediately: each Option-al
-	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_phantom_offer(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64, chain: Option<bitcoin::network::Network>, amount_msats: Option<u64>, absolute_expiry: Option<std::time::Duration>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, supported_quantity: Option<crate::lightning::offers::offer::Quantity>) -> Result<std::sync::Arc<crate::lightning::offers::offer::Offer>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::create_phantom_offer_builder(&*self.inner, other_nodes_channels.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()) }).collect(), path_count_limit as usize);
-		let mut builder = match builder {
-			Ok(builder) => builder,
-			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		};
-		if let Some(setter_val) = chain { builder.chain(setter_val); }
-		if let Some(setter_val) = amount_msats { builder.amount_msats(setter_val); }
-		if let Some(setter_val) = absolute_expiry { builder.absolute_expiry(setter_val); }
-		if let Some(setter_val) = description { builder.description(setter_val); }
-		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
-		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
-		if let Some(setter_val) = supported_quantity { builder.supported_quantity(setter_val.into_native()); }
-		let mut ret = builder.build();
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		}
+	/// [`ExpandedKey`]: inbound_payment::ExpandedKey
+	///
+	/// The returned OfferWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_phantom_offer_builder(&self, other_nodes_channels: Vec<crate::tuples::TuplePublicKeyVecChannelDetails>, path_count_limit: u64) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&self.inner);
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_phantom_offer_builder(other_nodes_channels.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()) }).collect(), path_count_limit as usize);
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Creates a [`RefundBuilder`] such that the [`Refund`] it builds is recognized by the
 	/// [`ChannelManager`] when handling [`Bolt12Invoice`] messages for the refund.
@@ -2399,28 +2373,26 @@ impl ChannelManager {
 	/// intended for the same recipient, after an [`Event::PaymentFailed`]; otherwise the wrong
 	/// invoice may be paid.
 	///
+	/// If `max_total_routing_fee_msat` is not specified, The default from
+	/// [`RouteParameters::from_payment_params_and_value`] is applied.
+	///
+	/// # Privacy
+	///
+	/// Uses [`MessageRouter`] provided at construction to construct a [`BlindedMessagePath`] for
+	/// the refund. See the documentation of the selected [`MessageRouter`] for details on how it
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
 	///
-	/// The builder this returns in native Rust is applied immediately: each Option-al
-	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_refund(&self, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, chain: Option<bitcoin::network::Network>, quantity: Option<u64>, payer_note: Option<String>) -> Result<std::sync::Arc<crate::lightning::offers::refund::Refund>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::create_refund_builder(&*self.inner, amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		let mut builder = match builder {
-			Ok(builder) => builder,
-			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		};
-		if let Some(setter_val) = description { builder.description(setter_val); }
-		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
-		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
-		if let Some(setter_val) = chain { builder.chain(setter_val); }
-		if let Some(setter_val) = quantity { builder.quantity(setter_val); }
-		if let Some(setter_val) = payer_note { builder.payer_note(setter_val); }
-		let mut ret = builder.build();
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::refund::Refund { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		}
+	/// The returned RefundMaybeWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_refund_builder(&self, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&self.inner);
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_refund_builder(amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 	/// Same as [`Self::create_refund_builder`], but allows specifying a custom [`MessageRouter`]
 	/// instead of using the one provided during [`ChannelManager`] construction for
@@ -2441,25 +2413,16 @@ impl ChannelManager {
 	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
 	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
 	///
-	/// The builder this returns in native Rust is applied immediately: each Option-al
-	/// argument, when set, invokes the corresponding builder method before building.
-	pub fn create_refund_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>, description: Option<String>, issuer: Option<String>, path: Option<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, chain: Option<bitcoin::network::Network>, quantity: Option<u64>, payer_note: Option<String>) -> Result<std::sync::Arc<crate::lightning::offers::refund::Refund>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut builder = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::create_refund_builder_using_router(&*self.inner, Clone::clone(&*router), amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		let mut builder = match builder {
-			Ok(builder) => builder,
-			Err(e) => return Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		};
-		if let Some(setter_val) = description { builder.description(setter_val); }
-		if let Some(setter_val) = issuer { builder.issuer(setter_val); }
-		if let Some(setter_val) = path { builder.path({ let inner_lock = setter_val.inner.read().unwrap(); Clone::clone(&*inner_lock) }); }
-		if let Some(setter_val) = chain { builder.chain(setter_val); }
-		if let Some(setter_val) = quantity { builder.quantity(setter_val); }
-		if let Some(setter_val) = payer_note { builder.payer_note(setter_val); }
-		let mut ret = builder.build();
-		match ret {
-			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::refund::Refund { inner: std::sync::RwLock::new(res) })),
-			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-		}
+	/// The returned RefundMaybeWithDerivedMetadataBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_refund_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, retry_strategy: crate::lightning::ln::outbound_payment::Retry, route_params_config: std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&self.inner);
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilderLifetime>::try_new(view_owner, |view_this: &lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_refund_builder_using_router(Clone::clone(&*router), amount_msats, absolute_expiry, payment_id, retry_strategy.into_native(), { let inner_lock = route_params_config.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundMaybeWithDerivedMetadataBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
 	}
 }
 

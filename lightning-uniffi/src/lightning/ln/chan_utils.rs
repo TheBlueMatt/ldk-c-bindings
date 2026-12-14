@@ -918,7 +918,7 @@ impl ChannelTransactionParameters {
 	/// do not show through it.
 	pub fn as_holder_broadcastable(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::DirectedChannelTransactionParameters> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<lightning::ln::chan_utils::ChannelTransactionParameters, crate::lightning::ln::chan_utils::DirectedChannelTransactionParametersLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::ln::chan_utils::DirectedChannelTransactionParametersLifetime>::try_new(view_owner, |view_this: &lightning::ln::chan_utils::ChannelTransactionParameters| {
 			let mut ret = view_this.as_holder_broadcastable();
 			Ok::<_, core::convert::Infallible>((ret, ()))
 		});
@@ -934,7 +934,7 @@ impl ChannelTransactionParameters {
 	/// do not show through it.
 	pub fn as_counterparty_broadcastable(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::DirectedChannelTransactionParameters> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<lightning::ln::chan_utils::ChannelTransactionParameters, crate::lightning::ln::chan_utils::DirectedChannelTransactionParametersLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::ln::chan_utils::DirectedChannelTransactionParametersLifetime>::try_new(view_owner, |view_this: &lightning::ln::chan_utils::ChannelTransactionParameters| {
 			let mut ret = view_this.as_counterparty_broadcastable();
 			Ok::<_, core::convert::Infallible>((ret, ()))
 		});
@@ -1034,7 +1034,7 @@ impl CounterpartyChannelTransactionParameters {
 pub struct DirectedChannelTransactionParameters {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
 	/// or None once freed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<lightning::ln::chan_utils::ChannelTransactionParameters, DirectedChannelTransactionParametersLifetime>>>,
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<DirectedChannelTransactionParametersLifetime>>>,
 }
 /// Names the native DirectedChannelTransactionParameters at any lifetime (see [`crate::GuardLifetime`])
 pub(crate) struct DirectedChannelTransactionParametersLifetime;
@@ -1108,7 +1108,7 @@ impl DirectedChannelTransactionParameters {
 	/// without waiting for this object to be destroyed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
-		let freed = self.inner.write().unwrap().take();
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
 	}
 }
@@ -1231,6 +1231,18 @@ impl HolderCommitmentTransaction {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.negotiated_feerate_per_kw();
 		ret
+	}
+	/// The non-dust HTLCs (direction, amt, height expiration, hash, transaction output index)
+	/// which were included in this commitment transaction in output order.
+	/// The transaction index is always populated.
+	///
+	/// The returned value is a copy: changing it does not change this HolderCommitmentTransaction.
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.)
+	pub fn nondust_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.nondust_htlcs();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Trust our pre-built transaction and derived transaction creation public keys.
 	///
@@ -1431,7 +1443,7 @@ impl ClosingTransaction {
 	/// do not show through it.
 	pub fn trust(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::TrustedClosingTransaction> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<lightning::ln::chan_utils::ClosingTransaction, crate::lightning::ln::chan_utils::TrustedClosingTransactionLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::ln::chan_utils::TrustedClosingTransactionLifetime>::try_new(view_owner, |view_this: &lightning::ln::chan_utils::ClosingTransaction| {
 			let mut ret = view_this.trust();
 			Ok::<_, core::convert::Infallible>((ret, ()))
 		});
@@ -1449,7 +1461,7 @@ impl ClosingTransaction {
 	/// do not show through it.
 	pub fn verify(&self, funding_outpoint: bitcoin::transaction::OutPoint) -> Result<std::sync::Arc<crate::lightning::ln::chan_utils::TrustedClosingTransaction>, crate::UnitError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<lightning::ln::chan_utils::ClosingTransaction, crate::lightning::ln::chan_utils::TrustedClosingTransactionLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::ln::chan_utils::TrustedClosingTransactionLifetime>::try_new(view_owner, |view_this: &lightning::ln::chan_utils::ClosingTransaction| {
 			let mut ret = view_this.verify(funding_outpoint);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(()) => Err(Err(crate::UnitError::Unit)) }
 		});
@@ -1472,7 +1484,7 @@ impl ClosingTransaction {
 pub struct TrustedClosingTransaction {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
 	/// or None once freed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<lightning::ln::chan_utils::ClosingTransaction, TrustedClosingTransactionLifetime>>>,
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<TrustedClosingTransactionLifetime>>>,
 }
 /// Names the native TrustedClosingTransaction at any lifetime (see [`crate::GuardLifetime`])
 pub(crate) struct TrustedClosingTransactionLifetime;
@@ -1511,7 +1523,7 @@ impl TrustedClosingTransaction {
 	/// without waiting for this object to be destroyed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
-		let freed = self.inner.write().unwrap().take();
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
 	}
 	/// The `ClosingTransaction` which this TrustedClosingTransaction dereferences to (the native type's `Deref`
@@ -1656,6 +1668,19 @@ impl CommitmentTransaction {
 		let mut ret = <lightning::ln::chan_utils::CommitmentTransaction>::new(commitment_number, &per_commitment_point, to_broadcaster_value_sat, to_countersignatory_value_sat, feerate_per_kw, nondust_htlcs.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), view_channel_parameters, &bitcoin::secp256k1::global::SECP256K1);
 		Self { inner: std::sync::RwLock::new(std::sync::Arc::new(ret)) }
 	}
+	/// Use non-zero fee anchors
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_non_zero_fee_anchors(self: std::sync::Arc<Self>) -> std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&**this_guard);
+			let mut ret = this.with_non_zero_fee_anchors();
+			*this_guard = std::sync::Arc::new(ret);
+		}
+		self
+	}
 	/// The backwards-counting commitment number
 	pub fn commitment_number(&self) -> u64 {
 		let mut this_lock = self.inner.read().unwrap();
@@ -1689,6 +1714,16 @@ impl CommitmentTransaction {
 		let mut ret = this_lock.negotiated_feerate_per_kw();
 		ret
 	}
+	/// The non-dust HTLCs (direction, amt, height expiration, hash, transaction output index)
+	/// which were included in this commitment transaction in output order.
+	/// The transaction index is always populated.
+	///
+	/// The returned value is a copy: changing it does not change this CommitmentTransaction.
+	pub fn nondust_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.nondust_htlcs();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
 	/// Trust our pre-built transaction and derived transaction creation public keys.
 	///
 	/// Applies a wrapper which allows access to these fields.
@@ -1700,7 +1735,7 @@ impl CommitmentTransaction {
 	/// do not show through it.
 	pub fn trust(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::TrustedCommitmentTransaction> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<lightning::ln::chan_utils::CommitmentTransaction, crate::lightning::ln::chan_utils::TrustedCommitmentTransactionLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::ln::chan_utils::TrustedCommitmentTransactionLifetime>::try_new(view_owner, |view_this: &lightning::ln::chan_utils::CommitmentTransaction| {
 			let mut ret = view_this.trust();
 			Ok::<_, core::convert::Infallible>((ret, ()))
 		});
@@ -1719,7 +1754,7 @@ impl CommitmentTransaction {
 	pub fn verify(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::DirectedChannelTransactionParameters>) -> Result<std::sync::Arc<crate::lightning::ln::chan_utils::TrustedCommitmentTransaction>, crate::UnitError> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
 		let view_channel_parameters_lock = channel_parameters.inner.read().unwrap(); let view_channel_parameters = view_channel_parameters_lock.as_ref().expect("DirectedChannelTransactionParameters was freed and can no longer be used").get();
-		let view_res = crate::OwnedGuard::<lightning::ln::chan_utils::CommitmentTransaction, crate::lightning::ln::chan_utils::TrustedCommitmentTransactionLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::ln::chan_utils::TrustedCommitmentTransactionLifetime>::try_new(view_owner, |view_this: &lightning::ln::chan_utils::CommitmentTransaction| {
 			let mut ret = view_this.verify(view_channel_parameters, &bitcoin::secp256k1::global::SECP256K1);
 			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(()) => Err(Err(crate::UnitError::Unit)) }
 		});
@@ -1742,7 +1777,7 @@ impl CommitmentTransaction {
 pub struct TrustedCommitmentTransaction {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
 	/// or None once freed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<lightning::ln::chan_utils::CommitmentTransaction, TrustedCommitmentTransactionLifetime>>>,
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<TrustedCommitmentTransactionLifetime>>>,
 }
 /// Names the native TrustedCommitmentTransaction at any lifetime (see [`crate::GuardLifetime`])
 pub(crate) struct TrustedCommitmentTransactionLifetime;
@@ -1842,7 +1877,7 @@ impl TrustedCommitmentTransaction {
 	/// without waiting for this object to be destroyed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
-		let freed = self.inner.write().unwrap().take();
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
 	}
 	/// The `CommitmentTransaction` which this TrustedCommitmentTransaction dereferences to (the native type's `Deref`
@@ -1902,6 +1937,19 @@ impl TrustedCommitmentTransaction {
 		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
 		let mut ret = this_guard.negotiated_feerate_per_kw();
 		ret
+	}
+	/// The non-dust HTLCs (direction, amt, height expiration, hash, transaction output index)
+	/// which were included in this commitment transaction in output order.
+	/// The transaction index is always populated.
+	///
+	/// The returned value is a copy: changing it does not change this TrustedCommitmentTransaction.
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.)
+	pub fn nondust_htlcs(&self) -> Vec<std::sync::Arc<crate::lightning::ln::chan_utils::HTLCOutputInCommitment>> {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.nondust_htlcs();
+		ret.iter().map(|inner_val| std::sync::Arc::new(crate::lightning::ln::chan_utils::HTLCOutputInCommitment { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
 	}
 	/// Trust our pre-built transaction and derived transaction creation public keys.
 	///

@@ -1907,7 +1907,7 @@ impl Event {
 				recipient_id: recipient_id.clone(),
 				invoice_slot: *invoice_slot,
 				reply_path: std::sync::Arc::new(crate::lightning::onion_message::messenger::Responder { inner: std::sync::RwLock::new(Clone::clone(reply_path)) }),
-				invoice_request: std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(invoice_request)) }),
+				invoice_request: std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(invoice_request))) }),
 			},
 			lightning::events::Event::FundingTransactionReadyForSigning { channel_id, counterparty_node_id, user_channel_id, unsigned_transaction, .. } => Event::FundingTransactionReadyForSigning {
 				channel_id: std::sync::Arc::new(crate::lightning::ln::types::ChannelId { inner: std::sync::RwLock::new(Clone::clone(channel_id)) }),
@@ -2106,7 +2106,7 @@ impl Event {
 				recipient_id: recipient_id,
 				invoice_slot: invoice_slot,
 				reply_path: { let inner_lock = reply_path.inner.read().unwrap(); Clone::clone(&*inner_lock) },
-				invoice_request: { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+				invoice_request: { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&**inner_lock) },
 			},
 			Event::FundingTransactionReadyForSigning { channel_id, counterparty_node_id, user_channel_id, unsigned_transaction, } => lightning::events::Event::FundingTransactionReadyForSigning {
 				channel_id: { let inner_lock = channel_id.inner.read().unwrap(); Clone::clone(&*inner_lock) },

@@ -148,12 +148,26 @@ impl InitFeatures {
 		let mut ret = <lightning_types::features::InitFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::InitFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::InitFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -1076,12 +1090,26 @@ impl NodeFeatures {
 		let mut ret = <lightning_types::features::NodeFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::NodeFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::NodeFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -2040,12 +2068,26 @@ impl ChannelFeatures {
 		let mut ret = <lightning_types::features::ChannelFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::ChannelFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::ChannelFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -2206,12 +2248,26 @@ impl Bolt11InvoiceFeatures {
 		let mut ret = <lightning_types::features::Bolt11InvoiceFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::Bolt11InvoiceFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::Bolt11InvoiceFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -2498,12 +2554,26 @@ impl OfferFeatures {
 		let mut ret = <lightning_types::features::OfferFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::OfferFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::OfferFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -2640,12 +2710,26 @@ impl InvoiceRequestFeatures {
 		let mut ret = <lightning_types::features::InvoiceRequestFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::InvoiceRequestFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::InvoiceRequestFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -2794,12 +2878,26 @@ impl Bolt12InvoiceFeatures {
 		let mut ret = <lightning_types::features::Bolt12InvoiceFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::Bolt12InvoiceFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::Bolt12InvoiceFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -3008,12 +3106,26 @@ impl BlindedHopFeatures {
 		let mut ret = <lightning_types::features::BlindedHopFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::BlindedHopFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::BlindedHopFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {
@@ -3189,12 +3301,26 @@ impl ChannelTypeFeatures {
 		let mut ret = <lightning_types::features::ChannelTypeFeatures>::empty();
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Create a Features given a set of flags, in little-endian. This is in reverse byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_le_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::ChannelTypeFeatures>::from_le_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
+	}
 	/// Returns the feature set as a list of bytes, in little-endian. This is in reverse byte order
 	/// from most on-the-wire encodings.
 	pub fn le_flags(&self) -> Vec<u8> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.le_flags();
 		ret.iter().map(|inner_val| *inner_val).collect()
+	}
+	/// Create a [`Features`] given a set of flags, in big-endian. This is in byte order from
+	/// most on-the-wire encodings.
+	#[uniffi::constructor]
+	pub fn from_be_bytes(flags: Vec<u8>) -> Self {
+		let mut ret = <lightning_types::features::ChannelTypeFeatures>::from_be_bytes(flags);
+		Self { inner: std::sync::RwLock::new(ret) }
 	}
 	/// Returns true if this `Features` has any optional flags set
 	pub fn supports_any_optional_bits(&self) -> bool {

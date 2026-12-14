@@ -87,4 +87,10 @@ impl OutPoint {
 		let native_copy = Clone::clone(&*self.inner.read().unwrap());
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
+	/// Converts this OutPoint into the OutPoint field as used by rust-bitcoin
+	pub fn into_bitcoin_outpoint(&self) -> bitcoin::transaction::OutPoint {
+		let mut this = Clone::clone(&*self.inner.read().unwrap());
+		let mut ret = this.into_bitcoin_outpoint();
+		ret
+	}
 }

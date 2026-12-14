@@ -272,6 +272,199 @@ impl StaticInvoice {
 	}
 }
 
+/// Builds a [`StaticInvoice`] from an [`Offer`].
+///
+/// [`Offer`]: crate::offers::offer::Offer
+///
+/// This is a view of the OffersMessageFlow whose method returned it, as that object was at the time:
+/// later changes to the OffersMessageFlow do not show through it. It keeps that value alive until it is
+/// destroyed or `free`d, after which calling it panics.
+/// (One built by a constructor of its own borrows from no other object.)
+/// It may also borrow from what that method was passed (Offer), which it
+/// keeps alive - as that was at the time - in the same way.
+#[derive(uniffi::Object)]
+pub struct StaticInvoiceBuilder {
+	/// The native guard along with the (shared, never mutated) native object it borrows from,
+	/// or None once freed or consumed
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<StaticInvoiceBuilderLifetime>>>,
+}
+/// Names the native StaticInvoiceBuilder at any lifetime (see [`crate::GuardLifetime`])
+pub(crate) struct StaticInvoiceBuilderLifetime;
+impl crate::GuardLifetime for StaticInvoiceBuilderLifetime {
+	type Guard<'a> = lightning::offers::static_invoice::StaticInvoiceBuilder<'a>;
+	// (Only compiles for guards which are covariant in their lifetime)
+	fn shorten<'s, 'a>(guard: &'s lightning::offers::static_invoice::StaticInvoiceBuilder<'static>) -> &'s lightning::offers::static_invoice::StaticInvoiceBuilder<'a> { guard }
+}
+#[uniffi::export]
+impl StaticInvoiceBuilder {
+	/// Initialize a [`StaticInvoiceBuilder`] from the given [`Offer`].
+	///
+	/// The invoice's expiration will default to [`DEFAULT_RELATIVE_EXPIRY`] after `created_at` unless
+	/// overridden by [`StaticInvoiceBuilder::relative_expiry`].
+	///
+	/// The returned StaticInvoiceBuilder borrows from `offer` as passed: it keeps that alive, and later
+	/// changes to it do not show through.
+	#[uniffi::constructor]
+	pub fn for_offer_using_derived_keys(offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, payment_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::payment::BlindedPaymentPath>>, held_htlc_available_paths: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>, created_at: std::time::Duration, expanded_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>) -> Result<Self, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner_0 = std::sync::Arc::clone(&*offer.inner.read().unwrap());
+		let view_owner = std::sync::Arc::new((view_owner_0, ));
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::static_invoice::StaticInvoiceBuilderLifetime>::try_new(view_owner, |view_owners: &(std::sync::Arc<lightning::offers::offer::Offer>, )| {
+			let mut ret = <lightning::offers::static_invoice::StaticInvoiceBuilder>::for_offer_using_derived_keys(&*view_owners.0, payment_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), held_htlc_available_paths.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), created_at, &*expanded_key.inner.read().unwrap(), { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &bitcoin::secp256k1::global::SECP256K1);
+			ret.map(|view_val| (view_val, ()))
+		});
+		match view_res {
+			Ok((view_guard, ())) => Ok(Self { inner: std::sync::RwLock::new(Some(view_guard)) }),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
+	}
+	/// Builds an [`UnsignedStaticInvoice`] after checking for valid semantics, returning it along with
+	/// the [`Keypair`] needed to sign it.
+	pub fn build(&self) -> Result<crate::tuples::TupleUnsignedStaticInvoiceKeypair, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let this_holder = self.inner.write().unwrap().take();
+		let this_holder = this_holder.expect("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used");
+		this_holder.consume(|mut this| {
+			let mut ret = this.build();
+			match ret {
+				Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleUnsignedStaticInvoiceKeypair { a: std::sync::Arc::new(crate::lightning::offers::static_invoice::UnsignedStaticInvoice { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
+				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+			}
+		})
+	}
+	/// Builds a signed [`StaticInvoice`] after checking for valid semantics.
+	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let this_holder = self.inner.write().unwrap().take();
+		let this_holder = this_holder.expect("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used");
+		this_holder.consume(|mut this| {
+			let mut ret = this.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
+			match ret {
+				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoice { inner: std::sync::RwLock::new(res) })),
+				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+			}
+		})
+	}
+	///Sets the [`StaticInvoice::relative_expiry`]
+	///as seconds since [`StaticInvoice::created_at`].
+	///Any expiry that has already passed is valid and can be checked for using
+	///[`StaticInvoice::is_expired`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn relative_expiry(self: std::sync::Arc<Self>, relative_expiry_secs: u32) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
+			let this_holder = this_lock.take().unwrap();
+			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.relative_expiry(relative_expiry_secs))) {
+				Ok(this_holder) => { *this_lock = Some(this_holder); },
+				Err(never) => match never {},
+			}
+		}
+		self
+	}
+	///Adds a P2WSH address to [`StaticInvoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2WSH addresses.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn fallback_v0_p2wsh(self: std::sync::Arc<Self>, script_hash: bitcoin::WScriptHash) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
+			let this_holder = this_lock.take().unwrap();
+			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.fallback_v0_p2wsh(&script_hash))) {
+				Ok(this_holder) => { *this_lock = Some(this_holder); },
+				Err(never) => match never {},
+			}
+		}
+		self
+	}
+	///Adds a P2WPKH address to [`StaticInvoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2WPKH addresses.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn fallback_v0_p2wpkh(self: std::sync::Arc<Self>, pubkey_hash: bitcoin::WPubkeyHash) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
+			let this_holder = this_lock.take().unwrap();
+			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.fallback_v0_p2wpkh(&pubkey_hash))) {
+				Ok(this_holder) => { *this_lock = Some(this_holder); },
+				Err(never) => match never {},
+			}
+		}
+		self
+	}
+	///Adds a P2TR address to [`StaticInvoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2TR addresses.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn fallback_v1_p2tr_tweaked(self: std::sync::Arc<Self>, output_key: bitcoin::key::TweakedPublicKey) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
+			let this_holder = this_lock.take().unwrap();
+			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.fallback_v1_p2tr_tweaked(&output_key))) {
+				Ok(this_holder) => { *this_lock = Some(this_holder); },
+				Err(never) => match never {},
+			}
+		}
+		self
+	}
+	///Sets [`StaticInvoice::invoice_features`]
+	///to indicate MPP may be used. Otherwise, MPP is disallowed.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn allow_mpp(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
+			let this_holder = this_lock.take().unwrap();
+			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.allow_mpp())) {
+				Ok(this_holder) => { *this_lock = Some(this_holder); },
+				Err(never) => match never {},
+			}
+		}
+		self
+	}
+	///Sets [`StaticInvoice::invoice_features`]
+	///to indicate MPP must not be used.
+	///
+	/// This only controls what the invoice advertises. It does not enforce single-HTLC receipt.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn disallow_mpp(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		{
+			let mut this_lock = self.inner.write().unwrap();
+			if this_lock.is_none() { drop(this_lock); panic!("StaticInvoiceBuilder was freed, or consumed by an earlier call, and can no longer be used"); }
+			let this_holder = this_lock.take().unwrap();
+			match this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.disallow_mpp())) {
+				Ok(this_holder) => { *this_lock = Some(this_holder); },
+				Err(never) => match never {},
+			}
+		}
+		self
+	}
+	/// Releases the native StaticInvoiceBuilder and this view's share of the OffersMessageFlow it borrows from,
+	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// afterwards panics.
+	pub fn free(&self) {
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+		drop(freed);
+	}
+}
+
 /// A semantically valid [`StaticInvoice`] that hasn't been signed.
 #[derive(uniffi::Object)]
 pub struct UnsignedStaticInvoice {

@@ -599,7 +599,7 @@ impl OMNameResolver {
 	pub fn handle_dnssec_proof_for_offer(&self, msg: std::sync::Arc<crate::lightning::onion_message::dns_resolution::DNSSECProof>, context: std::sync::Arc<crate::lightning::blinded_path::message::DNSResolverContext>) -> Option<crate::tuples::TupleVecTupleHumanReadableNamePaymentIdOffer> {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.handle_dnssec_proof_for_offer({ let inner_lock = msg.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = context.inner.read().unwrap(); Clone::clone(&*inner_lock) });
-		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleVecTupleHumanReadableNamePaymentIdOffer { a: orig_a.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleHumanReadableNamePaymentId { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect(), b: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(orig_b) }), } })
+		ret.map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleVecTupleHumanReadableNamePaymentIdOffer { a: orig_a.into_iter().map(|inner_ret| { let (orig_a, orig_b) = inner_ret; crate::tuples::TupleHumanReadableNamePaymentId { a: std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }).collect(), b: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(orig_b)) }), } })
 	}
 	/// Handles a [`DNSSECProof`] message, attempting to verify it and match it against any pending
 	/// queries.

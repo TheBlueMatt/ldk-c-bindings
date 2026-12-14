@@ -21,7 +21,7 @@
 pub struct LSPS0ClientHandler {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
 	/// or None once freed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, LSPS0ClientHandlerLifetime>>>,
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<LSPS0ClientHandlerLifetime>>>,
 }
 /// Names the native LSPS0ClientHandler at any lifetime (see [`crate::GuardLifetime`])
 pub(crate) struct LSPS0ClientHandlerLifetime;
@@ -47,7 +47,7 @@ impl LSPS0ClientHandler {
 	/// without waiting for this object to be destroyed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
-		let freed = self.inner.write().unwrap().take();
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
 	}
 }

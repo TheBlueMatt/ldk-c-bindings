@@ -438,7 +438,8 @@ pub(crate) fn intern_static_str(msg: String) -> &'static str {
 
 /// Names a native lifetime-bound guard type (eg `TrustedCommitmentTransaction<'a>`) at any
 /// lifetime, so that [`OwnedGuard`] can be generic over guard types. Implemented by a marker
-/// type next to each view object.
+/// type next to each view object. (A guard type with several lifetime parameters is named with
+/// all of them set to the one lifetime.)
 pub(crate) trait GuardLifetime: 'static {
 	/// The native guard, borrowing for `'a`
 	type Guard<'a>;
@@ -449,21 +450,29 @@ pub(crate) trait GuardLifetime: 'static {
 }
 
 /// A native lifetime-bound guard (eg the `TrustedCommitmentTransaction<'_>` returned by
-/// `CommitmentTransaction::trust`) stored alongside a share of the native value it borrows from,
-/// which is what a view object holds.
-pub(crate) struct OwnedGuard<O: 'static, G: GuardLifetime> {
+/// `CommitmentTransaction::trust`, or an offer builder borrowing its `ChannelManager`'s signing
+/// context) stored alongside a share of the native value it borrows from, which is what a view
+/// object holds.
+///
+/// The guard's real lifetime - "for as long as `owner` is alive" - cannot be written down, so
+/// it is stored as `'static` and never handed out as that. All the `unsafe` this takes is the
+/// one line in [`Self::try_new`]; the comment there is the argument for why it is sound, and
+/// every other function here is safe code which that argument covers.
+pub(crate) struct OwnedGuard<G: GuardLifetime> {
 	// NOTE: `guard` must stay declared before `owner`: fields are dropped in declaration order,
 	// and the guard borrows from the owner.
 	guard: G::Guard<'static>,
-	owner: std::sync::Arc<O>,
+	/// The object the guard borrows from, of whichever type (nothing is ever done with it but to
+	/// drop it), or None for a guard which really is `'static` (see [`Self::unowned`])
+	owner: Option<std::sync::Arc<dyn Send + Sync>>,
 }
 
-impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
+impl<G: GuardLifetime> OwnedGuard<G> {
 	/// Runs `make` (once) against the given owner, storing the guard it returns next to the
 	/// owner it borrows from. Whatever else `make` returns (alongside the guard, or instead of
 	/// one) is handed back as is; as `X` and `E` are chosen by the caller outside of the
 	/// borrow's lifetime, neither can borrow from the owner.
-	pub(crate) fn try_new<X, E>(
+	pub(crate) fn try_new<O: Send + Sync + 'static, X, E>(
 		owner: std::sync::Arc<O>, make: impl for<'a> FnOnce(&'a O) -> Result<(G::Guard<'a>, X), E>,
 	) -> Result<(Self, X), E> {
 		// SAFETY: this extends the borrow of the owner's value (and with it the lifetime of the
@@ -471,10 +480,13 @@ impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
 		// sound because the reference never outlives, and never sees a change to, what it points
 		// at, and because the made-up `'static` never becomes visible:
 		//  * The value lives in the heap allocation of `owner`, an `Arc` which is stored in
-		//    `Self` right next to the guard, is never taken back out of it, and is dropped after
-		//    the guard (field order above). Moving the `Arc` (into `Self`, or `Self` around) does
-		//    not move the value. If `make` fails or panics, no guard exists by the time `owner`
-		//    is dropped at the end of this function, as `E` and `X` cannot borrow (see above).
+		//    `Self` right next to the guard, is never taken back out of it or replaced while the
+		//    guard (or anything made from it) is around, and is dropped after the guard (field
+		//    order above; `consume` and `try_map`, which take `Self` apart, keep it until the
+		//    guard has been dealt with). Moving the `Arc` (into `Self`, or `Self` around), or
+		//    forgetting its concrete type, does not move the value. If `make` fails or panics, no
+		//    guard exists by the time `owner` is dropped at the end of this function, as `E` and
+		//    `X` cannot borrow (see above).
 		//  * The value is not mutated while it is borrowed here: an `Arc` only ever hands out
 		//    shared references, `Arc::get_mut` is never called on `self.owner` (the field is
 		//    private to this type, which does not call it), and `Arc::get_mut`/`Arc::make_mut`
@@ -482,13 +494,28 @@ impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
 		//    exists and thus refuse or copy the value instead (this is how the objects views
 		//    borrow from are mutated, see their `inner` field). Interior mutability inside the
 		//    value is as visible through the extended borrow as through any shared reference.
-		//  * `make` must work for every lifetime (`for<'a>`), so it cannot tell that it was given
-		//    `'static` and cannot stash the reference or the guard anywhere outliving its call,
-		//    and the guard is only ever handed out again by `get`, at a lifetime no longer than
-		//    the borrow of `self` (see there).
+		//  * No code outside of this function ever sees the lifetime `'static` on the guard or on
+		//    anything borrowed through it. `make` must work for every lifetime (`for<'a>`), so it
+		//    cannot tell that it was given `'static` and cannot stash the reference or the guard
+		//    anywhere outliving its call. Afterwards the guard is only handed out
+		//     - by `get`, as a shared reference at a lifetime no longer than the borrow of `self`
+		//       (see there), which is sound as the guard is covariant (see `shorten`) and nothing
+		//       can be stored through a shared reference to it, and
+		//     - by `with_mut`, `consume`, `try_map` and `derive`, mutably, by value or to be
+		//       copied, to a closure which must likewise work for every lifetime the guard could
+		//       have (see `with_mut`); a guard `derive` makes is held with a share of the same
+		//       owner.
 		let owner_ref: &'static O = unsafe { &*std::sync::Arc::as_ptr(&owner) };
 		let (guard, extra) = make(owner_ref)?;
-		Ok((Self { guard, owner }, extra))
+		Ok((Self { guard, owner: Some(owner) }, extra))
+	}
+
+	/// Holds a guard which borrows from nothing that could go away, for a view built by one of
+	/// the guard type's own constructors rather than by a method of the object it borrows from.
+	/// The guard is taken at `'static` - which, here, it really is: the compiler checks every
+	/// reference it was built from at the call site - so there is no owner to keep alive.
+	pub(crate) fn unowned(guard: G::Guard<'static>) -> Self {
+		Self { guard, owner: None }
 	}
 
 	/// The native guard, claiming to borrow only for as long as `self` is borrowed (rather than
@@ -497,6 +524,106 @@ impl<O: 'static, G: GuardLifetime> OwnedGuard<O, G> {
 	/// whatever they return from them into owned values first.
 	pub(crate) fn get<'a>(&'a self) -> &'a G::Guard<'a> {
 		G::shorten(&self.guard)
+	}
+
+	/// Lends the native guard out mutably, for the methods taking it as `&mut self`.
+	///
+	/// A mutable reference cannot be handed out the way `get` hands out a shared one: through a
+	/// `&mut Guard<'short>` the caller could store a reference which only lives for `'short` in a
+	/// guard which lives on. Instead the guard is passed to a closure which must compile for
+	/// *every* lifetime `'a` the guard might have (`for<'a>`), and so with none it can name:
+	///  * Whatever `access` stores in the guard has to be valid for that unknown `'a`. Only two
+	///    kinds of things are: `'static` data, and what it got out of the guard itself (which
+	///    borrows from the owner, like the guard did before). A reference to anything
+	///    shorter-lived - a local of the caller, a temporary made for the call - does not
+	///    type-check, as the compiler cannot show it to outlive `'a`.
+	///  * Nothing borrowed from the guard can leave the closure: `R` is chosen by the caller
+	///    outside of the `for<'a>`, so cannot mention `'a`, and neither can the type of anything
+	///    the closure captured. The caller thus converts what the native method returns into
+	///    owned values inside the closure.
+	/// The stored `'static` is therefore as invisible to `access` as it was to `make`, and the
+	/// guard still borrows from nothing but the owner (or `'static` data) afterwards - which is
+	/// all that `try_new`'s argument needs. There is no `unsafe` here: the body is an ordinary
+	/// call of `access` at `'a = 'static`.
+	pub(crate) fn with_mut<R>(&mut self, access: impl for<'a> FnOnce(&mut G::Guard<'a>) -> R) -> R {
+		access(&mut self.guard)
+	}
+
+	/// Hands the native guard over by value, for the methods consuming it (`self`), dropping the
+	/// owner once `access` is done with the guard. `access` must again work for every lifetime
+	/// (see `with_mut`), so it can neither keep the guard, nor return anything borrowing from
+	/// it or from the owner.
+	pub(crate) fn consume<R>(self, access: impl for<'a> FnOnce(G::Guard<'a>) -> R) -> R {
+		// (The guard is moved into `access`, so it is gone by the time `owner` is dropped: below,
+		// or - if `access` panics - when the unwinding gets from `access` back to here)
+		let Self { guard, owner } = self;
+		let res = access(guard);
+		drop(owner);
+		res
+	}
+
+	/// Replaces the native guard by what `map` makes of it, for the methods consuming the guard
+	/// and returning a new one (`self -> Self`). The new guard has the lifetime of the old one,
+	/// whatever that is (see `with_mut`), so it borrows from the same owner (or from `'static`
+	/// data) and is stored next to it again. If `map` fails the guard is gone, and the owner
+	/// with it. (The second, empty argument of `map` only serves to name the lifetime: a
+	/// closure's return type may only mention a lifetime which one of its argument types pins
+	/// down, which a projection like `G::Guard<'a>` does not count as doing.)
+	pub(crate) fn try_map<E>(
+		self, map: impl for<'a> FnOnce(G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> Result<G::Guard<'a>, E>,
+	) -> Result<Self, E> {
+		// (As in `consume`, the owner outlives whatever `map` does with the guard)
+		let Self { guard, owner } = self;
+		let guard = map(guard, core::marker::PhantomData)?;
+		Ok(Self { guard, owner })
+	}
+
+	/// Makes a second, independent holder out of this one, for copying a view (`clone`): `make`
+	/// is lent the guard and returns a new one of the same lifetime, whatever that is (see
+	/// `with_mut`, and `try_map` on the empty argument). The new guard thus borrows from the
+	/// same owner as this one (or from `'static` data), and is stored next to a share of its own
+	/// of that owner.
+	pub(crate) fn derive(
+		&self, make: impl for<'a> FnOnce(&G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> G::Guard<'a>,
+	) -> Self {
+		let guard = make(&self.guard, core::marker::PhantomData);
+		Self { guard, owner: self.owner.clone() }
+	}
+}
+
+/// Like `Arc::make_mut`, for a value which is not `Clone` but which `copy` can make a copy of:
+/// if anything else (a view, see [`OwnedGuard`]) shares the value, the `Arc` is pointed at a copy,
+/// which is then the caller's alone to change.
+pub(crate) fn make_mut_with<T>(arc: &mut std::sync::Arc<T>, copy: impl FnOnce(&T) -> T) -> &mut T {
+	if std::sync::Arc::get_mut(arc).is_none() {
+		let copied = copy(&**arc);
+		*arc = std::sync::Arc::new(copied);
+	}
+	std::sync::Arc::get_mut(arc).expect("nothing else can share an Arc which was just created or found to be unshared")
+}
+
+/// Takes the write lock of an object which views borrow from but whose value cannot be copied,
+/// for changing that value in place - which takes the value being the object's alone. If a view
+/// (or builder) borrowing from it is still alive this panics, having released the lock again so
+/// that it is not poisoned and the object stays usable. While the returned guard is held nothing
+/// can start sharing the value: that takes the lock.
+pub(crate) fn write_unshared<'a, T>(lock: &'a std::sync::RwLock<std::sync::Arc<T>>, what: &str) -> UnsharedWrite<'a, T> {
+	let mut guard = lock.write().unwrap();
+	if std::sync::Arc::get_mut(&mut *guard).is_none() {
+		drop(guard);
+		panic!("{} cannot be changed while an object borrowing from it (a view or builder which one of its methods returned) is alive: free that first", what);
+	}
+	UnsharedWrite(guard)
+}
+/// The write guard [`write_unshared`] returns, dereferencing to the value itself
+pub(crate) struct UnsharedWrite<'a, T>(std::sync::RwLockWriteGuard<'a, std::sync::Arc<T>>);
+impl<'a, T> core::ops::Deref for UnsharedWrite<'a, T> {
+	type Target = T;
+	fn deref(&self) -> &T { &**self.0 }
+}
+impl<'a, T> core::ops::DerefMut for UnsharedWrite<'a, T> {
+	fn deref_mut(&mut self) -> &mut T {
+		std::sync::Arc::get_mut(&mut *self.0).expect("the value was found unshared under the write lock this holds")
 	}
 }
 

@@ -193,6 +193,15 @@ pub struct TupleOfferBool {
 
 /// A mapping of a native 2-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
+pub struct TupleOfferBuilderNonce {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::offers::offer::OfferBuilder>,
+	/// The tuple's second element
+	pub b: std::sync::Arc<crate::lightning::offers::nonce::Nonce>,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
 pub struct TupleOfferPathsMessageContext {
 	/// The tuple's first element
 	pub a: std::sync::Arc<crate::lightning::onion_message::async_payments::OfferPaths>,
@@ -363,6 +372,15 @@ pub struct TuplePublicKeyVecChannelDetails {
 	pub b: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>,
 }
 
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TuplePublicKeyVecMessageForwardNode {
+	/// The tuple's first element
+	pub a: bitcoin::secp256k1::PublicKey,
+	/// The tuple's second element
+	pub b: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>,
+}
+
 /// A mapping of a native 3-element tuple type (see the field types)
 #[derive(Clone, uniffi::Record)]
 pub struct TupleRawBolt11InvoiceBytesBolt11InvoiceSignature {
@@ -529,6 +547,15 @@ pub struct TupleU64U64 {
 	pub a: u64,
 	/// The tuple's second element
 	pub b: u64,
+}
+
+/// A mapping of a native 2-element tuple type (see the field types)
+#[derive(Clone, uniffi::Record)]
+pub struct TupleUnsignedStaticInvoiceKeypair {
+	/// The tuple's first element
+	pub a: std::sync::Arc<crate::lightning::offers::static_invoice::UnsignedStaticInvoice>,
+	/// The tuple's second element
+	pub b: bitcoin::secp256k1::Keypair,
 }
 
 /// A mapping of a native 2-element tuple type (see the field types)

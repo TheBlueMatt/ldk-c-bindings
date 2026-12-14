@@ -864,7 +864,7 @@ impl ChannelInfo {
 	/// do not show through it.
 	pub fn as_directed_to(&self, target: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleDirectedChannelInfoNodeId> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<lightning::routing::gossip::ChannelInfo, crate::lightning::routing::gossip::DirectedChannelInfoLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::routing::gossip::DirectedChannelInfoLifetime>::try_new(view_owner, |view_this: &lightning::routing::gossip::ChannelInfo| {
 			let mut ret = view_this.as_directed_to(&*target.inner.read().unwrap());
 			match ret { Some(view_val) => { let (view_elem_a, view_elem_b) = view_val; let view_rest = (std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(view_elem_b)) }),); match Ok::<_, core::convert::Infallible>((view_elem_a, ())) { Ok((view_guard, view_extra)) => Ok((view_guard, (view_rest, view_extra))), Err(view_fail) => Err((view_rest, view_fail)) } }.map_err(Some), None => Err(None) }
 		});
@@ -878,7 +878,7 @@ impl ChannelInfo {
 	/// do not show through it.
 	pub fn as_directed_from(&self, source: std::sync::Arc<crate::lightning::routing::gossip::NodeId>) -> Option<crate::tuples::TupleDirectedChannelInfoNodeId> {
 		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
-		let view_res = crate::OwnedGuard::<lightning::routing::gossip::ChannelInfo, crate::lightning::routing::gossip::DirectedChannelInfoLifetime>::try_new(view_owner, |view_this| {
+		let view_res = crate::OwnedGuard::<crate::lightning::routing::gossip::DirectedChannelInfoLifetime>::try_new(view_owner, |view_this: &lightning::routing::gossip::ChannelInfo| {
 			let mut ret = view_this.as_directed_from(&*source.inner.read().unwrap());
 			match ret { Some(view_val) => { let (view_elem_a, view_elem_b) = view_val; let view_rest = (std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(view_elem_b)) }),); match Ok::<_, core::convert::Infallible>((view_elem_a, ())) { Ok((view_guard, view_extra)) => Ok((view_guard, (view_rest, view_extra))), Err(view_fail) => Err((view_rest, view_fail)) } }.map_err(Some), None => Err(None) }
 		});
@@ -897,7 +897,7 @@ impl ChannelInfo {
 pub struct DirectedChannelInfo {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
 	/// or None once freed
-	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<lightning::routing::gossip::ChannelInfo, DirectedChannelInfoLifetime>>>,
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<DirectedChannelInfoLifetime>>>,
 }
 /// Names the native DirectedChannelInfo at any lifetime (see [`crate::GuardLifetime`])
 pub(crate) struct DirectedChannelInfoLifetime;
@@ -954,7 +954,7 @@ impl DirectedChannelInfo {
 	/// without waiting for this object to be destroyed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
-		let freed = self.inner.write().unwrap().take();
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
 	}
 }

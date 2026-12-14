@@ -903,7 +903,7 @@ impl LSPS1Bolt12PaymentInfo {
 			expires_at: { let inner_lock = expires_at_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
 			fee_total_sat: fee_total_sat_arg,
 			order_total_sat: order_total_sat_arg,
-			offer: { let inner_lock = offer_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			offer: { let inner_lock = offer_arg.inner.read().unwrap(); Clone::clone(&**inner_lock) },
 		}) }
 	}
 	/// Serialize the LSPS1Bolt12PaymentInfo object into a byte array which can be read by LSPS1Bolt12PaymentInfo::read
@@ -970,13 +970,13 @@ impl LSPS1Bolt12PaymentInfo {
 	pub fn get_offer(&self) -> std::sync::Arc<crate::lightning::offers::offer::Offer> {
 		let inner_lock = self.inner.read().unwrap();
 		let inner_val = &(&*inner_lock).offer;
-		std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+		std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(inner_val))) })
 	}
 	/// A BOLT12 offer the client can pay to have to channel opened.
 	///
 	/// This stores a copy of `val`: later changes to the value passed do not change this LSPS1Bolt12PaymentInfo.
 	pub fn set_offer(&self, val: std::sync::Arc<crate::lightning::offers::offer::Offer>) {
-		self.inner.write().unwrap().offer = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+		self.inner.write().unwrap().offer = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&**inner_lock) };
 	}
 	/// Creates a copy of this LSPS1Bolt12PaymentInfo: a new, independent object holding a clone of the native
 	/// value. Later changes to either object do not affect the other.

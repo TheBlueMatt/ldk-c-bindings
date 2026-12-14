@@ -492,6 +492,12 @@ impl Bolt11Invoice {
 		let mut ret = this_lock.payment_hash();
 		ret
 	}
+	/// Return the description or a hash of it for longer ones
+	pub fn description(&self) -> crate::lightning_invoice::Bolt11InvoiceDescriptionRef {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		crate::lightning_invoice::Bolt11InvoiceDescriptionRef::from_native(&ret)
+	}
 	/// Get the payee's public key if one was included in the invoice
 	pub fn payee_pub_key(&self) -> Option<bitcoin::secp256k1::PublicKey> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -580,6 +586,12 @@ impl Bolt11Invoice {
 		let mut ret = this_lock.min_final_cltv_expiry_delta();
 		ret
 	}
+	/// Returns a list of all fallback addresses
+	pub fn fallbacks(&self) -> Vec<crate::lightning_invoice::Fallback> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallbacks();
+		ret.into_iter().map(|inner_ret| crate::lightning_invoice::Fallback::from_native(inner_ret)).collect()
+	}
 	/// Returns a list of all fallback addresses as [`Address`]es
 	pub fn fallback_addresses(&self) -> Vec<bitcoin::Address> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -605,6 +617,15 @@ impl Bolt11Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.currency();
 		crate::lightning_invoice::Currency::from_native(&ret)
+	}
+	/// Returns the network for which the invoice was issued
+	///
+	/// **Caution**: On Testnet4, this method will return [`Network::Testnet`]` rather than
+	/// [`Network::Testnet4`].
+	pub fn network(&self) -> bitcoin::network::Network {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.network();
+		ret
 	}
 	/// Returns whether the invoice is for the given network.
 	///
@@ -655,6 +676,55 @@ impl Bolt11InvoiceDescription {
 #[uniffi::export]
 pub fn bolt11_invoice_description_to_str(obj: crate::lightning_invoice::Bolt11InvoiceDescription) -> String {
 	format!("{}", obj.into_native())
+}
+
+/// Represents the description of an invoice which has to be either a directly included string or
+/// a hash of a description provided out of band.
+#[derive(Clone, uniffi::Enum)]
+pub enum Bolt11InvoiceDescriptionRef {
+	/// Reference to the directly supplied description in the invoice
+	Direct(std::sync::Arc<crate::lightning_invoice::Description>),
+	/// Reference to the description's hash included in the invoice
+	Hash(std::sync::Arc<crate::lightning_invoice::Sha256>),
+}
+impl Bolt11InvoiceDescriptionRef {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_invoice::Bolt11InvoiceDescriptionRef) -> Self {
+		match native {
+			lightning_invoice::Bolt11InvoiceDescriptionRef::Direct(orig_a, ..) => Bolt11InvoiceDescriptionRef::Direct(std::sync::Arc::new(crate::lightning_invoice::Description { inner: std::sync::RwLock::new(Clone::clone((*orig_a))) })),
+			lightning_invoice::Bolt11InvoiceDescriptionRef::Hash(orig_a, ..) => Bolt11InvoiceDescriptionRef::Hash(std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone((*orig_a))) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of Bolt11InvoiceDescriptionRef are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native_owned(self) -> Bolt11InvoiceDescriptionRefOwned {
+		match self {
+			Bolt11InvoiceDescriptionRef::Direct(orig_a) => Bolt11InvoiceDescriptionRefOwned::Direct({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			Bolt11InvoiceDescriptionRef::Hash(orig_a) => Bolt11InvoiceDescriptionRefOwned::Hash({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}
+	}
+}
+/// The owned form of Bolt11InvoiceDescriptionRef, from which the native enum (which holds references) is borrowed
+pub(crate) enum Bolt11InvoiceDescriptionRefOwned {
+	Direct(lightning_invoice::Description),
+	Hash(lightning_invoice::Sha256),
+}
+impl Bolt11InvoiceDescriptionRefOwned {
+	#[allow(unused)]
+	pub(crate) fn as_native(&self) -> lightning_invoice::Bolt11InvoiceDescriptionRef<'_> {
+		match self {
+			Bolt11InvoiceDescriptionRefOwned::Direct(orig_a) => lightning_invoice::Bolt11InvoiceDescriptionRef::Direct(orig_a),
+			Bolt11InvoiceDescriptionRefOwned::Hash(orig_a) => lightning_invoice::Bolt11InvoiceDescriptionRef::Hash(orig_a),
+		}
+	}
+}
+
+/// Get the string representation of a Bolt11InvoiceDescriptionRef
+#[uniffi::export]
+pub fn bolt11_invoice_description_ref_to_str(obj: crate::lightning_invoice::Bolt11InvoiceDescriptionRef) -> String {
+	let owned_obj = obj.into_native_owned();
+	format!("{}", owned_obj.as_native())
 }
 
 /// Represents a signed [`RawBolt11Invoice`] with cached hash. The signature is not checked and may be
@@ -827,6 +897,12 @@ impl SignedRawBolt11Invoice {
 		let mut ret = this_lock.features();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn fallbacks(&self) -> Vec<crate::lightning_invoice::Fallback> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallbacks();
+		ret.into_iter().map(|inner_ret| crate::lightning_invoice::Fallback::from_native(inner_ret)).collect()
+	}
 	/// The returned value is a copy: changing it does not change this SignedRawBolt11Invoice.
 	///
 	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
@@ -880,6 +956,29 @@ impl core::hash::Hash for RawBolt11Invoice {
 }
 #[uniffi::export]
 impl RawBolt11Invoice {
+	/// Constructs a new RawBolt11Invoice given each field
+	#[uniffi::constructor]
+	pub fn new(hrp_arg: std::sync::Arc<crate::lightning_invoice::RawHrp>, data_arg: std::sync::Arc<crate::lightning_invoice::RawDataPart>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::RawBolt11Invoice {
+			hrp: { let inner_lock = hrp_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			data: { let inner_lock = data_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+		}) }
+	}
+	/// human readable part
+	///
+	/// The returned value is a copy: changing it does not change this RawBolt11Invoice. To change this
+	/// RawBolt11Invoice, pass the changed value to `set_hrp`.
+	pub fn get_hrp(&self) -> std::sync::Arc<crate::lightning_invoice::RawHrp> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).hrp;
+		std::sync::Arc::new(crate::lightning_invoice::RawHrp { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })
+	}
+	/// human readable part
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this RawBolt11Invoice.
+	pub fn set_hrp(&self, val: std::sync::Arc<crate::lightning_invoice::RawHrp>) {
+		self.inner.write().unwrap().hrp = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
 	/// data part
 	///
 	/// The returned value is a copy: changing it does not change this RawBolt11Invoice. To change this
@@ -958,6 +1057,11 @@ impl RawBolt11Invoice {
 		let mut ret = this_lock.features();
 		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	pub fn fallbacks(&self) -> Vec<crate::lightning_invoice::Fallback> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.fallbacks();
+		ret.into_iter().map(|inner_ret| crate::lightning_invoice::Fallback::from_native(inner_ret)).collect()
+	}
 	/// The returned value is a copy: changing it does not change this RawBolt11Invoice.
 	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
 		let mut this_lock = self.inner.read().unwrap();
@@ -974,6 +1078,91 @@ impl RawBolt11Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.currency();
 		crate::lightning_invoice::Currency::from_native(&ret)
+	}
+}
+
+/// Data of the [`RawBolt11Invoice`] that is encoded in the human readable part.
+#[derive(uniffi::Object)]
+#[uniffi::export(Debug, Display, Eq, Hash)]
+pub struct RawHrp {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::RawHrp>,
+}
+impl core::fmt::Debug for RawHrp {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::fmt::Display for RawHrp {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Display::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RawHrp {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RawHrp {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
+}
+#[uniffi::export]
+impl RawHrp {
+	/// Constructs a new RawHrp given each field
+	#[uniffi::constructor]
+	pub fn new(currency_arg: crate::lightning_invoice::Currency, raw_amount_arg: Option<u64>, si_prefix_arg: Option<crate::lightning_invoice::SiPrefix>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::RawHrp {
+			currency: currency_arg.into_native(),
+			raw_amount: raw_amount_arg.map(|inner_arg| inner_arg),
+			si_prefix: si_prefix_arg.map(|inner_arg| inner_arg.into_native()),
+		}) }
+	}
+	/// Parse a RawHrp from its string representation
+	#[uniffi::constructor]
+	pub fn from_str(s: String) -> Result<Self, std::sync::Arc<crate::lightning_invoice::Bolt11ParseError>> {
+		match <lightning_invoice::RawHrp as core::str::FromStr>::from_str(&s) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning_invoice::Bolt11ParseError { inner: std::sync::RwLock::new(e) })),
+		}
+	}
+	/// The currency deferred from the 3rd and 4th character of the bech32 transaction
+	pub fn get_currency(&self) -> crate::lightning_invoice::Currency {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).currency;
+		crate::lightning_invoice::Currency::from_native(inner_val)
+	}
+	/// The currency deferred from the 3rd and 4th character of the bech32 transaction
+	pub fn set_currency(&self, val: crate::lightning_invoice::Currency) {
+		self.inner.write().unwrap().currency = val.into_native();
+	}
+	/// The amount that, multiplied by the SI prefix, has to be payed
+	pub fn get_raw_amount(&self) -> Option<u64> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).raw_amount;
+		inner_val.as_ref().map(|inner_val| *inner_val)
+	}
+	/// The amount that, multiplied by the SI prefix, has to be payed
+	pub fn set_raw_amount(&self, val: Option<u64>) {
+		self.inner.write().unwrap().raw_amount = val.map(|inner_arg| inner_arg);
+	}
+	/// SI prefix that gets multiplied with the `raw_amount`
+	pub fn get_si_prefix(&self) -> Option<crate::lightning_invoice::SiPrefix> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).si_prefix;
+		inner_val.as_ref().map(|inner_val| crate::lightning_invoice::SiPrefix::from_native(inner_val))
+	}
+	/// SI prefix that gets multiplied with the `raw_amount`
+	pub fn set_si_prefix(&self, val: Option<crate::lightning_invoice::SiPrefix>) {
+		self.inner.write().unwrap().si_prefix = val.map(|inner_arg| inner_arg.into_native());
+	}
+	/// Creates a copy of this RawHrp: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
 
@@ -1002,6 +1191,14 @@ impl core::hash::Hash for RawDataPart {
 }
 #[uniffi::export]
 impl RawDataPart {
+	/// Constructs a new RawDataPart given each field
+	#[uniffi::constructor]
+	pub fn new(timestamp_arg: std::sync::Arc<crate::lightning_invoice::PositiveTimestamp>, tagged_fields_arg: Vec<std::sync::Arc<crate::lightning_invoice::RawTaggedField>>) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::RawDataPart {
+			timestamp: { let inner_lock = timestamp_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+			tagged_fields: tagged_fields_arg.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(),
+		}) }
+	}
 	/// generation time of the invoice
 	///
 	/// The returned value is a copy: changing it does not change this RawDataPart. To change this
@@ -1016,6 +1213,21 @@ impl RawDataPart {
 	/// This stores a copy of `val`: later changes to the value passed do not change this RawDataPart.
 	pub fn set_timestamp(&self, val: std::sync::Arc<crate::lightning_invoice::PositiveTimestamp>) {
 		self.inner.write().unwrap().timestamp = { let inner_lock = val.inner.read().unwrap(); Clone::clone(&*inner_lock) };
+	}
+	/// tagged fields of the payment request
+	///
+	/// The returned value is a copy: changing it does not change this RawDataPart. To change this
+	/// RawDataPart, pass the changed value to `set_tagged_fields`.
+	pub fn get_tagged_fields(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::RawTaggedField>> {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).tagged_fields;
+		inner_val.iter().map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::RawTaggedField { inner: std::sync::RwLock::new(Clone::clone(inner_val)) })).collect()
+	}
+	/// tagged fields of the payment request
+	///
+	/// This stores a copy of `val`: later changes to the value passed do not change this RawDataPart.
+	pub fn set_tagged_fields(&self, val: Vec<std::sync::Arc<crate::lightning_invoice::RawTaggedField>>) {
+		self.inner.write().unwrap().tagged_fields = val.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect();
 	}
 	/// Creates a copy of this RawDataPart: a new, independent object holding a clone of the native
 	/// value. Later changes to either object do not affect the other.
@@ -1179,6 +1391,14 @@ pub fn si_prefix_multiplier(this: crate::lightning_invoice::SiPrefix) -> u64 {
 	ret
 }
 
+/// Returns all enum variants of `SiPrefix` sorted in descending order of their associated
+/// multiplier.
+#[uniffi::export]
+pub fn si_prefix_values_desc() -> Vec<crate::lightning_invoice::SiPrefix> {
+	let mut ret = lightning_invoice::SiPrefix::values_desc();
+	ret.iter().map(|inner_val| crate::lightning_invoice::SiPrefix::from_native(inner_val)).collect()
+}
+
 /// Enum representing the crypto currencies (or networks) supported by this library
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Currency {
@@ -1232,6 +1452,146 @@ pub fn currency_to_str(obj: crate::lightning_invoice::Currency) -> String {
 	format!("{}", obj.into_native())
 }
 
+/// Tagged field which may have an unknown tag
+#[derive(uniffi::Object)]
+#[uniffi::export(Debug, Eq, Hash)]
+pub struct RawTaggedField {
+	/// The underlying native Rust object
+	pub(crate) inner: std::sync::RwLock<lightning_invoice::RawTaggedField>,
+}
+impl core::fmt::Debug for RawTaggedField {
+	fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+		core::fmt::Debug::fmt(&*self.inner.read().unwrap(), f)
+	}
+}
+impl core::cmp::PartialEq for RawTaggedField {
+	fn eq(&self, other: &Self) -> bool {
+		if std::ptr::eq(self, other) { return true; }
+		core::cmp::PartialEq::eq(&*self.inner.read().unwrap(), &*other.inner.read().unwrap())
+	}
+}
+impl core::hash::Hash for RawTaggedField {
+	fn hash<H: core::hash::Hasher>(&self, hasher: &mut H) {
+		core::hash::Hash::hash(&*self.inner.read().unwrap(), hasher)
+	}
+}
+#[uniffi::export]
+impl RawTaggedField {
+	/// Constructs a RawTaggedField from a TaggedField
+	#[uniffi::constructor]
+	pub fn from_tagged_field(value: crate::lightning_invoice::TaggedField) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::RawTaggedField::from(value.into_native())) }
+	}
+	/// Returns the name of this value's current enum variant
+	pub fn variant_name(&self) -> String {
+		match &*self.inner.read().unwrap() {
+			lightning_invoice::RawTaggedField::KnownSemantics(..) => "KnownSemantics".to_owned(),
+			lightning_invoice::RawTaggedField::UnknownSemantics(..) => "UnknownSemantics".to_owned(),
+			#[allow(unreachable_patterns)]
+			_ => "Unknown".to_owned(),
+		}
+	}
+	/// Returns the a of a KnownSemantics, or None for other variants
+	///
+	/// The returned value is a copy: changing it does not change this RawTaggedField.
+	pub fn known_semantics_a(&self) -> Option<crate::lightning_invoice::TaggedField> {
+		if let lightning_invoice::RawTaggedField::KnownSemantics(a, ..) = &*self.inner.read().unwrap() {
+			Some(crate::lightning_invoice::TaggedField::from_native(a))
+		} else { None }
+	}
+	/// Constructs a new KnownSemantics-variant RawTaggedField
+	#[uniffi::constructor]
+	pub fn known_semantics(a_arg: crate::lightning_invoice::TaggedField) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::RawTaggedField::KnownSemantics(
+			a_arg.into_native(),
+		)) }
+	}
+	/// Creates a copy of this RawTaggedField: a new, independent object holding a clone of the native
+	/// value. Later changes to either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let native_copy = Clone::clone(&*self.inner.read().unwrap());
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
+}
+
+/// Tagged field with known tag
+///
+/// For descriptions of the enum values please refer to the enclosed type's docs.
+#[derive(Clone, uniffi::Enum)]
+pub enum TaggedField {
+	///
+	/// (Natively the `PaymentHash` variant: exported as `PaymentHashVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	PaymentHashVariant(lightning_types::payment::PaymentHash),
+	///
+	/// (Natively the `Description` variant: exported as `DescriptionVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	DescriptionVariant(std::sync::Arc<crate::lightning_invoice::Description>),
+	///
+	/// (Natively the `PayeePubKey` variant: exported as `PayeePubKeyVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	PayeePubKeyVariant(std::sync::Arc<crate::lightning_invoice::PayeePubKey>),
+	DescriptionHash(std::sync::Arc<crate::lightning_invoice::Sha256>),
+	///
+	/// (Natively the `ExpiryTime` variant: exported as `ExpiryTimeVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	ExpiryTimeVariant(std::sync::Arc<crate::lightning_invoice::ExpiryTime>),
+	///
+	/// (Natively the `MinFinalCltvExpiryDelta` variant: exported as `MinFinalCltvExpiryDeltaVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	MinFinalCltvExpiryDeltaVariant(std::sync::Arc<crate::lightning_invoice::MinFinalCltvExpiryDelta>),
+	///
+	/// (Natively the `Fallback` variant: exported as `FallbackVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	FallbackVariant(crate::lightning_invoice::Fallback),
+	///
+	/// (Natively the `PrivateRoute` variant: exported as `PrivateRouteVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	PrivateRouteVariant(std::sync::Arc<crate::lightning_invoice::PrivateRoute>),
+	///
+	/// (Natively the `PaymentSecret` variant: exported as `PaymentSecretVariant`, as a variant named like its enum or
+	/// like a type used by the enum's fields hides that type from them in some languages.)
+	PaymentSecretVariant(lightning_types::payment::PaymentSecret),
+	PaymentMetadata(Vec<u8>),
+	Features(std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>),
+}
+impl TaggedField {
+	#[allow(unused)]
+	pub(crate) fn from_native(native: &lightning_invoice::TaggedField) -> Self {
+		match native {
+			lightning_invoice::TaggedField::PaymentHash(orig_a, ..) => TaggedField::PaymentHashVariant(Clone::clone(orig_a)),
+			lightning_invoice::TaggedField::Description(orig_a, ..) => TaggedField::DescriptionVariant(std::sync::Arc::new(crate::lightning_invoice::Description { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_invoice::TaggedField::PayeePubKey(orig_a, ..) => TaggedField::PayeePubKeyVariant(std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_invoice::TaggedField::DescriptionHash(orig_a, ..) => TaggedField::DescriptionHash(std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_invoice::TaggedField::ExpiryTime(orig_a, ..) => TaggedField::ExpiryTimeVariant(std::sync::Arc::new(crate::lightning_invoice::ExpiryTime { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_invoice::TaggedField::MinFinalCltvExpiryDelta(orig_a, ..) => TaggedField::MinFinalCltvExpiryDeltaVariant(std::sync::Arc::new(crate::lightning_invoice::MinFinalCltvExpiryDelta { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_invoice::TaggedField::Fallback(orig_a, ..) => TaggedField::FallbackVariant(crate::lightning_invoice::Fallback::from_native(orig_a)),
+			lightning_invoice::TaggedField::PrivateRoute(orig_a, ..) => TaggedField::PrivateRouteVariant(std::sync::Arc::new(crate::lightning_invoice::PrivateRoute { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			lightning_invoice::TaggedField::PaymentSecret(orig_a, ..) => TaggedField::PaymentSecretVariant(Clone::clone(orig_a)),
+			lightning_invoice::TaggedField::PaymentMetadata(orig_a, ..) => TaggedField::PaymentMetadata(orig_a.clone()),
+			lightning_invoice::TaggedField::Features(orig_a, ..) => TaggedField::Features(std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(orig_a)) })),
+			#[allow(unreachable_patterns)]
+			_ => unreachable!("all variants of TaggedField are mapped"),
+		}
+	}
+	#[allow(unused)]
+	pub(crate) fn into_native(self) -> lightning_invoice::TaggedField {
+		match self {
+			TaggedField::PaymentHashVariant(orig_a) => lightning_invoice::TaggedField::PaymentHash(orig_a),
+			TaggedField::DescriptionVariant(orig_a) => lightning_invoice::TaggedField::Description({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			TaggedField::PayeePubKeyVariant(orig_a) => lightning_invoice::TaggedField::PayeePubKey({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			TaggedField::DescriptionHash(orig_a) => lightning_invoice::TaggedField::DescriptionHash({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			TaggedField::ExpiryTimeVariant(orig_a) => lightning_invoice::TaggedField::ExpiryTime({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			TaggedField::MinFinalCltvExpiryDeltaVariant(orig_a) => lightning_invoice::TaggedField::MinFinalCltvExpiryDelta({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			TaggedField::FallbackVariant(orig_a) => lightning_invoice::TaggedField::Fallback(orig_a.into_native()),
+			TaggedField::PrivateRouteVariant(orig_a) => lightning_invoice::TaggedField::PrivateRoute({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+			TaggedField::PaymentSecretVariant(orig_a) => lightning_invoice::TaggedField::PaymentSecret(orig_a),
+			TaggedField::PaymentMetadata(orig_a) => lightning_invoice::TaggedField::PaymentMetadata(orig_a),
+			TaggedField::Features(orig_a) => lightning_invoice::TaggedField::Features({ let inner_lock = orig_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }),
+		}
+	}
+}
+
 /// SHA-256 hash
 #[derive(uniffi::Object)]
 #[uniffi::export(Debug, Eq, Hash)]
@@ -1257,6 +1617,21 @@ impl core::hash::Hash for Sha256 {
 }
 #[uniffi::export]
 impl Sha256 {
+	/// Constructs a new Sha256 given each field
+	#[uniffi::constructor]
+	pub fn new(a_arg: bitcoin::hashes::sha256::Hash) -> Self {
+		Self { inner: std::sync::RwLock::new(lightning_invoice::Sha256(
+			a_arg,
+		)) }
+	}
+	pub fn get_a(&self) -> bitcoin::hashes::sha256::Hash {
+		let inner_lock = self.inner.read().unwrap();
+		let inner_val = &(&*inner_lock).0;
+		Clone::clone(inner_val)
+	}
+	pub fn set_a(&self, val: bitcoin::hashes::sha256::Hash) {
+		self.inner.write().unwrap().0 = val;
+	}
 	/// Creates a copy of this Sha256: a new, independent object holding a clone of the native
 	/// value. Later changes to either object do not affect the other.
 	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {

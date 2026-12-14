@@ -1319,6 +1319,110 @@ impl PaymentParameters {
 		let mut ret = <lightning::routing::router::PaymentParameters>::blinded(blinded_route_hints.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// Includes the payee's features. Errors if the parameters were not initialized with
+	/// [`PaymentParameters::from_bolt12_invoice`].
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn with_bolt12_features(self: std::sync::Arc<Self>, features: std::sync::Arc<crate::lightning_types::features::Bolt12InvoiceFeatures>) -> Result<std::sync::Arc<crate::lightning::routing::router::PaymentParameters>, crate::UnitError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_bolt12_features({ let inner_lock = features.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(()) => return Err(crate::UnitError::Unit),
+			}
+		}
+		Ok(self)
+	}
+	/// Includes the payee's features. Errors if the parameters were initialized with
+	/// [`PaymentParameters::from_bolt12_invoice`].
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn with_bolt11_features(self: std::sync::Arc<Self>, features: std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>) -> Result<std::sync::Arc<crate::lightning::routing::router::PaymentParameters>, crate::UnitError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_bolt11_features({ let inner_lock = features.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(()) => return Err(crate::UnitError::Unit),
+			}
+		}
+		Ok(self)
+	}
+	/// Includes hints for routing to the payee. Errors if the parameters were initialized with
+	/// [`PaymentParameters::from_bolt12_invoice`].
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone. If the call fails this object is left unchanged.)
+	pub fn with_route_hints(self: std::sync::Arc<Self>, route_hints: Vec<std::sync::Arc<crate::lightning_types::routing::RouteHint>>) -> Result<std::sync::Arc<crate::lightning::routing::router::PaymentParameters>, crate::UnitError> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_route_hints(route_hints.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+			match ret {
+				Ok(res) => { *this_guard = res; },
+				Err(()) => return Err(crate::UnitError::Unit),
+			}
+		}
+		Ok(self)
+	}
+	/// Includes a payment expiration in seconds relative to the UNIX epoch.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_expiry_time(self: std::sync::Arc<Self>, expiry_time: u64) -> std::sync::Arc<crate::lightning::routing::router::PaymentParameters> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_expiry_time(expiry_time);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Includes a limit for the total CLTV expiry delta which is considered during routing
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_max_total_cltv_expiry_delta(self: std::sync::Arc<Self>, max_total_cltv_expiry_delta: u32) -> std::sync::Arc<crate::lightning::routing::router::PaymentParameters> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_max_total_cltv_expiry_delta(max_total_cltv_expiry_delta);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Includes a limit for the maximum number of payment paths that may be used.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_max_path_count(self: std::sync::Arc<Self>, max_path_count: u8) -> std::sync::Arc<crate::lightning::routing::router::PaymentParameters> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_max_path_count(max_path_count);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Includes a limit for the maximum share of a channel's total capacity that can be sent over, as
+	/// a power of 1/2. See [`PaymentParameters::max_channel_saturation_power_of_half`].
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_max_channel_saturation_power_of_half(self: std::sync::Arc<Self>, max_channel_saturation_power_of_half: u8) -> std::sync::Arc<crate::lightning::routing::router::PaymentParameters> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_max_channel_saturation_power_of_half(max_channel_saturation_power_of_half);
+			*this_guard = ret;
+		}
+		self
+	}
 }
 
 /// A struct for configuring parameters for routing the payment.
@@ -1449,6 +1553,59 @@ impl RouteParametersConfig {
 	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
 		let native_copy = Clone::clone(&*self.inner.read().unwrap());
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
+	}
+	/// Set the maximum total fees, in millisatoshi, that may accrue during route finding.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_max_total_routing_fee_msat(self: std::sync::Arc<Self>, fee_msat: u64) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_max_total_routing_fee_msat(fee_msat);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Includes a limit for the total CLTV expiry delta which is considered during routing
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_max_total_cltv_expiry_delta(self: std::sync::Arc<Self>, max_total_cltv_expiry_delta: u32) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_max_total_cltv_expiry_delta(max_total_cltv_expiry_delta);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Includes a limit for the maximum number of payment paths that may be used.
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_max_path_count(self: std::sync::Arc<Self>, max_path_count: u8) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_max_path_count(max_path_count);
+			*this_guard = ret;
+		}
+		self
+	}
+	/// Includes a limit for the maximum share of a channel's total capacity that can be sent over, as
+	/// a power of 1/2. See [`PaymentParameters::max_channel_saturation_power_of_half`].
+	///
+	/// (Updates this object in place and returns it: calls may be chained, or made for their
+	/// effect alone.)
+	pub fn with_max_channel_saturation_power_of_half(self: std::sync::Arc<Self>, max_channel_saturation_power_of_half: u8) -> std::sync::Arc<crate::lightning::routing::router::RouteParametersConfig> {
+		{
+			let mut this_guard = self.inner.write().unwrap();
+			let mut this = Clone::clone(&*this_guard);
+			let mut ret = this.with_max_channel_saturation_power_of_half(max_channel_saturation_power_of_half);
+			*this_guard = ret;
+		}
+		self
 	}
 }
 

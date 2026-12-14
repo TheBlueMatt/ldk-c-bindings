@@ -95,6 +95,249 @@
 //!
 //! ```
 
+/// Builds a [`Bolt12Invoice`] from either:
+/// - an [`InvoiceRequest`] for the \"offer to be paid\" flow or
+/// - a [`Refund`] for the \"offer for money\" flow.
+///
+/// See [module-level documentation] for usage.
+///
+/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+/// [`Refund`]: crate::offers::refund::Refund
+/// [module-level documentation]: self
+///
+/// This borrows from the object whose method returned it (InvoiceRequest, VerifiedInvoiceRequest or Refund),
+/// as that object was at the time: later changes to it do not show through. It keeps that
+/// value alive until it is destroyed or `free`d, after which calling it panics.
+#[derive(uniffi::Object)]
+pub struct InvoiceWithExplicitSigningPubkeyBuilder {
+	/// The native guard along with the (shared, never mutated) native object it borrows from,
+	/// or None once freed
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<InvoiceWithExplicitSigningPubkeyBuilderLifetime>>>,
+}
+/// Names the native InvoiceWithExplicitSigningPubkeyBuilder at any lifetime (see [`crate::GuardLifetime`])
+pub(crate) struct InvoiceWithExplicitSigningPubkeyBuilderLifetime;
+impl crate::GuardLifetime for InvoiceWithExplicitSigningPubkeyBuilderLifetime {
+	type Guard<'a> = lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder<'a>;
+	// (Only compiles for guards which are covariant in their lifetime)
+	fn shorten<'s, 'a>(guard: &'s lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder<'static>) -> &'s lightning::offers::invoice::InvoiceWithExplicitSigningPubkeyBuilder<'a> { guard }
+}
+#[uniffi::export]
+impl InvoiceWithExplicitSigningPubkeyBuilder {
+	/// Builds an unsigned [`Bolt12Invoice`] after checking for valid semantics. It can be signed by
+	/// [`UnsignedBolt12Invoice::sign`].
+	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.build();
+			match ret {
+				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
+				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+			}
+		})
+	}
+	///Sets the [`Bolt12Invoice::relative_expiry`]
+	///as seconds since [`Bolt12Invoice::created_at`].
+	///Any expiry that has already passed is valid and can be checked for using
+	///[`Bolt12Invoice::is_expired`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	pub fn relative_expiry(&self, relative_expiry_secs: u32) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.relative_expiry(relative_expiry_secs);
+			ret
+		})
+	}
+	///Adds a P2WSH address to [`Bolt12Invoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2WSH addresses.
+	pub fn fallback_v0_p2wsh(&self, script_hash: bitcoin::WScriptHash) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.fallback_v0_p2wsh(&script_hash);
+			ret
+		})
+	}
+	///Adds a P2WPKH address to [`Bolt12Invoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2WPKH addresses.
+	pub fn fallback_v0_p2wpkh(&self, pubkey_hash: bitcoin::WPubkeyHash) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.fallback_v0_p2wpkh(&pubkey_hash);
+			ret
+		})
+	}
+	///Adds a P2TR address to [`Bolt12Invoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2TR addresses.
+	pub fn fallback_v1_p2tr_tweaked(&self, output_key: bitcoin::key::TweakedPublicKey) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.fallback_v1_p2tr_tweaked(&output_key);
+			ret
+		})
+	}
+	///Sets [`Bolt12Invoice::invoice_features`]
+	///to indicate MPP may be used. Otherwise, MPP is disallowed.
+	pub fn allow_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.allow_mpp();
+			ret
+		})
+	}
+	///Sets [`Bolt12Invoice::invoice_features`]
+	///to indicate MPP must not be used.
+	///
+	/// This only controls what the invoice advertises. It does not enforce single-HTLC receipt.
+	pub fn disallow_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.disallow_mpp();
+			ret
+		})
+	}
+	/// Releases the native InvoiceWithExplicitSigningPubkeyBuilder and its share of the object it borrows from,
+	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// afterwards panics.
+	pub fn free(&self) {
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+		drop(freed);
+	}
+}
+
+/// Builds a [`Bolt12Invoice`] from either:
+/// - an [`InvoiceRequest`] for the \"offer to be paid\" flow or
+/// - a [`Refund`] for the \"offer for money\" flow.
+///
+/// See [module-level documentation] for usage.
+///
+/// [`InvoiceRequest`]: crate::offers::invoice_request::InvoiceRequest
+/// [`Refund`]: crate::offers::refund::Refund
+/// [module-level documentation]: self
+///
+/// This borrows from the object whose method returned it (VerifiedInvoiceRequest or Refund),
+/// as that object was at the time: later changes to it do not show through. It keeps that
+/// value alive until it is destroyed or `free`d, after which calling it panics.
+#[derive(uniffi::Object)]
+pub struct InvoiceWithDerivedSigningPubkeyBuilder {
+	/// The native guard along with the (shared, never mutated) native object it borrows from,
+	/// or None once freed
+	pub(crate) inner: std::sync::RwLock<Option<crate::OwnedGuard<InvoiceWithDerivedSigningPubkeyBuilderLifetime>>>,
+}
+/// Names the native InvoiceWithDerivedSigningPubkeyBuilder at any lifetime (see [`crate::GuardLifetime`])
+pub(crate) struct InvoiceWithDerivedSigningPubkeyBuilderLifetime;
+impl crate::GuardLifetime for InvoiceWithDerivedSigningPubkeyBuilderLifetime {
+	type Guard<'a> = lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder<'a>;
+	// (Only compiles for guards which are covariant in their lifetime)
+	fn shorten<'s, 'a>(guard: &'s lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder<'static>) -> &'s lightning::offers::invoice::InvoiceWithDerivedSigningPubkeyBuilder<'a> { guard }
+}
+#[uniffi::export]
+impl InvoiceWithDerivedSigningPubkeyBuilder {
+	/// Builds a signed [`Bolt12Invoice`] after checking for valid semantics.
+	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
+			match ret {
+				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
+				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+			}
+		})
+	}
+	///Sets the [`Bolt12Invoice::relative_expiry`]
+	///as seconds since [`Bolt12Invoice::created_at`].
+	///Any expiry that has already passed is valid and can be checked for using
+	///[`Bolt12Invoice::is_expired`].
+	///
+	/// Successive calls to this method will override the previous setting.
+	pub fn relative_expiry(&self, relative_expiry_secs: u32) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.relative_expiry(relative_expiry_secs);
+			ret
+		})
+	}
+	///Adds a P2WSH address to [`Bolt12Invoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2WSH addresses.
+	pub fn fallback_v0_p2wsh(&self, script_hash: bitcoin::WScriptHash) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.fallback_v0_p2wsh(&script_hash);
+			ret
+		})
+	}
+	///Adds a P2WPKH address to [`Bolt12Invoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2WPKH addresses.
+	pub fn fallback_v0_p2wpkh(&self, pubkey_hash: bitcoin::WPubkeyHash) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.fallback_v0_p2wpkh(&pubkey_hash);
+			ret
+		})
+	}
+	///Adds a P2TR address to [`Bolt12Invoice::fallbacks`].
+	///
+	/// Successive calls to this method will add another address. Caller is responsible for not
+	/// adding duplicate addresses and only calling if capable of receiving to P2TR addresses.
+	pub fn fallback_v1_p2tr_tweaked(&self, output_key: bitcoin::key::TweakedPublicKey) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.fallback_v1_p2tr_tweaked(&output_key);
+			ret
+		})
+	}
+	///Sets [`Bolt12Invoice::invoice_features`]
+	///to indicate MPP may be used. Otherwise, MPP is disallowed.
+	pub fn allow_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.allow_mpp();
+			ret
+		})
+	}
+	///Sets [`Bolt12Invoice::invoice_features`]
+	///to indicate MPP must not be used.
+	///
+	/// This only controls what the invoice advertises. It does not enforce single-HTLC receipt.
+	pub fn disallow_mpp(&self) {
+		let mut this_lock = self.inner.write().unwrap();
+		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
+		this_lock.as_mut().unwrap().with_mut(|this_guard| {
+			let mut ret = this_guard.disallow_mpp();
+			ret
+		})
+	}
+	/// Releases the native InvoiceWithDerivedSigningPubkeyBuilder and its share of the object it borrows from,
+	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// afterwards panics.
+	pub fn free(&self) {
+		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+		drop(freed);
+	}
+}
+
 /// A semantically valid [`Bolt12Invoice`] that hasn't been signed.
 ///
 /// # Serialization

@@ -16,8 +16,10 @@
 /// for finding message paths when initiating and retrying onion messages.
 #[derive(uniffi::Object)]
 pub struct OffersMessageFlow {
-	/// The underlying native Rust object
-	pub(crate) inner: std::sync::RwLock<lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>,
+	/// The underlying native Rust object, shared with the views borrowing from it. It cannot
+	/// be copied, so what mutates this object needs the value to itself: it panics while a
+	/// view of this object is alive (see `crate::write_unshared`)
+	pub(crate) inner: std::sync::RwLock<std::sync::Arc<lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>>,
 }
 #[uniffi::export]
 impl OffersMessageFlow {
@@ -25,7 +27,7 @@ impl OffersMessageFlow {
 	#[uniffi::constructor]
 	pub fn new(chain_hash: bitcoin::constants::ChainHash, best_block: std::sync::Arc<crate::lightning::chain::BlockLocator>, our_network_pubkey: bitcoin::secp256k1::PublicKey, current_timestamp: u32, inbound_payment_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, receive_auth_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, message_router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::new(chain_hash, { let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, our_network_pubkey, current_timestamp, { let inner_lock = inbound_payment_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = receive_auth_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&**bitcoin::secp256k1::global::SECP256K1), Clone::clone(&*message_router), Clone::clone(&*logger));
-		Self { inner: std::sync::RwLock::new(ret) }
+		Self { inner: std::sync::RwLock::new(std::sync::Arc::new(ret)) }
 	}
 	/// If we are an async recipient, on startup we'll interactively build offers and static invoices
 	/// with an always-online node that will serve static invoices on our behalf. Once the offer is
@@ -34,7 +36,8 @@ impl OffersMessageFlow {
 	/// [`Self::writeable_async_receive_offer_cache`] so we remember the offers we've built.
 	pub fn with_async_payments_offers_cache(&self, async_receive_offer_cache: std::sync::Arc<crate::lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache>) {
 		let moved_async_receive_offer_cache: lightning::offers::async_receive_offer_cache::AsyncReceiveOfferCache = async_receive_offer_cache.inner.write().unwrap().take().expect("AsyncReceiveOfferCache was consumed by an earlier call and can no longer be used");
-		let mut this_lock = self.inner.write().unwrap();
+		let mut this_guard = crate::write_unshared(&self.inner, "OffersMessageFlow");
+		let mut this_lock = &mut *this_guard;
 		let mut ret = this_lock.with_async_payments_offers_cache(moved_async_receive_offer_cache);
 		ret
 	}
@@ -97,7 +100,7 @@ impl OffersMessageFlow {
 	/// - The verification process (via recipient context data or metadata) fails.
 	pub fn verify_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, context: Option<crate::lightning::blinded_path::message::OffersContext>) -> Result<crate::lightning::offers::flow::InvreqResponseInstructions, crate::UnitError> {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.verify_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, context.map(|inner_arg| inner_arg.into_native()));
+		let mut ret = this_lock.verify_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&**inner_lock) }, context.map(|inner_arg| inner_arg.into_native()));
 		match ret {
 			Ok(res) => Ok(crate::lightning::offers::flow::InvreqResponseInstructions::from_native(&res)),
 			Err(()) => Err(crate::UnitError::Unit),
@@ -160,7 +163,7 @@ impl OffersMessageFlow {
 	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 	pub fn enqueue_invoice_request(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, payment_id: lightning::ln::channelmanager::PaymentId, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.enqueue_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_id, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		let mut ret = this_lock.enqueue_invoice_request({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&**inner_lock) }, payment_id, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -179,7 +182,7 @@ impl OffersMessageFlow {
 	/// [`supports_onion_messages`]: crate::types::features::Features::supports_onion_messages
 	pub fn enqueue_invoice(&self, invoice: std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, refund: std::sync::Arc<crate::lightning::offers::refund::Refund>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<(), crate::lightning::offers::parse::Bolt12SemanticError> {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.enqueue_invoice({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &*refund.inner.read().unwrap(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+		let mut ret = this_lock.enqueue_invoice({ let inner_lock = invoice.inner.read().unwrap(); Clone::clone(&*inner_lock) }, &**refund.inner.read().unwrap(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
 		match ret {
 			Ok(res) => Ok(()),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
@@ -207,7 +210,7 @@ impl OffersMessageFlow {
 	/// [`Responder`]: crate::onion_message::messenger::Responder
 	pub fn enqueue_invoice_request_to_forward(&self, invoice_request: std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequest>, destination: std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>, reply_path: std::sync::Arc<crate::lightning::onion_message::messenger::Responder>) {
 		let mut this_lock = self.inner.read().unwrap();
-		let mut ret = this_lock.enqueue_invoice_request_to_forward({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = destination.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = reply_path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
+		let mut ret = this_lock.enqueue_invoice_request_to_forward({ let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&**inner_lock) }, { let inner_lock = destination.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = reply_path.inner.read().unwrap(); Clone::clone(&*inner_lock) });
 		ret
 	}
 	/// Enqueues `held_htlc_available` onion messages to be sent to the payee via the reply paths
@@ -256,7 +259,7 @@ impl OffersMessageFlow {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.get_async_receive_offer();
 		match ret {
-			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleOfferBool { a: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(orig_a) }), b: orig_b, } }),
+			Ok(res) => Ok({ let (orig_a, orig_b) = res; crate::tuples::TupleOfferBool { a: std::sync::Arc::new(crate::lightning::offers::offer::Offer { inner: std::sync::RwLock::new(std::sync::Arc::new(orig_a)) }), b: orig_b, } }),
 			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
@@ -342,6 +345,217 @@ impl OffersMessageFlow {
 		let mut ret = this_lock.writeable_async_receive_offer_cache();
 		ret
 	}
+	/// Creates an [`OfferBuilder`] such that the [`Offer`] it builds is recognized by the
+	/// [`OffersMessageFlow`], and any corresponding [`InvoiceRequest`] can be verified using
+	/// [`Self::verify_invoice_request`].
+	///
+	/// # Privacy
+	///
+	/// Uses [`MessageRouter`] provided at construction to construct a [`BlindedMessagePath`] for
+	/// the offer. See the documentation of the selected [`MessageRouter`] for details on how it
+	/// selects blinded paths including privacy implications and reliability tradeoffs.
+	///
+	/// Also uses a derived signing pubkey in the offer for recipient privacy.
+	///
+	/// # Limitations
+	///
+	/// If [`DefaultMessageRouter`] is used to parameterize the [`OffersMessageFlow`], a direct
+	/// connection to the introduction node in the responding [`InvoiceRequest`]'s reply path is
+	/// required. See the [`DefaultMessageRouter`] documentation for more details.
+	///
+	/// # Errors
+	///
+	/// Returns an error if the parameterized [`Router`] is unable to create a blinded path for the offer.
+	///
+	/// [`DefaultMessageRouter`]: crate::onion_message::messenger::DefaultMessageRouter
+	///
+	/// The returned OfferBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_offer_builder(&self, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_offer_builder(Clone::clone(&*entropy_source), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
+	}
+	/// Same as [`Self::create_offer_builder`], but allows specifying a custom [`MessageRouter`]
+	/// instead of using the one provided via the [`OffersMessageFlow`] parameterization.
+	///
+	/// This gives users full control over how the [`BlindedMessagePath`] is constructed,
+	/// including the option to omit it entirely.
+	///
+	/// See [`Self::create_offer_builder`] for more details on usage.
+	///
+	/// The returned OfferBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_offer_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_offer_builder_using_router(Clone::clone(&*router), Clone::clone(&*entropy_source), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
+	}
+	/// Create an offer for receiving async payments as an often-offline recipient.
+	///
+	/// Because we may be offline when the payer attempts to request an invoice, you MUST:
+	/// 1. Provide at least 1 [`BlindedMessagePath`] terminating at an always-online node that will
+	///    serve the [`StaticInvoice`] created from this offer on our behalf.
+	/// 2. Use [`Self::create_static_invoice_builder`] to create a [`StaticInvoice`] from this
+	///    [`Offer`] plus the returned [`Nonce`], and provide the static invoice to the
+	///    aforementioned always-online node.
+	///
+	/// The returned OfferBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_async_receive_offer_builder(&self, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, message_paths_to_always_online_node: Vec<std::sync::Arc<crate::lightning::blinded_path::message::BlindedMessagePath>>) -> Result<crate::tuples::TupleOfferBuilderNonce, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_async_receive_offer_builder(Clone::clone(&*entropy_source), message_paths_to_always_online_node.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+			match ret { Ok(view_val) => { let (view_elem_a, view_elem_b) = view_val; let view_rest = (std::sync::Arc::new(crate::lightning::offers::nonce::Nonce { inner: std::sync::RwLock::new(view_elem_b) }),); match Ok::<_, core::convert::Infallible>((view_elem_a, ())) { Ok((view_guard, view_extra)) => Ok((view_guard, (view_rest, view_extra))), Err(view_fail) => Err((view_rest, view_fail)) } }.map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| { let (view_rest, view_res) = match view_res { Ok((view_obj, (view_rest, view_extra))) => (view_rest, Ok((view_obj, view_extra))), Err((view_rest, view_fail)) => (view_rest, Err(view_fail)) }; let view_inner = match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} }; crate::tuples::TupleOfferBuilderNonce { a: view_inner, b: view_rest.0, } })
+	}
+	/// Creates an [`OfferBuilder`] such that the [`Offer`] it builds is recognized by any
+	/// [`OffersMessageFlow`] using the same [`ExpandedKey`] (provided in the constructor as
+	/// `inbound_payment_key`), and any corresponding [`InvoiceRequest`] can be verified using
+	/// [`Self::verify_invoice_request`].
+	///
+	/// See [`Self::create_offer_builder`] for more details on privacy and limitations.
+	///
+	/// [`ExpandedKey`]: inbound_payment::ExpandedKey
+	///
+	/// The returned OfferBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_phantom_offer_builder(&self, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, per_node_peers: Vec<crate::tuples::TuplePublicKeyVecMessageForwardNode>, path_count_limit: u64) -> Result<std::sync::Arc<crate::lightning::offers::offer::OfferBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::offer::OfferBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_phantom_offer_builder(Clone::clone(&*entropy_source), per_node_peers.into_iter().map(|inner_arg| { let tuple_conv_val = inner_arg; (tuple_conv_val.a, tuple_conv_val.b.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect()) }).collect(), path_count_limit as usize);
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::offer::OfferBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
+	}
+	/// Creates a [`RefundBuilder`] such that the [`Refund`] it builds is recognized by the
+	/// [`OffersMessageFlow`], and any corresponding [`Bolt12Invoice`] received for the refund
+	/// can be verified using [`Self::verify_bolt12_invoice`].
+	///
+	/// # Privacy
+	///
+	/// Uses [`MessageRouter`] provided at construction to construct a [`BlindedMessagePath`] for
+	/// the refund. See the documentation of the selected [`MessageRouter`] for details on how it
+	/// selects blinded paths including privacy implications and reliability tradeoffs.
+	///
+	/// The builder will have the provided expiration set. Any changes to the expiration on the
+	/// returned builder will not be honored by [`OffersMessageFlow`]. For non-`std`, the highest seen
+	/// block time minus two hours is used for the current time when determining if the refund has
+	/// expired.
+	///
+	/// The refund can be revoked by the user prior to receiving the invoice.
+	/// If abandoned, or if an invoice is not received before expiration, the payment will fail
+	/// with an [`Event::PaymentFailed`].
+	///
+	/// If `max_total_routing_fee_msat` is not specified, the default from
+	/// [`RouteParameters::from_payment_params_and_value`] is applied.
+	///
+	/// Also uses a derived payer id in the refund for payer privacy.
+	///
+	/// # Errors
+	///
+	/// Returns an error if:
+	/// - A duplicate `payment_id` is provided, given the caveats in the aforementioned link.
+	/// - `amount_msats` is invalid, or
+	///
+	/// (documentation truncated - see the rust-lightning documentation)
+	///
+	/// The returned RefundBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_refund_builder(&self, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_refund_builder(Clone::clone(&*entropy_source), amount_msats, absolute_expiry, payment_id, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
+	}
+	/// Same as [`Self::create_refund_builder`] but allows specifying a custom [`MessageRouter`]
+	/// instead of using the one provided via the [`OffersMessageFlow`] parameterization.
+	///
+	/// This gives users full control over how the [`BlindedMessagePath`] is constructed,
+	/// including the option to omit it entirely.
+	///
+	/// See [`Self::create_refund_builder`] for more details on usage.
+	///
+	/// # Errors
+	///
+	/// In addition to the errors documented in [`Self::create_refund_builder`], this method will
+	/// return an error if the provided [`MessageRouter`] fails to construct a valid
+	/// [`BlindedMessagePath`] for the refund.
+	///
+	/// [`Refund`]: crate::offers::refund::Refund
+	/// [`BlindedMessagePath`]: crate::blinded_path::message::BlindedMessagePath
+	/// [`Bolt12Invoice`]: crate::offers::invoice::Bolt12Invoice
+	/// [`Event::PaymentFailed`]: crate::events::Event::PaymentFailed
+	/// [`RouteParameters::from_payment_params_and_value`]: crate::routing::router::RouteParameters::from_payment_params_and_value
+	///
+	/// The returned RefundBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	pub fn create_refund_builder_using_router(&self, router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, amount_msats: u64, absolute_expiry: std::time::Duration, payment_id: lightning::ln::channelmanager::PaymentId, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>) -> Result<std::sync::Arc<crate::lightning::offers::refund::RefundBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::refund::RefundBuilderLifetime>::try_new(view_owner, |view_this: &lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>| {
+			let mut ret = view_this.create_refund_builder_using_router(Clone::clone(&*router), Clone::clone(&*entropy_source), amount_msats, absolute_expiry, payment_id, peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect());
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::refund::RefundBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
+	}
+	/// Creates an [`InvoiceRequestBuilder`] such that the [`InvoiceRequest`] it builds is recognized
+	/// by the [`OffersMessageFlow`], and any corresponding [`Bolt12Invoice`] received in response
+	/// can be verified using [`Self::verify_bolt12_invoice`].
+	///
+	/// # Nonce
+	/// The nonce is used to create a unique [`InvoiceRequest::payer_metadata`] for the invoice request.
+	/// These will be used to verify the corresponding [`Bolt12Invoice`] when it is received.
+	///
+	/// The returned InvoiceRequestBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	/// It borrows from `offer` as well, as passed: it keeps that alive like this object, and
+	/// later changes to it do not show through either.
+	pub fn create_invoice_request_builder(&self, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_id: lightning::ln::channelmanager::PaymentId) -> Result<std::sync::Arc<crate::lightning::offers::invoice_request::InvoiceRequestBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner_0 = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_owner_1 = std::sync::Arc::clone(&*offer.inner.read().unwrap());
+		let view_owner = std::sync::Arc::new((view_owner_0, view_owner_1));
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::invoice_request::InvoiceRequestBuilderLifetime>::try_new(view_owner, |view_owners: &(std::sync::Arc<lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, std::sync::Arc<lightning::offers::offer::Offer>)| {
+			let view_this = &*view_owners.0;
+			let mut ret = view_this.create_invoice_request_builder(&*view_owners.1, { let inner_lock = nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_id);
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequestBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
+	}
+	/// Creates a [`StaticInvoiceBuilder`] from the corresponding [`Offer`] and [`Nonce`] that were
+	/// created via [`Self::create_async_receive_offer_builder`].
+	///
+	/// The returned StaticInvoiceBuilder is a view of this object as it is now: later changes to this object
+	/// do not show through it.
+	/// It borrows from `offer` as well, as passed: it keeps that alive like this object, and
+	/// later changes to it do not show through either.
+	pub fn create_static_invoice_builder(&self, router: std::sync::Arc<crate::lightning::routing::router::AnyRouter>, offer: std::sync::Arc<crate::lightning::offers::offer::Offer>, offer_nonce: std::sync::Arc<crate::lightning::offers::nonce::Nonce>, payment_secret: lightning_types::payment::PaymentSecret, relative_expiry_secs: u32, usable_channels: Vec<std::sync::Arc<crate::lightning::ln::channel_state::ChannelDetails>>, peers: Vec<std::sync::Arc<crate::lightning::blinded_path::message::MessageForwardNode>>, payment_metadata: Option<std::collections::HashMap<u64, Vec<u8>>>) -> Result<std::sync::Arc<crate::lightning::offers::static_invoice::StaticInvoiceBuilder>, crate::lightning::offers::parse::Bolt12SemanticError> {
+		let view_owner_0 = std::sync::Arc::clone(&*self.inner.read().unwrap());
+		let view_owner_1 = std::sync::Arc::clone(&*offer.inner.read().unwrap());
+		let view_owner = std::sync::Arc::new((view_owner_0, view_owner_1));
+		let view_res = crate::OwnedGuard::<crate::lightning::offers::static_invoice::StaticInvoiceBuilderLifetime>::try_new(view_owner, |view_owners: &(std::sync::Arc<lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, std::sync::Arc<lightning::offers::offer::Offer>)| {
+			let view_this = &*view_owners.0;
+			let mut ret = view_this.create_static_invoice_builder(&(Clone::clone(&*router)), &*view_owners.1, { let inner_lock = offer_nonce.inner.read().unwrap(); Clone::clone(&*inner_lock) }, payment_secret, relative_expiry_secs, usable_channels.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), peers.into_iter().map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }).collect(), payment_metadata.map(|inner_arg| inner_arg.into_iter().map(|(map_key, map_val)| (map_key, map_val)).collect()));
+			match ret { Ok(view_val) => Ok::<_, core::convert::Infallible>((view_val, ())).map_err(Ok), Err(e) => Err(Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e))) }
+		});
+		let view_res = view_res.map(|(view_guard, view_extra)| (std::sync::Arc::new(crate::lightning::offers::static_invoice::StaticInvoiceBuilder { inner: std::sync::RwLock::new(Some(view_guard)) }), view_extra));
+		match view_res { Ok(view_ok) => Ok(Ok(view_ok)), Err(Ok(view_fail)) => Ok(Err(view_fail)), Err(Err(view_err)) => Err(view_err) }.map(|view_res| match view_res { Ok((view_obj, ())) => view_obj, Err(view_never) => match view_never {} })
+	}
 }
 
 /// Instructions for how to respond to an `InvoiceRequest`.
@@ -376,7 +590,7 @@ impl InvreqResponseInstructions {
 			lightning::offers::flow::InvreqResponseInstructions::SendStaticInvoice { recipient_id, invoice_slot, invoice_request, .. } => InvreqResponseInstructions::SendStaticInvoice {
 				recipient_id: recipient_id.clone(),
 				invoice_slot: *invoice_slot,
-				invoice_request: std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(Clone::clone(invoice_request)) }),
+				invoice_request: std::sync::Arc::new(crate::lightning::offers::invoice_request::InvoiceRequest { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(invoice_request))) }),
 			},
 			#[allow(unreachable_patterns)]
 			_ => unreachable!("all variants of InvreqResponseInstructions are mapped"),
@@ -389,7 +603,7 @@ impl InvreqResponseInstructions {
 			InvreqResponseInstructions::SendStaticInvoice { recipient_id, invoice_slot, invoice_request, } => lightning::offers::flow::InvreqResponseInstructions::SendStaticInvoice {
 				recipient_id: recipient_id,
 				invoice_slot: invoice_slot,
-				invoice_request: { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&*inner_lock) },
+				invoice_request: { let inner_lock = invoice_request.inner.read().unwrap(); Clone::clone(&**inner_lock) },
 			},
 		}
 	}
