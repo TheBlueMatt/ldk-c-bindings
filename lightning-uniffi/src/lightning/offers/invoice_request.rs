@@ -242,6 +242,14 @@ impl UnsignedInvoiceRequest {
 		let mut ret = this_lock.offer_from_hrn();
 		ret.as_ref().map(|inner_val| std::sync::Arc::new(crate::lightning::onion_message::dns_resolution::HumanReadableName { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
 	}
+	/// Tries to convert a Bytes into a UnsignedInvoiceRequest (the native type's `TryFrom<Vec<u8>>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
+		match <lightning::offers::invoice_request::UnsignedInvoiceRequest as core::convert::TryFrom<Vec<u8>>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
+		}
+	}
 	/// The `TaggedHash` which this UnsignedInvoiceRequest can be borrowed as (the native type's
 	/// `AsRef<TaggedHash>` implementation), returned as a copy.
 	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
@@ -588,6 +596,14 @@ impl InvoiceRequest {
 		match ret {
 			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
+	}
+	/// Tries to convert a Bytes into a InvoiceRequest (the native type's `TryFrom<Vec<u8>>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
+		match <lightning::offers::invoice_request::InvoiceRequest as core::convert::TryFrom<Vec<u8>>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
 		}
 	}
 }

@@ -184,3 +184,12 @@ impl LSPS0Message {
 		}
 	}
 }
+
+/// Tries to convert a LSPSMessage into a LSPS0Message (the native type's `TryFrom<LSPSMessage>` implementation)
+#[uniffi::export]
+pub fn lsps0_message_try_from_lsps_message(value: crate::lightning_liquidity::lsps0::ser::LSPSMessage) -> Result<crate::lightning_liquidity::lsps0::msgs::LSPS0Message, crate::UnitError> {
+	match <lightning_liquidity::lsps0::msgs::LSPS0Message as core::convert::TryFrom<lightning_liquidity::lsps0::ser::LSPSMessage>>::try_from(value.into_native()) {
+		Ok(res) => Ok(crate::lightning_liquidity::lsps0::msgs::LSPS0Message::from_native(&res)),
+		Err(()) => Err(crate::UnitError::Unit),
+	}
+}

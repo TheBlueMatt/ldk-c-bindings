@@ -4,7 +4,8 @@ The public LDK API which the uniffi bindings do not expose (37 items), and why. 
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
-than `AsRef` implementations, which map as accessor methods, where one could not be mapped).
+than `AsRef` and `TryFrom` implementations, which map as accessor methods and as fallible constructors
+respectively, where one could not be mapped).
 Lifetime-bound builders do not appear as types of their own where their methods are folded into
 the methods returning them (only those of their methods which could not be are listed).
 The methods of generic structs which are mapped as one object per concrete instantiation are listed

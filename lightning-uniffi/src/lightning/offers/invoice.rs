@@ -385,6 +385,14 @@ impl UnsignedBolt12Invoice {
 		let mut ret = this_lock.amount_msats();
 		ret
 	}
+	/// Tries to convert a Bytes into a UnsignedBolt12Invoice (the native type's `TryFrom<Vec<u8>>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
+		match <lightning::offers::invoice::UnsignedBolt12Invoice as core::convert::TryFrom<Vec<u8>>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
+		}
+	}
 	/// The `TaggedHash` which this UnsignedBolt12Invoice can be borrowed as (the native type's
 	/// `AsRef<TaggedHash>` implementation), returned as a copy.
 	pub fn as_tagged_hash(&self) -> std::sync::Arc<crate::lightning::offers::merkle::TaggedHash> {
@@ -813,5 +821,13 @@ impl Bolt12Invoice {
 		let mut this_lock = self.inner.read().unwrap();
 		let mut ret = this_lock.tagged_hash();
 		std::sync::Arc::new(crate::lightning::offers::merkle::TaggedHash { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// Tries to convert a Bytes into a Bolt12Invoice (the native type's `TryFrom<Vec<u8>>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
+		match <lightning::offers::invoice::Bolt12Invoice as core::convert::TryFrom<Vec<u8>>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
+		}
 	}
 }

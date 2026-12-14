@@ -246,6 +246,14 @@ impl StaticInvoice {
 		let mut ret = this_lock.offer_id();
 		std::sync::Arc::new(crate::lightning::offers::offer::OfferId { inner: std::sync::RwLock::new(ret) })
 	}
+	/// Tries to convert a Bytes into a StaticInvoice (the native type's `TryFrom<Vec<u8>>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
+		match <lightning::offers::static_invoice::StaticInvoice as core::convert::TryFrom<Vec<u8>>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
+		}
+	}
 }
 
 /// A semantically valid [`StaticInvoice`] that hasn't been signed.

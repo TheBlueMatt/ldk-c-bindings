@@ -109,6 +109,22 @@ impl ShutdownScript {
 		let mut ret = this_lock.is_compatible(&*features.inner.read().unwrap());
 		ret
 	}
+	/// Tries to convert a ScriptBuf into a ShutdownScript (the native type's `TryFrom<ScriptBuf>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_script_buf(value: bitcoin::script::ScriptBuf) -> Result<Self, std::sync::Arc<crate::lightning::ln::script::InvalidShutdownScript>> {
+		match <lightning::ln::script::ShutdownScript as core::convert::TryFrom<bitcoin::script::ScriptBuf>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::ln::script::InvalidShutdownScript { inner: std::sync::RwLock::new(e) })),
+		}
+	}
+	/// Tries to convert a ScriptBuf and a InitFeatures into a ShutdownScript (the native type's `TryFrom<(ScriptBuf, &InitFeatures)>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_script_buf_init_features(a: bitcoin::script::ScriptBuf, b: std::sync::Arc<crate::lightning_types::features::InitFeatures>) -> Result<Self, std::sync::Arc<crate::lightning::ln::script::InvalidShutdownScript>> {
+		match <lightning::ln::script::ShutdownScript as core::convert::TryFrom<(bitcoin::script::ScriptBuf, &lightning_types::features::InitFeatures)>>::try_from((a, &*b.inner.read().unwrap(),)) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::ln::script::InvalidShutdownScript { inner: std::sync::RwLock::new(e) })),
+		}
+	}
 }
 
 /// An error occurring when converting from [`ScriptBuf`] to [`ShutdownScript`].

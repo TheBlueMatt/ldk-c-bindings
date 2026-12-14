@@ -426,6 +426,14 @@ impl Offer {
 			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
 		}
 	}
+	/// Tries to convert a Bytes into a Offer (the native type's `TryFrom<Vec<u8>>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, std::sync::Arc<crate::lightning::offers::parse::Bolt12ParseError>> {
+		match <lightning::offers::offer::Offer as core::convert::TryFrom<Vec<u8>>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(e) => Err(std::sync::Arc::new(crate::lightning::offers::parse::Bolt12ParseError { inner: std::sync::RwLock::new(e) })),
+		}
+	}
 	/// The `[u8]` which this Offer can be borrowed as (the native type's
 	/// `AsRef<[u8]>` implementation), returned as a copy.
 	pub fn as_bytes(&self) -> Vec<u8> {

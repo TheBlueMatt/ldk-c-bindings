@@ -921,3 +921,12 @@ impl LSPS5Message {
 		}
 	}
 }
+
+/// Tries to convert a LSPSMessage into a LSPS5Message (the native type's `TryFrom<LSPSMessage>` implementation)
+#[uniffi::export]
+pub fn lsps5_message_try_from_lsps_message(value: crate::lightning_liquidity::lsps0::ser::LSPSMessage) -> Result<crate::lightning_liquidity::lsps5::msgs::LSPS5Message, crate::UnitError> {
+	match <lightning_liquidity::lsps5::msgs::LSPS5Message as core::convert::TryFrom<lightning_liquidity::lsps0::ser::LSPSMessage>>::try_from(value.into_native()) {
+		Ok(res) => Ok(crate::lightning_liquidity::lsps5::msgs::LSPS5Message::from_native(&res)),
+		Err(()) => Err(crate::UnitError::Unit),
+	}
+}

@@ -171,4 +171,20 @@ impl Hostname {
 		let mut ret = this_lock.len();
 		ret
 	}
+	/// Tries to convert a Bytes into a Hostname (the native type's `TryFrom<Vec<u8>>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, crate::UnitError> {
+		match <lightning::util::ser::Hostname as core::convert::TryFrom<Vec<u8>>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
+	/// Tries to convert a String into a Hostname (the native type's `TryFrom<String>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_string(value: String) -> Result<Self, crate::UnitError> {
+		match <lightning::util::ser::Hostname as core::convert::TryFrom<String>>::try_from(value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
 }

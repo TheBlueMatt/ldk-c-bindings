@@ -64,4 +64,12 @@ impl Nonce {
 		let mut ret = this_lock.as_slice();
 		ret.iter().map(|inner_val| *inner_val).collect()
 	}
+	/// Tries to convert a Bytes into a Nonce (the native type's `TryFrom<&[u8]>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_bytes(value: Vec<u8>) -> Result<Self, crate::UnitError> {
+		match <lightning::offers::nonce::Nonce as core::convert::TryFrom<&[u8]>>::try_from(&value) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
 }

@@ -669,6 +669,14 @@ impl PaymentRelay {
 	pub fn set_fee_base_msat(&self, val: u32) {
 		self.inner.write().unwrap().fee_base_msat = val;
 	}
+	/// Tries to convert a CounterpartyForwardingInfo into a PaymentRelay (the native type's `TryFrom<CounterpartyForwardingInfo>` implementation)
+	#[uniffi::constructor]
+	pub fn try_from_counterparty_forwarding_info(value: std::sync::Arc<crate::lightning::ln::channel_state::CounterpartyForwardingInfo>) -> Result<Self, crate::UnitError> {
+		match <lightning::blinded_path::payment::PaymentRelay as core::convert::TryFrom<lightning::ln::channel_state::CounterpartyForwardingInfo>>::try_from({ let inner_lock = value.inner.read().unwrap(); Clone::clone(&*inner_lock) }) {
+			Ok(res) => Ok(Self { inner: std::sync::RwLock::new(res) }),
+			Err(()) => Err(crate::UnitError::Unit),
+		}
+	}
 }
 
 /// Constraints for relaying over a given [`BlindedHop`].
