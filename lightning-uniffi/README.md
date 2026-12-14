@@ -137,8 +137,8 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    one-shot aggregates consumed when passed on (`MessageHandler`), nor on view objects which
    have no state of their own to copy (a borrow-only view of a guard which none of its
    methods change is an immutable snapshot, a lock-holding one holds nothing but its parent).
-   A view holding a `Clone` struct which its methods do change or consume - the offer and
-   refund builders the `ChannelManager` hands out - has `clone()` like the objects above: the
+   A view holding a `Clone` struct which its methods do change or consume - each of the
+   BOLT12 builders rust-lightning defines for bindings - has `clone()` like the objects above: the
    copy holds a clone of the struct, which borrows from what the original borrows from and
    keeps a share of its own of that alive. Mirrored enums and Records are plain
    values in every foreign language already. A native method named `clone` would win, as for
@@ -370,11 +370,10 @@ optionally with the channel signers themselves implemented in the foreign langua
    bindings (`OfferWithDerivedMetadataBuilder`, `RefundMaybeWithDerivedMetadataBuilder`,
    `InvoiceRequestWithDerivedPayerSigningPubkeyBuilder`,
    `InvoiceWithExplicitSigningPubkeyBuilder`, `InvoiceWithDerivedSigningPubkeyBuilder`),
-   whose setters take `&mut self`: they return nothing, and `build` leaves the builder
-   usable. `OffersMessageFlow` returns the builders of the Rust API (`OfferBuilder`,
+   whose setters take `&mut self`: they update the builder in place and return nothing.
+   `OffersMessageFlow` returns the builders of the Rust API (`OfferBuilder`,
    `RefundBuilder`, `InvoiceRequestBuilder`, `StaticInvoiceBuilder`), whose setters consume
-   the builder and return it: they update the object in place and can be chained, and `build`
-   consumes it -
+   the builder and return it: they update the object in place and can be chained -
 
    ```python
    offer = flow.create_offer_builder(entropy_source, peers).amount_msats(1000).description("coffee").build()
@@ -391,6 +390,27 @@ optionally with the channel signers themselves implemented in the foreign langua
    instantiation (`OfferBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`); what
    is written for the explicit-metadata instantiation is what
    `OfferWithExplicitMetadataBuilder` and `RefundMaybeWithDerivedMetadataBuilder` offer.
+
+   The finishers (`build`, `build_and_sign`) of every builder of either family consume the
+   builder natively, and are mapped by the one rule for methods taking `self`: **such a
+   method runs on a copy of an object whose type is `Clone`, which stays usable, while an
+   object which cannot be copied is consumed.** The builders rust-lightning defines for
+   bindings are all `Clone`, so a finisher builds from a copy and leaves the builder as it
+   was: it can be finished again (giving the same result), changed and finished again
+   (each result is derived - metadata, signing keys - from the builder's contents as they
+   are at that point, so both are valid), and a finisher which fails
+   (`Bolt12SemanticError.InvalidAmount`, `.UnsupportedChain`, ...) leaves it to be corrected
+   and finished. `builder.clone()` gives a second, independent builder with the same
+   contents, borrowing from the same object. The generic builders `OffersMessageFlow` returns
+   are not `Clone`, so a finisher consumes the builder: whether it succeeds or fails, any
+   later use raises an `InternalError` ("OfferBuilder was freed, or consumed by an earlier
+   call, and can no longer be used"), there is no `clone()`, and - their setters consuming the
+   builder natively as well - a fallible setter which fails has consumed it too
+   (`InvoiceRequestBuilder.chain` for a chain the offer does not support). That is the whole
+   difference between the two families: whether a setter returns the builder, and whether
+   the builder can be copied - which decides whether its finishers, and a failing fallible
+   setter, leave it usable. A builder which stays usable also keeps borrowing: call `free()`
+   on one you are done with, where a consumed builder has released what it borrowed.
    By-value arguments of non-`Clone` value objects (eg
    `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
    wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`, as are the elements of a
@@ -491,8 +511,10 @@ optionally with the channel signers themselves implemented in the foreign langua
    `join`, the peer-storage `encrypt`/`decrypt`/`into_vec`) are mapped by holding the native
    value in an `Option` which such methods take: like the C bindings' moved objects, any later
    use of the wrapper panics (an `InternalError`). Dropping an un-stopped
-   `BackgroundProcessor` still stops and joins it, as natively. (Consuming methods on `Clone`
-   types consume a clone, leaving the wrapper usable; builder-style methods store their
+   `BackgroundProcessor` still stops and joins it, as natively. A consuming method of a `Clone`
+   type runs on a copy instead, leaving the object usable (`offer_builder.build()`,
+   `outpoint.into_bitcoin_outpoint()`): one rule for every method taking `self`, which only
+   asks whether the object can be copied. (Builder-style methods store their
    result back into the object, see above.) Non-`Clone` value objects which some
    function takes by value are held the same way, and passing one - alone, or in a list or
    an `Option` - moves it out of its wrapper: `Sleeper(futures)` consumes each `Future` it
@@ -583,14 +605,10 @@ optionally with the channel signers themselves implemented in the foreign langua
    guard's `&mut self` and `self` methods along with the `&self` ones, with the semantics
    they have on any other object. `&mut self` methods run on the guard itself under the view's
    write lock: a fallible setter raises its error and leaves the builder as the native method
-   left it, and a finisher which only borrows the builder - as those of LDK's builders do when
-   built for bindings (`build(&mut self)`) - leaves it usable as far as the native builder
-   is: an offer or refund builder can be changed and built again, while a second
-   `build_and_sign` on LDK's invoice request builder panics natively (its signing keys are
-   gone), which surfaces as an `InternalError` like any native panic and leaves the builder
-   unusable (it can still be `free()`d). Methods consuming `self` run on a copy where the
-   struct is `Clone`
-   (like those of other objects held by value) and otherwise take the guard out of the view,
+   left it. Methods consuming `self` run on a copy where the struct is `Clone` (like those of
+   other objects held by value), leaving the view as it was - the finishers of the builders
+   LDK defines for bindings, which thus build from the builder without using it up - and
+   otherwise take the guard out of the view,
    which is then consumed: later calls panic, as on any consumed object, and what it borrowed
    from is released. Builder-style methods (`self -> Self`) update the view in place.
 
@@ -664,9 +682,9 @@ optionally with the channel signers themselves implemented in the foreign langua
 
    What a view keeps alive is released when the view is destroyed (collected, in
    garbage-collected languages), when it is `free()`d, and when a method consumes its guard.
-   A finisher which only borrows the builder leaves the builder usable and so releases
-   nothing: call `free()` on a builder you are done with to drop its share of, say, the
-   `ChannelManager` at a known point.
+   A finisher which runs on a copy of the builder (see above) leaves the builder usable and so
+   releases nothing: call `free()` on a builder you are done with to drop its share of, say,
+   the `ChannelManager` at a known point.
 
    **Lifetime-bound structs which need no view.** Where *every* exported function returning a
    lifetime-bound struct - its own associated functions, the methods of mapped types, free
