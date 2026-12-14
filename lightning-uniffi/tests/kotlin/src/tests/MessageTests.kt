@@ -152,7 +152,7 @@ class RecordingRoutingHandler : RoutingMessageHandler {
     override fun handleNodeAnnouncement(theirNodeId: PublicKey?, msg: NodeAnnouncement): Boolean { r("handleNodeAnnouncement"); return false }
     override fun handleChannelAnnouncement(theirNodeId: PublicKey?, msg: ChannelAnnouncement): Boolean {
         r("handleChannelAnnouncement")
-        if (rejectAnnouncements) throw LightningException.LightningException("no gossip please", ErrorAction.IgnoreAndLog(Level.WARN))
+        if (rejectAnnouncements) throw LightningException.Struct("no gossip please", ErrorAction.IgnoreAndLog(Level.WARN))
         return false
     }
     override fun handleChannelUpdate(theirNodeId: PublicKey?, msg: ChannelUpdate): TupleNodeIdNodeId? { r("handleChannelUpdate"); return null }
@@ -314,7 +314,7 @@ fun registerMessageTests() = Registry.group("messages") {
         val bolt12 = paidBolt12InvoiceBolt12Invoice(paid) ?: throw CheckFailed("not a Bolt12Invoice: $paid")
         checkEq(bolt12.amountMsats(), 42_000uL, "invoice amount")
         checkEq(bolt12.paymentHash(), paymentSent.paymentHash, "invoice payment hash")
-        check(paid is PaidBolt12Invoice.Bolt12Invoice && paid.v1 == bolt12) { "variant field of a variant named like its type" }
+        check(paid is PaidBolt12Invoice.Bolt12InvoiceVariant && paid.v1 == bolt12) { "variant field of a variant named like its type" }
 
         // And prove it: a payer proof, built with an in-place builder. (The builder is `Clone` natively, so
         // its finisher works on a copy and leaves it usable - whatever the bindings' README says of it.)
@@ -453,7 +453,7 @@ fun registerMessageTests() = Registry.group("messages") {
         a.cm.createChannel(b.nodeId, 1_000_000uL, 400uL, ByteArray(16), null, UserConfig.default())
         check(future.waitTimeout(java.time.Duration.ofSeconds(5))) { "future did not complete after create_channel" }
         waitFor("the future's callback") { fired.get() == 1 }
-        future.wait_()  // (completed futures return at once; `wait` is renamed for the JVM - see README)
+        future.waitNative()  // (completed futures return at once; `wait` is exported as `wait_native`, see "Names" in the bindings' README)
 
         a.pm.processEvents(); b.pm.processEvents()
         val request = oneEvent(b) as? Event.OpenChannelRequest ?: throw CheckFailed("expected OpenChannelRequest")

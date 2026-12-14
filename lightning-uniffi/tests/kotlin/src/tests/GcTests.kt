@@ -252,8 +252,8 @@ fun registerGcTests() = Registry.group("gc") {
         scorer.debugLogLiquidityStats()
         check(scorer.write().isNotEmpty())
         fun update(scid: ULong) = ChannelUpdate(ByteArray(64) { 1 }, UnsignedChannelUpdate(chainHash, scid, (System.currentTimeMillis() / 1000).toUInt(), 1u, 0u, 6u, 1uL, 1000uL, 1u, 1u, ByteArray(0)))
-        val unknown = expectThrows<LightningException.LightningException>("update for an unknown channel") { gossip.asRoutingMessageHandler().handleChannelUpdate(null, update(78uL)) }
-        val known = expectThrows<LightningException.LightningException>("badly signed update for a known channel") { gossip.asRoutingMessageHandler().handleChannelUpdate(null, update(77uL)) }
+        val unknown = expectThrows<LightningException.Struct>("update for an unknown channel") { gossip.asRoutingMessageHandler().handleChannelUpdate(null, update(78uL)) }
+        val known = expectThrows<LightningException.Struct>("badly signed update for a known channel") { gossip.asRoutingMessageHandler().handleChannelUpdate(null, update(77uL)) }
         check(unknown.err.contains("Couldn't find channel")) { "unknown channel: ${unknown.err}" }
         check(!known.err.contains("Couldn't find channel")) { "known channel: ${known.err}" }
         checkEq(NetworkGraph.read(bytes, TestLogger("g", logs)).readOnly().listChannels(), listOf(77uL), "graph serialized before destroy")

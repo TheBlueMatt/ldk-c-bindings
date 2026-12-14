@@ -51,7 +51,7 @@ if [ "$(cat "$BUILD_DIR/bindings.stamp" 2>/dev/null || true)" != "$LIB_STAMP" ] 
 	GEN_KT="$(find "$BUILD_DIR/gen" -name '*.kt' | head -n1)"
 	echo "generated $GEN_KT: $(wc -l < "$GEN_KT") lines, $(wc -c < "$GEN_KT") bytes"
 
-	stage "Fixing up the generated Kotlin (see tools/FixupBindings.kt)"
+	stage "Checking and fixing up the generated Kotlin (see tools/FixupBindings.kt)"
 	"$KOTLINC" -nowarn "$HERE/tools/FixupBindings.kt" -d "$BUILD_DIR/fixup.jar"
 	FIXED_KT="$BUILD_DIR/fixed/${GEN_KT#"$BUILD_DIR/gen/"}"
 	mkdir -p "$(dirname "$FIXED_KT")"

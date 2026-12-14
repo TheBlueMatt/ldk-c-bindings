@@ -369,7 +369,7 @@ class MemoryKvStore : KvStoreSync {
 /** Collects events; optionally asks for a replay of the first `replays` events it sees. */
 class CollectingEventHandler(private val out: MutableList<Event>, private var replays: Int = 0) : EventHandler {
     override fun handleEvent(event: Event) {
-        if (replays > 0) { replays--; throw ReplayEvent.ReplayEvent() }
+        if (replays > 0) { replays--; throw ReplayEvent.Struct() }
         synchronized(out) { out.add(event) }
     }
 }

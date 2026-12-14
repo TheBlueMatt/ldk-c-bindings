@@ -1,135 +1,148 @@
 // Build-side repairs for what uniffi-bindgen's Kotlin backend (0.29.5) generates for this crate,
-// which as generated neither compiles nor - once it does - loads. Six separate problems, each
-// described where it is fixed below. The tool knows nothing about specific types: it works from
-// the shape of the generated code alone, reports what it changed, and leaves alone output which
-// does not have a given problem (so it can stay in the build once uniffi or the bindings generator
-// fix them at the source).
+// which as generated neither compiles nor - once it does - loads: at this API size two pieces of
+// the generated code exceed the JVM's limit of 64KB of bytecode per method. Both are described
+// where they are repaired below. The tool knows nothing about specific types: it works from the
+// shape of the generated code alone, reports what it changed, and leaves alone output which does
+// not have a given problem (so it can stay in the build once uniffi splits these itself).
 //
-// The first two problems: uniffi emits type names inside `sealed class` bodies unqualified, and
-// inside a sealed class a variant's nested class shadows any top-level type of the same name, so
+// Before repairing anything it *checks* the generated code for four naming problems which the
+// bindings generator (c-bindings-gen/src/uniffi_gen.rs, see "Names" in lightning-uniffi/README.md)
+// avoids by how it names things, and which this tool used to repair:
 //
-//  * `sealed class OffersMessage { data class InvoiceRequest(val v1: InvoiceRequest) ... }`
-//    declares a field of the variant's *own* type rather than of the top-level `InvoiceRequest`
-//    object (rust: `OffersMessage::InvoiceRequest(InvoiceRequest)`), and
-//  * `sealed class ReplayEvent : Exception() { class ReplayEvent() : ReplayEvent() ... }`
-//    (a single-variant error enum whose variant is named after the enum) makes the variant its own
-//    supertype.
+//  1. an enum variant named like a type used by a field of the same enum: uniffi emits type names
+//     inside `sealed class` bodies unqualified, where a variant's nested class hides any top-level
+//     type of the same name, so `sealed class OffersMessage { data class InvoiceRequest(val v1:
+//     InvoiceRequest) ... }` declares a field of the variant's *own* type;
+//  2. an enum (in practice: an error) with a variant of its own name, which is its own supertype
+//     (`sealed class ReplayEvent : Exception() { class ReplayEvent() : ReplayEvent() ... }`);
+//  3. an object used as an error which has named constructors: uniffi's object template then
+//     emits a plain `companion object { ...constructors... }` instead of the
+//     `UniffiRustCallStatusErrorHandler` which lifts the error;
+//  4. a method named like one every object on the JVM, or every object of uniffi's, already has
+//     (`wait()`, `notify()`, `finalize()`, `toString()`, `destroy()`, ...).
 //
-// Both are fixed by rewriting exactly those references to their fully-qualified
-// (`<package>.Name`) form.
+// kotlinc rejects most of these by itself, but with errors far from the cause, and it accepts a
+// method named `finalize()` (which the garbage collector then calls). If a regenerated library
+// has any of them again this tool says which, where, and fails - the fix belongs in the generator.
 //
 // Usage: FixupBindingsKt <in.kt> <out.kt>
 
 import java.io.File
+import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     require(args.size == 2) { "usage: FixupBindingsKt <in.kt> <out.kt>" }
     val lines = File(args[0]).readLines().toMutableList()
-    val pkg = lines.first { it.startsWith("package ") }.removePrefix("package ").trim()
+    val topLevelDecl = Regex("""^(?:public |open |sealed |data |enum |internal |private )*(?:class|interface|object|fun|typealias) """)
+
+    // Checks 1 and 2: the variants of every sealed class against its own name, the types of all
+    // of its variants' fields, and what else uniffi declares or names unqualified in its body.
     val sealedStart = Regex("""^sealed class (\w+)""")
     val nestedDecl = Regex("""^\s+(?:data )?(?:class|object) (\w+)""")
-    val fieldDecl = Regex("""^(\s+val `?\w+`?: )(.*)$""")
-    var fieldFixes = 0
-    var selfFixes = 0
-    val touched = sortedSetOf<String>()
-
+    val fieldDecl = Regex("""^\s+val `?\w+`?: (.*)$""")
+    val scopeNames = setOf("Companion", "ErrorHandler", "Disposable")
+    val hidingVariants = sortedSetOf<String>()
+    val selfNamedVariants = sortedSetOf<String>()
+    var sealedClasses = 0
     var i = 0
     while (i < lines.size) {
         val m = sealedStart.find(lines[i])
         if (m == null) { i++; continue }
+        sealedClasses++
         val outer = m.groupValues[1]
         var end = i + 1
         while (end < lines.size && lines[end] != "}") end++
         val nested = HashSet<String>()
         for (j in i + 1 until end) nestedDecl.find(lines[j])?.let { nested.add(it.groupValues[1]) }
-        val nestedRef = if (nested.isEmpty()) null else
-            Regex("""(?<![.\w`])(""" + nested.joinToString("|") { Regex.escape(it) } + """)(?![\w`(])""")
-        val selfNamed = outer in nested
-        for (j in i + 1 until end) {
-            var line = lines[j]
-            if (selfNamed) {
-                val before = line
-                line = line.replace(") : $outer() {", ") : $pkg.$outer() {")
-                line = line.replace("UniffiRustCallStatusErrorHandler<$outer>", "UniffiRustCallStatusErrorHandler<$pkg.$outer>")
-                line = line.replace("): $outer = ", "): $pkg.$outer = ")
-                line = line.replace("is $outer.$outer ->", "is $pkg.$outer.$outer ->")
-                if (line != before) { selfFixes++; touched.add(outer) }
-            }
-            val f = fieldDecl.find(line)
-            if (f != null && nestedRef != null) {
+        if (outer in nested) selfNamedVariants.add("$outer.$outer")
+        for (name in nested) if (name in scopeNames) hidingVariants.add("$outer.$name (hides uniffi's own `$name` in the enum's class)")
+        if (nested.isNotEmpty()) {
+            val nestedRef = Regex("""(?<![.\w`])(""" + nested.joinToString("|") { Regex.escape(it) } + """)(?![\w`(])""")
+            for (j in i + 1 until end) {
+                val f = fieldDecl.find(lines[j]) ?: continue
                 // Only the field's type, not a trailing `) : Supertype() {` on the same line.
-                val rest = f.groupValues[2]
+                val rest = f.groupValues[1]
                 val cut = rest.indexOf(") : ")
                 val type = if (cut >= 0) rest.substring(0, cut) else rest
-                val tail = if (cut >= 0) rest.substring(cut) else ""
-                val fixed = nestedRef.replace(type) { "$pkg.${it.value}" }
-                if (fixed != type) {
-                    fieldFixes++; touched.add(outer)
-                    line = f.groupValues[1] + fixed + tail
-                }
+                for (hit in nestedRef.findAll(type)) hidingVariants.add("$outer.${hit.value} (hides the type `${hit.value}` of a field: `${lines[j].trim()}`)")
             }
-            lines[j] = line
         }
         i = end + 1
     }
-    // Third problem: an *object* used as an error type needs its companion object to be the
-    // `UniffiRustCallStatusErrorHandler` which lifts it, but uniffi's object template emits a plain
-    // `companion object { ...constructors... }` instead whenever the object also has named
-    // constructors (its template carries an "XXX - how to have alternate constructors *and* be an
-    // error?" note). Calls of the form `uniffiRustCallWithError(TheException)` then do not
-    // compile. Name the companion and add the `lift` the constructor-less case gets.
+
+    // Check 3: objects used as errors (`open class X : kotlin.Exception, ...`) must have the error
+    // handler for a companion. (Method bodies contain unindented `}` lines, so a class extends to
+    // the next top-level declaration rather than to the first such line.)
     val errorObject = Regex("""^open class (\w+) : kotlin\.Exception, """)
-    val topLevelDecl = Regex("""^(?:public |open |sealed |data |enum |internal |private )*(?:class|interface|object|fun|typealias) """)
-    val converters = HashMap<String, String>()
-    val converterDecl = Regex("""^public object (FfiConverterType\w+): FfiConverter<(\w+), Pointer>""")
-    for (l in lines) converterDecl.find(l)?.let { converters[it.groupValues[2]] = it.groupValues[1] }
-    val companionFixed = sortedSetOf<String>()
+    val errorObjectsWithConstructors = sortedSetOf<String>()
+    var errorObjects = 0
     i = 0
     while (i < lines.size) {
         val m = errorObject.find(lines[i])
         if (m == null) { i++; continue }
-        val name = m.groupValues[1]
-        // (Method bodies contain unindented `}` lines, so the class extends to the next top-level
-        // declaration rather than to the first such line.)
+        errorObjects++
         var end = i + 1
         while (end < lines.size && !topLevelDecl.containsMatchIn(lines[end])) end++
-        for (j in i + 1 until end) {
-            if (lines[j].trim() == "companion object {") {
-                val conv = converters[name] ?: error("no FfiConverter found for error object $name")
-                lines[j] = "    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<$name> {\n" +
-                    "        override fun lift(error_buf: RustBuffer.ByValue): $name {\n" +
-                    "            val bb = error_buf.asByteBuffer() ?: throw InternalException(\"?\")\n" +
-                    "            return $conv.read(bb)\n" +
-                    "        }"
-                companionFixed.add(name)
-                break
-            }
-        }
+        if ((i + 1 until end).none { lines[it].contains("companion object ErrorHandler : UniffiRustCallStatusErrorHandler<") })
+            errorObjectsWithConstructors.add(m.groupValues[1])
         i = end + 1
     }
 
-    // Fourth problem: argument-less methods named like the final methods of `java.lang.Object`
-    // (`Future::wait`, `Notifier::notify`, ...) are an "accidental override" on the JVM, and
-    // `@JvmName` is not allowed on interface/open members. Rename them on the Kotlin side only
-    // (`wait` -> `wait_`); the FFI symbol they call is unchanged.
-    val objectFinals = Regex("""fun `(wait|notify|notifyAll|getClass|finalize)`\(\)""")
-    val renamed = sortedSetOf<String>()
+    // Check 4: exported functions (uniffi writes their names in backticks, its own members
+    // without) named like a method every object already has. For the members of classes
+    // (`override fun`) and interfaces (no body): the final methods of `java.lang.Object` (an
+    // "accidental override" to kotlinc; they return nothing, and the JVM tells methods apart by
+    // return type too), its finalizer (accepted by kotlinc - and then run by the garbage
+    // collector), the members of `kotlin.Any`, and the members uniffi gives every object. For
+    // functions with a body which are no overrides (top-level functions, and constructors, which
+    // live in companion objects): the `java.lang.Object` finals if they return nothing (top-level
+    // functions are static methods of one class) and the members of `kotlin.Any` (which companion
+    // objects have).
+    val exportedFun = Regex("""(override )?fun `(\w+)`\(([^)]*)\)(.*)$""")
+    val waitArgs = Regex("""^`\w+`: kotlin\.Long(, `\w+`: kotlin\.Int)?$""")
+    val reservedMethods = sortedSetOf<String>()
     var currentDecl = ""
     val declName = Regex("""^(?:public |open |sealed |data |enum )*(?:class|interface) (\w+)""")
-    for (j in lines.indices) {
-        declName.find(lines[j])?.let { currentDecl = it.groupValues[1] }
-        val fixed = objectFinals.replace(lines[j]) { "fun `${it.groupValues[1]}_`()" }
-        if (fixed != lines[j]) {
-            renamed.add("$currentDecl.${objectFinals.find(lines[j])!!.groupValues[1]}() -> ${objectFinals.find(lines[j])!!.groupValues[1]}_()")
-            lines[j] = fixed
+    for ((idx, line) in lines.withIndex()) {
+        declName.find(line)?.let { currentDecl = it.groupValues[1] }
+        val f = exportedFun.find(line) ?: continue
+        val (override, name, fnArgs, rest) = f.destructured
+        val noArgs = fnArgs.isBlank()
+        val returnsNothing = !rest.trimStart().startsWith(":")
+        val hasBody = rest.trimEnd().endsWith("{") || lines.getOrElse(idx + 1) { "" }.trim() == "="
+        val member = override.isNotEmpty() || !hasBody
+        val clash = when (name) {
+            "wait" -> returnsNothing && (noArgs || waitArgs.matches(fnArgs))
+            "notify", "notifyAll" -> returnsNothing && noArgs
+            "finalize" -> member && returnsNothing && noArgs
+            "toString", "hashCode" -> noArgs
+            "destroy", "close", "uniffiClonePointer" -> member && noArgs
+            else -> false
         }
+        if (clash) reservedMethods.add("${if (member) "$currentDecl." else ""}$name($fnArgs)")
     }
 
-    // Fifth problem: `uniffiCheckApiChecksums` is one function with one `if` per exported
+    println("check: ${hidingVariants.size} enum variant(s) hiding a type their enum uses, ${selfNamedVariants.size} named like their enum ($sealedClasses sealed classes checked)")
+    println("check: ${errorObjectsWithConstructors.size} error object(s) with named constructors ($errorObjects error objects checked)")
+    println("check: ${reservedMethods.size} method(s) named like one every JVM or uniffi object already has")
+    val problems = ArrayList<String>()
+    hidingVariants.mapTo(problems) { "variant hides a type inside its enum's class: $it" }
+    selfNamedVariants.mapTo(problems) { "variant is named like its enum, and would be its own supertype: $it" }
+    errorObjectsWithConstructors.mapTo(problems) { "object used as an error has named constructors, so no error handler: $it" }
+    reservedMethods.mapTo(problems) { "method cannot be declared (or, for finalize(), must not be) on the JVM: $it" }
+    if (problems.isNotEmpty()) {
+        System.err.println("FixupBindings: the generated bindings have ${problems.size} naming problem(s) which the bindings generator is")
+        System.err.println("meant to avoid (see \"Names\" in lightning-uniffi/README.md and the name tables at the top of")
+        System.err.println("c-bindings-gen/src/uniffi_gen.rs). They are not repaired here:")
+        for (p in problems) System.err.println("  * $p")
+        exitProcess(1)
+    }
+
+    // First repair: `uniffiCheckApiChecksums` is one function with one `if` per exported
     // function/method/constructor. With thousands of them its bytecode exceeds the JVM's 64KB
     // per-method limit ("Method too large"), failing compilation.
     //
-    // Sixth problem, the only one which shows at run time rather than at compile time: JNA
+    // Second repair, of the only problem which shows at run time rather than at compile time: JNA
     // implements a `Library` interface through `java.lang.reflect.Proxy`, whose generated class
     // looks up every interface method in its static initializer. With thousands of FFI functions
     // per interface that initializer exceeds the same 64KB limit, and the very first call into
@@ -265,10 +278,4 @@ fun main(args: Array<String>) {
     }
 
     File(args[1]).writeText(lines.joinToString("\n", postfix = "\n"))
-    println("fixup: renamed ${renamed.size} method(s) clashing with java.lang.Object finals: " +
-        (if (renamed.isEmpty()) "(nothing - bindings did not need fixing)" else renamed.joinToString(", ")))
-    println("fixup: qualified $fieldFixes shadowed variant field type(s) and $selfFixes self-named variant reference(s) in: " +
-        (if (touched.isEmpty()) "(nothing - bindings did not need fixing)" else touched.joinToString(", ")))
-    println("fixup: made the companion object of ${companionFixed.size} error object(s) with constructors an error handler: " +
-        (if (companionFixed.isEmpty()) "(nothing - bindings did not need fixing)" else companionFixed.joinToString(", ")))
 }

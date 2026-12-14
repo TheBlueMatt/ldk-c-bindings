@@ -76,12 +76,14 @@ fun registerErrorTests() = Registry.group("errors") {
         Log.v { "bad invoice: variant ${parse.v1.variantName()}, display '${parseOrSemanticErrorToStr(parse)}'" }
         check(parse.v1.variantName().isNotEmpty())
         expectThrows<SocketAddressParseException>("garbage socket address") { socketAddressFromStr("not an address") }
-        // Objects used as errors (these need tools/FixupBindings.kt's companion-object fix to compile at all)
+        // Objects used as errors (whose named constructors are exported as functions, so that Kotlin can lift them)
         val b11 = expectThrows<Bolt11ParseException>("garbage signed raw invoice") { SignedRawBolt11Invoice.fromStr("lnbc1garbage") }
         check(b11.variantName().isNotEmpty()) { "variant of the Bolt11ParseError object" }
         expectThrows<Bolt11ParseException>("unknown SI prefix") { siPrefixFromStr("x") }
         val b12 = expectThrows<Bolt12ParseException>("garbage offer") { Offer.fromStr("lno1garbage") }
         check(b12.variantName().isNotEmpty()) { "variant of the Bolt12ParseError object" }
+        checkEq(bolt11ParseErrorBadPrefix().variantName(), "BadPrefix", "Bolt11ParseError built by its constructor function")
+        checkEq(bolt12ParseErrorFromDecodeError(DecodeException.ShortRead()).variantName(), "Decode", "Bolt12ParseError built from a DecodeError")
         expectThrows<Bolt12ParseException>("offer with the wrong prefix") { Offer.fromStr("lni1pgx9getnwss8vetrw3hhyuckyypwa3eyt44h6txtxquqh7lz5djge4afgfjn7k4rgrkuag0jsd5xvxg") }
         // Struct errors
         val chain = FakeChain(BlockLocator.fromNetwork(NETWORK).getBlockHash())

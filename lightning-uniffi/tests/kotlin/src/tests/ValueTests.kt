@@ -149,15 +149,16 @@ fun registerValueTests() = Registry.group("values") {
         checkEq(closureReasonRead(closureReasonWrite(reason)), reason, "ClosureReason round trip")
         check(closureReasonToStr(reason).isNotEmpty())
         checkEq(closureReasonRead(closureReasonWrite(ClosureReason.DisconnectedPeer)), ClosureReason.DisconnectedPeer, "unit variant round trip")
-        // A variant named like the type of its own field (needs the FixupBindings qualification)
+        // A variant named like the type of its own field natively (`SocketAddress::Hostname { hostname: Hostname, .. }`),
+        // which the bindings therefore export as `HostnameVariant` (see "Names" in the bindings' README)
         // (`Hostname` has no constructor from a string - only its serialized form, or a parsed address.)
         val hostname = Hostname.read(byteArrayOf(11) + "example.com".toByteArray())
-        val host = SocketAddress.Hostname(hostname, 443u)
-        val hostBack = socketAddressRead(socketAddressWrite(host)) as SocketAddress.Hostname
-        checkEq(hostBack.hostname, hostname, "Hostname inside SocketAddress.Hostname")
+        val host = SocketAddress.HostnameVariant(hostname, 443u)
+        val hostBack = socketAddressRead(socketAddressWrite(host)) as SocketAddress.HostnameVariant
+        checkEq(hostBack.hostname, hostname, "Hostname inside SocketAddress.HostnameVariant")
         checkEq(hostBack.hostname.len(), 11.toUByte(), "Hostname length")
         checkEq(socketAddressToStr(host), "example.com:443", "hostname address as string")
-        checkEq((socketAddressFromStr("example.com:443") as SocketAddress.Hostname).hostname, hostname, "parsed hostname address")
+        checkEq((socketAddressFromStr("example.com:443") as SocketAddress.HostnameVariant).hostname, hostname, "parsed hostname address")
         val onion = socketAddressFromStr("pg6mmjiyjmcrsslvykfwnntlaru7p5svn6y2ymmju6nubxndf4pscryd.onion:9735")
         check(onion is SocketAddress.OnionV3 && onion.port == 9735.toUShort() && onion.ed25519Pubkey.size == 32) { "onion address: $onion" }
         checkEq(socketAddressToStr(onion), "pg6mmjiyjmcrsslvykfwnntlaru7p5svn6y2ymmju6nubxndf4pscryd.onion:9735", "onion address round trip")

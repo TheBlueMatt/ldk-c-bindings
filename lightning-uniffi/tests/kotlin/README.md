@@ -54,33 +54,46 @@ and `kotlin-stdlib` comes with the compiler.
 ## The generated Kotlin does not compile or load as generated
 
 At this API size (5999 FFI functions, 4199 checksummed items, a 277k-line / 11.2MB `ldk.kt`)
-uniffi 0.29.5's Kotlin output has six problems. `tools/FixupBindings.kt` repairs them on the
-generated text; it works from the shape of the generated code only (no type names), reports what it
-changed, and does nothing to output which does not have a given problem.
+uniffi 0.29.5's Kotlin output runs into the JVM's limit of 64KB of bytecode per method twice.
+`tools/FixupBindings.kt` repairs both on the generated text; it works from the shape of the
+generated code only (no type names), reports what it changed, and does nothing to output which
+does not have a given problem.
 
-1. **Enum variants named like the type they hold** (`OffersMessage::InvoiceRequest(InvoiceRequest)`,
-   `SocketAddress::Hostname { hostname: Hostname, .. }`, `FundingInfo::OutPoint { outpoint }`,
-   `PaidBolt12Invoice::Bolt12Invoice(..)`, ...; 20 fields in 10 enums). uniffi emits the field type
-   unqualified inside the `sealed class`, where the variant's nested class shadows the top-level
-   type. Fixed by qualifying with the package name.
-2. **Single-variant error enums named like their variant** (`LightningError.LightningError`,
-   `ReplayEvent.ReplayEvent` - a naming choice of the bindings generator): the nested class becomes
-   its own supertype ("cycle in supertypes"). Fixed the same way.
-3. **Objects used as errors which also have constructors** (`Bolt11ParseError`, `Bolt12ParseError`):
-   uniffi's object template emits either the constructors' `companion object` or the error
-   handler's, not both. Fixed by making the one companion both.
-4. **Methods named `wait()`/`notify()`** (`Future::wait`, `Sleeper::wait`, `Notifier::notify`,
-   `UtxoCompletionNotifier::notify`) clash with the final methods of `java.lang.Object`. Renamed to
-   `wait_()`/`notify_()` on the Kotlin side.
-5. **`uniffiCheckApiChecksums` is too large for a JVM method** (64KB of bytecode): compilation dies
-   with `MethodTooLargeException`. Split into chunks.
-6. **The JNA interfaces are too large to load** - the only problem which shows at run time: JNA
+1. **`uniffiCheckApiChecksums` is too large for a JVM method**: compilation dies with
+   `MethodTooLargeException`. Split into chunks.
+2. **The JNA interfaces are too large to load** - the only problem which shows at run time: JNA
    implements a `Library` interface through `java.lang.reflect.Proxy`, whose generated class looks
    every method up in its static initializer, which again exceeds 64KB
    (`IllegalArgumentException: Code length 77571 is outside the allowed range in <clinit>()void` on
    the first call into the library). uniffi already splits the checksum functions off into a
    second interface for this reason; here both halves are too big. Split into 5 + 11 further
    interfaces (4 + 9 before lightning-liquidity was mapped: the tool sizes them by itself).
+
+Four naming problems which the tool used to repair as well are now avoided by the bindings
+generator, by how it names what it exports (see "Names" in the bindings' `README.md`; the names
+are the same in every language):
+
+* **Enum variants named like a type their enum's fields use** (natively
+  `OffersMessage::InvoiceRequest(InvoiceRequest)`, `SocketAddress::Hostname { hostname: Hostname,
+  .. }`, `PaidBolt12Invoice::Bolt12Invoice(..)`, ...; 20 variants of 10 enums): inside the `sealed
+  class` the variant's nested class hides the top-level type. They are exported with `Variant`
+  appended: `SocketAddress.HostnameVariant(hostname, port)`.
+* **Single-variant error enums mirroring a struct**, whose variant was named like the enum
+  (`LightningException.LightningException`: "cycle in supertypes"). The variant is `Struct`:
+  `throw LightningException.Struct(err, action)`, `throw ReplayEvent.Struct()`.
+* **Objects used as errors which have named constructors** (`Bolt11ParseError`,
+  `Bolt12ParseError`): uniffi's object template emits either the constructors' `companion object`
+  or the error handler's, not both. Their constructors are functions: `bolt11ParseErrorBadPrefix()`.
+* **Methods named `wait()`/`notify()`** (`Future::wait`, `Sleeper::wait`, `Notifier::notify`,
+  `UtxoCompletionNotifier::notify`), which clash with the final methods of `java.lang.Object`.
+  They are exported as `waitNative()`/`notifyNative()`.
+
+The tool still *checks* the generated code for all four (and for their relatives: variants named
+like their enum or like what uniffi declares inside an enum's class, methods named `finalize()` -
+which kotlinc accepts and the garbage collector then calls - `toString()`, `hashCode()`,
+`destroy()`, `close()`), prints what it found and fails the run if there is anything: a
+regenerated library which has such a name again is a bug in the generator's naming rules, not
+something to patch up here.
 
 Compiling the fixed-up file with kotlinc 2.5.0 takes about 23 s of wall time on a 32-core machine
 (130 s of CPU time) and is not memory-hungry: peak RSS was 1.9GB with a 4g heap limit, 1.6GB with
@@ -92,7 +105,7 @@ whole suite runs in about two and a half minutes (two thirds of it the GC-hammer
 
 ```
 run.sh                      generate, fix up, compile, run
-tools/FixupBindings.kt      the six repairs above
+tools/FixupBindings.kt      the two repairs above, and the checks for the naming problems
 src/Main.kt                 registers the test groups
 src/harness/Harness.kt      test registry and runner, checks, GC helpers
 src/harness/Bitcoin.kt      hand-rolled transactions, block headers, a fake chain
