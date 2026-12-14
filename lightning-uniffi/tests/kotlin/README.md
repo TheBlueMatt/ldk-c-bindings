@@ -12,7 +12,7 @@ It is a plain `main`-based runner (no test framework): every test prints `PASS`,
 `XFAIL` (a known bindings bug or gap: the test states the desired behaviour, is run, and must
 fail - passing is reported as `XPASS` and fails the run, so the marker gets removed) or
 `DISABLED` (kept in the suite but not run, because running it would hang or crash the JVM; the
-reason is printed). At present nothing is expected to fail or disabled: all 230 tests pass.
+reason is printed). At present nothing is expected to fail or disabled: all 235 tests pass.
 
 ## Running
 
@@ -304,6 +304,8 @@ src/tests/NativeThreadTests.kt  threads started by native code: attached once, a
                             exit; callbacks inside callbacks on them; threads which are not LDK's
 src/tests/FinisherTests.kt  the stand-alone BOLT 12 builders: finishing twice, changing in between,
                             clones, what stays borrowed
+src/tests/WeakReferenceTests.kt  implementations which hold LDK objects through a WeakReference: no
+                            cycle, and what the reference does not tell
 ```
 
 ## What is ported from where
@@ -367,6 +369,8 @@ With finishers which leave the stand-alone BOLT 12 builders as they were (`e1556
 verified by the other side), `builders/clones-of-*`, `builders/an-unsigned-invoice-*` (signed more than once),
 `builders/finished-builders-*` (a finished builder still holds its `ChannelManager` until freed or collected).
 
+`weak/*`: see "Avoiding cycles with weak references".
+
 Beyond the old suites, from their bug history: `values/*` (strings, unsigned maxima, u128, empty
 and optional values, enums), `errors/*`, `gc/*`, `threads/*`, `tcp/partial-writes-*`,
 `tcp/failed-connects-*`, `tcp/connection-survives-timer-ticks`.
@@ -416,6 +420,65 @@ Not failures, but behaviour the tests document:
   itself. An unsigned invoice can likewise be signed more than once
   (`builders/*`, the BOLT 12 tests under `values/`).
 * A panic inside a `ChannelManager` call poisons it (`errors/panic-inside-*`).
+
+### Avoiding cycles with weak references
+
+A Kotlin implementation which holds the LDK object that holds it - a `Persist` its `ChainMonitor`,
+to report asynchronous writes; a message handler its `PeerManager`, to have something sent - is
+never collected, and neither is anything those objects hold. The bindings have no weak objects to
+offer for this, and none are needed: `java.lang.ref.WeakReference` does it, under one rule.
+
+**Weak in the implementation, strong in the application, the same object.** The implementation
+keeps a `WeakReference` to the very Kotlin object which the application holds for as long as it
+uses the node:
+
+```kotlin
+class WritingPersister(...) : Persist {
+    var chainMonitor: WeakReference<ChainMonitor>? = null
+    fun completeWritten(channelId: ChannelId, updateId: ULong) { chainMonitor?.get()?.channelMonitorUpdated(channelId, updateId) }
+    ...
+}
+val persister = WritingPersister(...)
+val chainMonitor = ChainMonitor(filter, broadcaster, logger, feeEstimator, AnyPersist(persister), ...)   // the application keeps this
+persister.chainMonitor = WeakReference(chainMonitor)
+```
+
+While the application holds its objects the reference works like any other: in
+`weak/persist-holding-its-chain-monitor-weakly-*` a channel is opened and a payment made with every
+monitor update answered `IN_PROGRESS` and completed through `chainMonitor.get()`. When the
+application lets go of its objects, the implementation, the `ChainMonitor` and all they held are
+collected, without a `destroy()` anywhere; the same persister holding the same object strongly
+stays, with the monitor's logger, fee estimator and broadcaster, until the reference is cleared by
+hand. `weak/custom-message-handler-holding-its-peer-manager-weakly` shows the same for a
+`CustomMessageHandler` and its `PeerManager`.
+
+**The caveat: the reference is to that one Kotlin object, not to the native object.** If the
+application drops its `ChainMonitor` object and keeps only the `ChannelManager` - which holds the
+native monitor as its `Watch`, so everything goes on working - the reference is empty after the
+next collection although the monitor is as alive as before. For an asynchronous persister that is
+silent and serious (`weak/weak-reference-is-empty-once-*`): the next payment's monitor update still
+reaches `updatePersistedChannel`, the completion has nobody to go to, the update stays in progress,
+and the channel is paused - the payment never leaves, a second one is not even persisted, no event
+and no error says why, and nothing can complete the update any more, because nothing can produce
+a `ChainMonitor` object for that monitor again. So: an object an implementation reaches weakly must
+be held by the application itself, for as long as the implementation may need it - and an
+implementation which finds its reference empty should say so loudly rather than skip the call.
+
+Two neighbouring cases, both in `weak/`:
+
+* Not everything which looks like a cycle is one. An `EventHandler` given to a
+  `BackgroundProcessor` may hold the `ChannelManager` strongly (to claim payments, say): nothing the
+  manager holds leads back to the handler, which belongs to the processor, and when the
+  application drops the processor its thread stops and lets the handler go. The cycle there is
+  the handler holding *the processor* (as part of some "node" object which has everything): its
+  thread holds the handler and the handler holds it, so it is never dropped, never stops, and
+  keeps the whole node. That is what the handler has to hold weakly.
+* A weak reference to an implementation's *own handle* is no use as the handle to keep.
+  Holding `AnySocketDescriptor(this)` strongly in the socket is a cycle; holding it weakly is not,
+  but then nothing holds that Kotlin object at all - native code holds the implementation, not
+  the handle object it was given through - and it is gone at the next collection while the
+  `PeerManager` still uses the socket. Make a handle where one is needed (or cache it weakly and
+  make a new one when the cache is empty): any handle of a socket names it, through its `eq`/`hash`.
 
 Two things about threads and slots an application will want to know as well:
 
