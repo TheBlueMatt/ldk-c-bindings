@@ -18,6 +18,15 @@
 ///
 /// (This is the interface implementations of AsyncPaymentsMessageHandler written against these bindings implement. An
 /// implementation is wrapped in an [`AnyAsyncPaymentsMessageHandler`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an
+/// [`AnyAsyncPaymentsMessageHandler`]). An implementation must not, in turn, keep alive anything
+/// which holds the implementation - directly or through other objects: neither would ever be freed,
+/// nor would anything either of them holds. An implementation which needs such an object holds a
+/// weak reference (of its language) to the very object the application keeps, or releases its
+/// reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of these
+/// bindings.
 #[uniffi::export(with_foreign)]
 pub trait AsyncPaymentsMessageHandler: Send + Sync {
 	/// Handle an [`OfferPathsRequest`] message. If we are a static invoice server and the message was
@@ -178,6 +187,15 @@ impl lightning::onion_message::async_payments::AsyncPaymentsMessageHandler for A
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyAsyncPaymentsMessageHandler` keeps the implementation it holds alive, and so does
+/// whatever it is passed to, for as long as that holds it: the application may release the
+/// `AnyAsyncPaymentsMessageHandler` itself right after passing it on. An implementation must not
+/// store an `AnyAsyncPaymentsMessageHandler` of itself, nor anything else which holds it - directly
+/// or through other objects: neither would ever be freed. Make the `AnyAsyncPaymentsMessageHandler`
+/// where it is passed instead. An implementation which needs an object it was given to holds a weak
+/// reference (of its language) to the very object the application keeps, or releases its reference
+/// at shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyAsyncPaymentsMessageHandler {
 	/// The implementation held
@@ -191,6 +209,10 @@ impl core::ops::Deref for AnyAsyncPaymentsMessageHandler {
 impl AnyAsyncPaymentsMessageHandler {
 	/// Wraps an implementation of the [`AsyncPaymentsMessageHandler`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyAsyncPaymentsMessageHandler` keeps `implementation` alive, and so does whatever
+	/// it is passed to, for as long as that holds it. Do not store it in `implementation` itself, which
+	/// would then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn AsyncPaymentsMessageHandler>) -> Self {
 		Self { inner: AsyncPaymentsMessageHandlerImpl::Foreign(AsyncPaymentsMessageHandlerAdapter { inner: implementation }) }

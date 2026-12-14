@@ -948,8 +948,16 @@ impl FailureCode {
 /// #     L: lightning::util::logger::Logger,
 /// #     ES: lightning::sign::EntropySource,
 /// #     S: for <'b> lightning::routing::scoring::LockableScore<'b, ScoreLookUp = SL>,
+/// ```
 ///
 /// (documentation truncated - see the rust-lightning documentation)
+///
+/// A ChannelManager keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a ChannelManager must not, in turn, keep that ChannelManager alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the ChannelManager holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct ChannelManager {
 	/// The underlying native Rust object
@@ -978,6 +986,10 @@ impl ChannelManager {
 	/// [`block_connected`]: chain::Listen::block_connected
 	/// [`blocks_disconnected`]: chain::Listen::blocks_disconnected
 	/// [`params.best_block.block_hash`]: chain::BlockLocator::block_hash
+	///
+	/// The returned ChannelManager keeps the implementations passed as `fee_est`, `chain_monitor`,
+	/// `tx_broadcaster`, `router`, `message_router`, `logger`, `entropy_source`, `node_signer` and
+	/// `signer_provider` alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(fee_est: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, chain_monitor: std::sync::Arc<crate::lightning::chain::AnyWatch>, tx_broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, router: std::sync::Arc<crate::lightning::routing::router::AnyRouter>, message_router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>, signer_provider: std::sync::Arc<crate::lightning::sign::AnySignerProvider>, config: std::sync::Arc<crate::lightning::util::config::UserConfig>, params: std::sync::Arc<crate::lightning::ln::channelmanager::ChainParameters>, current_timestamp: u32) -> Self {
 		let mut ret = <lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::new(Clone::clone(&*fee_est), Clone::clone(&*chain_monitor), Clone::clone(&*tx_broadcaster), Clone::clone(&*router), Clone::clone(&*message_router), Clone::clone(&*logger), Clone::clone(&*entropy_source), Clone::clone(&*node_signer), Clone::clone(&*signer_provider), { let inner_lock = config.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, current_timestamp);
@@ -3013,6 +3025,10 @@ pub fn provided_init_features(config: std::sync::Arc<crate::lightning::util::con
 
 /// Reads a ChannelManager (with the other element of the native tuple it is read with) from a byte array created
 /// by its `write` method, given the additional arguments its deserialization requires.
+///
+/// The returned ChannelManager keeps the implementations passed as `entropy_source`, `node_signer`,
+/// `signer_provider`, `fee_estimator`, `chain_monitor`, `tx_broadcaster`, `router`,
+/// `message_router` and `logger` alive for as long as it holds them.
 #[uniffi::export]
 pub fn channel_manager_read(ser: Vec<u8>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>, signer_provider: std::sync::Arc<crate::lightning::sign::AnySignerProvider>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, chain_monitor: std::sync::Arc<crate::lightning::chain::AnyWatch>, tx_broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, router: std::sync::Arc<crate::lightning::routing::router::AnyRouter>, message_router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, config: std::sync::Arc<crate::lightning::util::config::UserConfig>, channel_monitors: Vec<std::sync::Arc<crate::lightning::chain::channelmonitor::ChannelMonitor>>) -> Result<crate::tuples::TupleBlockLocatorChannelManager, crate::lightning::ln::msgs::DecodeError> {
 	let args = lightning::ln::channelmanager::ChannelManagerReadArgs::new(Clone::clone(&*entropy_source), Clone::clone(&*node_signer), Clone::clone(&*signer_provider), Clone::clone(&*fee_estimator), Clone::clone(&*chain_monitor), Clone::clone(&*tx_broadcaster), Clone::clone(&*router), Clone::clone(&*message_router), Clone::clone(&*logger), { let inner_lock = config.inner.read().unwrap(); Clone::clone(&*inner_lock) }, channel_monitors.iter().map(|inner_arg| &*inner_arg.inner).collect::<Vec<_>>());

@@ -105,6 +105,13 @@ impl NodeId {
 }
 
 /// Represents the network as nodes and channels between them
+///
+/// A NetworkGraph keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a NetworkGraph must not, in turn, keep that NetworkGraph alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the NetworkGraph holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 #[uniffi::export(Display, Eq)]
 pub struct NetworkGraph {
@@ -130,6 +137,9 @@ impl NetworkGraph {
 	}
 	/// Read a NetworkGraph from a byte array, created by NetworkGraph::write, given the
 	/// additional arguments its deserialization requires.
+	///
+	/// The returned NetworkGraph keeps the implementation passed as `arg_a` alive for as long as it
+	/// holds it.
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		let args = Clone::clone(&*arg_a);
@@ -151,6 +161,9 @@ impl NetworkGraph {
 		ret
 	}
 	/// Creates a new, empty, network graph.
+	///
+	/// The returned NetworkGraph keeps the implementation passed as `logger` alive for as long as it
+	/// holds it.
 	#[uniffi::constructor]
 	pub fn new(network: bitcoin::network::Network, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>::new(network, Clone::clone(&*logger));
@@ -481,6 +494,13 @@ pub fn network_update_read(ser: Vec<u8>) -> Result<Option<crate::lightning::rout
 /// This network graph is then used for routing payments.
 /// Provides interface to help with initial routing sync by
 /// serving historical announcements.
+///
+/// A P2PGossipSync keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a P2PGossipSync must not, in turn, keep that P2PGossipSync alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the P2PGossipSync holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct P2PGossipSync {
 	/// The underlying native Rust object
@@ -493,6 +513,9 @@ impl P2PGossipSync {
 	///
 	/// UTXO lookup is used to make sure announced channels exist on-chain, channel data is
 	/// correct, and the announcement is signed with channel owners' keys.
+	///
+	/// The returned P2PGossipSync keeps the implementations passed as `utxo_lookup` and `logger` alive
+	/// for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, utxo_lookup: Option<std::sync::Arc<crate::lightning::routing::utxo::AnyUtxoLookup>>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>, crate::lightning::routing::utxo::AnyUtxoLookup, crate::lightning::util::logger::AnyLogger>>::new(std::sync::Arc::clone(&network_graph.inner), utxo_lookup.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*logger));
@@ -892,7 +915,7 @@ impl ChannelInfo {
 ///
 /// This is a view of the ChannelInfo whose method returned it, as that object was at the time:
 /// later changes to the ChannelInfo do not show through it. It keeps that value alive until it is
-/// destroyed or `free`d, after which calling it panics.
+/// freed or its `free` method is called, after which calling it panics.
 #[derive(uniffi::Object)]
 pub struct DirectedChannelInfo {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
@@ -951,7 +974,7 @@ impl DirectedChannelInfo {
 		std::sync::Arc::new(crate::lightning::routing::gossip::NodeId { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 	/// Releases the native DirectedChannelInfo and this view's share of the ChannelInfo it borrows from,
-	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();

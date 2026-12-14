@@ -163,6 +163,14 @@ impl BlockLocator {
 ///
 /// (This is the interface implementations of Listen written against these bindings implement. An
 /// implementation is wrapped in an [`AnyListen`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyListen`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Listen: Send + Sync {
 	/// Notifies the listener that a block was added at the given height, with the transaction data
@@ -260,6 +268,15 @@ impl lightning::chain::Listen for ListenImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyListen` keeps the implementation it holds alive, and so does whatever it is passed to,
+/// for as long as that holds it: the application may release the `AnyListen` itself right after
+/// passing it on. An implementation must not store an `AnyListen` of itself, nor anything else
+/// which holds it - directly or through other objects: neither would ever be freed. Make the
+/// `AnyListen` where it is passed instead. An implementation which needs an object it was given to
+/// holds a weak reference (of its language) to the very object the application keeps, or releases
+/// its reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of
+/// these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyListen {
 	/// The implementation held
@@ -287,6 +304,10 @@ impl lightning::chain::Listen for AnyListen {
 impl AnyListen {
 	/// Wraps an implementation of the [`Listen`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyListen` keeps `implementation` alive, and so does whatever it is passed to, for
+	/// as long as that holds it. Do not store it in `implementation` itself, which would then never be
+	/// freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn Listen>) -> Self {
 		Self { inner: ListenImpl::Foreign(ListenAdapter { inner: implementation }) }
@@ -377,6 +398,14 @@ pub fn listen_block_connected_default(this: std::sync::Arc<dyn Listen>, block: b
 ///
 /// (This is the interface implementations of Confirm written against these bindings implement. An
 /// implementation is wrapped in an [`AnyConfirm`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyConfirm`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Confirm: Send + Sync {
 	/// Notifies LDK of transactions confirmed in a block with a given header and height.
@@ -519,6 +548,15 @@ impl lightning::chain::Confirm for ConfirmImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyConfirm` keeps the implementation it holds alive, and so does whatever it is passed to,
+/// for as long as that holds it: the application may release the `AnyConfirm` itself right after
+/// passing it on. An implementation must not store an `AnyConfirm` of itself, nor anything else
+/// which holds it - directly or through other objects: neither would ever be freed. Make the
+/// `AnyConfirm` where it is passed instead. An implementation which needs an object it was given to
+/// holds a weak reference (of its language) to the very object the application keeps, or releases
+/// its reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of
+/// these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyConfirm {
 	/// The implementation held
@@ -550,6 +588,10 @@ impl lightning::chain::Confirm for AnyConfirm {
 impl AnyConfirm {
 	/// Wraps an implementation of the [`Confirm`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyConfirm` keeps `implementation` alive, and so does whatever it is passed to,
+	/// for as long as that holds it. Do not store it in `implementation` itself, which would then never
+	/// be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn Confirm>) -> Self {
 		Self { inner: ConfirmImpl::Foreign(ConfirmAdapter { inner: implementation }) }
@@ -706,6 +748,14 @@ impl ChannelMonitorUpdateStatus {
 ///
 /// (This is the interface implementations of Watch written against these bindings implement. An
 /// implementation is wrapped in an [`AnyWatch`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyWatch`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Watch: Send + Sync {
 	/// Watches a channel identified by `channel_id` using `monitor`.
@@ -827,6 +877,14 @@ impl lightning::chain::Watch<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigne
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyWatch` keeps the implementation it holds alive, and so does whatever it is passed to, for
+/// as long as that holds it: the application may release the `AnyWatch` itself right after passing
+/// it on. An implementation must not store an `AnyWatch` of itself, nor anything else which holds
+/// it - directly or through other objects: neither would ever be freed. Make the `AnyWatch` where
+/// it is passed instead. An implementation which needs an object it was given to holds a weak
+/// reference (of its language) to the very object the application keeps, or releases its reference
+/// at shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyWatch {
 	/// The implementation held
@@ -840,6 +898,10 @@ impl core::ops::Deref for AnyWatch {
 impl AnyWatch {
 	/// Wraps an implementation of the [`Watch`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyWatch` keeps `implementation` alive, and so does whatever it is passed to, for
+	/// as long as that holds it. Do not store it in `implementation` itself, which would then never be
+	/// freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn Watch>) -> Self {
 		Self { inner: WatchImpl::Foreign(WatchAdapter { inner: implementation }) }
@@ -927,6 +989,14 @@ impl AnyWatch {
 ///
 /// (This is the interface implementations of Filter written against these bindings implement. An
 /// implementation is wrapped in an [`AnyFilter`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyFilter`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Filter: Send + Sync {
 	/// Registers interest in a transaction with `txid` and having an output with `script_pubkey` as
@@ -997,6 +1067,15 @@ impl lightning::chain::Filter for FilterImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyFilter` keeps the implementation it holds alive, and so does whatever it is passed to,
+/// for as long as that holds it: the application may release the `AnyFilter` itself right after
+/// passing it on. An implementation must not store an `AnyFilter` of itself, nor anything else
+/// which holds it - directly or through other objects: neither would ever be freed. Make the
+/// `AnyFilter` where it is passed instead. An implementation which needs an object it was given to
+/// holds a weak reference (of its language) to the very object the application keeps, or releases
+/// its reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of
+/// these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyFilter {
 	/// The implementation held
@@ -1010,6 +1089,10 @@ impl core::ops::Deref for AnyFilter {
 impl AnyFilter {
 	/// Wraps an implementation of the [`Filter`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyFilter` keeps `implementation` alive, and so does whatever it is passed to, for
+	/// as long as that holds it. Do not store it in `implementation` itself, which would then never be
+	/// freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn Filter>) -> Self {
 		Self { inner: FilterImpl::Foreign(FilterAdapter { inner: implementation }) }

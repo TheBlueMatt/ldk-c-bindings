@@ -785,6 +785,14 @@ impl HTLCDescriptor {
 ///
 /// (This is the interface implementations of ChannelSigner written against these bindings implement. An
 /// implementation is wrapped in an [`AnyChannelSigner`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyChannelSigner`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait ChannelSigner: Send + Sync {
 	/// Gets the per-commitment point for a specific commitment number
@@ -989,6 +997,15 @@ impl lightning::sign::ChannelSigner for ChannelSignerImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyChannelSigner` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyChannelSigner` itself
+/// right after passing it on. An implementation must not store an `AnyChannelSigner` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyChannelSigner` where it is passed instead. An implementation which needs an object
+/// it was given to holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyChannelSigner {
 	/// The implementation held
@@ -1032,6 +1049,10 @@ impl lightning::sign::ChannelSigner for AnyChannelSigner {
 impl AnyChannelSigner {
 	/// Wraps an implementation of the [`ChannelSigner`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyChannelSigner` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn ChannelSigner>) -> Self {
 		Self { inner: ChannelSignerImpl::Foreign(ChannelSignerAdapter { inner: implementation }) }
@@ -1267,6 +1288,14 @@ impl Recipient {
 ///
 /// (This is the interface implementations of EntropySource written against these bindings implement. An
 /// implementation is wrapped in an [`AnyEntropySource`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyEntropySource`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait EntropySource: Send + Sync {
 	/// Gets a unique, cryptographically-secure, random 32-byte value. This method must return a
@@ -1329,6 +1358,15 @@ impl lightning::sign::EntropySource for EntropySourceImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyEntropySource` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyEntropySource` itself
+/// right after passing it on. An implementation must not store an `AnyEntropySource` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyEntropySource` where it is passed instead. An implementation which needs an object
+/// it was given to holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyEntropySource {
 	/// The implementation held
@@ -1342,6 +1380,10 @@ impl core::ops::Deref for AnyEntropySource {
 impl AnyEntropySource {
 	/// Wraps an implementation of the [`EntropySource`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyEntropySource` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn EntropySource>) -> Self {
 		Self { inner: EntropySourceImpl::Foreign(EntropySourceAdapter { inner: implementation }) }
@@ -1365,6 +1407,14 @@ impl AnyEntropySource {
 ///
 /// (This is the interface implementations of NodeSigner written against these bindings implement. An
 /// implementation is wrapped in an [`AnyNodeSigner`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyNodeSigner`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait NodeSigner: Send + Sync {
 	/// Get the [`ExpandedKey`] which provides cryptographic material for various Lightning Network operations.
@@ -1628,6 +1678,15 @@ impl lightning::sign::NodeSigner for NodeSignerImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyNodeSigner` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyNodeSigner` itself right
+/// after passing it on. An implementation must not store an `AnyNodeSigner` of itself, nor anything
+/// else which holds it - directly or through other objects: neither would ever be freed. Make the
+/// `AnyNodeSigner` where it is passed instead. An implementation which needs an object it was given
+/// to holds a weak reference (of its language) to the very object the application keeps, or
+/// releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyNodeSigner {
 	/// The implementation held
@@ -1641,6 +1700,10 @@ impl core::ops::Deref for AnyNodeSigner {
 impl AnyNodeSigner {
 	/// Wraps an implementation of the [`NodeSigner`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyNodeSigner` keeps `implementation` alive, and so does whatever it is passed to,
+	/// for as long as that holds it. Do not store it in `implementation` itself, which would then never
+	/// be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn NodeSigner>) -> Self {
 		Self { inner: NodeSignerImpl::Foreign(NodeSignerAdapter { inner: implementation }) }
@@ -1794,6 +1857,14 @@ impl AnyNodeSigner {
 ///
 /// (This is the interface implementations of OutputSpender written against these bindings implement. An
 /// implementation is wrapped in an [`AnyOutputSpender`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyOutputSpender`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait OutputSpender: Send + Sync {
 	/// Creates a [`Transaction`] which spends the given descriptors to the given outputs, plus an
@@ -1863,6 +1934,15 @@ impl lightning::sign::OutputSpender for OutputSpenderImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyOutputSpender` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyOutputSpender` itself
+/// right after passing it on. An implementation must not store an `AnyOutputSpender` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyOutputSpender` where it is passed instead. An implementation which needs an object
+/// it was given to holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyOutputSpender {
 	/// The implementation held
@@ -1876,6 +1956,10 @@ impl core::ops::Deref for AnyOutputSpender {
 impl AnyOutputSpender {
 	/// Wraps an implementation of the [`OutputSpender`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyOutputSpender` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn OutputSpender>) -> Self {
 		Self { inner: OutputSpenderImpl::Foreign(OutputSpenderAdapter { inner: implementation }) }
@@ -1912,6 +1996,14 @@ impl AnyOutputSpender {
 ///
 /// (This is the interface implementations of SignerProvider written against these bindings implement. An
 /// implementation is wrapped in an [`AnySignerProvider`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnySignerProvider`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait SignerProvider: Send + Sync {
 	/// Generates a unique `channel_keys_id` that can be used to obtain a [`Self::EcdsaSigner`] through
@@ -2048,6 +2140,15 @@ impl lightning::sign::SignerProvider for SignerProviderImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnySignerProvider` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the `AnySignerProvider`
+/// itself right after passing it on. An implementation must not store an `AnySignerProvider` of
+/// itself, nor anything else which holds it - directly or through other objects: neither would ever
+/// be freed. Make the `AnySignerProvider` where it is passed instead. An implementation which needs
+/// an object it was given to holds a weak reference (of its language) to the very object the
+/// application keeps, or releases its reference at shutdown. See "Object lifetimes and reference
+/// cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnySignerProvider {
 	/// The implementation held
@@ -2061,6 +2162,10 @@ impl core::ops::Deref for AnySignerProvider {
 impl AnySignerProvider {
 	/// Wraps an implementation of the [`SignerProvider`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnySignerProvider` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn SignerProvider>) -> Self {
 		Self { inner: SignerProviderImpl::Foreign(SignerProviderAdapter { inner: implementation }) }
@@ -2120,6 +2225,15 @@ impl AnySignerProvider {
 ///
 /// (This is the interface implementations of ChangeDestinationSourceSync written against these bindings implement. An
 /// implementation is wrapped in an [`AnyChangeDestinationSourceSync`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an
+/// [`AnyChangeDestinationSourceSync`]). An implementation must not, in turn, keep alive anything
+/// which holds the implementation - directly or through other objects: neither would ever be freed,
+/// nor would anything either of them holds. An implementation which needs such an object holds a
+/// weak reference (of its language) to the very object the application keeps, or releases its
+/// reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of these
+/// bindings.
 #[uniffi::export(with_foreign)]
 pub trait ChangeDestinationSourceSync: Send + Sync {
 	/// Returns a script pubkey which can be used as a change destination for
@@ -2171,6 +2285,15 @@ impl lightning::sign::ChangeDestinationSourceSync for ChangeDestinationSourceSyn
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyChangeDestinationSourceSync` keeps the implementation it holds alive, and so does
+/// whatever it is passed to, for as long as that holds it: the application may release the
+/// `AnyChangeDestinationSourceSync` itself right after passing it on. An implementation must not
+/// store an `AnyChangeDestinationSourceSync` of itself, nor anything else which holds it - directly
+/// or through other objects: neither would ever be freed. Make the `AnyChangeDestinationSourceSync`
+/// where it is passed instead. An implementation which needs an object it was given to holds a weak
+/// reference (of its language) to the very object the application keeps, or releases its reference
+/// at shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyChangeDestinationSourceSync {
 	/// The implementation held
@@ -2190,6 +2313,10 @@ impl lightning::sign::ChangeDestinationSourceSync for AnyChangeDestinationSource
 impl AnyChangeDestinationSourceSync {
 	/// Wraps an implementation of the [`ChangeDestinationSourceSync`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyChangeDestinationSourceSync` keeps `implementation` alive, and so does whatever
+	/// it is passed to, for as long as that holds it. Do not store it in `implementation` itself, which
+	/// would then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn ChangeDestinationSourceSync>) -> Self {
 		Self { inner: ChangeDestinationSourceSyncImpl::Foreign(ChangeDestinationSourceSyncAdapter { inner: implementation }) }
@@ -2212,6 +2339,14 @@ impl AnyChangeDestinationSourceSync {
 ///
 /// You should likely never use this directly but rather allow LDK to build this when required to
 /// build higher-level sync wrappers.
+///
+/// A ChangeDestinationSourceSyncWrapper keeps the trait implementations it is given alive for as
+/// long as it holds them. An implementation given to a ChangeDestinationSourceSyncWrapper must not,
+/// in turn, keep that ChangeDestinationSourceSyncWrapper alive - directly or through other objects:
+/// neither would ever be freed. An implementation which needs the
+/// ChangeDestinationSourceSyncWrapper holds a weak reference (of its language) to the very object
+/// the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct ChangeDestinationSourceSyncWrapper {
 	/// The underlying native Rust object
@@ -2220,6 +2355,9 @@ pub struct ChangeDestinationSourceSyncWrapper {
 #[uniffi::export]
 impl ChangeDestinationSourceSyncWrapper {
 	/// Creates a new [`ChangeDestinationSourceSyncWrapper`].
+	///
+	/// The returned ChangeDestinationSourceSyncWrapper keeps the implementation passed as `source`
+	/// alive for as long as it holds it.
 	#[uniffi::constructor]
 	pub fn new(source: std::sync::Arc<crate::lightning::sign::AnyChangeDestinationSourceSync>) -> Self {
 		let mut ret = <lightning::sign::ChangeDestinationSourceSyncWrapper<crate::lightning::sign::AnyChangeDestinationSourceSync>>::new(Clone::clone(&*source));

@@ -480,6 +480,9 @@ impl FundingBuilder {
 	/// The wallet is only consulted if [`SyncFundingBuilder::build`] cannot satisfy the request by
 	/// reusing a prior contribution, by using only manually selected inputs, or by constructing a
 	/// pure splice-out directly.
+	///
+	/// The returned SyncFundingBuilder keeps the implementation passed as `wallet` alive for as long as
+	/// it holds it.
 	pub fn with_coin_selection_source_sync(&self, wallet: std::sync::Arc<crate::lightning::util::wallet_utils::AnyCoinSelectionSourceSync>) -> std::sync::Arc<crate::lightning::ln::funding::SyncFundingBuilder> {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.with_coin_selection_source_sync(Clone::clone(&*wallet));
@@ -597,6 +600,13 @@ impl FundingBuilder {
 /// Created by [`FundingBuilder::with_coin_selection_source_sync`]. The attached wallet is only
 /// used if the request cannot be satisfied by reusing a prior contribution, by using only
 /// manually selected inputs, or by building a pure splice-out directly.
+///
+/// A SyncFundingBuilder keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a SyncFundingBuilder must not, in turn, keep that
+/// SyncFundingBuilder alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the SyncFundingBuilder holds a weak reference (of its language) to
+/// the very object the application keeps, or releases its reference at shutdown. See "Object
+/// lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct SyncFundingBuilder {
 	/// The underlying native Rust object

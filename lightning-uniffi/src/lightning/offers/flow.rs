@@ -14,6 +14,13 @@
 ///
 /// [`OffersMessageFlow`] is parameterized by a [`MessageRouter`], which is responsible
 /// for finding message paths when initiating and retrying onion messages.
+///
+/// An OffersMessageFlow keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to an OffersMessageFlow must not, in turn, keep that
+/// OffersMessageFlow alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the OffersMessageFlow holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct OffersMessageFlow {
 	/// The underlying native Rust object, shared with the views borrowing from it. It cannot
@@ -24,6 +31,9 @@ pub struct OffersMessageFlow {
 #[uniffi::export]
 impl OffersMessageFlow {
 	/// Creates a new [`OffersMessageFlow`]
+	///
+	/// The returned OffersMessageFlow keeps the implementations passed as `message_router` and `logger`
+	/// alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(chain_hash: bitcoin::constants::ChainHash, best_block: std::sync::Arc<crate::lightning::chain::BlockLocator>, our_network_pubkey: bitcoin::secp256k1::PublicKey, current_timestamp: u32, inbound_payment_key: std::sync::Arc<crate::lightning::ln::inbound_payment::ExpandedKey>, receive_auth_key: std::sync::Arc<crate::lightning::sign::ReceiveAuthKey>, message_router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning::offers::flow::OffersMessageFlow<crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>::new(chain_hash, { let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, our_network_pubkey, current_timestamp, { let inner_lock = inbound_payment_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, { let inner_lock = receive_auth_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&**bitcoin::secp256k1::global::SECP256K1), Clone::clone(&*message_router), Clone::clone(&*logger));

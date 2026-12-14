@@ -64,6 +64,14 @@ impl Notifier {
 ///
 /// (This is the interface implementations of FutureCallback written against these bindings implement. An
 /// implementation is wrapped in an [`AnyFutureCallback`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyFutureCallback`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait FutureCallback: Send + Sync {
 	/// The method which is called.
@@ -108,6 +116,15 @@ impl lightning::util::wakers::FutureCallback for FutureCallbackImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyFutureCallback` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the `AnyFutureCallback`
+/// itself right after passing it on. An implementation must not store an `AnyFutureCallback` of
+/// itself, nor anything else which holds it - directly or through other objects: neither would ever
+/// be freed. Make the `AnyFutureCallback` where it is passed instead. An implementation which needs
+/// an object it was given to holds a weak reference (of its language) to the very object the
+/// application keeps, or releases its reference at shutdown. See "Object lifetimes and reference
+/// cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyFutureCallback {
 	/// The implementation held
@@ -127,6 +144,10 @@ impl lightning::util::wakers::FutureCallback for AnyFutureCallback {
 impl AnyFutureCallback {
 	/// Wraps an implementation of the [`FutureCallback`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyFutureCallback` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn FutureCallback>) -> Self {
 		Self { inner: FutureCallbackImpl::Foreign(FutureCallbackAdapter { inner: implementation }) }
@@ -139,6 +160,13 @@ impl AnyFutureCallback {
 }
 
 /// A simple future which can complete once, and calls some callback(s) when it does so.
+///
+/// A Future keeps the trait implementations it is given alive for as long as it holds them. An
+/// implementation given to a Future must not, in turn, keep that Future alive - directly or through
+/// other objects: neither would ever be freed. An implementation which needs the Future holds a
+/// weak reference (of its language) to the very object the application keeps, or releases its
+/// reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of these
+/// bindings.
 #[derive(uniffi::Object)]
 pub struct Future {
 	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
@@ -151,6 +179,8 @@ impl Future {
 	/// completed, the callback will be called immediately.
 	///
 	/// Note that callbacks *must not* reenter this [`Future`] or the corresponding [`Notifier`].
+	///
+	/// This Future keeps the implementation passed as `callback` alive for as long as it holds it.
 	pub fn register_callback_fn(&self, callback: std::sync::Arc<crate::lightning::util::wakers::AnyFutureCallback>) {
 		let this_guard = self.inner.read().unwrap();
 		let mut this_lock = this_guard.as_ref().expect("Future was consumed by an earlier call and can no longer be used");

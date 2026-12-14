@@ -135,6 +135,13 @@ pub fn graph_sync_error_from_lightning_error(value: crate::lightning::ln::msgs::
 /// See [crate-level documentation] for usage.
 ///
 /// [crate-level documentation]: crate
+///
+/// A RapidGossipSync keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a RapidGossipSync must not, in turn, keep that RapidGossipSync
+/// alive - directly or through other objects: neither would ever be freed. An implementation which
+/// needs the RapidGossipSync holds a weak reference (of its language) to the very object the
+/// application keeps, or releases its reference at shutdown. See "Object lifetimes and reference
+/// cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct RapidGossipSync {
 	/// The underlying native Rust object
@@ -143,6 +150,9 @@ pub struct RapidGossipSync {
 #[uniffi::export]
 impl RapidGossipSync {
 	/// Instantiate a new [`RapidGossipSync`] instance.
+	///
+	/// The returned RapidGossipSync keeps the implementation passed as `logger` alive for as long as it
+	/// holds it.
 	#[uniffi::constructor]
 	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning_rapid_gossip_sync::RapidGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::logger::AnyLogger>>::new(std::sync::Arc::clone(&network_graph.inner), Clone::clone(&*logger));

@@ -467,6 +467,14 @@ impl CoinSelection {
 ///
 /// (This is the interface implementations of WalletSourceSync written against these bindings implement. An
 /// implementation is wrapped in an [`AnyWalletSourceSync`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyWalletSourceSync`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait WalletSourceSync: Send + Sync {
 	/// Returns all UTXOs, with at least 1 confirmation each, that are available to spend.
@@ -568,6 +576,15 @@ impl lightning::util::wallet_utils::WalletSourceSync for WalletSourceSyncImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyWalletSourceSync` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the `AnyWalletSourceSync`
+/// itself right after passing it on. An implementation must not store an `AnyWalletSourceSync` of
+/// itself, nor anything else which holds it - directly or through other objects: neither would ever
+/// be freed. Make the `AnyWalletSourceSync` where it is passed instead. An implementation which
+/// needs an object it was given to holds a weak reference (of its language) to the very object the
+/// application keeps, or releases its reference at shutdown. See "Object lifetimes and reference
+/// cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyWalletSourceSync {
 	/// The implementation held
@@ -599,6 +616,10 @@ impl lightning::util::wallet_utils::WalletSourceSync for AnyWalletSourceSync {
 impl AnyWalletSourceSync {
 	/// Wraps an implementation of the [`WalletSourceSync`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyWalletSourceSync` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn WalletSourceSync>) -> Self {
 		Self { inner: WalletSourceSyncImpl::Foreign(WalletSourceSyncAdapter { inner: implementation }) }
@@ -651,6 +672,13 @@ impl AnyWalletSourceSync {
 /// conflicting double spends may happen.
 ///
 /// For an asynchronous version of this wrapper, see [`Wallet`].
+///
+/// A WalletSync keeps the trait implementations it is given alive for as long as it holds them. An
+/// implementation given to a WalletSync must not, in turn, keep that WalletSync alive - directly or
+/// through other objects: neither would ever be freed. An implementation which needs the WalletSync
+/// holds a weak reference (of its language) to the very object the application keeps, or releases
+/// its reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of
+/// these bindings.
 #[derive(uniffi::Object)]
 pub struct WalletSync {
 	/// The underlying native Rust object
@@ -659,6 +687,9 @@ pub struct WalletSync {
 #[uniffi::export]
 impl WalletSync {
 	/// Constructs a new [`WalletSync`] instance.
+	///
+	/// The returned WalletSync keeps the implementations passed as `source` and `logger` alive for as
+	/// long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(source: std::sync::Arc<crate::lightning::util::wallet_utils::AnyWalletSourceSync>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning::util::wallet_utils::WalletSync<crate::lightning::util::wallet_utils::AnyWalletSourceSync, crate::lightning::util::logger::AnyLogger>>::new(Clone::clone(&*source), Clone::clone(&*logger));
@@ -686,6 +717,14 @@ impl WalletSync {
 ///
 /// (This is the interface implementations of CoinSelectionSourceSync written against these bindings implement. An
 /// implementation is wrapped in an [`AnyCoinSelectionSourceSync`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyCoinSelectionSourceSync`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait CoinSelectionSourceSync: Send + Sync {
 	/// Performs coin selection of a set of UTXOs, with at least 1 confirmation each, that are
@@ -774,6 +813,15 @@ impl lightning::util::wallet_utils::CoinSelectionSourceSync for CoinSelectionSou
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyCoinSelectionSourceSync` keeps the implementation it holds alive, and so does whatever it
+/// is passed to, for as long as that holds it: the application may release the
+/// `AnyCoinSelectionSourceSync` itself right after passing it on. An implementation must not store
+/// an `AnyCoinSelectionSourceSync` of itself, nor anything else which holds it - directly or
+/// through other objects: neither would ever be freed. Make the `AnyCoinSelectionSourceSync` where
+/// it is passed instead. An implementation which needs an object it was given to holds a weak
+/// reference (of its language) to the very object the application keeps, or releases its reference
+/// at shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyCoinSelectionSourceSync {
 	/// The implementation held
@@ -787,6 +835,10 @@ impl core::ops::Deref for AnyCoinSelectionSourceSync {
 impl AnyCoinSelectionSourceSync {
 	/// Wraps an implementation of the [`CoinSelectionSourceSync`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyCoinSelectionSourceSync` keeps `implementation` alive, and so does whatever it
+	/// is passed to, for as long as that holds it. Do not store it in `implementation` itself, which
+	/// would then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn CoinSelectionSourceSync>) -> Self {
 		Self { inner: CoinSelectionSourceSyncImpl::Foreign(CoinSelectionSourceSyncAdapter { inner: implementation }) }

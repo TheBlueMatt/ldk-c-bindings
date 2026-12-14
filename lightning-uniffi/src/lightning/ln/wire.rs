@@ -16,6 +16,14 @@
 ///
 /// (This is the interface implementations of CustomMessageReader written against these bindings implement. An
 /// implementation is wrapped in an [`AnyCustomMessageReader`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyCustomMessageReader`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait CustomMessageReader: Send + Sync {
 	/// Decodes a custom message to `CustomMessageType`. If the given message type is known to the
@@ -86,6 +94,15 @@ impl lightning::ln::wire::CustomMessageReader for CustomMessageReaderImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyCustomMessageReader` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the
+/// `AnyCustomMessageReader` itself right after passing it on. An implementation must not store an
+/// `AnyCustomMessageReader` of itself, nor anything else which holds it - directly or through other
+/// objects: neither would ever be freed. Make the `AnyCustomMessageReader` where it is passed
+/// instead. An implementation which needs an object it was given to holds a weak reference (of its
+/// language) to the very object the application keeps, or releases its reference at shutdown. See
+/// "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyCustomMessageReader {
 	/// The implementation held
@@ -99,6 +116,10 @@ impl core::ops::Deref for AnyCustomMessageReader {
 impl AnyCustomMessageReader {
 	/// Wraps an implementation of the [`CustomMessageReader`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyCustomMessageReader` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn CustomMessageReader>) -> Self {
 		Self { inner: CustomMessageReaderImpl::Foreign(CustomMessageReaderAdapter { inner: implementation }) }
@@ -122,6 +143,14 @@ impl AnyCustomMessageReader {
 ///
 /// (This is the interface implementations of Type written against these bindings implement. An
 /// implementation is wrapped in an [`AnyType`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyType`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Type: Send + Sync {
 	/// Returns the type identifying the message payload.
@@ -204,6 +233,14 @@ impl lightning::util::ser::Writeable for TypeImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyType` keeps the implementation it holds alive, and so does whatever it is passed to, for
+/// as long as that holds it: the application may release the `AnyType` itself right after passing
+/// it on. An implementation must not store an `AnyType` of itself, nor anything else which holds it
+/// - directly or through other objects: neither would ever be freed. Make the `AnyType` where it is
+/// passed instead. An implementation which needs an object it was given to holds a weak reference
+/// (of its language) to the very object the application keeps, or releases its reference at
+/// shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyType {
 	/// The implementation held
@@ -228,6 +265,10 @@ impl lightning::util::ser::Writeable for AnyType {
 impl AnyType {
 	/// Wraps an implementation of the [`Type`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyType` keeps `implementation` alive, and so does whatever it is passed to, for
+	/// as long as that holds it. Do not store it in `implementation` itself, which would then never be
+	/// freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn Type>) -> Self {
 		Self { inner: TypeImpl::Foreign(TypeAdapter { inner: implementation }) }

@@ -7,6 +7,90 @@
 // source was automatically generated.
 
 //! Multi-language bindings to the LDK, exported via uniffi.
+//!
+//! # Object lifetimes and reference cycles
+//!
+//! Every object of these bindings refers to a native object, and native objects are shared: one is
+//! kept alive by every foreign-language object referring to it (each call returning it makes a new
+//! one) and by every native object holding it, and is freed when the last of them has released it.
+//! A foreign-language object releases the native one when it is freed itself - collected, or
+//! destroyed explicitly where the language has that, as with Kotlin's `destroy()`/`close()`. That
+//! does not free a native object which native code still holds, and such an object goes on working:
+//! the application need not hold on to anything it has passed to native code.
+//!
+//! The same goes for the implementations of traits written in a foreign language. Whatever was
+//! given an implementation (wrapped in its `Any{Trait}` handle) keeps it alive for as long as it
+//! holds it, whether or not the application still refers to it: a `ChainMonitor` its `Persist`, a
+//! `PeerManager` the socket descriptors of its connected peers. The constructors, setters and
+//! methods which keep what they are passed say so in their documentation; everything else only uses
+//! an implementation for the duration of the call.
+//!
+//! **Cycles are never freed.** An implementation which keeps alive - directly, through other
+//! objects, or through one of their handles - an object which holds that implementation forms a
+//! cycle through native memory, which no garbage collector sees: neither is ever freed, nor is
+//! anything either of them holds. A `Persist` implementation with a reference to the `ChainMonitor`
+//! it persists for (to call `channel_monitor_updated`), a socket with a reference to the
+//! `PeerManager` it delivers data to, or an event handler with a reference to the
+//! `BackgroundProcessor` it was given to (usually through an application object which has
+//! everything; the processor's thread then never stops) keeps most of a node alive after the
+//! application has dropped all of it. What makes a cycle is the object holding the implementation:
+//! an event handler which holds only the `ChannelManager` forms none, as nothing the
+//! `ChannelManager` holds leads back to the handler.
+//!
+//! The shortest cycle is an implementation which stores a handle of itself (`val handle =
+//! AnySocketDescriptor(this)`). Make handles where they are passed instead (or keep one in a weak
+//! reference, and make a new one when that is empty): they are cheap, and all handles of one
+//! implementation are the same implementation to native code (compared by the implementation's own
+//! `eq`/`hash` where the trait has them).
+//!
+//! **Hold weakly in the implementation, strongly in the application - the same object.** The way to
+//! avoid a cycle is the language's own weak reference (`WeakReference` in Kotlin and Java, `weak
+//! var` in Swift, `weakref.ref` in Python): the implementation holds a weak reference to the
+//! foreign-language object it needs, and the application holds that very object for as long as the
+//! node runs. When the application drops its objects, everything is freed.
+//!
+//! ```kotlin
+//! class NodePersister : Persist {
+//!     // (`var chainMonitor: ChainMonitor?` would be the cycle: the ChainMonitor keeps this
+//!     // persister alive, and this persister would keep the ChainMonitor alive.)
+//!     var chainMonitor: WeakReference<ChainMonitor>? = null
+//!
+//!     // Called once an update which was reported as in progress is safely stored
+//!     fun stored(channelId: ChannelId, updateId: ULong) {
+//!         chainMonitor?.get()?.channelMonitorUpdated(channelId, updateId)
+//!     }
+//!     // ... persistNewChannel, updatePersistedChannel, ...
+//! }
+//!
+//! class Node(broadcaster: AnyBroadcasterInterface, logger: AnyLogger, fees: AnyFeeEstimator,
+//!         keys: KeysManager) {
+//!     private val persister = NodePersister()
+//!     // Held here for as long as the node runs: the very object the persister refers to weakly
+//!     val chainMonitor = ChainMonitor(null, broadcaster, logger, fees, AnyPersist(persister),
+//!         keys.asEntropySource(), keys.asNodeSigner().getPeerStorageKey(), false)
+//!     init { persister.chainMonitor = WeakReference(chainMonitor) }
+//! }
+//! ```
+//!
+//! The weak reference is to that one foreign-language object, not to the native object behind it.
+//! If the application does not keep the very object the weak reference points at - keeping, say,
+//! only the `ChannelManager`, which holds the `ChainMonitor` natively - the weak reference is
+//! cleared while the native object is still in use (at once where objects are reference counted, at
+//! some later collection otherwise), and what the implementation does through it silently stops
+//! happening. A `Persist` implementation which completes its writes later then still receives every
+//! update but can report none as complete: the channel stays paused without any error - payments
+//! simply never leave - and nothing can complete the update afterwards, as no call returns a
+//! `ChainMonitor` object again. An implementation which finds its weak reference empty should fail
+//! loudly rather than skip the call. An object received as an argument of a callback or returned
+//! from a call is a new foreign-language object each time, so a weak reference to one of those does
+//! not last either.
+//!
+//! **Or release at shutdown.** A cycle is also gone once the implementation releases what it holds:
+//! clears its reference, or destroys the object where the language has that. To shut down a node
+//! whose implementations hold its objects: stop the `BackgroundProcessor` (which joins its thread,
+//! after which native code calls implementations only from within calls the application makes),
+//! disconnect the peers (a `PeerManager` releases a socket descriptor when its peer is
+//! disconnected), then have every implementation release the objects it holds.
 #![allow(unknown_lints)]
 #![allow(non_camel_case_types)]
 #![allow(non_snake_case)]

@@ -107,7 +107,7 @@
 ///
 /// This borrows from the object whose method returned it (InvoiceRequest, VerifiedInvoiceRequest or Refund),
 /// as that object was at the time: later changes to it do not show through. It keeps that
-/// value alive until it is destroyed or `free`d, after which calling it panics.
+/// value alive until it is freed or its `free` method is called, after which calling it panics.
 #[derive(uniffi::Object)]
 pub struct InvoiceWithExplicitSigningPubkeyBuilder {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
@@ -208,7 +208,7 @@ impl InvoiceWithExplicitSigningPubkeyBuilder {
 		})
 	}
 	/// Releases the native InvoiceWithExplicitSigningPubkeyBuilder and its share of the object it borrows from,
-	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
@@ -236,7 +236,7 @@ impl InvoiceWithExplicitSigningPubkeyBuilder {
 ///
 /// This borrows from the object whose method returned it (VerifiedInvoiceRequest or Refund),
 /// as that object was at the time: later changes to it do not show through. It keeps that
-/// value alive until it is destroyed or `free`d, after which calling it panics.
+/// value alive until it is freed or its `free` method is called, after which calling it panics.
 #[derive(uniffi::Object)]
 pub struct InvoiceWithDerivedSigningPubkeyBuilder {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
@@ -336,7 +336,7 @@ impl InvoiceWithDerivedSigningPubkeyBuilder {
 		})
 	}
 	/// Releases the native InvoiceWithDerivedSigningPubkeyBuilder and its share of the object it borrows from,
-	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
@@ -683,6 +683,14 @@ impl UnsignedBolt12Invoice {
 ///
 /// (This is the interface implementations of SignBolt12InvoiceFn written against these bindings implement. An
 /// implementation is wrapped in an [`AnySignBolt12InvoiceFn`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnySignBolt12InvoiceFn`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait SignBolt12InvoiceFn: Send + Sync {
 	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
@@ -730,6 +738,15 @@ impl lightning::offers::invoice::SignBolt12InvoiceFn for SignBolt12InvoiceFnImpl
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnySignBolt12InvoiceFn` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the
+/// `AnySignBolt12InvoiceFn` itself right after passing it on. An implementation must not store an
+/// `AnySignBolt12InvoiceFn` of itself, nor anything else which holds it - directly or through other
+/// objects: neither would ever be freed. Make the `AnySignBolt12InvoiceFn` where it is passed
+/// instead. An implementation which needs an object it was given to holds a weak reference (of its
+/// language) to the very object the application keeps, or releases its reference at shutdown. See
+/// "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnySignBolt12InvoiceFn {
 	/// The implementation held
@@ -749,6 +766,10 @@ impl lightning::offers::invoice::SignBolt12InvoiceFn for AnySignBolt12InvoiceFn 
 impl AnySignBolt12InvoiceFn {
 	/// Wraps an implementation of the [`SignBolt12InvoiceFn`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnySignBolt12InvoiceFn` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn SignBolt12InvoiceFn>) -> Self {
 		Self { inner: SignBolt12InvoiceFnImpl::Foreign(SignBolt12InvoiceFnAdapter { inner: implementation }) }

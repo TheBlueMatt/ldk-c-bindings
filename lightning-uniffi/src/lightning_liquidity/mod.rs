@@ -213,6 +213,13 @@ impl LiquidityClientConfig {
 
 /// A synchroneous wrapper around [`LiquidityManager`] to be used in contexts where async is not
 /// available.
+///
+/// A LiquidityManagerSync keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a LiquidityManagerSync must not, in turn, keep that
+/// LiquidityManagerSync alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the LiquidityManagerSync holds a weak reference (of its language) to
+/// the very object the application keeps, or releases its reference at shutdown. See "Object
+/// lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct LiquidityManagerSync {
 	/// The underlying native Rust object
@@ -223,6 +230,10 @@ impl LiquidityManagerSync {
 	/// Constructor for the [`LiquidityManagerSync`] with a custom time provider.
 	///
 	/// Wraps [`LiquidityManager::new_with_custom_time_provider`].
+	///
+	/// The returned LiquidityManagerSync keeps the implementations passed as `entropy_source`,
+	/// `node_signer`, `kv_store_sync`, `transaction_broadcaster` and `time_provider` alive for as long
+	/// as it holds them.
 	#[uniffi::constructor]
 	pub fn new_with_custom_time_provider(entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, kv_store_sync: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, transaction_broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, service_config: Option<std::sync::Arc<crate::lightning_liquidity::LiquidityServiceConfig>>, client_config: Option<std::sync::Arc<crate::lightning_liquidity::LiquidityClientConfig>>, time_provider: Option<std::sync::Arc<crate::lightning_liquidity::utils::time::AnyTimeProvider>>) -> Result<Self, crate::IoError> {
 		let mut ret = <lightning_liquidity::LiquidityManagerSync<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, std::sync::Arc<lightning::ln::channelmanager::ChannelManager<crate::lightning::chain::AnyWatch, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::routing::router::AnyRouter, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning_liquidity::utils::time::AnyTimeProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface>>::new_with_custom_time_provider(Clone::clone(&*entropy_source), Clone::clone(&*node_signer), std::sync::Arc::clone(&channel_manager.inner), Clone::clone(&*kv_store_sync), Clone::clone(&*transaction_broadcaster), service_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), client_config.map(|inner_arg| { let inner_lock = inner_arg.inner.read().unwrap(); Clone::clone(&*inner_lock) }), time_provider.map(|handle| Clone::clone(&*handle)).unwrap_or_else(|| crate::lightning_liquidity::utils::time::AnyTimeProvider { inner: crate::lightning_liquidity::utils::time::TimeProviderImpl::DefaultTimeProvider(std::sync::Arc::new(crate::lightning_liquidity::utils::time::DefaultTimeProvider { inner: std::sync::RwLock::new(lightning_liquidity::utils::time::DefaultTimeProvider) })) }));

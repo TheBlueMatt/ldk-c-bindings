@@ -278,7 +278,7 @@ impl StaticInvoice {
 ///
 /// This is a view of the OffersMessageFlow whose method returned it, as that object was at the time:
 /// later changes to the OffersMessageFlow do not show through it. It keeps that value alive until it is
-/// destroyed or `free`d, after which calling it panics.
+/// freed or its `free` method is called, after which calling it panics.
 /// (One built by a constructor of its own borrows from no other object.)
 /// It may also borrow from what that method was passed (Offer), which it
 /// keeps alive - as that was at the time - in the same way.
@@ -457,7 +457,7 @@ impl StaticInvoiceBuilder {
 		self
 	}
 	/// Releases the native StaticInvoiceBuilder and this view's share of the OffersMessageFlow it borrows from,
-	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
@@ -670,6 +670,14 @@ impl UnsignedStaticInvoice {
 ///
 /// (This is the interface implementations of SignStaticInvoiceFn written against these bindings implement. An
 /// implementation is wrapped in an [`AnySignStaticInvoiceFn`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnySignStaticInvoiceFn`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait SignStaticInvoiceFn: Send + Sync {
 	/// Signs a [`TaggedHash`] computed over the merkle root of `message`'s TLV stream.
@@ -717,6 +725,15 @@ impl lightning::offers::static_invoice::SignStaticInvoiceFn for SignStaticInvoic
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnySignStaticInvoiceFn` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the
+/// `AnySignStaticInvoiceFn` itself right after passing it on. An implementation must not store an
+/// `AnySignStaticInvoiceFn` of itself, nor anything else which holds it - directly or through other
+/// objects: neither would ever be freed. Make the `AnySignStaticInvoiceFn` where it is passed
+/// instead. An implementation which needs an object it was given to holds a weak reference (of its
+/// language) to the very object the application keeps, or releases its reference at shutdown. See
+/// "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnySignStaticInvoiceFn {
 	/// The implementation held
@@ -736,6 +753,10 @@ impl lightning::offers::static_invoice::SignStaticInvoiceFn for AnySignStaticInv
 impl AnySignStaticInvoiceFn {
 	/// Wraps an implementation of the [`SignStaticInvoiceFn`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnySignStaticInvoiceFn` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn SignStaticInvoiceFn>) -> Self {
 		Self { inner: SignStaticInvoiceFnImpl::Foreign(SignStaticInvoiceFnAdapter { inner: implementation }) }

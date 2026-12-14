@@ -82,8 +82,16 @@
 /// # let offers_message_handler = IgnoringMessageHandler {};
 /// # let async_payments_message_handler = IgnoringMessageHandler {};
 /// # let dns_resolution_message_handler = IgnoringMessageHandler {};
+/// ```
 ///
 /// (documentation truncated - see the rust-lightning documentation)
+///
+/// An OnionMessenger keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to an OnionMessenger must not, in turn, keep that OnionMessenger
+/// alive - directly or through other objects: neither would ever be freed. An implementation which
+/// needs the OnionMessenger holds a weak reference (of its language) to the very object the
+/// application keeps, or releases its reference at shutdown. See "Object lifetimes and reference
+/// cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct OnionMessenger {
 	/// The underlying native Rust object
@@ -93,6 +101,10 @@ pub struct OnionMessenger {
 impl OnionMessenger {
 	/// Constructs a new `OnionMessenger` to send, forward, and delegate received onion messages to
 	/// their respective handlers.
+	///
+	/// The returned OnionMessenger keeps the implementations passed as `entropy_source`, `node_signer`,
+	/// `logger`, `node_id_lookup`, `message_router`, `offers_handler`, `async_payments_handler`,
+	/// `dns_resolver` and `custom_handler` alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, node_id_lookup: std::sync::Arc<crate::lightning::blinded_path::AnyNodeIdLookUp>, message_router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, offers_handler: std::sync::Arc<crate::lightning::onion_message::offers::AnyOffersMessageHandler>, async_payments_handler: std::sync::Arc<crate::lightning::onion_message::async_payments::AnyAsyncPaymentsMessageHandler>, dns_resolver: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::AnyDNSResolverMessageHandler>>, custom_handler: Option<std::sync::Arc<crate::lightning::onion_message::messenger::AnyCustomOnionMessageHandler>>) -> Self {
 		let mut ret = <lightning::onion_message::messenger::OnionMessenger<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::util::logger::AnyLogger, crate::lightning::blinded_path::AnyNodeIdLookUp, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::onion_message::offers::AnyOffersMessageHandler, crate::lightning::onion_message::async_payments::AnyAsyncPaymentsMessageHandler, crate::lightning::onion_message::dns_resolution::AnyDNSResolverMessageHandler, crate::lightning::onion_message::messenger::AnyCustomOnionMessageHandler>>::new(Clone::clone(&*entropy_source), Clone::clone(&*node_signer), Clone::clone(&*logger), Clone::clone(&*node_id_lookup), Clone::clone(&*message_router), Clone::clone(&*offers_handler), Clone::clone(&*async_payments_handler), dns_resolver.map(|handle| Clone::clone(&*handle)).unwrap_or_else(|| crate::lightning::onion_message::dns_resolution::AnyDNSResolverMessageHandler { inner: crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerImpl::IgnoringMessageHandler(std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) })) }), custom_handler.map(|handle| Clone::clone(&*handle)).unwrap_or_else(|| crate::lightning::onion_message::messenger::AnyCustomOnionMessageHandler { inner: crate::lightning::onion_message::messenger::CustomOnionMessageHandlerImpl::IgnoringMessageHandler(std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) })) }));
@@ -125,6 +137,10 @@ impl OnionMessenger {
 	/// LDK will not rate limit how many [`Event::OnionMessageIntercepted`]s
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
+	///
+	/// The returned OnionMessenger keeps the implementations passed as `entropy_source`, `node_signer`,
+	/// `logger`, `node_id_lookup`, `message_router`, `offers_handler`, `async_payments_handler`,
+	/// `dns_resolver` and `custom_handler` alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new_with_offline_peer_interception(entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, node_id_lookup: std::sync::Arc<crate::lightning::blinded_path::AnyNodeIdLookUp>, message_router: std::sync::Arc<crate::lightning::onion_message::messenger::AnyMessageRouter>, offers_handler: std::sync::Arc<crate::lightning::onion_message::offers::AnyOffersMessageHandler>, async_payments_handler: std::sync::Arc<crate::lightning::onion_message::async_payments::AnyAsyncPaymentsMessageHandler>, dns_resolver: Option<std::sync::Arc<crate::lightning::onion_message::dns_resolution::AnyDNSResolverMessageHandler>>, custom_handler: Option<std::sync::Arc<crate::lightning::onion_message::messenger::AnyCustomOnionMessageHandler>>, intercept_for_unknown_scids: bool) -> Self {
 		let mut ret = <lightning::onion_message::messenger::OnionMessenger<crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnyNodeSigner, crate::lightning::util::logger::AnyLogger, crate::lightning::blinded_path::AnyNodeIdLookUp, crate::lightning::onion_message::messenger::AnyMessageRouter, crate::lightning::onion_message::offers::AnyOffersMessageHandler, crate::lightning::onion_message::async_payments::AnyAsyncPaymentsMessageHandler, crate::lightning::onion_message::dns_resolution::AnyDNSResolverMessageHandler, crate::lightning::onion_message::messenger::AnyCustomOnionMessageHandler>>::new_with_offline_peer_interception(Clone::clone(&*entropy_source), Clone::clone(&*node_signer), Clone::clone(&*logger), Clone::clone(&*node_id_lookup), Clone::clone(&*message_router), Clone::clone(&*offers_handler), Clone::clone(&*async_payments_handler), dns_resolver.map(|handle| Clone::clone(&*handle)).unwrap_or_else(|| crate::lightning::onion_message::dns_resolution::AnyDNSResolverMessageHandler { inner: crate::lightning::onion_message::dns_resolution::DNSResolverMessageHandlerImpl::IgnoringMessageHandler(std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) })) }), custom_handler.map(|handle| Clone::clone(&*handle)).unwrap_or_else(|| crate::lightning::onion_message::messenger::AnyCustomOnionMessageHandler { inner: crate::lightning::onion_message::messenger::CustomOnionMessageHandlerImpl::IgnoringMessageHandler(std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) })) }), intercept_for_unknown_scids);
@@ -384,6 +400,14 @@ impl MessageSendInstructions {
 ///
 /// (This is the interface implementations of MessageRouter written against these bindings implement. An
 /// implementation is wrapped in an [`AnyMessageRouter`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyMessageRouter`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait MessageRouter: Send + Sync {
 	/// Returns a route for sending an [`OnionMessage`] to the given [`Destination`].
@@ -469,6 +493,15 @@ impl lightning::onion_message::messenger::MessageRouter for MessageRouterImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyMessageRouter` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyMessageRouter` itself
+/// right after passing it on. An implementation must not store an `AnyMessageRouter` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyMessageRouter` where it is passed instead. An implementation which needs an object
+/// it was given to holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyMessageRouter {
 	/// The implementation held
@@ -482,6 +515,10 @@ impl core::ops::Deref for AnyMessageRouter {
 impl AnyMessageRouter {
 	/// Wraps an implementation of the [`MessageRouter`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyMessageRouter` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn MessageRouter>) -> Self {
 		Self { inner: MessageRouterImpl::Foreign(MessageRouterAdapter { inner: implementation }) }
@@ -537,6 +574,13 @@ impl AnyMessageRouter {
 /// node. Otherwise, there is no way to find a path to the introduction node in order to send a
 /// message, and thus an `Err` is returned. The impact of this may be somewhat muted when
 /// additional dummy hops are added to the blinded path, but this protection is not complete.
+///
+/// A DefaultMessageRouter keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a DefaultMessageRouter must not, in turn, keep that
+/// DefaultMessageRouter alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the DefaultMessageRouter holds a weak reference (of its language) to
+/// the very object the application keeps, or releases its reference at shutdown. See "Object
+/// lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct DefaultMessageRouter {
 	/// The underlying native Rust object
@@ -545,6 +589,9 @@ pub struct DefaultMessageRouter {
 #[uniffi::export]
 impl DefaultMessageRouter {
 	/// Creates a [`DefaultMessageRouter`] using the given [`NetworkGraph`].
+	///
+	/// The returned DefaultMessageRouter keeps the implementation passed as `entropy_source` alive for
+	/// as long as it holds it.
 	#[uniffi::constructor]
 	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>) -> Self {
 		let mut ret = <lightning::onion_message::messenger::DefaultMessageRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyEntropySource>>::new(std::sync::Arc::clone(&network_graph.inner), Clone::clone(&*entropy_source));
@@ -579,6 +626,13 @@ impl DefaultMessageRouter {
 /// node. Otherwise, there is no way to find a path to the introduction node in order to send a
 /// message, and thus an `Err` is returned. The impact of this may be somewhat muted when
 /// additional dummy hops are added to the blinded path, but this protection is not complete.
+///
+/// A NodeIdMessageRouter keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a NodeIdMessageRouter must not, in turn, keep that
+/// NodeIdMessageRouter alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the NodeIdMessageRouter holds a weak reference (of its language) to
+/// the very object the application keeps, or releases its reference at shutdown. See "Object
+/// lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct NodeIdMessageRouter {
 	/// The underlying native Rust object
@@ -587,6 +641,9 @@ pub struct NodeIdMessageRouter {
 #[uniffi::export]
 impl NodeIdMessageRouter {
 	/// Creates a [`NodeIdMessageRouter`] using the given [`NetworkGraph`].
+	///
+	/// The returned NodeIdMessageRouter keeps the implementation passed as `entropy_source` alive for
+	/// as long as it holds it.
 	#[uniffi::constructor]
 	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>) -> Self {
 		let mut ret = <lightning::onion_message::messenger::NodeIdMessageRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyEntropySource>>::new(std::sync::Arc::clone(&network_graph.inner), Clone::clone(&*entropy_source));
@@ -901,6 +958,14 @@ impl std::error::Error for SendError {}
 ///
 /// (This is the interface implementations of CustomOnionMessageHandler written against these bindings implement. An
 /// implementation is wrapped in an [`AnyCustomOnionMessageHandler`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyCustomOnionMessageHandler`]).
+/// An implementation must not, in turn, keep alive anything which holds the implementation -
+/// directly or through other objects: neither would ever be freed, nor would anything either of
+/// them holds. An implementation which needs such an object holds a weak reference (of its
+/// language) to the very object the application keeps, or releases its reference at shutdown. See
+/// "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait CustomOnionMessageHandler: Send + Sync {
 	/// Called with the custom message that was received, returning a response to send, if any.
@@ -1008,6 +1073,15 @@ impl lightning::onion_message::messenger::CustomOnionMessageHandler for CustomOn
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyCustomOnionMessageHandler` keeps the implementation it holds alive, and so does whatever
+/// it is passed to, for as long as that holds it: the application may release the
+/// `AnyCustomOnionMessageHandler` itself right after passing it on. An implementation must not
+/// store an `AnyCustomOnionMessageHandler` of itself, nor anything else which holds it - directly
+/// or through other objects: neither would ever be freed. Make the `AnyCustomOnionMessageHandler`
+/// where it is passed instead. An implementation which needs an object it was given to holds a weak
+/// reference (of its language) to the very object the application keeps, or releases its reference
+/// at shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyCustomOnionMessageHandler {
 	/// The implementation held
@@ -1021,6 +1095,10 @@ impl core::ops::Deref for AnyCustomOnionMessageHandler {
 impl AnyCustomOnionMessageHandler {
 	/// Wraps an implementation of the [`CustomOnionMessageHandler`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyCustomOnionMessageHandler` keeps `implementation` alive, and so does whatever
+	/// it is passed to, for as long as that holds it. Do not store it in `implementation` itself, which
+	/// would then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn CustomOnionMessageHandler>) -> Self {
 		Self { inner: CustomOnionMessageHandlerImpl::Foreign(CustomOnionMessageHandlerAdapter { inner: implementation }) }

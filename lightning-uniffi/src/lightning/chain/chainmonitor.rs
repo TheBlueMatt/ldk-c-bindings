@@ -78,6 +78,14 @@
 ///
 /// (This is the interface implementations of Persist written against these bindings implement. An
 /// implementation is wrapped in an [`AnyPersist`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyPersist`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Persist: Send + Sync {
 	/// Persist a new channel's data in response to a [`chain::Watch::watch_channel`] call. This is
@@ -218,6 +226,15 @@ impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyE
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyPersist` keeps the implementation it holds alive, and so does whatever it is passed to,
+/// for as long as that holds it: the application may release the `AnyPersist` itself right after
+/// passing it on. An implementation must not store an `AnyPersist` of itself, nor anything else
+/// which holds it - directly or through other objects: neither would ever be freed. Make the
+/// `AnyPersist` where it is passed instead. An implementation which needs an object it was given to
+/// holds a weak reference (of its language) to the very object the application keeps, or releases
+/// its reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of
+/// these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyPersist {
 	/// The implementation held
@@ -249,6 +266,10 @@ impl lightning::chain::chainmonitor::Persist<crate::lightning::sign::ecdsa::AnyE
 impl AnyPersist {
 	/// Wraps an implementation of the [`Persist`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyPersist` keeps `implementation` alive, and so does whatever it is passed to,
+	/// for as long as that holds it. Do not store it in `implementation` itself, which would then never
+	/// be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn Persist>) -> Self {
 		Self { inner: PersistImpl::Foreign(PersistAdapter { inner: implementation }) }
@@ -840,6 +861,13 @@ impl LockedChannelMonitor {
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 /// [module-level documentation]: crate::chain::chainmonitor
 /// [`rebroadcast_pending_claims`]: Self::rebroadcast_pending_claims
+///
+/// A ChainMonitor keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a ChainMonitor must not, in turn, keep that ChainMonitor alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the ChainMonitor holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct ChainMonitor {
 	/// The underlying native Rust object
@@ -870,6 +898,9 @@ impl ChainMonitor {
 	/// [`Self::flush`] to process them. This allows the caller to ensure that the
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
+	///
+	/// The returned ChainMonitor keeps the implementations passed as `chain_source`, `broadcaster`,
+	/// `logger`, `feeest`, `persister` and `_entropy_source` alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(chain_source: Option<std::sync::Arc<crate::lightning::chain::AnyFilter>>, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, feeest: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, persister: std::sync::Arc<crate::lightning::chain::chainmonitor::AnyPersist>, _entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, _our_peerstorage_encryption_key: std::sync::Arc<crate::lightning::sign::PeerStorageKey>, deferred: bool) -> Self {
 		let mut ret = <lightning::chain::chainmonitor::ChainMonitor<crate::lightning::sign::ecdsa::AnyEcdsaChannelSigner, crate::lightning::chain::AnyFilter, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::util::logger::AnyLogger, crate::lightning::chain::chainmonitor::AnyPersist, crate::lightning::sign::AnyEntropySource>>::new(chain_source.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*broadcaster), Clone::clone(&*logger), Clone::clone(&*feeest), Clone::clone(&*persister), Clone::clone(&*_entropy_source), { let inner_lock = _our_peerstorage_encryption_key.inner.read().unwrap(); Clone::clone(&*inner_lock) }, deferred);

@@ -287,6 +287,13 @@ impl SpendingDelay {
 /// For an asynchronous version of this struct, see [`OutputSweeper`].
 ///
 /// [`Event::SpendableOutputs`]: crate::events::Event::SpendableOutputs
+///
+/// An OutputSweeperSync keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to an OutputSweeperSync must not, in turn, keep that
+/// OutputSweeperSync alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the OutputSweeperSync holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct OutputSweeperSync {
 	/// The underlying native Rust object
@@ -298,6 +305,10 @@ impl OutputSweeperSync {
 	///
 	/// If chain data is provided via the [`Confirm`] interface or via filtered blocks, users also
 	/// need to register their [`Filter`] implementation via the given `chain_data_source`.
+	///
+	/// The returned OutputSweeperSync keeps the implementations passed as `broadcaster`,
+	/// `fee_estimator`, `chain_data_source`, `output_spender`, `change_destination_source`, `kv_store`
+	/// and `logger` alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(best_block: std::sync::Arc<crate::lightning::chain::BlockLocator>, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, chain_data_source: Option<std::sync::Arc<crate::lightning::chain::AnyFilter>>, output_spender: std::sync::Arc<crate::lightning::sign::AnyOutputSpender>, change_destination_source: std::sync::Arc<crate::lightning::sign::AnyChangeDestinationSourceSync>, kv_store: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning::util::sweep::OutputSweeperSync<crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::sign::AnyChangeDestinationSourceSync, crate::lightning::chain::chaininterface::AnyFeeEstimator, crate::lightning::chain::AnyFilter, crate::lightning::util::persist::AnyKVStoreSync, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyOutputSpender>>::new({ let inner_lock = best_block.inner.read().unwrap(); Clone::clone(&*inner_lock) }, Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator), chain_data_source.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*output_spender), Clone::clone(&*change_destination_source), Clone::clone(&*kv_store), Clone::clone(&*logger));
@@ -369,6 +380,9 @@ impl OutputSweeperSync {
 
 /// Reads a OutputSweeperSync (with the other element of the native tuple it is read with) from a byte array created
 /// by its `write` method, given the additional arguments its deserialization requires.
+///
+/// The returned OutputSweeperSync keeps the implementations passed as `arg_a`, `arg_b`, `arg_c`,
+/// `arg_d`, `arg_e`, `arg_f` and `arg_g` alive for as long as it holds them.
 #[uniffi::export]
 pub fn output_sweeper_sync_read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, arg_b: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>, arg_c: Option<std::sync::Arc<crate::lightning::chain::AnyFilter>>, arg_d: std::sync::Arc<crate::lightning::sign::AnyOutputSpender>, arg_e: std::sync::Arc<crate::lightning::sign::AnyChangeDestinationSourceSync>, arg_f: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, arg_g: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Result<crate::tuples::TupleBlockLocatorOutputSweeperSync, crate::lightning::ln::msgs::DecodeError> {
 	let args = (Clone::clone(&*arg_a), Clone::clone(&*arg_b), arg_c.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*arg_d), Clone::clone(&*arg_e), Clone::clone(&*arg_f), Clone::clone(&*arg_g));

@@ -56,7 +56,7 @@ impl LSPS2ServiceConfig {
 ///
 /// This is a view of the LiquidityManagerSync whose method returned it, as that object was at the time:
 /// later changes to the LiquidityManagerSync do not show through it. It keeps that value alive until it is
-/// destroyed or `free`d, after which calling it panics.
+/// freed or its `free` method is called, after which calling it panics.
 #[derive(uniffi::Object)]
 pub struct LSPS2ServiceHandlerSync {
 	/// The native guard along with the (shared, never mutated) native object it borrows from,
@@ -245,7 +245,7 @@ impl LSPS2ServiceHandlerSync {
 		}
 	}
 	/// Releases the native LSPS2ServiceHandlerSync and this view's share of the LiquidityManagerSync it borrows from,
-	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();

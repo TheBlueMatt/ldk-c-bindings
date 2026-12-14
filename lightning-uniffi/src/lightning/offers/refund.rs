@@ -89,7 +89,7 @@
 ///
 /// This is a view of the OffersMessageFlow whose method returned it, as that object was at the time:
 /// later changes to the OffersMessageFlow do not show through it. It keeps that value alive until it is
-/// destroyed or `free`d, after which calling it panics.
+/// freed or its `free` method is called, after which calling it panics.
 /// (One built by a constructor of its own borrows from no other object.)
 #[derive(uniffi::Object)]
 pub struct RefundBuilder {
@@ -277,7 +277,7 @@ impl RefundBuilder {
 		})
 	}
 	/// Releases the native RefundBuilder and this view's share of the OffersMessageFlow it borrows from,
-	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
@@ -293,7 +293,7 @@ impl RefundBuilder {
 ///
 /// This is a view of the ChannelManager whose method returned it, as that object was at the time:
 /// later changes to the ChannelManager do not show through it. It keeps that value alive until it is
-/// destroyed or `free`d, after which calling it panics.
+/// freed or its `free` method is called, after which calling it panics.
 /// (One built by a constructor of its own borrows from no other object.)
 #[derive(uniffi::Object)]
 pub struct RefundMaybeWithDerivedMetadataBuilder {
@@ -452,7 +452,7 @@ impl RefundMaybeWithDerivedMetadataBuilder {
 		}
 	}
 	/// Releases the native RefundMaybeWithDerivedMetadataBuilder and this view's share of the ChannelManager it borrows from,
-	/// without waiting for this object to be destroyed. Calling anything else on this object
+	/// without waiting for this object to be freed. Calling anything else on this object
 	/// afterwards panics.
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();

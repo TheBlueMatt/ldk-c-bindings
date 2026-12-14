@@ -92,6 +92,14 @@ pub fn direction_select_pubkey(this: crate::lightning::blinded_path::Direction, 
 ///
 /// (This is the interface implementations of NodeIdLookUp written against these bindings implement. An
 /// implementation is wrapped in an [`AnyNodeIdLookUp`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyNodeIdLookUp`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait NodeIdLookUp: Send + Sync {
 	/// Returns the node id of the forwarding node's channel counterparty with `short_channel_id`.
@@ -152,6 +160,15 @@ impl lightning::blinded_path::NodeIdLookUp for NodeIdLookUpImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyNodeIdLookUp` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyNodeIdLookUp` itself right
+/// after passing it on. An implementation must not store an `AnyNodeIdLookUp` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyNodeIdLookUp` where it is passed instead. An implementation which needs an object
+/// it was given to holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyNodeIdLookUp {
 	/// The implementation held
@@ -165,6 +182,10 @@ impl core::ops::Deref for AnyNodeIdLookUp {
 impl AnyNodeIdLookUp {
 	/// Wraps an implementation of the [`NodeIdLookUp`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyNodeIdLookUp` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn NodeIdLookUp>) -> Self {
 		Self { inner: NodeIdLookUpImpl::Foreign(NodeIdLookUpAdapter { inner: implementation }) }

@@ -40,6 +40,13 @@
 /// [`PeerManager::timer_tick_occurred`]: lightning::ln::peer_handler::PeerManager::timer_tick_occurred
 /// [`PeerManager::process_events`]: lightning::ln::peer_handler::PeerManager::process_events
 ///BackgroundProcessor will immediately stop on drop. It should be stored until shutdown.
+///
+/// A BackgroundProcessor keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a BackgroundProcessor must not, in turn, keep that
+/// BackgroundProcessor alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the BackgroundProcessor holds a weak reference (of its language) to
+/// the very object the application keeps, or releases its reference at shutdown. See "Object
+/// lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct BackgroundProcessor {
 	/// The underlying native Rust object, taken (leaving None) by consuming methods, after
@@ -77,6 +84,9 @@ impl BackgroundProcessor {
 	/// functionality implemented by other handlers.
 	///
 	/// (documentation truncated - see the rust-lightning documentation)
+	///
+	/// The returned BackgroundProcessor keeps the implementations passed as `kv_store`, `event_handler`
+	/// and `logger` alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn start(kv_store: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, event_handler: std::sync::Arc<crate::lightning::events::AnyEventHandler>, chain_monitor: std::sync::Arc<crate::lightning::chain::chainmonitor::ChainMonitor>, channel_manager: std::sync::Arc<crate::lightning::ln::channelmanager::ChannelManager>, onion_messenger: Option<std::sync::Arc<crate::lightning::onion_message::messenger::OnionMessenger>>, gossip_sync: crate::lightning_background_processor::GossipSync, peer_manager: std::sync::Arc<crate::lightning::ln::peer_handler::PeerManager>, liquidity_manager: Option<std::sync::Arc<crate::lightning_liquidity::LiquidityManagerSync>>, sweeper: Option<std::sync::Arc<crate::lightning::util::sweep::OutputSweeperSync>>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, scorer: Option<std::sync::Arc<crate::lightning::routing::scoring::MultiThreadedLockableScore>>) -> Self {
 		let mut ret = <lightning_background_processor::BackgroundProcessor>::start(Clone::clone(&*kv_store), Clone::clone(&*event_handler), std::sync::Arc::clone(&chain_monitor.inner), std::sync::Arc::clone(&channel_manager.inner), onion_messenger.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), gossip_sync.into_native(), std::sync::Arc::clone(&peer_manager.inner), liquidity_manager.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), sweeper.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)), Clone::clone(&*logger), scorer.map(|inner_arg| std::sync::Arc::clone(&inner_arg.inner)));

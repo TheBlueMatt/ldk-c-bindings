@@ -658,6 +658,13 @@ pub fn balance_claimable_amount_satoshis(this: crate::lightning::chain::channelm
 ///
 /// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
 /// [`ChainMonitor`]: crate::chain::chainmonitor::ChainMonitor
+///
+/// A ChannelMonitor keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a ChannelMonitor must not, in turn, keep that ChannelMonitor alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the ChannelMonitor holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct ChannelMonitor {
 	/// The underlying native Rust object

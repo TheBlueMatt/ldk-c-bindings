@@ -16,6 +16,13 @@
 /// it will create a one-hop path using the recipient as the introduction node if it is an announced
 /// node. Otherwise, there is no way to find a path to the introduction node in order to send a
 /// payment, and thus an `Err` is returned.
+///
+/// A DefaultRouter keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a DefaultRouter must not, in turn, keep that DefaultRouter alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the DefaultRouter holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct DefaultRouter {
 	/// The underlying native Rust object
@@ -24,6 +31,9 @@ pub struct DefaultRouter {
 #[uniffi::export]
 impl DefaultRouter {
 	/// Creates a new router.
+	///
+	/// The returned DefaultRouter keeps the implementations passed as `logger` and `entropy_source`
+	/// alive for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, scorer: std::sync::Arc<crate::lightning::routing::scoring::MultiThreadedLockableScore>, score_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringFeeParameters>) -> Self {
 		let mut ret = <lightning::routing::router::DefaultRouter<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyEntropySource, std::sync::Arc<lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>>>::new(std::sync::Arc::clone(&network_graph.inner), Clone::clone(&*logger), Clone::clone(&*entropy_source), std::sync::Arc::clone(&scorer.inner), { let inner_lock = score_params.inner.read().unwrap(); Clone::clone(&*inner_lock) });
@@ -45,6 +55,14 @@ impl DefaultRouter {
 ///
 /// (This is the interface implementations of Router written against these bindings implement. An
 /// implementation is wrapped in an [`AnyRouter`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyRouter`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Router: Send + Sync {
 	/// Finds a [`Route`] for a payment between the given `payer` and a payee.
@@ -152,6 +170,15 @@ impl lightning::routing::router::Router for RouterImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyRouter` keeps the implementation it holds alive, and so does whatever it is passed to,
+/// for as long as that holds it: the application may release the `AnyRouter` itself right after
+/// passing it on. An implementation must not store an `AnyRouter` of itself, nor anything else
+/// which holds it - directly or through other objects: neither would ever be freed. Make the
+/// `AnyRouter` where it is passed instead. An implementation which needs an object it was given to
+/// holds a weak reference (of its language) to the very object the application keeps, or releases
+/// its reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of
+/// these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyRouter {
 	/// The implementation held
@@ -165,6 +192,10 @@ impl core::ops::Deref for AnyRouter {
 impl AnyRouter {
 	/// Wraps an implementation of the [`Router`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyRouter` keeps `implementation` alive, and so does whatever it is passed to, for
+	/// as long as that holds it. Do not store it in `implementation` itself, which would then never be
+	/// freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn Router>) -> Self {
 		Self { inner: RouterImpl::Foreign(RouterAdapter { inner: implementation }) }

@@ -25,6 +25,14 @@
 ///
 /// (This is the interface implementations of CustomMessageHandler written against these bindings implement. An
 /// implementation is wrapped in an [`AnyCustomMessageHandler`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyCustomMessageHandler`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait CustomMessageHandler: Send + Sync {
 	/// Decodes a custom message to `CustomMessageType`. If the given message type is known to the
@@ -231,6 +239,15 @@ impl lightning::ln::peer_handler::CustomMessageHandler for CustomMessageHandlerI
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyCustomMessageHandler` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the
+/// `AnyCustomMessageHandler` itself right after passing it on. An implementation must not store an
+/// `AnyCustomMessageHandler` of itself, nor anything else which holds it - directly or through
+/// other objects: neither would ever be freed. Make the `AnyCustomMessageHandler` where it is
+/// passed instead. An implementation which needs an object it was given to holds a weak reference
+/// (of its language) to the very object the application keeps, or releases its reference at
+/// shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyCustomMessageHandler {
 	/// The implementation held
@@ -244,6 +261,10 @@ impl core::ops::Deref for AnyCustomMessageHandler {
 impl AnyCustomMessageHandler {
 	/// Wraps an implementation of the [`CustomMessageHandler`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyCustomMessageHandler` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn CustomMessageHandler>) -> Self {
 		Self { inner: CustomMessageHandlerImpl::Foreign(CustomMessageHandlerAdapter { inner: implementation }) }
@@ -435,6 +456,13 @@ impl ErroringMessageHandler {
 ///
 /// Note that this object is consumed (and cannot be used again) when passed to a
 /// native function taking it.
+///
+/// A MessageHandler keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a MessageHandler must not, in turn, keep that MessageHandler alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the MessageHandler holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct MessageHandler {
 	/// The underlying native Rust object, taken when consumed
@@ -443,6 +471,10 @@ pub struct MessageHandler {
 #[uniffi::export]
 impl MessageHandler {
 	/// Constructs a new MessageHandler given each field
+	///
+	/// The returned MessageHandler keeps the implementations passed as `chan_handler`, `route_handler`,
+	/// `onion_message_handler`, `custom_message_handler` and `send_only_message_handler` alive for as
+	/// long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(chan_handler: std::sync::Arc<crate::lightning::ln::msgs::AnyChannelMessageHandler>, route_handler: std::sync::Arc<crate::lightning::ln::msgs::AnyRoutingMessageHandler>, onion_message_handler: std::sync::Arc<crate::lightning::ln::msgs::AnyOnionMessageHandler>, custom_message_handler: Option<std::sync::Arc<crate::lightning::ln::peer_handler::AnyCustomMessageHandler>>, send_only_message_handler: std::sync::Arc<crate::lightning::ln::msgs::AnySendOnlyMessageHandler>) -> Self {
 		Self { inner: std::sync::Mutex::new(Some(lightning::ln::peer_handler::MessageHandler {
@@ -466,6 +498,8 @@ impl MessageHandler {
 	/// [`ChannelManager`] object or an [`ErroringMessageHandler`].
 	///
 	/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+	///
+	/// This MessageHandler keeps the implementation passed as `val` alive for as long as it holds it.
 	pub fn set_chan_handler(&self, val: std::sync::Arc<crate::lightning::ln::msgs::AnyChannelMessageHandler>) {
 		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").chan_handler = Clone::clone(&*val);
 	}
@@ -482,6 +516,8 @@ impl MessageHandler {
 	/// graph. Usually this is just a [`P2PGossipSync`] object or an [`IgnoringMessageHandler`].
 	///
 	/// [`P2PGossipSync`]: crate::routing::gossip::P2PGossipSync
+	///
+	/// This MessageHandler keeps the implementation passed as `val` alive for as long as it holds it.
 	pub fn set_route_handler(&self, val: std::sync::Arc<crate::lightning::ln::msgs::AnyRoutingMessageHandler>) {
 		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").route_handler = Clone::clone(&*val);
 	}
@@ -498,6 +534,8 @@ impl MessageHandler {
 	/// [`OnionMessenger`], but can also be an [`IgnoringMessageHandler`].
 	///
 	/// [`OnionMessenger`]: crate::onion_message::messenger::OnionMessenger
+	///
+	/// This MessageHandler keeps the implementation passed as `val` alive for as long as it holds it.
 	pub fn set_onion_message_handler(&self, val: std::sync::Arc<crate::lightning::ln::msgs::AnyOnionMessageHandler>) {
 		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").onion_message_handler = Clone::clone(&*val);
 	}
@@ -510,6 +548,8 @@ impl MessageHandler {
 	}
 	/// A message handler which handles custom messages. The only LDK-provided implementation is
 	/// [`IgnoringMessageHandler`].
+	///
+	/// This MessageHandler keeps the implementation passed as `val` alive for as long as it holds it.
 	pub fn set_custom_message_handler(&self, val: Option<std::sync::Arc<crate::lightning::ln::peer_handler::AnyCustomMessageHandler>>) {
 		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").custom_message_handler = val.map(|handle| Clone::clone(&*handle)).unwrap_or_else(|| crate::lightning::ln::peer_handler::AnyCustomMessageHandler { inner: crate::lightning::ln::peer_handler::CustomMessageHandlerImpl::IgnoringMessageHandler(std::sync::Arc::new(crate::lightning::ln::peer_handler::IgnoringMessageHandler { inner: std::sync::RwLock::new(lightning::ln::peer_handler::IgnoringMessageHandler {}) })) });
 	}
@@ -528,6 +568,8 @@ impl MessageHandler {
 	/// This should generally be a [`ChainMonitor`].
 	///
 	/// [`ChainMonitor`]: crate::chain::chainmonitor::ChainMonitor
+	///
+	/// This MessageHandler keeps the implementation passed as `val` alive for as long as it holds it.
 	pub fn set_send_only_message_handler(&self, val: std::sync::Arc<crate::lightning::ln::msgs::AnySendOnlyMessageHandler>) {
 		self.inner.lock().unwrap().as_mut().expect("MessageHandler was already moved into a consumer").send_only_message_handler = Clone::clone(&*val);
 	}
@@ -548,6 +590,14 @@ impl MessageHandler {
 ///
 /// (This is the interface implementations of SocketDescriptor written against these bindings implement. An
 /// implementation is wrapped in an [`AnySocketDescriptor`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnySocketDescriptor`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait SocketDescriptor: Send + Sync {
 	/// Attempts to send some data from the given slice to the peer.
@@ -652,6 +702,15 @@ impl lightning::ln::peer_handler::SocketDescriptor for SocketDescriptorImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnySocketDescriptor` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the `AnySocketDescriptor`
+/// itself right after passing it on. An implementation must not store an `AnySocketDescriptor` of
+/// itself, nor anything else which holds it - directly or through other objects: neither would ever
+/// be freed. Make the `AnySocketDescriptor` where it is passed instead. An implementation which
+/// needs an object it was given to holds a weak reference (of its language) to the very object the
+/// application keeps, or releases its reference at shutdown. See "Object lifetimes and reference
+/// cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 #[uniffi::export(Eq, Hash)]
 pub struct AnySocketDescriptor {
@@ -676,6 +735,10 @@ impl lightning::ln::peer_handler::SocketDescriptor for AnySocketDescriptor {
 impl AnySocketDescriptor {
 	/// Wraps an implementation of the [`SocketDescriptor`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnySocketDescriptor` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn SocketDescriptor>) -> Self {
 		Self { inner: SocketDescriptorImpl::Foreign(SocketDescriptorAdapter { inner: implementation }) }
@@ -852,6 +915,13 @@ impl PeerHandleError {
 /// you're using lightning-net-tokio.
 ///
 /// [`read_event`]: PeerManager::read_event
+///
+/// A PeerManager keeps the trait implementations it is given alive for as long as it holds them. An
+/// implementation given to a PeerManager must not, in turn, keep that PeerManager alive - directly
+/// or through other objects: neither would ever be freed. An implementation which needs the
+/// PeerManager holds a weak reference (of its language) to the very object the application keeps,
+/// or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct PeerManager {
 	/// The underlying native Rust object
@@ -868,6 +938,9 @@ impl PeerManager {
 	/// incremented irregularly internally. In general it is best to simply use the current UNIX
 	/// timestamp, however if it is not available a persistent counter that increases once per
 	/// minute should suffice.
+	///
+	/// The returned PeerManager keeps the implementations passed as `logger` and `node_signer` alive
+	/// for as long as it holds them.
 	#[uniffi::constructor]
 	pub fn new(message_handler: std::sync::Arc<crate::lightning::ln::peer_handler::MessageHandler>, current_time: u32, ephemeral_random_data: crate::custom_types::Bytes32, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, node_signer: std::sync::Arc<crate::lightning::sign::AnyNodeSigner>) -> Self {
 		let mut ret = <lightning::ln::peer_handler::PeerManager<crate::lightning::ln::peer_handler::AnySocketDescriptor, crate::lightning::ln::msgs::AnyChannelMessageHandler, crate::lightning::ln::msgs::AnyRoutingMessageHandler, crate::lightning::ln::msgs::AnyOnionMessageHandler, crate::lightning::util::logger::AnyLogger, crate::lightning::ln::peer_handler::AnyCustomMessageHandler, crate::lightning::sign::AnyNodeSigner, crate::lightning::ln::msgs::AnySendOnlyMessageHandler>>::new(message_handler.inner.lock().unwrap().take().expect("MessageHandler was already moved into a consumer"), current_time, &(ephemeral_random_data.0), Clone::clone(&*logger), Clone::clone(&*node_signer));
@@ -901,6 +974,9 @@ impl PeerManager {
 	/// [`socket_disconnected`].
 	///
 	/// [`socket_disconnected`]: PeerManager::socket_disconnected
+	///
+	/// This PeerManager keeps the implementation passed as `descriptor` alive for as long as it holds
+	/// it.
 	pub fn new_outbound_connection(&self, their_node_id: bitcoin::secp256k1::PublicKey, descriptor: std::sync::Arc<crate::lightning::ln::peer_handler::AnySocketDescriptor>, remote_network_address: Option<crate::lightning::ln::msgs::SocketAddress>) -> Result<Vec<u8>, std::sync::Arc<crate::lightning::ln::peer_handler::PeerHandleError>> {
 		let mut ret = self.inner.new_outbound_connection(their_node_id, Clone::clone(&*descriptor), remote_network_address.map(|inner_arg| inner_arg.into_native()));
 		match ret {
@@ -923,6 +999,9 @@ impl PeerManager {
 	/// [`socket_disconnected`].
 	///
 	/// [`socket_disconnected`]: PeerManager::socket_disconnected
+	///
+	/// This PeerManager keeps the implementation passed as `descriptor` alive for as long as it holds
+	/// it.
 	pub fn new_inbound_connection(&self, descriptor: std::sync::Arc<crate::lightning::ln::peer_handler::AnySocketDescriptor>, remote_network_address: Option<crate::lightning::ln::msgs::SocketAddress>) -> Result<(), std::sync::Arc<crate::lightning::ln::peer_handler::PeerHandleError>> {
 		let mut ret = self.inner.new_inbound_connection(Clone::clone(&*descriptor), remote_network_address.map(|inner_arg| inner_arg.into_native()));
 		match ret {

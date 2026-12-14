@@ -58,6 +58,14 @@
 ///
 /// (This is the interface implementations of ScoreLookUp written against these bindings implement. An
 /// implementation is wrapped in an [`AnyScoreLookUp`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyScoreLookUp`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait ScoreLookUp: Send + Sync {
 	/// Returns the fee in msats willing to be paid to avoid routing `send_amt_msat` through the
@@ -126,6 +134,15 @@ impl lightning::routing::scoring::ScoreLookUp for ScoreLookUpImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyScoreLookUp` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyScoreLookUp` itself right
+/// after passing it on. An implementation must not store an `AnyScoreLookUp` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyScoreLookUp` where it is passed instead. An implementation which needs an object it
+/// was given to holds a weak reference (of its language) to the very object the application keeps,
+/// or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyScoreLookUp {
 	/// The implementation held
@@ -145,6 +162,10 @@ impl lightning::routing::scoring::ScoreLookUp for AnyScoreLookUp {
 impl AnyScoreLookUp {
 	/// Wraps an implementation of the [`ScoreLookUp`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyScoreLookUp` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn ScoreLookUp>) -> Self {
 		Self { inner: ScoreLookUpImpl::Foreign(ScoreLookUpAdapter { inner: implementation }) }
@@ -155,6 +176,14 @@ impl AnyScoreLookUp {
 ///
 /// (This is the interface implementations of ScoreUpdate written against these bindings implement. An
 /// implementation is wrapped in an [`AnyScoreUpdate`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyScoreUpdate`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait ScoreUpdate: Send + Sync {
 	/// Handles updating channel penalties after failing to route through a channel.
@@ -283,6 +312,15 @@ impl lightning::routing::scoring::ScoreUpdate for ScoreUpdateImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyScoreUpdate` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyScoreUpdate` itself right
+/// after passing it on. An implementation must not store an `AnyScoreUpdate` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyScoreUpdate` where it is passed instead. An implementation which needs an object it
+/// was given to holds a weak reference (of its language) to the very object the application keeps,
+/// or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyScoreUpdate {
 	/// The implementation held
@@ -318,6 +356,10 @@ impl lightning::routing::scoring::ScoreUpdate for AnyScoreUpdate {
 impl AnyScoreUpdate {
 	/// Wraps an implementation of the [`ScoreUpdate`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyScoreUpdate` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn ScoreUpdate>) -> Self {
 		Self { inner: ScoreUpdateImpl::Foreign(ScoreUpdateAdapter { inner: implementation }) }
@@ -366,6 +408,14 @@ impl AnyScoreUpdate {
 ///
 /// (This is the interface implementations of Score written against these bindings implement. An
 /// implementation is wrapped in an [`AnyScore`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyScore`]). An implementation
+/// must not, in turn, keep alive anything which holds the implementation - directly or through
+/// other objects: neither would ever be freed, nor would anything either of them holds. An
+/// implementation which needs such an object holds a weak reference (of its language) to the very
+/// object the application keeps, or releases its reference at shutdown. See "Object lifetimes and
+/// reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait Score: Send + Sync {
 	/// Returns the fee in msats willing to be paid to avoid routing `send_amt_msat` through the
@@ -450,6 +500,15 @@ impl lightning::util::ser::Writeable for ScoreAdapter {
 ///
 /// The methods are the native struct's and those of the trait, each of the latter taking the
 /// lock for the call and forwarded to the implementation held.
+///
+/// An `AnyScore` keeps the implementation it holds alive, and so does whatever it is passed to, for
+/// as long as that holds it. An implementation must not store an `AnyScore` of itself, nor anything
+/// else which holds it - directly or through other objects: neither would ever be freed. The
+/// application keeps the `AnyScore` instead, and passes that one object wherever it is needed
+/// (which then shares its lock). An implementation which needs an object it was given to holds a
+/// weak reference (of its language) to the very object the application keeps, or releases its
+/// reference at shutdown. See "Object lifetimes and reference cycles" in the documentation of these
+/// bindings.
 #[derive(uniffi::Object)]
 pub struct AnyScore {
 	/// The underlying native Rust object
@@ -464,6 +523,10 @@ impl AnyScore {
 		lightning::util::ser::Writeable::encode(&*self.inner)
 	}
 	/// Creates a new [`MultiThreadedLockableScore`] given an underlying [`Score`].
+	///
+	/// The returned `AnyScore` keeps `score` alive, and so does whatever it is passed to, for as long
+	/// as that holds it. Do not store it in `score` itself, which would then never be freed: the
+	/// application keeps it.
 	#[uniffi::constructor]
 	pub fn new(score: std::sync::Arc<dyn crate::lightning::routing::scoring::Score>) -> Self {
 		let mut ret = <lightning::routing::scoring::MultiThreadedLockableScore<crate::lightning::routing::scoring::ScoreImpl>>::new(crate::lightning::routing::scoring::ScoreImpl::Foreign(crate::lightning::routing::scoring::ScoreAdapter { inner: score }));
@@ -811,6 +874,13 @@ impl FixedPenaltyScorer {
 /// [`liquidity_offset_half_life`]: ProbabilisticScoringDecayParameters::liquidity_offset_half_life
 /// [`historical_liquidity_penalty_multiplier_msat`]: ProbabilisticScoringFeeParameters::historical_liquidity_penalty_multiplier_msat
 /// [`historical_liquidity_penalty_amount_multiplier_msat`]: ProbabilisticScoringFeeParameters::historical_liquidity_penalty_amount_multiplier_msat
+///
+/// A ProbabilisticScorer keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a ProbabilisticScorer must not, in turn, keep that
+/// ProbabilisticScorer alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the ProbabilisticScorer holds a weak reference (of its language) to
+/// the very object the application keeps, or releases its reference at shutdown. See "Object
+/// lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct ProbabilisticScorer {
 	/// The MultiThreadedLockableScore holding the underlying native Rust object (as its variant of the
@@ -834,6 +904,9 @@ impl ProbabilisticScorer {
 	}
 	/// Read a ProbabilisticScorer from a byte array, created by ProbabilisticScorer::write, given the
 	/// additional arguments its deserialization requires.
+	///
+	/// The returned ProbabilisticScorer keeps the implementation passed as `arg_c` alive for as long as
+	/// it holds it.
 	#[uniffi::constructor]
 	pub fn read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, arg_b: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, arg_c: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Result<Self, crate::lightning::ln::msgs::DecodeError> {
 		let args = ({ let inner_lock = arg_a.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&arg_b.inner), Clone::clone(&*arg_c));
@@ -844,6 +917,9 @@ impl ProbabilisticScorer {
 	}
 	/// Creates a new scorer using the given scoring parameters for sending payments from a node
 	/// through a network graph.
+	///
+	/// The returned ProbabilisticScorer keeps the implementation passed as `logger` alive for as long
+	/// as it holds it.
 	#[uniffi::constructor]
 	pub fn new(decay_params: std::sync::Arc<crate::lightning::routing::scoring::ProbabilisticScoringDecayParameters>, network_graph: std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>) -> Self {
 		let mut ret = <lightning::routing::scoring::ProbabilisticScorer<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>, crate::lightning::util::logger::AnyLogger>>::new({ let inner_lock = decay_params.inner.read().unwrap(); Clone::clone(&*inner_lock) }, std::sync::Arc::clone(&network_graph.inner), Clone::clone(&*logger));
@@ -1575,6 +1651,13 @@ impl ProbabilisticScoringDecayParameters {
 ///
 /// Note that only the locally acquired data is persisted. After a restart, the external scores will be lost and must be
 /// resupplied.
+///
+/// A CombinedScorer keeps the trait implementations it is given alive for as long as it holds them.
+/// An implementation given to a CombinedScorer must not, in turn, keep that CombinedScorer alive -
+/// directly or through other objects: neither would ever be freed. An implementation which needs
+/// the CombinedScorer holds a weak reference (of its language) to the very object the application
+/// keeps, or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct CombinedScorer {
 	/// The MultiThreadedLockableScore holding the underlying native Rust object (as its variant of the

@@ -39,6 +39,14 @@
 ///
 /// (This is the interface implementations of KVStoreSync written against these bindings implement. An
 /// implementation is wrapped in an [`AnyKVStoreSync`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyKVStoreSync`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait KVStoreSync: Send + Sync {
 	/// Returns the data stored for the given `primary_namespace`, `secondary_namespace`, and
@@ -174,6 +182,15 @@ impl lightning::util::persist::KVStoreSync for KVStoreSyncImpl {
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyKVStoreSync` keeps the implementation it holds alive, and so does whatever it is passed
+/// to, for as long as that holds it: the application may release the `AnyKVStoreSync` itself right
+/// after passing it on. An implementation must not store an `AnyKVStoreSync` of itself, nor
+/// anything else which holds it - directly or through other objects: neither would ever be freed.
+/// Make the `AnyKVStoreSync` where it is passed instead. An implementation which needs an object it
+/// was given to holds a weak reference (of its language) to the very object the application keeps,
+/// or releases its reference at shutdown. See "Object lifetimes and reference cycles" in the
+/// documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyKVStoreSync {
 	/// The implementation held
@@ -205,6 +222,10 @@ impl lightning::util::persist::KVStoreSync for AnyKVStoreSync {
 impl AnyKVStoreSync {
 	/// Wraps an implementation of the [`KVStoreSync`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyKVStoreSync` keeps `implementation` alive, and so does whatever it is passed
+	/// to, for as long as that holds it. Do not store it in `implementation` itself, which would then
+	/// never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn KVStoreSync>) -> Self {
 		Self { inner: KVStoreSyncImpl::Foreign(KVStoreSyncAdapter { inner: implementation }) }
@@ -271,6 +292,13 @@ impl AnyKVStoreSync {
 
 /// A wrapper around a [`KVStoreSync`] that implements the [`KVStore`] trait. It is not necessary to use this type
 /// directly.
+///
+/// A KVStoreSyncWrapper keeps the trait implementations it is given alive for as long as it holds
+/// them. An implementation given to a KVStoreSyncWrapper must not, in turn, keep that
+/// KVStoreSyncWrapper alive - directly or through other objects: neither would ever be freed. An
+/// implementation which needs the KVStoreSyncWrapper holds a weak reference (of its language) to
+/// the very object the application keeps, or releases its reference at shutdown. See "Object
+/// lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct KVStoreSyncWrapper {
 	/// The underlying native Rust object
@@ -279,6 +307,9 @@ pub struct KVStoreSyncWrapper {
 #[uniffi::export]
 impl KVStoreSyncWrapper {
 	/// Constructs a new KVStoreSyncWrapper given each field
+	///
+	/// The returned KVStoreSyncWrapper keeps the implementation passed as `a_arg` alive for as long as
+	/// it holds it.
 	#[uniffi::constructor]
 	pub fn new(a_arg: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::persist::KVStoreSyncWrapper(
@@ -290,6 +321,8 @@ impl KVStoreSyncWrapper {
 		let inner_val = &(&*inner_lock).0;
 		std::sync::Arc::new(Clone::clone(inner_val))
 	}
+	/// This KVStoreSyncWrapper keeps the implementation passed as `val` alive for as long as it holds
+	/// it.
 	pub fn set_a(&self, val: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>) {
 		self.inner.write().unwrap().0 = Clone::clone(&*val);
 	}
@@ -432,6 +465,14 @@ impl PaginatedListResponse {
 ///
 /// (This is the interface implementations of PaginatedKVStoreSync written against these bindings implement. An
 /// implementation is wrapped in an [`AnyPaginatedKVStoreSync`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyPaginatedKVStoreSync`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait PaginatedKVStoreSync: Send + Sync {
 	/// Returns the data stored for the given `primary_namespace`, `secondary_namespace`, and
@@ -597,6 +638,15 @@ impl lightning::util::persist::PaginatedKVStoreSync for PaginatedKVStoreSyncImpl
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyPaginatedKVStoreSync` keeps the implementation it holds alive, and so does whatever it is
+/// passed to, for as long as that holds it: the application may release the
+/// `AnyPaginatedKVStoreSync` itself right after passing it on. An implementation must not store an
+/// `AnyPaginatedKVStoreSync` of itself, nor anything else which holds it - directly or through
+/// other objects: neither would ever be freed. Make the `AnyPaginatedKVStoreSync` where it is
+/// passed instead. An implementation which needs an object it was given to holds a weak reference
+/// (of its language) to the very object the application keeps, or releases its reference at
+/// shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyPaginatedKVStoreSync {
 	/// The implementation held
@@ -634,6 +684,10 @@ impl lightning::util::persist::PaginatedKVStoreSync for AnyPaginatedKVStoreSync 
 impl AnyPaginatedKVStoreSync {
 	/// Wraps an implementation of the [`PaginatedKVStoreSync`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyPaginatedKVStoreSync` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn PaginatedKVStoreSync>) -> Self {
 		Self { inner: PaginatedKVStoreSyncImpl::Foreign(PaginatedKVStoreSyncAdapter { inner: implementation }) }
@@ -724,6 +778,13 @@ impl AnyPaginatedKVStoreSync {
 
 /// A wrapper around a [`PaginatedKVStoreSync`] that implements the [`PaginatedKVStore`] trait.
 /// It is not necessary to use this type directly.
+///
+/// A PaginatedKVStoreSyncWrapper keeps the trait implementations it is given alive for as long as
+/// it holds them. An implementation given to a PaginatedKVStoreSyncWrapper must not, in turn, keep
+/// that PaginatedKVStoreSyncWrapper alive - directly or through other objects: neither would ever
+/// be freed. An implementation which needs the PaginatedKVStoreSyncWrapper holds a weak reference
+/// (of its language) to the very object the application keeps, or releases its reference at
+/// shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct PaginatedKVStoreSyncWrapper {
 	/// The underlying native Rust object
@@ -732,6 +793,9 @@ pub struct PaginatedKVStoreSyncWrapper {
 #[uniffi::export]
 impl PaginatedKVStoreSyncWrapper {
 	/// Constructs a new PaginatedKVStoreSyncWrapper given each field
+	///
+	/// The returned PaginatedKVStoreSyncWrapper keeps the implementation passed as `a_arg` alive for as
+	/// long as it holds it.
 	#[uniffi::constructor]
 	pub fn new(a_arg: std::sync::Arc<crate::lightning::util::persist::AnyPaginatedKVStoreSync>) -> Self {
 		Self { inner: std::sync::RwLock::new(lightning::util::persist::PaginatedKVStoreSyncWrapper(
@@ -743,6 +807,8 @@ impl PaginatedKVStoreSyncWrapper {
 		let inner_val = &(&*inner_lock).0;
 		std::sync::Arc::new(Clone::clone(inner_val))
 	}
+	/// This PaginatedKVStoreSyncWrapper keeps the implementation passed as `val` alive for as long as
+	/// it holds it.
 	pub fn set_a(&self, val: std::sync::Arc<crate::lightning::util::persist::AnyPaginatedKVStoreSync>) {
 		self.inner.write().unwrap().0 = Clone::clone(&*val);
 	}
@@ -759,6 +825,14 @@ impl PaginatedKVStoreSyncWrapper {
 ///
 /// (This is the interface implementations of MigratableKVStoreSync written against these bindings implement. An
 /// implementation is wrapped in an [`AnyMigratableKVStoreSync`] to be handed to anything which takes one.)
+///
+/// Native code keeps an implementation alive for as long as it holds it: the application need not
+/// hold on to an implementation it has passed in (wrapped in an [`AnyMigratableKVStoreSync`]). An
+/// implementation must not, in turn, keep alive anything which holds the implementation - directly
+/// or through other objects: neither would ever be freed, nor would anything either of them holds.
+/// An implementation which needs such an object holds a weak reference (of its language) to the
+/// very object the application keeps, or releases its reference at shutdown. See "Object lifetimes
+/// and reference cycles" in the documentation of these bindings.
 #[uniffi::export(with_foreign)]
 pub trait MigratableKVStoreSync: Send + Sync {
 	/// Returns the data stored for the given `primary_namespace`, `secondary_namespace`, and
@@ -921,6 +995,15 @@ impl lightning::util::persist::MigratableKVStoreSync for MigratableKVStoreSyncIm
 /// constructor, and is then called through that trait with every argument converted.
 ///
 /// The methods are those of the trait, each forwarded to the implementation held.
+///
+/// An `AnyMigratableKVStoreSync` keeps the implementation it holds alive, and so does whatever it
+/// is passed to, for as long as that holds it: the application may release the
+/// `AnyMigratableKVStoreSync` itself right after passing it on. An implementation must not store an
+/// `AnyMigratableKVStoreSync` of itself, nor anything else which holds it - directly or through
+/// other objects: neither would ever be freed. Make the `AnyMigratableKVStoreSync` where it is
+/// passed instead. An implementation which needs an object it was given to holds a weak reference
+/// (of its language) to the very object the application keeps, or releases its reference at
+/// shutdown. See "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object, Clone)]
 pub struct AnyMigratableKVStoreSync {
 	/// The implementation held
@@ -958,6 +1041,10 @@ impl lightning::util::persist::MigratableKVStoreSync for AnyMigratableKVStoreSyn
 impl AnyMigratableKVStoreSync {
 	/// Wraps an implementation of the [`MigratableKVStoreSync`] trait (eg one written in a foreign language), which is
 	/// then called through that trait, with every argument and return value converted.
+	///
+	/// The returned `AnyMigratableKVStoreSync` keeps `implementation` alive, and so does whatever it is
+	/// passed to, for as long as that holds it. Do not store it in `implementation` itself, which would
+	/// then never be freed: make one wherever it is passed.
 	#[uniffi::constructor]
 	pub fn new(implementation: std::sync::Arc<dyn MigratableKVStoreSync>) -> Self {
 		Self { inner: MigratableKVStoreSyncImpl::Foreign(MigratableKVStoreSyncAdapter { inner: implementation }) }
@@ -1135,6 +1222,13 @@ pub fn read_channel_monitors(kv_store: std::sync::Arc<crate::lightning::util::pe
 ///
 ///
 /// (documentation truncated - see the rust-lightning documentation)
+///
+/// A MonitorUpdatingPersister keeps the trait implementations it is given alive for as long as it
+/// holds them. An implementation given to a MonitorUpdatingPersister must not, in turn, keep that
+/// MonitorUpdatingPersister alive - directly or through other objects: neither would ever be freed.
+/// An implementation which needs the MonitorUpdatingPersister holds a weak reference (of its
+/// language) to the very object the application keeps, or releases its reference at shutdown. See
+/// "Object lifetimes and reference cycles" in the documentation of these bindings.
 #[derive(uniffi::Object)]
 pub struct MonitorUpdatingPersister {
 	/// The underlying native Rust object
@@ -1162,6 +1256,10 @@ impl MonitorUpdatingPersister {
 	/// Note that you can disable the update-writing entirely by setting `maximum_pending_updates`
 	/// to zero, causing this [`Persist`] implementation to behave like the blanket [`Persist`]
 	/// implementation for all [`KVStoreSync`]s.
+	///
+	/// The returned MonitorUpdatingPersister keeps the implementations passed as `kv_store`, `logger`,
+	/// `entropy_source`, `signer_provider`, `broadcaster` and `fee_estimator` alive for as long as it
+	/// holds them.
 	#[uniffi::constructor]
 	pub fn new(kv_store: std::sync::Arc<crate::lightning::util::persist::AnyKVStoreSync>, logger: std::sync::Arc<crate::lightning::util::logger::AnyLogger>, maximum_pending_updates: u64, entropy_source: std::sync::Arc<crate::lightning::sign::AnyEntropySource>, signer_provider: std::sync::Arc<crate::lightning::sign::AnySignerProvider>, broadcaster: std::sync::Arc<crate::lightning::chain::chaininterface::AnyBroadcasterInterface>, fee_estimator: std::sync::Arc<crate::lightning::chain::chaininterface::AnyFeeEstimator>) -> Self {
 		let mut ret = <lightning::util::persist::MonitorUpdatingPersister<crate::lightning::util::persist::AnyKVStoreSync, crate::lightning::util::logger::AnyLogger, crate::lightning::sign::AnyEntropySource, crate::lightning::sign::AnySignerProvider, crate::lightning::chain::chaininterface::AnyBroadcasterInterface, crate::lightning::chain::chaininterface::AnyFeeEstimator>>::new(Clone::clone(&*kv_store), Clone::clone(&*logger), maximum_pending_updates, Clone::clone(&*entropy_source), Clone::clone(&*signer_provider), Clone::clone(&*broadcaster), Clone::clone(&*fee_estimator));
