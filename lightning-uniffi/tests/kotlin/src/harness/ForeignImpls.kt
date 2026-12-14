@@ -16,9 +16,11 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Threads spawned by native code (the BackgroundProcessor's) are attached to the JVM by JNA for
  * each callback and detached when it returns - which fails, with "JNA: could not detach thread"
- * on stderr, whenever a callback is made from inside another one (and with these bindings nearly
- * every callback is: see the README on trait objects passing through Kotlin). Telling JNA to
- * leave the thread attached avoids both the noise and the cost. An application wants the same.
+ * on stderr, whenever a callback is made from inside another one. The commonest case here is a
+ * Kotlin implementation calling the `...Default` function of one of its own methods: native code
+ * wraps the implementation in a temporary trait object for the call, and releasing that is a
+ * callback (`uniffiFree`) inside the one being answered. Telling JNA to leave the thread attached
+ * avoids both the noise and the cost. An application wants the same.
  */
 fun keepNativeThreadAttached() {
     if (KEEP_ATTACHED) com.sun.jna.Native.detach(false)

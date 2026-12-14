@@ -12,7 +12,7 @@ It is a plain `main`-based runner (no test framework): every test prints `PASS`,
 `XFAIL` (a known bindings bug or gap: the test states the desired behaviour, is run, and must
 fail - passing is reported as `XPASS` and fails the run, so the marker gets removed) or
 `DISABLED` (kept in the suite but not run, because running it would hang or crash the JVM; the
-reason is printed).
+reason is printed). At present nothing is expected to fail or disabled: all 222 tests pass.
 
 ## Running
 
@@ -28,13 +28,14 @@ export UNIFFI_BINDGEN=/path/to/uniffi-bindgen      # same uniffi version as the 
 ./run.sh --verbose lifecycle/default               # progress details from inside the tests
 ./run.sh --ldk-logs lifecycle/default              # ... and LDK's own log output
 ./run.sh --trace some/test                         # full stack traces for failures
-./run.sh --run-disabled gc/destroyed-object        # run a DISABLED test anyway (expect a hang or a crash)
+./run.sh --run-disabled some/test                  # run a DISABLED test anyway (expect a hang or a crash)
 ```
 
 `run.sh` generates the bindings from the library (`uniffi-bindgen generate --library ... --language
-kotlin`), fixes them up (see below), compiles them once into `build/ldk-bindings.jar` (redone only
-when the library, the bindgen binary or the fix-up tool change), compiles the tests against that
-jar and runs them. Everything it writes goes under `build/` (override with `BUILD_DIR`).
+kotlin`), fixes them up and hardens them (see below), compiles them once into
+`build/ldk-bindings.jar` (redone only when the library, the bindgen binary or the fix-up tool
+change), compiles the tests against that jar and runs them. Everything it writes goes under
+`build/` (override with `BUILD_DIR`; about 40MB, so keep it on disk where `/tmp` is RAM-backed).
 
 Expected panics are part of several tests (the bindings turn an unexpected exception from a
 Kotlin trait implementation into a native panic): their `thread '<unnamed>' panicked at ...`
@@ -53,7 +54,7 @@ and `kotlin-stdlib` comes with the compiler.
 
 ## The generated Kotlin does not compile or load as generated
 
-At this API size (5999 FFI functions, 4199 checksummed items, a 277k-line / 11.2MB `ldk.kt`)
+At this API size (6947 FFI functions, 5013 checksummed items, a 324k-line / 13.3MB `ldk.kt`)
 uniffi 0.29.5's Kotlin output runs into the JVM's limit of 64KB of bytecode per method twice.
 `tools/FixupBindings.kt` repairs both on the generated text; it works from the shape of the
 generated code only (no type names), reports what it changed, and does nothing to output which
@@ -66,8 +67,9 @@ does not have a given problem.
    every method up in its static initializer, which again exceeds 64KB
    (`IllegalArgumentException: Code length 77571 is outside the allowed range in <clinit>()void` on
    the first call into the library). uniffi already splits the checksum functions off into a
-   second interface for this reason; here both halves are too big. Split into 5 + 11 further
-   interfaces (4 + 9 before lightning-liquidity was mapped: the tool sizes them by itself).
+   second interface for this reason; here both halves are too big. Split into 6 + 12 further
+   interfaces (5 + 11 before trait handles and the real builders, 4 + 9 before lightning-liquidity
+   was mapped: the tool sizes them by itself).
 
 Four naming problems which the tool used to repair as well are now avoided by the bindings
 generator, by how it names what it exports (see "Names" in the bindings' `README.md`; the names
@@ -95,17 +97,82 @@ which kotlinc accepts and the garbage collector then calls - `toString()`, `hash
 regenerated library which has such a name again is a bug in the generator's naming rules, not
 something to patch up here.
 
+### Hardening uniffi's Kotlin glue
+
+The same tool closes three holes in uniffi 0.29.5's Kotlin glue, through which ordinary Kotlin
+code otherwise reaches undefined behaviour in native code. They are uniffi's to fix; until it
+does, an application needs the same three rewrites (or this tool) in its own build.
+
+1. **A destroyed object passed as an argument was a use-after-free.** A method called on a
+   destroyed object (after `destroy()`/`close()`, or after a `use { }` block) throws
+   `IllegalStateException`, because every method goes through the object's `callWithPointer`,
+   which checks and holds its call counter. Passing the object *as an argument* went through
+   `FfiConverterTypeX.lower()` instead, which cloned the stored pointer without looking: native
+   code incremented the reference count of freed memory (observed: the call never returned).
+   `lower()` is rewritten from `return value.uniffiClonePointer()` to
+   `return value.callWithPointer { it }`: the same check, the same exception, and - as for a method
+   call - a `destroy()` racing with it on another thread is deferred until the pointer has been
+   cloned. Lists, optional values, enum fields and records lower their objects through the same
+   function, so they are covered too (`gc/destroyed-object-passed-as-an-argument-is-refused`).
+2. **An object could be collected while it was being passed.** Nothing kept a wrapper reachable
+   between reading its native pointer and native code cloning it. The JVM may treat an object as
+   unreachable as soon as no later use of it exists (JLS 12.6.1), which for `f(Temp())` or the last
+   use of a local is *during* the call that lowers it - and uniffi's `Cleaner` then frees the
+   native object on another thread. `lower()` and every `callWithPointer` now end with
+   `java.lang.ref.Reference.reachabilityFence(...)` of the wrapper in a `finally`, which is what
+   that function exists for: the wrapper stays reachable until the cloned (+1) pointer exists, and
+   from then on the clone keeps the native object alive by itself. In the old `lower()` the window
+   was real (the object was not touched again after its pointer field was read); in
+   `callWithPointer` the call counter, read again after the call, kept the object alive unless
+   the JIT hoists that field load, and the fence turns that into a guarantee. The window was never
+   hit in this suite (`gc/temporaries-as-arguments-under-gc-from-many-threads` and
+   `gc/chained-calls-on-temporaries-under-gc` hammer it), so this one is closed by argument, not
+   by a test which failed before.
+3. **A `java.lang.Error` thrown by a Kotlin trait implementation escaped the callback glue**, which
+   caught `kotlin.Exception` only: `TODO()` (`NotImplementedError`), a failed `assert`, a stack
+   overflow or an out-of-memory error propagated into JNA, which only hands it to its callback
+   exception handler, and native code carried on with a return value nobody had written - silent
+   success for a method returning nothing, a fee rate of 0, a null handle and a SIGSEGV for one
+   returning an object. The glue now
+   catches `kotlin.Throwable`, so these become what the bindings document for any unexpected
+   exception: a native panic which unwinds to the outermost call and surfaces there as
+   `InternalException`. Describing the error (`e.toString()` into a native buffer) is guarded as
+   well, so that a second failure there (a stack that is still exhausted) cannot escape either
+   (`errors/error-thrown-by-*`, `errors/stack-overflow-in-a-callback-is-reported`).
+
+Each rewrite matches one fixed shape of generated text and is cross-checked by counting: every
+class with a native pointer must have had its `lower()` rewritten or be a callback interface
+(which lowers through the handle map), every `callWithPointer` must have been fenced, exactly two
+glue functions must have been widened, and none of the old shapes may be left. If any of that
+does not hold the tool fails with a message saying which shape is missing - a uniffi upgrade
+cannot silently drop the protection. Its report for the current library:
+
+```
+check: 0 enum variant(s) hiding a type their enum uses, 0 named like their enum (111 sealed classes checked)
+check: 0 error object(s) with named constructors (6 error objects checked)
+check: 0 method(s) named like one every JVM or uniffi object already has
+fixup: split the API checksum checks and their JNA interface into 6 part(s)
+fixup: UniffiLib: moved 6843 FFI functions into 12 further JNA interfaces (104 stay)
+harden: 412 object lower() functions now refuse destroyed objects and fence their argument (48 callback-interface lowers need neither)
+harden: 460 callWithPointer functions fence their receiver
+harden: 2 callback glue functions catch every Throwable (2 error descriptions guarded)
+```
+
+### Build figures
+
 Compiling the fixed-up file with kotlinc 2.5.0 takes about 23 s of wall time on a 32-core machine
-(130 s of CPU time) and is not memory-hungry: peak RSS was 1.9GB with a 4g heap limit, 1.6GB with
-1g and 1.4GB with 768m, all succeeding (2.5GB when allowed 20g). `KOTLINC_HEAP` sets the limit
-(default 4g). The result is an 8MB jar. Compiling the tests against it takes about 6 s, and the
-whole suite runs in about two and a half minutes (two thirds of it the GC-hammered matrix).
+with the default heap limit of 2g (`KOTLINC_HEAP`; the compilation is not memory-hungry - an
+earlier, somewhat smaller version of the file compiled with 768m). The result is a 10.8MB jar
+(10.3MB without the hardening: `callWithPointer` is inlined into every `lower()`).
+Compiling the tests against it takes about 6 s, and the whole suite runs in about two minutes
+(two thirds of it the GC-hammered matrix): a complete `./run.sh` from an empty build directory
+takes a little over two and a half minutes.
 
 ## Layout
 
 ```
 run.sh                      generate, fix up, compile, run
-tools/FixupBindings.kt      the two repairs above, and the checks for the naming problems
+tools/FixupBindings.kt      the two repairs and three hardenings above, and the checks for the naming problems
 src/Main.kt                 registers the test groups
 src/harness/Harness.kt      test registry and runner, checks, GC helpers
 src/harness/Bitcoin.kt      hand-rolled transactions, block headers, a fake chain
@@ -123,6 +190,8 @@ src/tests/BackgroundTests.kt  BackgroundProcessor, restart from persisted state 
 src/tests/NetTests.kt       real sockets; many threads on the same objects
 src/tests/NewApiTests.kt    view objects, provided trait methods and their defaults, in-place builders,
                             consumed objects, Kotlin scorers, lightning-liquidity
+src/tests/HandleTests.kt    trait handles of native objects and of Kotlin implementations, builders
+                            and what they borrow, the live monitor view, clone()
 ```
 
 ## What is ported from where
@@ -158,10 +227,10 @@ forcing garbage collections throughout, as the original did.
 | `tests.mts`: NetworkGraph locking | `messages/network-graph-read-write-interleaving` |
 | `tests.mts`: `CResult_*` handle test, allocation counter | not applicable: results are return values/exceptions; there is no allocation counter (leaks are checked with weak references instead) |
 | `tests.cs` `SimpleConstructionTest` | `values/serialization-round-trips` |
-| `tests.cs` `SimpleTraitTest` (call a C# impl through its native wrapper) | not applicable: a Kotlin implementation is an ordinary object; native code calling one is covered everywhere |
+| `tests.cs` `SimpleTraitTest` (call a C# impl through its native wrapper) | `handles/handles-of-kotlin-implementations` (a Kotlin `FeeEstimator` called through its `AnyFeeEstimator` handle) |
 | `tests.cs` `NodeTest` | `messages/channel-and-bolt12-payment-by-hand-carried-messages` (carried further: the payment completes) |
 | `tests.cs` `Bolt12ParseTest` | `values/bolt12-offer-parsing` |
-| `tests.cs` `Bolt12RespondTest` | `values/bolt12-invoice-request-and-unsigned-invoice-step-by-step-under-gc`; the recipient half is `XFAIL values/bolt12-recipient-side-by-hand` |
+| `tests.cs` `Bolt12RespondTest` | `values/bolt12-invoice-built-step-by-step-from-builders-under-gc` (offer, request and invoice builders, each outliving what it was made from; derived signing keys) and `values/bolt12-recipient-side-by-hand-with-a-kotlin-signing-function` (explicit keys, the invoice signed by a Kotlin `SignBolt12InvoiceFn`) |
 | `tests.cs` `SimpleAddressTest` | not expressible as such: `Address` is a string and no API takes one; addresses coming out are checked in the BOLT 12 test |
 | `node-net/test/test.mts` | `tcp/bare-peer-managers-connect-and-disconnect` (address parsing: `values/enums`) |
 
@@ -169,43 +238,80 @@ New with the API as of `fe04d5d`: `views/*` (view objects kept past their parent
 (provided trait methods in Kotlin and the `...Default` functions), `builders/*`, `consumed/*`, `scorer/*`,
 `liquidity/*` (an LSPS0 + LSPS2 round trip through `LiquidityManagerSync`, also inside the BackgroundProcessor).
 
+New with the API as of `86e948e`: `handles/*` (handles of native objects and of Kotlin implementations held
+only by one side, many handles of one object, destroyed handles, an implementation holding its own handle, and a
+stack-sampling check that native objects in slots are no longer called through Kotlin), the BOLT 12 builder
+tests under `values/`, `builders/flow-*` and `builders/builders-after-*` (what builders borrow and keep alive,
+`free()`, reuse), `monitor/*` (the live `LockedChannelMonitor` view across updates and after the monitor is
+archived), `clone/*`.
+
 Beyond the old suites, from their bug history: `values/*` (strings, unsigned maxima, u128, empty
 and optional values, enums), `errors/*`, `gc/*`, `threads/*`, `tcp/partial-writes-*`,
 `tcp/failed-connects-*`, `tcp/connection-survives-timer-ticks`.
 
 ## Known issues the suite pins down
 
-`./run.sh --list` prints the authoritative list with reasons. In short:
+Nothing is disabled or expected to fail (`./run.sh --list` prints the authoritative list, with
+reasons when there are any). What used to be:
 
-* `DISABLED gc/destroyed-object-passed-as-an-argument` - uniffi's Kotlin `lower()` does not check
-  for destroyed objects: use-after-free in native code (observed: the call never returns).
-* `DISABLED errors/error-thrown-by-an-object-returning-callback`, `XFAIL
-  errors/error-thrown-by-a-{void,value-returning}-callback-is-reported` - uniffi's Kotlin callback
-  glue catches `kotlin.Exception` only; a `java.lang.Error` (`TODO()`, a failed `assert`, stack
-  overflow, out of memory) escapes, and native code continues with no return value (observed:
-  silent success, a zero fee rate, and a SIGSEGV respectively). For the same reason the suite's own
-  `CheckFailed` is an `Exception`, and the runner fails a test if anything escaped a callback.
-* `XFAIL values/bolt12-invoice-request-for-an-offer-on-another-chain`, `XFAIL
-  values/bolt12-recipient-side-by-hand` - gaps in the collapsed BOLT 12 builders.
-* Not failures, but behaviour the tests document: a Kotlin object which references the native
-  object holding it is never collected (`gc/cycle-*`, `gc/connected-socket-descriptors-*`,
-  `scorer/kotlin-score-holding-its-own-handle-is-a-cycle`, `liquidity/liquidity-manager-referenced-*`);
-  `destroy()` while a call is in flight is deferred and the object stays usable meanwhile
-  (`gc/destroy-during-a-call-on-another-thread`); monitors obtained from `getMonitor`/`Persist`
-  are snapshots (`gc/objects-received-in-callbacks-*`); a panic inside a `ChannelManager` call
-  poisons it (`errors/panic-inside-*`).
+* A destroyed object passed as an argument (a use-after-free) and a `java.lang.Error` thrown from
+  a Kotlin trait implementation (silent success, a zero, or a SIGSEGV) are uniffi glue bugs which
+  the fix-up step now closes (see "Hardening uniffi's Kotlin glue"); the four tests are ordinary
+  passing tests. The suite's own `CheckFailed` is still an `Exception`, and the runner still
+  fails a test if anything escaped a callback into JNA.
+* The two BOLT 12 gaps (an invoice request for an offer on another chain, the recipient side by
+  hand) are closed by the real builders.
 
-Two things the harness does which an application will want to do as well:
+Not failures, but behaviour the tests document:
+
+* A Kotlin object which references the native object holding it is never collected, until the
+  cycle is broken or one end is destroyed (`gc/cycle-*`, `gc/connected-socket-descriptors-*`,
+  `scorer/kotlin-score-holding-its-own-handle-is-a-cycle`, `liquidity/liquidity-manager-referenced-*`).
+  Wrapping implementations in handles changes none of these, and adds the shortest cycle yet: an
+  implementation which keeps its own handle (`class Sock : SocketDescriptor { val handle =
+  AnySocketDescriptor(this) }`) is never collected, with no other object involved
+  (`handles/kotlin-implementation-holding-its-own-handle-is-a-cycle`). The harness's sockets make
+  a fresh handle per call instead; handles of one socket are equal to native code through the
+  socket's `eq`/`hash`.
+* `destroy()` while a call is in flight is deferred and the object stays usable meanwhile
+  (`gc/destroy-during-a-call-on-another-thread`).
+* `chainMonitor.getMonitor(id)` is a live view: it shows the monitor as it is at each call, any
+  number of them block nothing, and once the monitor is archived every call on them throws
+  `InternalException` ("... is gone"). `view.asChannelMonitor()` and the monitors a `Persist`
+  implementation is given are snapshots (`monitor/*`, `gc/objects-received-in-callbacks-*`).
+* Builders keep what they borrow from alive, down to a whole `OffersMessageFlow` whose Kotlin
+  object is gone, and release it when they are consumed or `free()`d; the flow refuses to be
+  changed meanwhile (`InternalException`, "cannot be changed while ..."). Which finishers consume
+  their builder follows rust-lightning: the flow's `OfferBuilder`/`RefundBuilder` are consumed by
+  `build()` ("consumed" on reuse), the stand-alone offer builders can be built again, and a second
+  `buildAndSign()` on an invoice request builder panics inside rust-lightning (so again an
+  `InternalException`, but with its message - `assertion failed: keys.is_some()` - not "consumed")
+  (`builders/*`, the BOLT 12 tests under `values/`).
+* A panic inside a `ChannelManager` call poisons it (`errors/panic-inside-*`).
+
+Two things about threads and slots an application will want to know as well:
 
 * Kotlin trait implementations call `com.sun.jna.Native.detach(false)` (see
   `keepNativeThreadAttached`): threads spawned by native code (the BackgroundProcessor's) are
-  otherwise attached to and detached from the JVM around every callback, and since callbacks nest
-  (see next point) the detach fails with `JNA: could not detach thread` on stderr each time.
-* Every trait object passed into native code is treated as a Kotlin implementation, even if it is a
-  view of a native object (`keysManager.asEntropySource()`, `channelManager.asChannelMessageHandler()`):
-  uniffi's `lower()` puts whatever it is given into its handle map. Calls between two native
-  components connected this way therefore travel native -> Kotlin -> native. It works (the whole
-  suite runs that way) but costs two FFI crossings and an argument round trip per call.
+  otherwise attached to and detached from the JVM around every callback, and whenever a callback
+  is made from inside another one JNA's detach fails with `JNA: could not detach thread` on
+  stderr. Callbacks between native components no longer nest (next point), but one common pattern
+  still does: a Kotlin implementation which answers a provided method with its generated default
+  (`override fun getAndClearCompletedUpdates() = persistGetAndClearCompletedUpdatesDefault(this)`).
+  Native code wraps `this` in a temporary trait object for that call, and releasing it is a
+  callback inside the one being answered. Without `Native.detach(false)` the ten `background/`,
+  `scorer/background` and `liquidity/` tests print the line some 330 times
+  (`TEST_JVM_OPTS=-Dldktest.jnaDetach=1 ./run.sh background/ scorer/background liquidity/`), 13
+  times if the harness's `Persist` returns an empty list itself instead, and never with it.
+* A native object in a slot is called natively. Trait slots take handles (`AnyRouter`, ...), and
+  the handle of a native object (`keysManager.asEntropySource()`,
+  `channelManager.asChannelMessageHandler()`) is that object, not a Kotlin wrapper around it:
+  calls between native components no longer travel native -> Kotlin -> native as they did when
+  slots took uniffi trait objects. `handles/native-objects-in-slots-are-not-called-through-kotlin`
+  checks it by sampling every thread's stack during ten payments: the only callback glue ever on
+  a stack is that of the traits the node implements in Kotlin, while the same run with Kotlin key
+  wrappers shows `NodeSigner`, `EntropySource` and `SignerProvider` as well. The suite as a whole
+  runs in about 125 s where it took 150 s before, with more tests.
 
 ## Notes on the API as the tests use it
 
@@ -222,6 +328,37 @@ through one file. With the API of `fe04d5d` that indirection is gone; the tests 
   `listenBlockConnectedDefault`, `dnsResolverMessageHandler...Default`), or delegation to a native
   implementation (`OneHopRouter`, `MonitorKeepingPersister`).
 * Builder-style methods update in place and return nothing in Kotlin (`onion.withCustomTlvs(tlvs)`).
-* Scorers reach routers and the BackgroundProcessor as a `MultiThreadedLockableScore` handle
-  (`TestNode`'s `Parts.scorerHandle`); `BackgroundProcessor.start` takes the node's
-  `LiquidityManagerSync` when it has one (`TestNode.startBackground`).
+* Scorers reach routers and the BackgroundProcessor as an `AnyScore` handle
+  (`TestNode`'s `Parts.scorerHandle`: `scorer.asScore()`, or `AnyScore(KotlinScore(..))`);
+  `BackgroundProcessor.start` takes the node's `LiquidityManagerSync` when it has one
+  (`TestNode.startBackground`).
+
+With the API of `86e948e`:
+
+* Every trait slot takes a handle. A Kotlin implementation is wrapped where it is handed over
+  (`AnyLogger(TestLogger(..))`, `AnyPersist(TestPersister(..))`), a native object gives its own
+  (`keysManager.asNodeSigner()`, `chainMonitor.asWatch()`, `scorer.asScore()`). Handles carry the
+  trait's methods, so a Kotlin wrapper around a native implementation holds a handle and calls it
+  (`WrappedNodeSigner(inner: AnyNodeSigner)`, `ForeignRouter(inner: AnyRouter)`). What a Kotlin
+  implementation *receives* and *returns* are handles too (`deriveChannelSigner` returns
+  `AnyEcdsaChannelSigner`, `CustomMessageHandler.read` returns `AnyType?`); the exceptions are the
+  generated `...Default` functions and `SocketDescriptor.eq(other)`, which take the bare interface.
+* Builders are objects with the native methods, in two styles which follow rust-lightning's two
+  kinds of builder. The concrete ones (`OfferWithDerivedMetadataBuilder`,
+  `InvoiceRequestWithDerivedPayerSigningPubkeyBuilder`, `InvoiceWith...SigningPubkeyBuilder`)
+  have setters which change the builder and return nothing, so they do not chain. The ones an
+  `OffersMessageFlow` hands out (`OfferBuilder`, `RefundBuilder`, `InvoiceRequestBuilder`) have
+  setters which return a builder: another Kotlin object for the *same* builder, so chaining works
+  and the receiver stays usable. Fallible setters throw and leave the builder usable
+  (`request.chain(Network.BITCOIN)` on a testnet offer). `free()` gives back what a builder
+  borrows without waiting for the collector.
+* `X.tryFromString`/`X.tryFromBytes` where rust-lightning has `TryFrom` (`Hostname.tryFromString`),
+  `clone()` on everything which is `Clone` natively (an independent copy; assignment is an alias).
+
+One rule for tests which restart nodes came out of a flaky test (`Scenario.reload`): take a node
+off the network *before* serializing it. With real sockets (or any delivery thread) the peer's
+messages keep arriving while the test thread serializes, and whatever the old node handles after
+its `ChannelManager` was written advances its monitors past that manager - always, when the
+restored node is given the old node's live monitor objects (a Kotlin `Watch`). LDK answers a
+manager older than its monitors by closing the channel (`ClosureReason.OutdatedChannelManager`),
+which is right, and not what the test meant to ask.

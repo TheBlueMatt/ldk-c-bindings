@@ -9,10 +9,11 @@
 #   LDK_UNIFFI_LIB   the built cdylib (libldk_uniffi.so / .dylib), of the same sources as ../../src
 #   UNIFFI_BINDGEN   a uniffi-bindgen CLI of the same uniffi version the library was built with
 # Optional:
-#   BUILD_DIR        where everything is generated/compiled (default: ./build)
-#   KOTLINC_HEAP     max heap for compiling the generated bindings (default: 4g)
+#   BUILD_DIR        where everything is generated/compiled (default: ./build; about 40MB - somewhere
+#                    on disk rather than on a RAM-backed /tmp)
+#   KOTLINC_HEAP     max heap for compiling the generated bindings (default: 2g)
 #   TEST_JVM_OPTS    extra JVM options for the test run
-# Arguments are passed to the test runner (see README.md): test-name filters, --list, --stress N...
+# Arguments are passed to the test runner (see README.md): test-name filters, --list, --verbose...
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -51,7 +52,7 @@ if [ "$(cat "$BUILD_DIR/bindings.stamp" 2>/dev/null || true)" != "$LIB_STAMP" ] 
 	GEN_KT="$(find "$BUILD_DIR/gen" -name '*.kt' | head -n1)"
 	echo "generated $GEN_KT: $(wc -l < "$GEN_KT") lines, $(wc -c < "$GEN_KT") bytes"
 
-	stage "Checking and fixing up the generated Kotlin (see tools/FixupBindings.kt)"
+	stage "Checking, fixing up and hardening the generated Kotlin (see tools/FixupBindings.kt)"
 	"$KOTLINC" -nowarn "$HERE/tools/FixupBindings.kt" -d "$BUILD_DIR/fixup.jar"
 	FIXED_KT="$BUILD_DIR/fixed/${GEN_KT#"$BUILD_DIR/gen/"}"
 	mkdir -p "$(dirname "$FIXED_KT")"
@@ -59,7 +60,7 @@ if [ "$(cat "$BUILD_DIR/bindings.stamp" 2>/dev/null || true)" != "$LIB_STAMP" ] 
 
 	stage "Compiling the bindings (once; this is the slow part)"
 	T0=$(now)
-	JAVA_OPTS="-Xmx${KOTLINC_HEAP:-4g} -Xss256m" "$KOTLINC" -nowarn -jvm-target 21 -cp "$JNA_JAR" \
+	JAVA_OPTS="-Xmx${KOTLINC_HEAP:-2g} -Xss256m" "$KOTLINC" -nowarn -jvm-target 21 -cp "$JNA_JAR" \
 		"$FIXED_KT" -d "$BUILD_DIR/ldk-bindings.jar"
 	echo "bindings compiled in $(( $(now) - T0 ))s: $(wc -c < "$BUILD_DIR/ldk-bindings.jar") bytes"
 	echo "$LIB_STAMP" > "$BUILD_DIR/bindings.stamp"
