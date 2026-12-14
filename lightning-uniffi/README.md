@@ -77,6 +77,38 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    Generic objects whose native value is shared via an `Arc` (see below) remain
    `&self`-only, except that their consuming methods other than builder-style ones are
    likewise mapped when the instantiation is `Clone`.
+ * **`clone()`**: uniffi objects are shared handles - `b = a` in a foreign language makes `b`
+   another name for the one object, setters included. Every object whose native type is
+   `Clone` therefore has a `clone()` method (the C bindings' `X_clone`) returning a new,
+   independent object which holds a clone of the native value: later changes to either object
+   do not affect the other (`copy = config.clone(); copy.set_accept_inbound_channels(False)`
+   leaves `config` alone). The copy is an object of the same kind as the original, with
+   storage of its own, however the original holds its value:
+   - value objects (those of non-generic types, of enums mapped as objects, of `Features`
+     aliases, of generic structs mapped per instantiation, and generic objects holding their
+     value by value) get a new lock around the clone;
+   - objects which views borrow from (held copy-on-write, see the guard types below) get the
+     clone in an `Arc` of its own: views of the original keep showing the original as it was
+     when they were created, and the copy starts out without any;
+   - generic objects whose native value sits in an `Arc` shared with other native objects
+     (`ChannelMonitor`) get the clone in a new `Arc` which nothing else holds - the copy is
+     not the one any other object was given (trait objects the native value itself holds,
+     like its signer, are shared by the clone, as natively);
+   - objects living inside a lock wrapper (`FixedPenaltyScorer`, see "Scorers and lock
+     wrappers" below) get a wrapper, and so a lock, of their own: a handle obtained from the
+     original does not reach the copy.
+
+   There is no `clone()` on objects whose native type is not `Clone` (`ChannelManager`,
+   `NetworkGraph`, `KeysManager`, `ProbabilisticScorer`, ..., and every object held in an
+   `Option` for its consuming methods, which is only done for non-`Clone` types), on the
+   one-shot aggregates consumed when passed on (`MessageHandler`), nor on view objects, which
+   have no state of their own to copy (a borrow-only view is an immutable snapshot, a
+   lock-holding one holds nothing but its parent). Mirrored enums and Records are plain
+   values in every foreign language already. A native method named `clone` would win, as for
+   every synthesized method. (uniffi calls exported methods with method-call syntax on the
+   object's `Arc`, where a `&self` method named `clone` would lose to `Arc::clone` and hand
+   back the object itself; the generated method takes `self: Arc<Self>`, which resolves to
+   it.)
  * **Builder-style methods** - every method which consumes `self` and returns `Self` or
    `Result<Self, E>` - update the object in place and return that same object, so
    `builder.set(x)` takes effect whether it is written as a statement or chained

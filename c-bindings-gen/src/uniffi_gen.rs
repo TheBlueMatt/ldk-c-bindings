@@ -8583,6 +8583,8 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, ident: &syn::Ident, attrs: &[syn::
 		}
 	}
 
+	write_clone_method(&mut methods, ident, &native_path, shared, locked, held, cow, &used_names, crate_types);
+
 	methods.extend_from_slice(&native_methods);
 	write_try_from_ctors(&mut methods, ident, &native_path, plain, shared, locked, held, resolver, crate_types, uniffi);
 	write_as_ref_accessors(&mut methods, ident, &native_path, &self_native_ty, shared, locked, held, None, module, resolver, crate_types, uniffi);
@@ -8726,6 +8728,39 @@ fn write_self_ref(methods: &mut Vec<u8>, indent: &str, ident: &str, native_path:
 		writeln!(methods, "{}let this_guard = self.inner.read().unwrap();", indent).unwrap();
 		value_ref_expr(held, uniffi.cow_objects.contains(native_path), ident, "this_guard")
 	}
+}
+
+/// Writes out (into the given method block buffer, which already holds the object's synthesized
+/// methods) a `clone` method for an object whose native type is `Clone`: uniffi objects are
+/// shared handles (assigning one in a foreign language aliases it), so this is the only way for
+/// foreign code to get a second, independent object - eg a copy of a `UserConfig` to modify. The
+/// copy is a new wrapper of the object's own kind around a clone of the native value, whichever
+/// way that is held: behind a lock, in an `Arc` of its own (for objects views borrow from, and
+/// for generic objects whose `Arc` is what native code shares - the copy shares neither), or
+/// inside a lock wrapper of its own. A native method or another synthesized method of that name
+/// wins, as always.
+///
+/// uniffi's scaffolding calls exported methods with method-call syntax on the object's `Arc`,
+/// where a `&self` method named `clone` would lose to `Arc::clone` (and silently hand back the
+/// very object it was called on). The method thus takes `self: Arc<Self>`, the one receiver for
+/// which method resolution picks the inherent method first.
+fn write_clone_method(methods: &mut Vec<u8>, ident: &syn::Ident, native_path: &str, shared: bool, locked: Option<&HeldIn>, held: bool, cow: bool, used_names: &HashSet<String>, crate_types: &CrateTypes) {
+	if !crate_types.is_clonable(&format!("crate::{}", native_path)) { return; }
+	if used_names.contains("clone") || methods_has_fn(methods, "clone") { return; }
+	writeln!(methods, "\t/// Creates a copy of this {}: a new, independent object holding a clone of the native", ident).unwrap();
+	writeln!(methods, "\t/// value. Later changes to either object do not affect the other.").unwrap();
+	writeln!(methods, "\tpub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {{").unwrap();
+	// (Any lock is only held while the native value is cloned)
+	let native_ref = if let Some(held_in) = locked {
+		held_in.read_ref("self")
+	} else if shared {
+		"&*self.inner".to_owned()
+	} else {
+		value_ref_expr(held, cow, &format!("{}", ident), "self.inner.read().unwrap()")
+	};
+	writeln!(methods, "\t\tlet native_copy = Clone::clone({});", native_ref).unwrap();
+	writeln!(methods, "\t\tstd::sync::Arc::new({})", wrap_self_expr(shared, locked, held, cow, "native_copy")).unwrap();
+	writeln!(methods, "\t}}").unwrap();
 }
 
 /// Writes out (into the given method block buffer, which already holds the object's other
