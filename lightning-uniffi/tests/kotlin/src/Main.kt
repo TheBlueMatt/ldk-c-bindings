@@ -12,6 +12,7 @@ fun main(args: Array<String>) {
     registerHandleTests()
     registerNativeThreadTests()
     registerBuilderTests()
+    registerSetterTests()
     registerWeakReferenceTests()
     val rc = runTests(args)
     System.out.flush()

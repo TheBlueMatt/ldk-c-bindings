@@ -96,7 +96,7 @@ class Mallinfo2 : com.sun.jna.Structure() {
     @JvmField var arena = 0L; @JvmField var ordblks = 0L; @JvmField var smblks = 0L; @JvmField var hblks = 0L; @JvmField var hblkhd = 0L
     @JvmField var usmblks = 0L; @JvmField var fsmblks = 0L; @JvmField var uordblks = 0L; @JvmField var fordblks = 0L; @JvmField var keepcost = 0L
 }
-private interface MallocInfo : com.sun.jna.Library {
+interface MallocInfo : com.sun.jna.Library {
     fun mallinfo2(out: Mallinfo2)
     companion object { val INSTANCE: MallocInfo by lazy { Native.load("c", MallocInfo::class.java) } }
 }

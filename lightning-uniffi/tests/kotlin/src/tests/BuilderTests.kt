@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** One side of a BOLT 12 exchange: keys, and what is derived from them. */
-private class Party(val seed: Int) {
+class Party(val seed: Int) {
     val keys = KeysManager(ByteArray(32) { seed.toByte() }, 1uL, 1u, true)
     val signer: AnyNodeSigner = keys.asNodeSigner()
     val id: ByteArray = signer.getNodeId(Recipient.NODE)
@@ -40,10 +40,10 @@ private class Party(val seed: Int) {
             key, signer.getReceiveAuthKey(), AnyMessageRouter(router), AnyLogger(TestLogger("flow$seed", logs)))
 }
 
-private val PAYMENT_HASH = ByteArray(32) { 0x44 }
+val BOLT12_PAYMENT_HASH = ByteArray(32) { 0x44 }
 private val nextPaymentId = AtomicInteger(1000)
 /** A payment id nobody used yet (a ChannelManager remembers the ones it made refunds for). */
-private fun newPaymentId(): ByteArray = nextPaymentId.incrementAndGet().let { n -> ByteArray(32) { (n ushr (8 * (it % 4))).toByte() } }
+fun newPaymentId(): ByteArray = nextPaymentId.incrementAndGet().let { n -> ByteArray(32) { (n ushr (8 * (it % 4))).toByte() } }
 private fun inAnHour(): Duration = Duration.ofSeconds(System.currentTimeMillis() / 1000 + 3600)
 /** (A node without peers has no blinded path to offer: its builders are asked for with a router which makes none.) */
 private fun noPaths() = AnyMessageRouter(NoPathsRouter())
@@ -79,15 +79,15 @@ private fun producers(logs: AtomicLong): List<Producer> {
 }
 
 /** An invoice request for the offer, as the issuer receives it: from the offer's string, over the wire. */
-private fun requestFor(offer: Offer, payer: Party, id: ByteArray): InvoiceRequest =
+fun requestFor(offer: Offer, payer: Party, id: ByteArray): InvoiceRequest =
     InvoiceRequest.tryFromBytes(Offer.fromStr(offer.toString()).requestInvoice(payer.key, payer.nonce(), id).chain(NETWORK).buildAndSign().write())
 
 /** An invoice answering the refund, as the refund's payer receives it. */
 private fun invoiceForRefund(refund: Refund, issuer: Party): Bolt12Invoice =
-    Bolt12Invoice.tryFromBytes(Refund.fromStr(refund.toString()).respondWith(listOf(issuer.paymentPath()), PAYMENT_HASH, issuer.id).build().sign(issuer.invoiceSigner()).write())
+    Bolt12Invoice.tryFromBytes(Refund.fromStr(refund.toString()).respondWith(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH, issuer.id).build().sign(issuer.invoiceSigner()).write())
 
 /** The issuer's view of a request for one of its path-less offers: explicit keys, or the test fails. */
-private fun verifiedByMetadata(request: InvoiceRequest, issuer: Party, what: String): VerifiedInvoiceRequest =
+fun verifiedByMetadata(request: InvoiceRequest, issuer: Party, what: String): VerifiedInvoiceRequest =
     (InvoiceRequest.tryFromBytes(request.write()).verifyUsingMetadata(issuer.key) as? InvoiceRequestVerifiedFromOffer.ExplicitKeys
         ?: throw CheckFailed("$what: verified with derived keys")).v1
 
@@ -213,7 +213,7 @@ fun registerBuilderTests() = Registry.group("builders") {
             check(firstRequest.payerNote() == null && secondRequest.payerNote() == "changed") { "${p.name}: requests built before and after a change" }
             check(!firstRequest.payerSigningPubkey().contentEquals(secondRequest.payerSigningPubkey())) { "${p.name}: both requests are signed by the same derived key" }
             for (request in listOf(firstRequest, secondRequest)) {
-                val unsigned = verifiedByMetadata(request, issuer, "${p.name}: the request with note ${request.payerNote()}").respondWith(listOf(issuer.paymentPath()), PAYMENT_HASH).build()
+                val unsigned = verifiedByMetadata(request, issuer, "${p.name}: the request with note ${request.payerNote()}").respondWith(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH).build()
                 checkEq(Bolt12Invoice.tryFromBytes(unsigned.sign(issuer.invoiceSigner()).write()).verifyUsingMetadata(payer.key), requestId, "${p.name}: payment id from the invoice for the request with note ${request.payerNote()}")
             }
 
@@ -236,7 +236,7 @@ fun registerBuilderTests() = Registry.group("builders") {
         // The two invoice builders: finished twice, changed, finished again.
         val plainOffer = OfferBuilderDerivedMetadata.derivingSigningPubkey(issuer.id, issuer.key, issuer.nonce()).chain(NETWORK).amountMsats(3_000uL).build()
         val explicitId = newPaymentId()
-        val explicit = verifiedByMetadata(requestFor(plainOffer, payer, explicitId), issuer, "request").respondWith(listOf(issuer.paymentPath()), PAYMENT_HASH)
+        val explicit = verifiedByMetadata(requestFor(plainOffer, payer, explicitId), issuer, "request").respondWith(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH)
         val (one, two) = Pair(explicit.build(), explicit.build())
         check(one.createdAt() == two.createdAt() && one.amountMsats() == two.amountMsats() && one.paymentHash().contentEquals(two.paymentHash())) { "two unsigned invoices of one builder" }
         checkEq(two.sign(issuer.invoiceSigner()).verifyUsingMetadata(payer.key), explicitId, "payment id from the second invoice")
@@ -249,7 +249,7 @@ fun registerBuilderTests() = Registry.group("builders") {
         checkEq(explicit.build().relativeExpiry(), Duration.ofSeconds(77), "expiry set after two builds")
         val derivedId = newPaymentId()
         val derived = (requestFor(firstWithPath, payer, derivedId).verifyUsingRecipientData(pathNonce, issuer.key) as InvoiceRequestVerifiedFromOffer.DerivedKeys)
-            .v1.respondUsingDerivedKeys(listOf(issuer.paymentPath()), PAYMENT_HASH)
+            .v1.respondUsingDerivedKeys(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH)
         val signed = derived.buildAndSign()
         checkEq(derived.buildAndSign().write(), signed.write(), "the same invoice from the finisher called twice")
         checkEq(Bolt12Invoice.tryFromBytes(signed.write()).verifyUsingMetadata(payer.key), derivedId, "payment id from the derived-key invoice")
@@ -300,7 +300,7 @@ fun registerBuilderTests() = Registry.group("builders") {
         val pathNonce = issuer.nonce()
         val offerWithPath = OfferBuilderDerivedMetadata.derivingSigningPubkey(issuer.id, issuer.key, pathNonce).chain(NETWORK).amountMsats(2_000uL).path(issuer.messagePath(pathNonce)).build()
         val explicitId = newPaymentId()
-        val explicit = verifiedByMetadata(requestFor(offer, payer, explicitId), issuer, "request").respondWith(listOf(issuer.paymentPath()), PAYMENT_HASH)
+        val explicit = verifiedByMetadata(requestFor(offer, payer, explicitId), issuer, "request").respondWith(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH)
         val explicitCopy = explicit.clone()
         explicitCopy.relativeExpiry(100u); explicit.relativeExpiry(200u); explicit.fallbackV0P2wpkh(ByteArray(20) { 7 })
         val unsignedCopy = explicitCopy.build(); val unsignedOriginal = explicit.build()
@@ -312,7 +312,7 @@ fun registerBuilderTests() = Registry.group("builders") {
         // The invoice builder which signs with the offer's derived key
         val derivedId = newPaymentId()
         val derived = (requestFor(offerWithPath, payer, derivedId).verifyUsingRecipientData(pathNonce, issuer.key) as InvoiceRequestVerifiedFromOffer.DerivedKeys)
-            .v1.respondUsingDerivedKeys(listOf(issuer.paymentPath()), PAYMENT_HASH)
+            .v1.respondUsingDerivedKeys(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH)
         val derivedCopy = derived.clone()
         derivedCopy.relativeExpiry(300u); derived.relativeExpiry(400u)
         derived.free()
@@ -326,7 +326,7 @@ fun registerBuilderTests() = Registry.group("builders") {
         val issuer = Party(65); val payer = Party(66)
         val offer = OfferBuilderDerivedMetadata.derivingSigningPubkey(issuer.id, issuer.key, issuer.nonce()).chain(NETWORK).amountMsats(2_000uL).build()
         val id = newPaymentId()
-        val unsigned = verifiedByMetadata(requestFor(offer, payer, id), issuer, "request").respondWith(listOf(issuer.paymentPath()), PAYMENT_HASH).build()
+        val unsigned = verifiedByMetadata(requestFor(offer, payer, id), issuer, "request").respondWith(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH).build()
         val sign = issuer.invoiceSigner()
         val invoices = listOf(unsigned.sign(sign), unsigned.sign(sign), unsigned.clone().sign(sign))
         checkEq(issuer.signCalls.get(), 3, "calls of the Kotlin signing function")
@@ -518,7 +518,7 @@ fun registerBuilderTests() = Registry.group("builders") {
         val requestId = newPaymentId()
         val request = InvoiceRequest.tryFromBytes(Offer.fromStr(offer.toString()).requestInvoice(payer.key, payer.nonce(), requestId).chain(NETWORK).quantity(2uL).buildAndSign().write())
         expectThrows<UnitException.Unit>("a request for an offer with metadata of its own, verified with the issuer's keys") { request.verifyUsingMetadata(issuer.key) }
-        val invoice = Bolt12Invoice.tryFromBytes(request.respondWith(listOf(issuer.paymentPath()), PAYMENT_HASH).relativeExpiry(600u).build().sign(issuer.invoiceSigner()).write())
+        val invoice = Bolt12Invoice.tryFromBytes(request.respondWith(listOf(issuer.paymentPath()), BOLT12_PAYMENT_HASH).relativeExpiry(600u).build().sign(issuer.invoiceSigner()).write())
         check(invoice.amountMsats() == 8_000uL && invoice.relativeExpiry() == Duration.ofSeconds(600) && invoice.signingPubkey().contentEquals(issuer.id)) { "the invoice for two items" }
         checkEq(invoice.verifyUsingMetadata(payer.key), requestId, "payment id from the invoice")
 

@@ -317,8 +317,8 @@ fun registerMessageTests() = Registry.group("messages") {
         checkEq(bolt12.paymentHash(), paymentSent.paymentHash, "invoice payment hash")
         check(paid is PaidBolt12Invoice.Bolt12InvoiceVariant && paid.v1 == bolt12) { "variant field of a variant named like its type" }
 
-        // And prove it: a payer proof, built with an in-place builder. (The builder is `Clone` natively, so
-        // its finisher works on a copy and leaves it usable - whatever the bindings' README says of it.)
+        // And prove it: a payer proof, its builder's setters called as statements here (chained, and all
+        // that follows from their returning the builder: setters/payer-proof-* in SetterTests.kt).
         val builder = paidBolt12InvoiceProvePayerDerived(paid, paymentSent.paymentPreimage, a.p.nodeSigner.getExpandedKey(), paymentId)
         builder.includeInvoiceAmount()
         builder.withProofNote("paid in a Kotlin test")

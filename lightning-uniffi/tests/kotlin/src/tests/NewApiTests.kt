@@ -281,23 +281,6 @@ fun registerNewApiTests() {
         // their default functions: the lifecycle tests - see ForeignImpls.kt.)
     }
 
-    Registry.group("builders") {
-        Registry.test("builder-style-methods-update-the-object-in-place") {
-            val onion = RecipientOnionFields.secretOnly(ByteArray(32) { 1 }, 1000uL)
-            checkEq(onion.customTlvs().size, 0, "custom TLVs to begin with")
-            onion.withCustomTlvs(RecipientCustomTlvs(listOf(TupleU64Bytes(65537uL, byteArrayOf(1, 2)), TupleU64Bytes(65539uL, byteArrayOf(3)))))
-            checkEq(onion.customTlvs().map { it.a }, listOf(65537uL, 65539uL), "custom TLVs after the builder-style call")
-            checkEq(RecipientOnionFields.read(onion.write(), 1000uL).customTlvs().size, 2, "... and after serialization")
-            // A second call replaces them; the object stays the same one.
-            onion.withCustomTlvs(RecipientCustomTlvs(listOf(TupleU64Bytes(65541uL, byteArrayOf(9)))))
-            checkEq(onion.customTlvs().map { it.a }, listOf(65541uL), "custom TLVs after a second call")
-            checkEq(onion.getPaymentSecret(), ByteArray(32) { 1 }, "the rest of the object")
-            // Invalid TLVs (a type below 2^16) are refused, wherever the check is made, and leave the object as it was.
-            expectThrows<UnitException.Unit>("custom TLV of a reserved type") { onion.withCustomTlvs(RecipientCustomTlvs(listOf(TupleU64Bytes(4uL, byteArrayOf(9))))) }
-            checkEq(onion.customTlvs().map { it.a }, listOf(65541uL), "custom TLVs after a refused call")
-        }
-    }
-
     Registry.group("consumed") {
         Registry.test("objects-passed-by-value-are-consumed-and-fail-cleanly-afterwards") {
             val node = TestNode(1, NodeConfig(), newChain())
