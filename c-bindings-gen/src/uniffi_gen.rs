@@ -43,6 +43,12 @@ thread_local! {
 	/// Items which were mapped in some way after all (eg an arguments struct whose constructor's
 	/// arguments are taken by the function reading with it), and thus never belong in `UNMAPPED`.
 	static MAPPED: std::cell::RefCell<HashSet<(String, String)>> = std::cell::RefCell::new(HashSet::new());
+	/// The builder-style methods of types which are not `Clone` which a method writer came
+	/// across (see builder_style_needs_clone), as "Type::method". Finding any fails the
+	/// generation: main checks the crate for them before anything is written (see
+	/// builder_style_offenders), and this once more afterwards.
+	static BUILDER_STYLE_ERRORS: std::cell::RefCell<std::collections::BTreeSet<String>> =
+		std::cell::RefCell::new(std::collections::BTreeSet::new());
 	/// Why trait candidates could not be mapped (as of the last attempt), by trait path.
 	static TRAIT_SKIPS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
 	/// Why lifetime-bound structs are not exported as views (see decide_views), by struct path.
@@ -8102,6 +8108,79 @@ fn map_ret_ty_intern(ty: &syn::Type, resolver: &ImportResolver, crate_types: &Cr
 	}
 }
 
+/// What is wrong with a builder-style method - one which takes `self` by value and returns
+/// `Self`, plain or in a `Result` - of a type which is not `Clone`.
+///
+/// A uniffi object is a shared handle, so there is no moving the native value out of the object
+/// a method is called on and handing back a new object: a builder-style method is mapped by
+/// running it on a *copy* of the native value and storing what it returns back into the same
+/// object (see write_native_method), which takes the type being `Clone`. Without a copy the
+/// value would have to be taken out of the object for the call, and would be gone - leaving an
+/// object which can no longer be used - if the method failed or panicked. Rather than generate
+/// that (or quietly leave the method out), generation fails: the type is to derive `Clone`, or
+/// the method to be marked as not exported to bindings.
+const BUILDER_STYLE_NEEDS_CLONE: &str = "is a builder-style method (it takes `self` by value and returns `Self`) of a type which is not `Clone`";
+
+/// The builder-style methods of mapped types which are not `Clone`, each as an error message
+/// (see BUILDER_STYLE_NEEDS_CLONE): every exported inherent method taking `self` by value and
+/// returning `Self` (or a `Result` of it) of a type exported as an object - with its value
+/// held in whichever way - or as a view. Those marked as not exported to bindings are exempt,
+/// and listed as unmapped for that reason. This is checked on the crate as a whole, before
+/// anything is written, so that every offender is reported at once and nothing is generated.
+pub fn builder_style_offenders<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, uniffi: &UniffiTypes<'a>) -> Vec<String> {
+	let mut offenders = std::collections::BTreeSet::new();
+	for (module, astmod) in ast_storage.modules.iter() {
+		let orig_crate = module.splitn(2, "::").next().unwrap();
+		let resolver = ImportResolver::new(orig_crate, ast_storage, module, &astmod.items);
+		for item in astmod.items.iter() {
+			let i = if let syn::Item::Impl(i) = item { i } else { continue; };
+			if i.trait_.is_some() || export_status(&i.attrs) != ExportStatus::Export { continue; }
+			let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { continue; };
+			let self_path = match resolver.maybe_resolve_path(&self_p.path) { Some(r) => r, None => continue };
+			let self_ident = path_ident(&self_path).to_owned();
+			// (Methods implemented outside of the type's own module are not mapped)
+			if self_path != format!("{}::{}", module, self_ident) { continue; }
+			let is_clone = |path: &str| crate_types.is_clonable(&format!("crate::{}", path));
+			let clonable = if let Some(info) = uniffi.views.get(&self_path) {
+				info.clonable
+			} else if uniffi.objects.contains_key(&self_path) {
+				is_clone(&self_path)
+			} else if let Some(instantiations) = uniffi.instantiations.get(&self_path) {
+				// (A generic struct exported as one object per instantiation)
+				instantiations.iter().all(|(_, obj_path)| is_clone(obj_path))
+			} else if crate_types.reverse_alias_map.get(&self_path).map(|aliases|
+					aliases.iter().any(|(alias, _)| uniffi.objects.contains_key(alias))).unwrap_or(false) {
+				// (A generic struct exported through its aliases)
+				is_clone(&self_path)
+			} else { continue; };
+			if clonable { continue; }
+			for impl_item in i.items.iter() {
+				let m = if let syn::ImplItem::Method(m) = impl_item { m } else { continue; };
+				if !matches!(m.vis, syn::Visibility::Public(_)) { continue; }
+				if !m.sig.inputs.iter().any(|inp| matches!(receiver_of(inp), Some((false, _)))) { continue; }
+				if !sig_returns_self(&m.sig, &self_path, &resolver) { continue; }
+				match export_status(&m.attrs) {
+					ExportStatus::Export => {
+						offenders.insert(format!("`{}::{}` (in `{}`) {}", self_ident, m.sig.ident, module, BUILDER_STYLE_NEEDS_CLONE));
+					},
+					ExportStatus::NoExport => note_unmapped(module, format!("{}::{}", self_ident, m.sig.ident),
+						format!("is marked as not exported to bindings (and {}, which could not be mapped)", BUILDER_STYLE_NEEDS_CLONE)),
+					_ => {},
+				}
+			}
+		}
+	}
+	offenders.into_iter().collect()
+}
+
+/// The builder-style methods of types which are not `Clone` which were come across while
+/// methods were written (see BUILDER_STYLE_ERRORS): none, unless builder_style_offenders
+/// missed one, in which case this still fails the generation.
+pub fn builder_style_errors() -> Vec<String> {
+	BUILDER_STYLE_ERRORS.with(|errors| errors.borrow().iter().map(|method|
+		format!("`{}` {}", method, BUILDER_STYLE_NEEDS_CLONE)).collect())
+}
+
 /// Clones the given type, substituting (top-level or generic-argument) `Self` paths with the
 /// given native type path.
 fn subst_self(ty: &syn::Type, self_path: &str) -> syn::Type {
@@ -9523,6 +9602,18 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 					return skip(format!("takes `{}self`, while a view which {} only has the guard's `&self` methods to offer", if by_ref { "&mut " } else { "" },
 						if let Some(ViewRecv::Lock(_, _, _, _, _)) = view { "takes its lock anew on every call" } else { "stands for a shared reference" }));
 				}
+				// A builder-style method runs on a copy of the native value, which is stored back
+				// (see below): one of a type which is not Clone fails the generation
+				if !by_ref && sig_returns_self(&m.sig, native_path, resolver) {
+					let clonable = match uniffi.views.get(native_path) {
+						Some(info) if view.is_some() => info.clonable,
+						_ => crate_types.is_clonable(&format!("crate::{}", native_path)),
+					};
+					if !clonable {
+						BUILDER_STYLE_ERRORS.with(|errors| errors.borrow_mut().insert(format!("{}::{}", path_ident(native_path), m.sig.ident)));
+						return skip(BUILDER_STYLE_NEEDS_CLONE.to_owned());
+					}
+				}
 				if !by_ref {
 					// Consuming methods are mapped by consuming a clone of the native object
 					// (the wrapper remains usable, unlike the native semantics), or, for
@@ -9659,10 +9750,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	if in_place {
 		writeln!(out, "\t///").unwrap();
 		writeln!(out, "\t/// (Updates this object in place and returns it: calls may be chained, or made for their").unwrap();
-		if (held || (view_in_place && !view_clonable)) && err_ty.is_some() {
-			writeln!(out, "\t/// effect alone. If the call fails the native object has been consumed, and this object can").unwrap();
-			writeln!(out, "\t/// no longer be used.)").unwrap();
-		} else if err_ty.is_some() {
+		if err_ty.is_some() {
 			writeln!(out, "\t/// effect alone. If the call fails this object is left unchanged.)").unwrap();
 		} else {
 			writeln!(out, "\t/// effect alone.)").unwrap();
@@ -9770,10 +9858,8 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	let consumed_msg = format!("{} was consumed by an earlier call and can no longer be used", path_ident(native_path));
 	if view_in_place {
 		// The guard a view holds is updated in place like the native value of any other object
-		// (see below), under the view's write lock: a Clone guard via a copy which is stored
-		// back on success, any other by taking it out of the view and storing the result back
-		// (with what it borrows from, see the generated lib.rs' OwnedGuard::try_map), which
-		// leaves the view consumed if the call fails.
+		// (see below), under the view's write lock, via a copy which is stored back on success.
+		// (The guard is Clone: a builder-style method of one which is not fails the generation.)
 		let mut call_args = String::new();
 		for (idx, (arg_name, conv)) in args.iter().enumerate() {
 			if idx != 0 { call_args.push_str(", "); }
@@ -9785,7 +9871,8 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		// (The lock is released before panicking on a view which is gone, so that it is not
 		// poisoned and every later use reports the same thing)
 		writeln!(out, "\t\t\tif this_lock.is_none() {{ drop(this_lock); panic!(\"{}\"); }}", view_gone_msg).unwrap();
-		if view_clonable {
+		assert!(view_clonable, "builder-style methods are only written for types which are Clone");
+		{
 			writeln!(out, "\t\t\tlet this_res = this_lock.as_mut().unwrap().with_mut(|this_guard| {{").unwrap();
 			writeln!(out, "\t\t\t\tlet mut ret = Clone::clone(&*this_guard).{}({});", m.sig.ident, call_args).unwrap();
 			match err {
@@ -9801,22 +9888,6 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 			if err.is_some() {
 				writeln!(out, "\t\t\tif let Err(e) = this_res {{ return Err(e); }}").unwrap();
 			}
-		} else {
-			writeln!(out, "\t\t\tlet this_holder = this_lock.take().unwrap();").unwrap();
-			match err {
-				Some(err) => {
-					writeln!(out, "\t\t\tmatch this_holder.try_map(|this, _| this.{}({})) {{", m.sig.ident, call_args).unwrap();
-					writeln!(out, "\t\t\t\tOk(this_holder) => {{ *this_lock = Some(this_holder); }},").unwrap();
-					writeln!(out, "\t\t\t\t{} => return Err({}),", err.pat(), err.conv_expr("e")).unwrap();
-					writeln!(out, "\t\t\t}}").unwrap();
-				},
-				None => {
-					writeln!(out, "\t\t\tmatch this_holder.try_map(|this, _| Ok::<_, core::convert::Infallible>(this.{}({}))) {{", m.sig.ident, call_args).unwrap();
-					writeln!(out, "\t\t\t\tOk(this_holder) => {{ *this_lock = Some(this_holder); }},").unwrap();
-					writeln!(out, "\t\t\t\tErr(never) => match never {{}},").unwrap();
-					writeln!(out, "\t\t\t}}").unwrap();
-				},
-			}
 		}
 		writeln!(out, "\t\t}}").unwrap();
 		writeln!(out, "\t\t{}", if err.is_some() { "Ok(self)" } else { "self" }).unwrap();
@@ -9825,26 +9896,18 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	if in_place {
 		// The native value is replaced under the wrapper's write lock, held across the call so
-		// that concurrent in-place updates apply one after the other. Clone types are updated
-		// via a copy which is only stored back on success, so a failed call leaves the object
-		// exactly as it was; option-held (non-Clone) objects have their value taken out and the
-		// result stored back, so a failed call (which consumed the only native value) leaves
-		// them consumed, like any other consuming method does. Objects views borrow from (see
-		// UniffiTypes::cow_objects) get a new Arc of the result: a view of the previous value
-		// keeps its share of that, as with any other mutation of the object.
-		let (store_pfx, store_sfx) = if held { ("Some(", ")") } else if cow { ("std::sync::Arc::new(", ")") } else { ("", "") };
+		// that concurrent in-place updates apply one after the other. The object is updated via
+		// a copy which is only stored back on success, so a failed call leaves it exactly as it
+		// was. (Its type is Clone: a builder-style method of one which is not fails the
+		// generation, as its value would have to be taken out of the object for the call, and
+		// would be gone if that failed.) Objects views borrow from (see UniffiTypes::cow_objects)
+		// get a new Arc of the result: a view of the previous value keeps its share of that, as
+		// with any other mutation of the object.
+		assert!(!held, "builder-style methods are only written for types which are Clone");
+		let (store_pfx, store_sfx) = if cow { ("std::sync::Arc::new(", ")") } else { ("", "") };
 		writeln!(out, "\t\t{{").unwrap();
 		writeln!(out, "\t\t\tlet mut this_guard = self.inner.write().unwrap();").unwrap();
-		if held {
-			// (The lock is released before panicking on a consumed object, so that it is not
-			// poisoned and every later use reports the same thing)
-			writeln!(out, "\t\t\tlet mut this = match this_guard.take() {{").unwrap();
-			writeln!(out, "\t\t\t\tSome(this) => this,").unwrap();
-			writeln!(out, "\t\t\t\tNone => {{ drop(this_guard); panic!(\"{}\") }},", consumed_msg).unwrap();
-			writeln!(out, "\t\t\t}};").unwrap();
-		} else {
-			writeln!(out, "\t\t\tlet mut this = Clone::clone({}this_guard);", value_deref(cow)).unwrap();
-		}
+		writeln!(out, "\t\t\tlet mut this = Clone::clone({}this_guard);", value_deref(cow)).unwrap();
 		write!(out, "\t\t\tlet mut ret = this.{}(", m.sig.ident).unwrap();
 		for (idx, (arg_name, conv)) in args.iter().enumerate() {
 			if idx != 0 { write!(out, ", ").unwrap(); }
@@ -15163,7 +15226,7 @@ impl<G: GuardLifetime> OwnedGuard<G> {
 		//  * The value lives in the heap allocation of `owner`, an `Arc` which is stored in
 		//    `Self` right next to the guard, is never taken back out of it or replaced while the
 		//    guard (or anything made from it) is around, and is dropped after the guard (field
-		//    order above; `consume` and `try_map`, which take `Self` apart, keep it until the
+		//    order above; `consume`, which takes `Self` apart, keeps it until the
 		//    guard has been dealt with). Moving the `Arc` (into `Self`, or `Self` around), or
 		//    forgetting its concrete type, does not move the value. If `make` fails or panics, no
 		//    guard exists by the time `owner` is dropped at the end of this function, as `E` and
@@ -15182,7 +15245,7 @@ impl<G: GuardLifetime> OwnedGuard<G> {
 		//     - by `get`, as a shared reference at a lifetime no longer than the borrow of `self`
 		//       (see there), which is sound as the guard is covariant (see `shorten`) and nothing
 		//       can be stored through a shared reference to it, and
-		//     - by `with_mut`, `consume`, `try_map` and `derive`, mutably, by value or to be
+		//     - by `with_mut`, `consume` and `derive`, mutably, by value or to be
 		//       copied, to a closure which must likewise work for every lifetime the guard could
 		//       have (see `with_mut`); a guard `derive` makes is held with a share of the same
 		//       owner.
@@ -15243,27 +15306,13 @@ impl<G: GuardLifetime> OwnedGuard<G> {
 		res
 	}
 
-	/// Replaces the native guard by what `map` makes of it, for the methods consuming the guard
-	/// and returning a new one (`self -> Self`). The new guard has the lifetime of the old one,
-	/// whatever that is (see `with_mut`), so it borrows from the same owner (or from `'static`
-	/// data) and is stored next to it again. If `map` fails the guard is gone, and the owner
-	/// with it. (The second, empty argument of `map` only serves to name the lifetime: a
-	/// closure's return type may only mention a lifetime which one of its argument types pins
-	/// down, which a projection like `G::Guard<'a>` does not count as doing.)
-	pub(crate) fn try_map<E>(
-		self, map: impl for<'a> FnOnce(G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> Result<G::Guard<'a>, E>,
-	) -> Result<Self, E> {
-		// (As in `consume`, the owner outlives whatever `map` does with the guard)
-		let Self { guard, owner } = self;
-		let guard = map(guard, core::marker::PhantomData)?;
-		Ok(Self { guard, owner })
-	}
-
 	/// Makes a second, independent holder out of this one, for copying a view (`clone`): `make`
 	/// is lent the guard and returns a new one of the same lifetime, whatever that is (see
-	/// `with_mut`, and `try_map` on the empty argument). The new guard thus borrows from the
-	/// same owner as this one (or from `'static` data), and is stored next to a share of its own
-	/// of that owner.
+	/// `with_mut`). The new guard thus borrows from the same owner as this one (or from
+	/// `'static` data), and is stored next to a share of its own of that owner. (The second,
+	/// empty argument of `make` only serves to name the lifetime: a closure's return type may
+	/// only mention a lifetime which one of its argument types pins down, which a projection
+	/// like `G::Guard<'a>` does not count as doing.)
 	pub(crate) fn derive(
 		&self, make: impl for<'a> FnOnce(&G::Guard<'a>, core::marker::PhantomData<&'a ()>) -> G::Guard<'a>,
 	) -> Self {

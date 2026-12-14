@@ -314,5 +314,78 @@ fn main() {
 
 	// ... finally, decide how everything is mapped and write the uniffi-exported crate.
 	let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
+	// (Not everything can be mapped, and what cannot is listed in UNMAPPED.md - except for what
+	// would be a trap for the callers of the API around it, which fails the generation instead,
+	// before anything is written)
+	fail_on(uniffi_gen::builder_style_offenders(&libast, &libtypes, &uniffi_types));
 	uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &args[1]);
+	fail_on(uniffi_gen::builder_style_errors());
+}
+
+/// Fails the generation - listing every one of the given errors, with what to do about them -
+/// if there are any
+fn fail_on(errors: Vec<String>) {
+	if errors.is_empty() { return; }
+	for error in errors.iter() {
+		eprintln!("error: {}", error);
+	}
+	eprintln!();
+	eprintln!("Objects are shared handles in bindings, so a builder-style method is mapped by running it on");
+	eprintln!("a copy of the object's native value and storing the result back into the object, which takes");
+	eprintln!("the type being `Clone`. For each of the above ({} in total), either derive `Clone` on the type", errors.len());
+	eprintln!("or mark the method as not exported to bindings (\"This is not exported to bindings users as ...\"");
+	eprintln!("in its documentation). No bindings were generated.");
+	process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The builder-style methods of types which are not `Clone` found in the given crate source
+	fn offenders(src: &str) -> Vec<String> {
+		let mut libast = FullLibraryAST::load_lib(syn::parse_file(src).unwrap());
+		uniffi_mono::monomorphize(&mut libast);
+		let mut libtypes = CrateTypes::new(&libast);
+		walk_ast_first_pass(&libast, &mut libtypes);
+		walk_ast_second_pass(&libast, &libtypes);
+		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
+		uniffi_gen::builder_style_offenders(&libast, &libtypes, &uniffi_types)
+	}
+
+	fn shape(name: &str, extra_items: &str, method_docs: &str) -> String {
+		format!(r#"
+pub mod lightning {{
+	pub mod shapes {{
+		pub struct {name} {{ items: Vec<u32> }}
+		{extra_items}
+		impl {name} {{
+			pub fn new() -> Self {{ Self {{ items: Vec::new() }} }}
+			{method_docs}
+			pub fn with_item(mut self, item: u32) -> Self {{ self.items.push(item); self }}
+			{method_docs}
+			pub fn try_with_item(mut self, item: u32) -> Result<Self, ()> {{ self.items.push(item); Ok(self) }}
+			pub fn push(&mut self, item: u32) {{ self.items.push(item); }}
+			pub fn build(self) -> u32 {{ self.items.len() as u32 }}
+		}}
+	}}
+}}"#, name = name, extra_items = extra_items, method_docs = method_docs)
+	}
+
+	#[test]
+	fn builder_style_methods_need_clone() {
+		// Every builder-style method of a type which is not Clone is an error (a method which
+		// takes `self` and returns something else, or takes `&mut self`, is not)
+		let found = offenders(&shape("NotCloneBuilder", "", ""));
+		assert_eq!(found, vec![
+			"`NotCloneBuilder::try_with_item` (in `lightning::shapes`) is a builder-style method (it takes `self` by value and returns `Self`) of a type which is not `Clone`".to_owned(),
+			"`NotCloneBuilder::with_item` (in `lightning::shapes`) is a builder-style method (it takes `self` by value and returns `Self`) of a type which is not `Clone`".to_owned(),
+		]);
+		// ... unless the type is Clone ...
+		let clone_impl = "impl Clone for CloneBuilder { fn clone(&self) -> Self { Self { items: self.items.clone() } } }";
+		assert_eq!(offenders(&shape("CloneBuilder", clone_impl, "")), Vec::<String>::new());
+		// ... or the methods are marked as not exported to bindings
+		let marker = "/// This is not exported to bindings users as the builder cannot be copied.";
+		assert_eq!(offenders(&shape("MarkedBuilder", "", marker)), Vec::<String>::new());
+	}
 }
