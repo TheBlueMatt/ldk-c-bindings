@@ -26,7 +26,9 @@
 // has any of them again this tool says which, where, and fails - the fix belongs in the generator.
 //
 // Finally it *hardens* three spots of uniffi's Kotlin glue through which ordinary Kotlin code
-// otherwise reaches undefined behaviour in native code (see hardenGlue at the end of this file).
+// otherwise reaches undefined behaviour in native code (see hardenGlue near the end of this file),
+// and makes threads started by native code stay attached to the JVM, as daemons, instead of being
+// attached and detached around every callback (see keepNativeThreadsAttached at the end).
 //
 // Usage: FixupBindingsKt <in.kt> <out.kt>
 
@@ -281,14 +283,16 @@ fun main(args: Array<String>) {
     }
 
     hardenGlue(lines)
+    keepNativeThreadsAttached(lines)
 
     File(args[1]).writeText(lines.joinToString("\n", postfix = "\n"))
 }
 
 /** A shape the hardening below relies on is not there: stop, rather than ship unprotected bindings. */
 private fun glueChanged(what: String): Nothing {
-    System.err.println("FixupBindings: the generated Kotlin glue no longer has the shape this tool hardens: $what")
-    System.err.println("(a uniffi upgrade? Check whether uniffi now does this itself, and update or remove the rewrite in hardenGlue.)")
+    System.err.println("FixupBindings: the generated Kotlin glue no longer has the shape this tool rewrites: $what")
+    System.err.println("(a uniffi upgrade? Check whether uniffi now does this itself, and update or remove the rewrite in")
+    System.err.println("hardenGlue or keepNativeThreadsAttached.)")
     exitProcess(1)
 }
 
@@ -408,4 +412,91 @@ private fun hardenGlue(lines: MutableList<String>) {
     println("harden: $lowered object lower() functions now refuse destroyed objects and fence their argument ($callbackLowers callback-interface lowers need neither)")
     println("harden: $fenced callWithPointer functions fence their receiver")
     println("harden: $widened callback glue functions catch every Throwable ($guarded error descriptions guarded)")
+}
+
+// Threads which native code starts (the BackgroundProcessor's) and on which it calls Kotlin trait
+// implementations. The JVM does not know such a thread, so JNA attaches it for the callback - and,
+// left to itself, detaches it again when the callback returns (native/callback.c,
+// dispatch_callback, in JNA 5.19.1): a Java thread is created and torn down around every single
+// callback. Worse, the decision to detach is kept per thread, not per callback, so a callback made
+// from inside another one on such a thread (a Kotlin implementation calling native code which
+// calls a Kotlin implementation: `persistGetAndClearCompletedUpdatesDefault(this)`, or a
+// `SocketDescriptor.eq` asking the other descriptor for its `hash()`) tries to detach as well,
+// which the JVM refuses while Java frames are on the stack, and JNA prints
+//     JNA: could not detach thread
+// to stderr - once per nested callback.
+//
+// What a callback does on a thread it has to attach is a property of the callback object, set
+// with `Native.setCallbackThreadInitializer` and consulted by JNA only when it attaches a thread.
+// The rewrite gives every callback of every callback interface the same initializer: attach as a
+// daemon, do not detach on return. So
+//   * a native thread is attached once, by its first callback, and stays attached until it exits,
+//     when JNA's thread-local destructor detaches it (callback.c, dispose_thread_data);
+//   * it is a daemon thread, so it never keeps the JVM from exiting - which a thread merely left
+//     attached (`Native.detach(false)` called from inside a callback, the usual advice) does, for
+//     as long as it runs;
+//   * nothing is added to the callbacks themselves: no lock, no lookup, no call. JNA looks the
+//     initializer up when it attaches a thread, once per native thread;
+//   * threads the JVM knows already - its own, and those an application attached itself - are not
+//     touched at all: JNA never consults the initializer for them.
+//
+// JNA notes that a callback has an initializer when it first turns the callback into a function
+// pointer, which for these is when their vtable structure is written for the `init_callback_vtable`
+// call in `register()`. The initializer is therefore set at the top of `register()`, and the tool
+// checks that this is the first and only place each vtable is handed to native code.
+private fun keepNativeThreadsAttached(lines: MutableList<String>) {
+    val callbackTypes = lines.mapNotNull { Regex("""^internal interface (\w+) : com\.sun\.jna\.Callback \{$""").find(it)?.groupValues?.get(1) }.toSet()
+    if (callbackTypes.isEmpty()) glueChanged("no `internal interface X : com.sun.jna.Callback` declarations")
+    val anyObject = Regex("""^\s*(?:internal |private |public )?object (`?\w+`?)\s*: ?(\w+)""")
+    val allCallbackObjects = lines.count { l -> anyObject.find(l)?.let { it.groupValues[2] in callbackTypes } ?: false }
+
+    val blockStart = Regex("""^internal object (uniffiCallbackInterface\w+) \{$""")
+    val callbackObject = Regex("""^    internal object (`?\w+`?): (\w+) \{$""")
+    val vtableStart = Regex("""^    internal var vtable = (\w+)\.UniffiByValue\($""")
+    val vtableEntry = Regex("""^        (`?\w+`?),$""")
+    val initCall = Regex("""^        lib\.\w+_init_callback_vtable_\w+\(vtable\)$""")
+    var interfaces = 0
+    var callbacks = 0
+    var i = 0
+    while (i < lines.size) {
+        val name = blockStart.find(lines[i])?.groupValues?.get(1)
+        if (name == null) { i++; continue }
+        var end = i + 1
+        while (lines[end] != "}") end++
+        val objects = (i..end).mapNotNull { callbackObject.find(lines[it]) }.map { it.groupValues[1] to it.groupValues[2] }
+        objects.firstOrNull { it.second !in callbackTypes }?.let { glueChanged("$name.${it.first} is a ${it.second}, which is not a com.sun.jna.Callback") }
+        val vtableAt = (i..end).filter { vtableStart.matches(lines[it]) }
+        if (vtableAt.size != 1) glueChanged("$name declares ${vtableAt.size} vtables")
+        val entries = ArrayList<String>()
+        var j = vtableAt[0] + 1
+        while (lines[j] != "    )") { entries.add(vtableEntry.find(lines[j])?.groupValues?.get(1) ?: glueChanged("vtable entry of $name at line ${j + 1}: `${lines[j].trim()}`")); j++ }
+        if (entries.isEmpty() || entries != objects.map { it.first }) glueChanged("$name's vtable holds $entries but its callback objects are ${objects.map { it.first }}")
+        val registerAt = (i..end).filter { lines[it] == "    internal fun register(lib: UniffiLib) {" }
+        if (registerAt.size != 1 || !initCall.matches(lines[registerAt[0] + 1]) || lines[registerAt[0] + 2] != "    }")
+            glueChanged("$name.register() is not a single init_callback_vtable call")
+        // The vtable must reach native code in register(), and nowhere before it.
+        val vtableUses = (i..end).count { Regex("""\bvtable\b""").containsMatchIn(lines[it]) }
+        if (vtableUses != 2) glueChanged("$name uses its vtable in $vtableUses places (its declaration and register() expected)")
+        lines[registerAt[0]] = lines[registerAt[0]] + "\n        uniffiKeepNativeThreadsAttached(${entries.joinToString(", ")})"
+        interfaces++
+        callbacks += entries.size
+        i = end + 1
+    }
+    val initCalls = lines.count { Regex("""^\s*lib\.\w+_init_callback_vtable_\w+\(""").containsMatchIn(it) }
+    if (interfaces == 0 || interfaces != initCalls) glueChanged("$initCalls init_callback_vtable calls, of which $interfaces are in a register() of the expected shape")
+    if (callbacks != allCallbackObjects) glueChanged("$allCallbackObjects objects implement a JNA callback, of which $callbacks are in a registered vtable")
+    if (lines.any { it.contains("setCallbackThreadInitializer") || it.contains("Native.detach(") }) glueChanged("the generated code sets callback thread options itself now")
+
+    val anchor = lines.indexOfFirst { it.startsWith("internal inline fun") && it.contains("uniffiTraitInterfaceCall(") }
+    if (anchor < 0) glueChanged("the callback glue function uniffiTraitInterfaceCall")
+    lines.add(anchor, listOf(
+        "// Added by FixupBindings (keepNativeThreadsAttached): a thread which native code started is attached",
+        "// to the JVM by its first callback - as a daemon, so that it cannot keep the JVM from exiting - and",
+        "// stays attached until it exits, instead of being attached and detached around every callback.",
+        "internal object UniffiNativeThreadInitializer : com.sun.jna.CallbackThreadInitializer(true, false)",
+        "internal fun uniffiKeepNativeThreadsAttached(vararg callbacks: com.sun.jna.Callback) {",
+        "    for (callback in callbacks) com.sun.jna.Native.setCallbackThreadInitializer(callback, UniffiNativeThreadInitializer)",
+        "}",
+        "").joinToString("\n"))
+    println("threads: $callbacks callbacks of $interfaces callback interfaces attach native threads once, as daemons, and leave them attached")
 }
