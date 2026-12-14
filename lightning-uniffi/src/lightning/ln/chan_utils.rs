@@ -1070,6 +1070,92 @@ impl HolderCommitmentTransaction {
 		let mut ret = <lightning::ln::chan_utils::HolderCommitmentTransaction>::new({ let inner_lock = commitment_tx.inner.read().unwrap(); Clone::clone(&**inner_lock) }, counterparty_sig, counterparty_htlc_sigs.into_iter().map(|inner_arg| inner_arg).collect(), &holder_funding_key, &counterparty_funding_key);
 		Self { inner: std::sync::RwLock::new(ret) }
 	}
+	/// The `CommitmentTransaction` which this HolderCommitmentTransaction dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_commitment_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::ln::chan_utils::HolderCommitmentTransaction as core::ops::Deref>::deref(&*this_guard);
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+	}
+	/// The backwards-counting commitment number
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.)
+	pub fn commitment_number(&self) -> u64 {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.commitment_number();
+		ret
+	}
+	/// The per commitment point used by the broadcaster.
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.)
+	pub fn per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.per_commitment_point();
+		ret
+	}
+	/// The value to be sent to the broadcaster
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.)
+	pub fn to_broadcaster_value_sat(&self) -> u64 {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.to_broadcaster_value_sat();
+		ret
+	}
+	/// The value to be sent to the counterparty
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.)
+	pub fn to_countersignatory_value_sat(&self) -> u64 {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.to_countersignatory_value_sat();
+		ret
+	}
+	/// The feerate paid per 1000-weight-unit we negotiated with our
+	/// peer for this commitment transaction. Note that the actual
+	/// feerate of the commitment transaction may be higher than the
+	/// negotiated feerate.
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.)
+	pub fn negotiated_feerate_per_kw(&self) -> u32 {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.negotiated_feerate_per_kw();
+		ret
+	}
+	/// Trust our pre-built transaction and derived transaction creation public keys.
+	///
+	/// Applies a wrapper which allows access to these fields.
+	///
+	/// This should only be used if you fully trust the builder of this object.  It should not
+	/// be used by an external signer - instead use the verify function.
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.
+	/// The returned TrustedCommitmentTransaction is a view of a copy of that CommitmentTransaction
+	/// as it is now: later changes to this object do not show through it.)
+	pub fn trust(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::TrustedCommitmentTransaction> {
+		let view_owner = {
+			let this_guard = self.inner.read().unwrap();
+			let mut ret = <lightning::ln::chan_utils::HolderCommitmentTransaction as core::ops::Deref>::deref(&*this_guard);
+			std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+		};
+		crate::lightning::ln::chan_utils::CommitmentTransaction::trust(&view_owner)
+	}
+	/// Verify our pre-built transaction and derived transaction creation public keys.
+	///
+	/// Applies a wrapper which allows access to these fields.
+	///
+	/// An external validating signer must call this method before signing
+	/// or using the built transaction.
+	///
+	/// (A method of `CommitmentTransaction`, which this HolderCommitmentTransaction dereferences to.
+	/// The returned TrustedCommitmentTransaction is a view of a copy of that CommitmentTransaction
+	/// as it is now: later changes to this object do not show through it.)
+	pub fn verify(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::DirectedChannelTransactionParameters>) -> Result<std::sync::Arc<crate::lightning::ln::chan_utils::TrustedCommitmentTransaction>, crate::UnitError> {
+		let view_owner = {
+			let this_guard = self.inner.read().unwrap();
+			let mut ret = <lightning::ln::chan_utils::HolderCommitmentTransaction as core::ops::Deref>::deref(&*this_guard);
+			std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+		};
+		crate::lightning::ln::chan_utils::CommitmentTransaction::verify(&view_owner, channel_parameters)
+	}
 }
 
 /// A pre-built Bitcoin commitment transaction and its txid.
@@ -1303,6 +1389,88 @@ impl TrustedClosingTransaction {
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap().take();
 		drop(freed);
+	}
+	/// The `ClosingTransaction` which this TrustedClosingTransaction dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_closing_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::ClosingTransaction> {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
+		let mut ret = <lightning::ln::chan_utils::TrustedClosingTransaction as core::ops::Deref>::deref(this_guard);
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::ClosingTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+	}
+	/// Trust our pre-built transaction.
+	///
+	/// Applies a wrapper which allows access to the transaction.
+	///
+	/// This should only be used if you fully trust the builder of this object. It should not
+	/// be used by an external signer - instead use the verify function.
+	///
+	/// (A method of `ClosingTransaction`, which this TrustedClosingTransaction dereferences to.
+	/// The returned TrustedClosingTransaction is a view of a copy of that ClosingTransaction
+	/// as it is now: later changes to this object do not show through it.)
+	pub fn trust(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::TrustedClosingTransaction> {
+		let view_owner = {
+			let this_guard_lock = self.inner.read().unwrap();
+			let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
+			let mut ret = <lightning::ln::chan_utils::TrustedClosingTransaction as core::ops::Deref>::deref(this_guard);
+			std::sync::Arc::new(crate::lightning::ln::chan_utils::ClosingTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+		};
+		crate::lightning::ln::chan_utils::ClosingTransaction::trust(&view_owner)
+	}
+	/// Verify our pre-built transaction.
+	///
+	/// Applies a wrapper which allows access to the transaction.
+	///
+	/// An external validating signer must call this method before signing
+	/// or using the built transaction.
+	///
+	/// (A method of `ClosingTransaction`, which this TrustedClosingTransaction dereferences to.
+	/// The returned TrustedClosingTransaction is a view of a copy of that ClosingTransaction
+	/// as it is now: later changes to this object do not show through it.)
+	pub fn verify(&self, funding_outpoint: bitcoin::transaction::OutPoint) -> Result<std::sync::Arc<crate::lightning::ln::chan_utils::TrustedClosingTransaction>, crate::UnitError> {
+		let view_owner = {
+			let this_guard_lock = self.inner.read().unwrap();
+			let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
+			let mut ret = <lightning::ln::chan_utils::TrustedClosingTransaction as core::ops::Deref>::deref(this_guard);
+			std::sync::Arc::new(crate::lightning::ln::chan_utils::ClosingTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+		};
+		crate::lightning::ln::chan_utils::ClosingTransaction::verify(&view_owner, funding_outpoint)
+	}
+	/// The value to be sent to the holder, or zero if the output will be omitted
+	///
+	/// (A method of `ClosingTransaction`, which this TrustedClosingTransaction dereferences to.)
+	pub fn to_holder_value_sat(&self) -> u64 {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.to_holder_value_sat();
+		ret
+	}
+	/// The value to be sent to the counterparty, or zero if the output will be omitted
+	///
+	/// (A method of `ClosingTransaction`, which this TrustedClosingTransaction dereferences to.)
+	pub fn to_counterparty_value_sat(&self) -> u64 {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.to_counterparty_value_sat();
+		ret
+	}
+	/// The destination of the holder's output
+	///
+	/// (A method of `ClosingTransaction`, which this TrustedClosingTransaction dereferences to.)
+	pub fn to_holder_script(&self) -> bitcoin::script::ScriptBuf {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.to_holder_script();
+		ret.to_owned()
+	}
+	/// The destination of the counterparty's output
+	///
+	/// (A method of `ClosingTransaction`, which this TrustedClosingTransaction dereferences to.)
+	pub fn to_counterparty_script(&self) -> bitcoin::script::ScriptBuf {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedClosingTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.to_counterparty_script();
+		ret.to_owned()
 	}
 }
 
@@ -1538,6 +1706,100 @@ impl TrustedCommitmentTransaction {
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap().take();
 		drop(freed);
+	}
+	/// The `CommitmentTransaction` which this TrustedCommitmentTransaction dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_commitment_transaction(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::CommitmentTransaction> {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		let mut ret = <lightning::ln::chan_utils::TrustedCommitmentTransaction as core::ops::Deref>::deref(this_guard);
+		std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+	}
+	/// The backwards-counting commitment number
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.)
+	pub fn commitment_number(&self) -> u64 {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.commitment_number();
+		ret
+	}
+	/// The per commitment point used by the broadcaster.
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.)
+	pub fn per_commitment_point(&self) -> bitcoin::secp256k1::PublicKey {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.per_commitment_point();
+		ret
+	}
+	/// The value to be sent to the broadcaster
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.)
+	pub fn to_broadcaster_value_sat(&self) -> u64 {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.to_broadcaster_value_sat();
+		ret
+	}
+	/// The value to be sent to the counterparty
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.)
+	pub fn to_countersignatory_value_sat(&self) -> u64 {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.to_countersignatory_value_sat();
+		ret
+	}
+	/// The feerate paid per 1000-weight-unit we negotiated with our
+	/// peer for this commitment transaction. Note that the actual
+	/// feerate of the commitment transaction may be higher than the
+	/// negotiated feerate.
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.)
+	pub fn negotiated_feerate_per_kw(&self) -> u32 {
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+		let mut ret = this_guard.negotiated_feerate_per_kw();
+		ret
+	}
+	/// Trust our pre-built transaction and derived transaction creation public keys.
+	///
+	/// Applies a wrapper which allows access to these fields.
+	///
+	/// This should only be used if you fully trust the builder of this object.  It should not
+	/// be used by an external signer - instead use the verify function.
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.
+	/// The returned TrustedCommitmentTransaction is a view of a copy of that CommitmentTransaction
+	/// as it is now: later changes to this object do not show through it.)
+	pub fn trust(&self) -> std::sync::Arc<crate::lightning::ln::chan_utils::TrustedCommitmentTransaction> {
+		let view_owner = {
+			let this_guard_lock = self.inner.read().unwrap();
+			let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+			let mut ret = <lightning::ln::chan_utils::TrustedCommitmentTransaction as core::ops::Deref>::deref(this_guard);
+			std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+		};
+		crate::lightning::ln::chan_utils::CommitmentTransaction::trust(&view_owner)
+	}
+	/// Verify our pre-built transaction and derived transaction creation public keys.
+	///
+	/// Applies a wrapper which allows access to these fields.
+	///
+	/// An external validating signer must call this method before signing
+	/// or using the built transaction.
+	///
+	/// (A method of `CommitmentTransaction`, which this TrustedCommitmentTransaction dereferences to.
+	/// The returned TrustedCommitmentTransaction is a view of a copy of that CommitmentTransaction
+	/// as it is now: later changes to this object do not show through it.)
+	pub fn verify(&self, channel_parameters: std::sync::Arc<crate::lightning::ln::chan_utils::DirectedChannelTransactionParameters>) -> Result<std::sync::Arc<crate::lightning::ln::chan_utils::TrustedCommitmentTransaction>, crate::UnitError> {
+		let view_owner = {
+			let this_guard_lock = self.inner.read().unwrap();
+			let this_guard = this_guard_lock.as_ref().expect("TrustedCommitmentTransaction was freed and can no longer be used").get();
+			let mut ret = <lightning::ln::chan_utils::TrustedCommitmentTransaction as core::ops::Deref>::deref(this_guard);
+			std::sync::Arc::new(crate::lightning::ln::chan_utils::CommitmentTransaction { inner: std::sync::RwLock::new(std::sync::Arc::new(Clone::clone(ret))) })
+		};
+		crate::lightning::ln::chan_utils::CommitmentTransaction::verify(&view_owner, channel_parameters)
 	}
 }
 

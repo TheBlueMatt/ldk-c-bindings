@@ -1,11 +1,11 @@
 # Unmapped API
 
-The public LDK API which the uniffi bindings do not expose (37 items), and why. This file is
+The public LDK API which the uniffi bindings do not expose (39 items), and why. This file is
 written by the bindings generator alongside the generated sources; do not edit it by hand.
 
 Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other
-than `AsRef` and `TryFrom` implementations, which map as accessor methods and as fallible constructors
-respectively, where one could not be mapped).
+than `AsRef`/`Deref` and `TryFrom` implementations, which map as accessor methods and as fallible
+constructors respectively, where one could not be mapped).
 Lifetime-bound builders do not appear as types of their own where their methods are folded into
 the methods returning them (only those of their methods which could not be are listed).
 The methods of generic structs which are mapped as one object per concrete instantiation are listed
@@ -65,6 +65,10 @@ taken and released within each call.
 - `CombinedScorer::local_only_scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
 - `CombinedScorer::scorer`: return type `&ProbabilisticScorer<G, L>` has no mapping
 
+## `lightning::sign`
+
+- `ChangeDestinationSourceSyncWrapper as Deref<Target = Self>`: the impl is reflexive: the accessor would return a copy of the object itself
+
 ## `lightning::util::persist`
 
 - `PaginatedKVStoreSyncWrapper`: its generic parameters cannot all be resolved to mapped types
@@ -103,3 +107,7 @@ taken and released within each call.
 ## `lightning_liquidity::lsps2::service`
 
 - `LSPS2ServiceHandler`: its generic parameters cannot all be resolved to mapped types
+
+## `lightning_liquidity::utils::time`
+
+- `DefaultTimeProvider as Deref<Target = Self>`: the impl is reflexive: the accessor would return a copy of the object itself

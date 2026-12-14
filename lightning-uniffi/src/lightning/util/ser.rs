@@ -187,4 +187,11 @@ impl Hostname {
 			Err(()) => Err(crate::UnitError::Unit),
 		}
 	}
+	/// The `String` which this Hostname dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_string(&self) -> String {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning::util::ser::Hostname as core::ops::Deref>::deref(&*this_guard);
+		ret.clone()
+	}
 }

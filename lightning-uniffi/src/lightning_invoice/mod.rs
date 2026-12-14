@@ -603,6 +603,87 @@ impl SignedRawBolt11Invoice {
 		let mut ret = this_lock.check_signature();
 		ret
 	}
+	/// The `RawBolt11Invoice` which this SignedRawBolt11Invoice dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_raw_bolt11_invoice(&self) -> std::sync::Arc<crate::lightning_invoice::RawBolt11Invoice> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning_invoice::SignedRawBolt11Invoice as core::ops::Deref>::deref(&*this_guard);
+		std::sync::Arc::new(crate::lightning_invoice::RawBolt11Invoice { inner: std::sync::RwLock::new(Clone::clone(ret)) })
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn payment_hash(&self) -> Option<lightning_types::payment::PaymentHash> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_hash();
+		ret.map(|inner_val| Clone::clone(inner_val))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn description(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Description>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Description { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn payee_pub_key(&self) -> Option<std::sync::Arc<crate::lightning_invoice::PayeePubKey>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payee_pub_key();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::PayeePubKey { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn description_hash(&self) -> Option<std::sync::Arc<crate::lightning_invoice::Sha256>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.description_hash();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::Sha256 { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn expiry_time(&self) -> Option<std::sync::Arc<crate::lightning_invoice::ExpiryTime>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.expiry_time();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::ExpiryTime { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn min_final_cltv_expiry_delta(&self) -> Option<std::sync::Arc<crate::lightning_invoice::MinFinalCltvExpiryDelta>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.min_final_cltv_expiry_delta();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_invoice::MinFinalCltvExpiryDelta { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn payment_secret(&self) -> Option<lightning_types::payment::PaymentSecret> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_secret();
+		ret.map(|inner_val| Clone::clone(inner_val))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn payment_metadata(&self) -> Option<Vec<u8>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.payment_metadata();
+		ret.map(|inner_val| inner_val.clone())
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn features(&self) -> Option<std::sync::Arc<crate::lightning_types::features::Bolt11InvoiceFeatures>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.features();
+		ret.map(|inner_val| std::sync::Arc::new(crate::lightning_types::features::Bolt11InvoiceFeatures { inner: std::sync::RwLock::new(Clone::clone(inner_val)) }))
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn private_routes(&self) -> Vec<std::sync::Arc<crate::lightning_invoice::PrivateRoute>> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.private_routes();
+		ret.into_iter().map(|inner_ret| std::sync::Arc::new(crate::lightning_invoice::PrivateRoute { inner: std::sync::RwLock::new(Clone::clone(inner_ret)) })).collect()
+	}
+	/// Returns `None` if no amount is set or on overflow.
+	///
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn amount_pico_btc(&self) -> Option<u64> {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.amount_pico_btc();
+		ret.map(|inner_ret| inner_ret)
+	}
+	/// (A method of `RawBolt11Invoice`, which this SignedRawBolt11Invoice dereferences to.)
+	pub fn currency(&self) -> crate::lightning_invoice::Currency {
+		let mut this_lock = self.inner.read().unwrap();
+		let mut ret = this_lock.currency();
+		crate::lightning_invoice::Currency::from_native(&ret)
+	}
 }
 
 /// Represents an syntactically correct [`Bolt11Invoice`] for a payment on the lightning network,
@@ -1100,6 +1181,13 @@ impl PayeePubKey {
 	pub fn set_a(&self, val: bitcoin::secp256k1::PublicKey) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// The `PublicKey` which this PayeePubKey dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_public_key(&self) -> bitcoin::secp256k1::PublicKey {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning_invoice::PayeePubKey as core::ops::Deref>::deref(&*this_guard);
+		Clone::clone(ret)
+	}
 }
 
 /// Positive duration that defines when (relatively to the timestamp) in the future the invoice
@@ -1273,6 +1361,13 @@ impl Bolt11InvoiceSignature {
 	pub fn set_a(&self, val: bitcoin::secp256k1::ecdsa::RecoverableSignature) {
 		self.inner.write().unwrap().0 = val;
 	}
+	/// The `RecoverableSignature` which this Bolt11InvoiceSignature dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_recoverable_signature(&self) -> bitcoin::secp256k1::ecdsa::RecoverableSignature {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning_invoice::Bolt11InvoiceSignature as core::ops::Deref>::deref(&*this_guard);
+		Clone::clone(ret)
+	}
 }
 
 /// Private routing information
@@ -1318,6 +1413,13 @@ impl PrivateRoute {
 		let mut this = Clone::clone(&*self.inner.read().unwrap());
 		let mut ret = this.into_inner();
 		std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(ret) })
+	}
+	/// The `RouteHint` which this PrivateRoute dereferences to (the native type's `Deref`
+	/// implementation), returned as a copy.
+	pub fn as_route_hint(&self) -> std::sync::Arc<crate::lightning_types::routing::RouteHint> {
+		let this_guard = self.inner.read().unwrap();
+		let mut ret = <lightning_invoice::PrivateRoute as core::ops::Deref>::deref(&*this_guard);
+		std::sync::Arc::new(crate::lightning_types::routing::RouteHint { inner: std::sync::RwLock::new(Clone::clone(ret)) })
 	}
 }
 
