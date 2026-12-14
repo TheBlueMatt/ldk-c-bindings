@@ -4050,26 +4050,36 @@ fn find_guard_use<'t>(ty: &'t syn::Type, resolver: &ImportResolver, guard_path: 
 /// Maps the type parameters of an inherent impl block on a view of a generic struct (see
 /// ViewInfo::type_args) to the view's substitutions: the impl's self type must name each of
 /// the struct's type parameters as one of the impl's own (ie the impl is not written against
-/// a specialization). Parameters the view's producers instantiate with a type which is not a
-/// substitution of its own (see ViewInfo::type_substs) are left out, so that arguments of such
-/// a type are not mapped.
-fn view_impl_substs(i: &syn::ItemImpl, view: &ViewInfo) -> Option<HashMap<String, ParamSubst>> {
-	let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { return None; };
-	let type_args: Vec<&syn::Type> = match &self_p.path.segments.last()?.arguments {
+/// a specialization of another instantiation than the view's: a block written for a concrete
+/// type argument - `impl<'a, T: Signing> OfferBuilder<'a, DerivedMetadata, T>` - applies if that
+/// is the view's argument, and otherwise fails with the block's self type as spelled, its
+/// functions not existing on the view's native type). Parameters the view's producers
+/// instantiate with a type which is not a substitution of its own (see ViewInfo::type_substs)
+/// are left out, so that arguments of such a type are not mapped.
+fn view_impl_substs(i: &syn::ItemImpl, view: &ViewInfo, resolver: &ImportResolver) -> Result<HashMap<String, ParamSubst>, Option<String>> {
+	let self_p = if let syn::Type::Path(p) = &*i.self_ty { p } else { return Err(None); };
+	let type_args: Vec<&syn::Type> = match &self_p.path.segments.last().ok_or(None)?.arguments {
 		syn::PathArguments::AngleBracketed(args) => args.args.iter()
 			.filter_map(|arg| if let syn::GenericArgument::Type(ty) = arg { Some(ty) } else { None }).collect(),
-		_ => return None,
+		_ => return Err(None),
 	};
-	if type_args.len() != view.type_substs.len() { return None; }
+	if type_args.len() != view.type_substs.len() { return Err(None); }
 	let mut res = HashMap::new();
-	for (arg, subst) in type_args.iter().zip(view.type_substs.iter()) {
-		let ident = if let syn::Type::Path(arg_p) = arg { arg_p.path.get_ident()? } else { return None; };
-		if !i.generics.params.iter().any(|param| if let syn::GenericParam::Type(tp) = param { tp.ident == *ident } else { false }) {
-			return None;
+	for (idx, (arg, subst)) in type_args.iter().zip(view.type_substs.iter()).enumerate() {
+		let param = if let syn::Type::Path(arg_p) = arg {
+			arg_p.path.get_ident().filter(|ident| i.generics.params.iter().any(|param|
+				if let syn::GenericParam::Type(tp) = param { tp.ident == **ident } else { false }))
+		} else { None };
+		match param {
+			Some(ident) => { if let Some(subst) = subst { res.insert(format!("{}", ident), subst.clone()); } },
+			// A block written against a concrete argument applies to the view if that is what
+			// the view's producers instantiate the parameter with
+			None => if substituted_native_ty(arg, resolver, &HashMap::new()).as_ref() != Some(&view.type_args[idx]) {
+				return Err(Some(src_str(&*i.self_ty)));
+			},
 		}
-		if let Some(subst) = subst { res.insert(format!("{}", ident), subst.clone()); }
 	}
-	Some(res)
+	Ok(res)
 }
 
 /// Checks whether an inherent impl block is written against a specialization of its (generic)
@@ -4697,12 +4707,15 @@ fn decide_views<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a
 				}
 			}
 			let mut constructed = false;
-			// (What each constructor which maps borrows from is held for it)
+			// (The associated functions of a generic struct may be those of another instantiation
+			// than its view's, so such a view is never kept for its constructors alone - though
+			// what each one which maps borrows from is held for it, which may thus include an
+			// object only another instantiation's function is passed)
 			for (module, m) in own_ctors.get(guard_path).map(|ctors| &ctors[..]).unwrap_or(&[]).iter() {
 				let orig_crate = module.splitn(2, "::").next().unwrap();
 				let resolver = ImportResolver::new(orig_crate, ast_storage, module, &ast_storage.modules.get(*module).unwrap().items);
 				if write_view_ctor(&mut Vec::new(), m, guard_path, &resolver, crate_types, uniffi, &HashSet::new(), &mut live_arg_owners).is_some() {
-					constructed = true;
+					if info.type_args.is_empty() { constructed = true; }
 				} else {
 					reasons.push(format!("`{}::{}` {}", path_ident(guard_path), m.sig.ident, take_skip_reason()));
 				}
@@ -8661,7 +8674,8 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 	for (prelude_arg, prelude_conv) in args.iter() {
 		if let Some(stmt) = prelude_conv.prelude_stmt(prelude_arg) { writeln!(out, "\t\t{}", stmt).unwrap(); }
 	}
-	let native_ty = native_path;
+	// (A generic struct's function is that of the instantiation its view is exported at)
+	let native_ty = if info.type_args.is_empty() { native_path.to_owned() } else { info.guard_ty(native_path, "'_") };
 	if !owners.is_empty() {
 		// The native value borrows from objects it was passed: the view owns their values (each
 		// shared as it is now) as a tuple of `Arc`s, which it borrows from through references
@@ -8752,7 +8766,7 @@ fn writeln_uniffi_view<W: Write>(w: &mut W, s: &syn::ItemStruct, impl_methods: &
 	let mut constructed = false;
 	for (m, param_substs) in impl_methods.iter() {
 		let associated = !m.sig.inputs.iter().any(|inp| receiver_of(inp).is_some());
-		let written = if associated && info.kind == ViewKind::Borrow && !info.by_ref && info.type_args.is_empty() {
+		let written = if associated && info.kind == ViewKind::Borrow && !info.by_ref {
 			let written = write_view_ctor(&mut methods, m, &native_path, resolver, crate_types, uniffi, &used_names, &mut Vec::new());
 			constructed |= written.is_some();
 			written
@@ -13950,15 +13964,25 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 						// The type parameters of impl blocks on views of generic structs are
 						// what the view's producers instantiate them with
 						if let Some(info) = uniffi.views.get(&resolved).filter(|info| !info.type_args.is_empty()) {
-							match view_impl_substs(i, info) {
-								Some(param_substs) => {
+							match view_impl_substs(i, info, &resolver) {
+								Ok(param_substs) => {
 									for impl_item in i.items.iter() {
 										if let syn::ImplItem::Method(m) = impl_item {
 											impl_methods.entry(resolved.clone()).or_insert_with(Vec::new).push((m, param_substs.clone()));
 										}
 									}
 								},
-								None => eprintln!("Skipping uniffi mapping of methods in a specialized impl block for {}", resolved),
+								Err(Some(specialization)) => {
+									for impl_item in i.items.iter() {
+										if let syn::ImplItem::Method(m) = impl_item {
+											if let syn::Visibility::Public(_) = m.vis {} else { continue; }
+											if export_status(&m.attrs) != ExportStatus::Export { continue; }
+											note_unmapped(module, format!("{}::{}", p.path.segments.last().unwrap().ident, m.sig.ident),
+												format!("is only implemented for `{}`, which is not the instantiation (`{}`) its view is exported at", specialization, info.guard_ty(path_ident(&resolved), "'_")));
+										}
+									}
+								},
+								Err(None) => eprintln!("Skipping uniffi mapping of methods in a specialized impl block for {}", resolved),
 							}
 							continue;
 						}

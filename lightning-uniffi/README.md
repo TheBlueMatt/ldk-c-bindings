@@ -363,6 +363,34 @@ optionally with the channel signers themselves implemented in the foreign langua
    eg the recipient side of BOLT12 works without a `ChannelManager`. (Builder-returning
    methods used to be collapsed into single calls taking the infallible setters as optional
    arguments, eg `create_offer(amount_msats=...)`. Those are gone: there is one mechanism.)
+   rust-lightning has two families of builders, and each method returns what it returns
+   natively when built for bindings. The `ChannelManager`, `Offer::request_invoice` and the
+   `respond_with`/`respond_using_derived_keys` methods of `InvoiceRequest`,
+   `VerifiedInvoiceRequest` and `Refund` return the builders rust-lightning defines for
+   bindings (`OfferWithDerivedMetadataBuilder`, `RefundMaybeWithDerivedMetadataBuilder`,
+   `InvoiceRequestWithDerivedPayerSigningPubkeyBuilder`,
+   `InvoiceWithExplicitSigningPubkeyBuilder`, `InvoiceWithDerivedSigningPubkeyBuilder`),
+   whose setters take `&mut self`: they return nothing, and `build` leaves the builder
+   usable. `OffersMessageFlow` returns the builders of the Rust API (`OfferBuilder`,
+   `RefundBuilder`, `InvoiceRequestBuilder`, `StaticInvoiceBuilder`), whose setters consume
+   the builder and return it: they update the object in place and can be chained, and `build`
+   consumes it -
+
+   ```python
+   offer = flow.create_offer_builder(entropy_source, peers).amount_msats(1000).description("coffee").build()
+   request = flow.create_invoice_request_builder(offer, nonce, payment_id).quantity(2).build_and_sign()
+   res = flow.create_async_receive_offer_builder(entropy_source, paths)   # (a Record: the builder and its nonce)
+   static_invoice = flow.create_static_invoice_builder(router, res.a.build(), res.b, payment_secret,
+       relative_expiry_secs, usable_channels, peers, None).build_and_sign()
+   ```
+
+   Nothing in the generator tells the families apart: both are lifetime-bound structs, mapped
+   by the rules for those (see below). The generic `OfferBuilder<'a, M, T>` and
+   `RefundBuilder<'a, T>` are exported at the one instantiation the flow returns (derived
+   metadata, with a full signing context), with the stand-alone constructor of that
+   instantiation (`OfferBuilder.deriving_signing_pubkey(node_id, expanded_key, nonce)`); what
+   is written for the explicit-metadata instantiation is what
+   `OfferWithExplicitMetadataBuilder` and `RefundMaybeWithDerivedMetadataBuilder` offer.
    By-value arguments of non-`Clone` value objects (eg
    `pay_for_offer`'s `OptionalOfferPaymentParams`) are rebuilt field-by-field from the
    wrapper, mapping **`pay_for_offer`** and `create_bolt11_invoice`, as are the elements of a
@@ -675,9 +703,19 @@ optionally with the channel signers themselves implemented in the foreign langua
    only the manager instantiates). The view's methods are mapped with the struct's
    parameters substituted as the producer has them; arguments typed as a parameter which the
    producer instantiates with something other than one of its object's own substitutions
-   (`KVStoreSyncWrapper<KS>`) do not map. Producers returning different instantiations of
-   one struct leave it unmapped, and a method returning such a struct by value rather than
-   by reference is not a producer (nor mapped).
+   (`KVStoreSyncWrapper<KS>`) do not map. An impl block written for concrete type arguments
+   applies to the view if those are the arguments the view is exported at -
+   `impl<'a, T: secp256k1::Signing> OfferBuilder<'a, DerivedMetadata, T>` to the
+   `OfferBuilder<'_, DerivedMetadata, secp256k1::All>` which `OffersMessageFlow` returns, so
+   the view has that block's `deriving_signing_pubkey` as a constructor next to the setters
+   of the block written for every instantiation. The functions of a block for another
+   instantiation (`OfferBuilder::new` and `metadata`, of `OfferBuilder<'a, ExplicitMetadata,
+   secp256k1::SignOnly>`) do not exist on the view's native type, and are listed in
+   `UNMAPPED.md` as such; a generic guard is never exported for its own constructors alone.
+   Producers returning different instantiations of one struct leave it unmapped (the native
+   BOLT12 `InvoiceBuilder`, which `OffersMessageFlow` returns for derived and for explicit
+   signing keys), and a method returning a struct mapped as a reference-view by value rather
+   than by reference is not a producer (nor mapped).
 
    A guard is exported when it has methods to offer - of its own, or of a mapped object it
    derefs to - and something mappable produces it: a method of a mapped object whose value a
