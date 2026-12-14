@@ -442,15 +442,14 @@ impl RefundMaybeWithDerivedMetadataBuilder {
 	}
 	/// Builds a [`Refund`] after checking for valid semantics.
 	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::refund::Refund>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("RefundMaybeWithDerivedMetadataBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.build();
-			match ret {
-				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::refund::Refund { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("RefundMaybeWithDerivedMetadataBuilder was freed and can no longer be used").get();
+		let mut this = Clone::clone(this_guard);
+		let mut ret = this.build();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::refund::Refund { inner: std::sync::RwLock::new(std::sync::Arc::new(res)) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
 	}
 	/// Releases the native RefundMaybeWithDerivedMetadataBuilder and this view's share of the ChannelManager it borrows from,
 	/// without waiting for this object to be destroyed. Calling anything else on this object

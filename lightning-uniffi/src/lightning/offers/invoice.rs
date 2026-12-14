@@ -126,15 +126,14 @@ impl InvoiceWithExplicitSigningPubkeyBuilder {
 	/// Builds an unsigned [`Bolt12Invoice`] after checking for valid semantics. It can be signed by
 	/// [`UnsignedBolt12Invoice::sign`].
 	pub fn build(&self) -> Result<std::sync::Arc<crate::lightning::offers::invoice::UnsignedBolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.build();
-			match ret {
-				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used").get();
+		let mut this = Clone::clone(this_guard);
+		let mut ret = this.build();
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::UnsignedBolt12Invoice { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
 	}
 	///Sets the [`Bolt12Invoice::relative_expiry`]
 	///as seconds since [`Bolt12Invoice::created_at`].
@@ -215,6 +214,14 @@ impl InvoiceWithExplicitSigningPubkeyBuilder {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
 	}
+	/// Creates a copy of this InvoiceWithExplicitSigningPubkeyBuilder: a new, independent object holding a clone of the native
+	/// value, which borrows from (and keeps alive) what this one borrows from. Later changes to
+	/// either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let this_lock = self.inner.read().unwrap();
+		let native_copy = this_lock.as_ref().expect("InvoiceWithExplicitSigningPubkeyBuilder was freed and can no longer be used").derive(|this_guard, _| Clone::clone(this_guard));
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(Some(native_copy)) })
+	}
 }
 
 /// Builds a [`Bolt12Invoice`] from either:
@@ -247,15 +254,14 @@ impl crate::GuardLifetime for InvoiceWithDerivedSigningPubkeyBuilderLifetime {
 impl InvoiceWithDerivedSigningPubkeyBuilder {
 	/// Builds a signed [`Bolt12Invoice`] after checking for valid semantics.
 	pub fn build_and_sign(&self) -> Result<std::sync::Arc<crate::lightning::offers::invoice::Bolt12Invoice>, crate::lightning::offers::parse::Bolt12SemanticError> {
-		let mut this_lock = self.inner.write().unwrap();
-		if this_lock.is_none() { drop(this_lock); panic!("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used"); }
-		this_lock.as_mut().unwrap().with_mut(|this_guard| {
-			let mut ret = this_guard.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
-			match ret {
-				Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
-				Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
-			}
-		})
+		let this_guard_lock = self.inner.read().unwrap();
+		let this_guard = this_guard_lock.as_ref().expect("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used").get();
+		let mut this = Clone::clone(this_guard);
+		let mut ret = this.build_and_sign(&bitcoin::secp256k1::global::SECP256K1);
+		match ret {
+			Ok(res) => Ok(std::sync::Arc::new(crate::lightning::offers::invoice::Bolt12Invoice { inner: std::sync::RwLock::new(res) })),
+			Err(e) => Err(crate::lightning::offers::parse::Bolt12SemanticError::from_native(&e)),
+		}
 	}
 	///Sets the [`Bolt12Invoice::relative_expiry`]
 	///as seconds since [`Bolt12Invoice::created_at`].
@@ -335,6 +341,14 @@ impl InvoiceWithDerivedSigningPubkeyBuilder {
 	pub fn free(&self) {
 		let freed = self.inner.write().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
 		drop(freed);
+	}
+	/// Creates a copy of this InvoiceWithDerivedSigningPubkeyBuilder: a new, independent object holding a clone of the native
+	/// value, which borrows from (and keeps alive) what this one borrows from. Later changes to
+	/// either object do not affect the other.
+	pub fn clone(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+		let this_lock = self.inner.read().unwrap();
+		let native_copy = this_lock.as_ref().expect("InvoiceWithDerivedSigningPubkeyBuilder was freed and can no longer be used").derive(|this_guard, _| Clone::clone(this_guard));
+		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(Some(native_copy)) })
 	}
 }
 
