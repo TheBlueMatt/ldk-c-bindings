@@ -77,6 +77,33 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    Generic objects whose native value is shared via an `Arc` (see below) remain
    `&self`-only, except that their consuming methods other than builder-style ones are
    likewise mapped when the instantiation is `Clone`.
+ * **Accessors hand out copies of objects, and setters store copies.** A getter for a field
+   which is itself a mapped object returns a new object holding a *copy* of the field (where
+   the C bindings returned a pointer into the parent):
+   `config.get_channel_handshake_config().set_minimum_depth(6)` changes that copy and leaves
+   `config` as it was. The changed value has to be written back -
+   `hs = config.get_channel_handshake_config(); hs.set_minimum_depth(6);
+   config.set_channel_handshake_config(hs)` - and the setter in turn stores a copy of what
+   it is passed, so changing `hs` afterwards does not reach `config` either (as with every
+   function taking an object by value, unless it is documented to consume the object). The
+   same holds for everything else which returns part of an object's state: the
+   `{variant}_{field}` accessors of enums mapped as objects, the `as_{t}` accessors made from
+   `AsRef` impls, and native methods returning references (`&T`, `Option<&T>`, `&[T]`,
+   `Vec<&T>`, iterators over references, on objects and on views alike), all of which return
+   owned copies. The generated docs say so on each such method, after the native docs and
+   always in the same words, wherever the value handed out holds a mapped object - alone or
+   inside an `Option`, a list, a map, a tuple Record, a `Result` or the fields of a mirrored
+   enum: "The returned value is a copy: changing it does not change this `X`.", followed on
+   getters which have a setter by "To change this `X`, pass the changed value to `set_f`.",
+   and on such setters "This stores a copy of `val`: later changes to the value passed do
+   not change this `X`.". Accessors of plain values (integers, bools, strings, bytes, custom
+   types, and mirrored enums, Records and lists made of those alone) carry no such note:
+   these cross the FFI by value and are values in every foreign language, so there is no
+   handle through which the object could seem to change, and repeating the note on every
+   getter would bury it where it matters. Nor do accessors returning a trait object or an
+   object substituted for a generic parameter (`kv_store_sync_wrapper.get_a()`,
+   `message_handler.get_chan_handler()`), which are not copies but handles to the very thing
+   the object holds.
  * **`clone()`**: uniffi objects are shared handles - `b = a` in a foreign language makes `b`
    another name for the one object, setters included. Every object whose native type is
    `Clone` therefore has a `clone()` method (the C bindings' `X_clone`) returning a new,

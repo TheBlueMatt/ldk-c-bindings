@@ -47,6 +47,74 @@ thread_local! {
 	/// generic type rather than simply the type at the object's own path, by object path. See
 	/// [`value_inst_ty`].
 	static VALUE_INST_TYS: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
+	/// The mirrored enums (and structs mirrored as error enums) whose values hold a mapped
+	/// object somewhere in a variant's fields, by path. See [`decide_object_holding_mirrors`].
+	static OBJECT_HOLDING_MIRRORS: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
+}
+
+/// Finds the mirrored enums (and structs mirrored as error enums) whose values hold a mapped
+/// object in some field, directly or inside another such mirror: plain values which nonetheless
+/// carry a handle with state of its own (see FieldConv::holds_object). Decided once, before
+/// anything is written, purely from the types the fields name.
+fn decide_object_holding_mirrors(libast: &FullLibraryAST, uniffi: &UniffiTypes) {
+	let mut holding: HashSet<String> = HashSet::new();
+	loop {
+		let mut found = Vec::new();
+		for (module, astmod) in libast.modules.iter() {
+			let orig_crate = module.splitn(2, "::").next().unwrap();
+			let resolver = ImportResolver::new(orig_crate, libast, module, &astmod.items);
+			for item in astmod.items.iter() {
+				let (ident, field_tys): (&syn::Ident, Vec<&syn::Type>) = match item {
+					syn::Item::Enum(e) => (&e.ident, e.variants.iter().flat_map(|var| var.fields.iter().map(|field| &field.ty)).collect()),
+					syn::Item::Struct(s) => (&s.ident, s.fields.iter().map(|field| &field.ty).collect()),
+					_ => continue,
+				};
+				let path = format!("{}::{}", module, ident);
+				if holding.contains(&path) { continue; }
+				if !uniffi.mirror_enums.contains(&path) && !uniffi.mirror_structs.contains_key(&path) { continue; }
+				let mut held = Vec::new();
+				for ty in field_tys {
+					collect_ty_paths(ty, &resolver, &|candidate| holding.contains(candidate) ||
+						(uniffi.objects.contains_key(candidate) && !uniffi.mirror_enums.contains(candidate)), &mut held);
+				}
+				if !held.is_empty() { found.push(path); }
+			}
+		}
+		if found.is_empty() { break; }
+		holding.extend(found);
+	}
+	OBJECT_HOLDING_MIRRORS.with(|mirrors| *mirrors.borrow_mut() = holding);
+}
+
+/// The sentence documenting that a method hands out a copy of (part of) the state of the object
+/// `ident` it is called on. Emitted on every synthesized accessor, and every native method
+/// returning a reference, whose result holds a mapped object (see FieldConv::holds_object):
+/// a handle of its own, which changing does nothing to the object it was read from. `setter`
+/// names the method which writes a changed value back, where there is one.
+fn write_copy_out_docs<W: Write>(w: &mut W, prefix: &str, ident: &str, setter: Option<&str>) {
+	if let Some(setter) = setter {
+		writeln!(w, "{}/// The returned value is a copy: changing it does not change this {}. To change this", prefix, ident).unwrap();
+		writeln!(w, "{}/// {}, pass the changed value to `{}`.", prefix, ident, setter).unwrap();
+	} else {
+		writeln!(w, "{}/// The returned value is a copy: changing it does not change this {}.", prefix, ident).unwrap();
+	}
+}
+
+/// The sentence documenting that a setter of the object `ident` stores a copy of the mapped
+/// object(s) it is passed (see FieldConv::holds_object) rather than the object passed itself.
+fn write_copy_in_docs<W: Write>(w: &mut W, prefix: &str, ident: &str) {
+	writeln!(w, "{}/// This stores a copy of `val`: later changes to the value passed do not change this {}.", prefix, ident).unwrap();
+}
+
+/// Writes out the (capped, see writeln_docs_capped) native docs followed by the given generated
+/// note as a paragraph of its own, if there is one: native docs always come first.
+fn writeln_docs_with_note<W: Write>(w: &mut W, attrs: &[syn::Attribute], prefix: &str, max_bytes: usize, note: &[u8]) {
+	let mut docs = Vec::new();
+	writeln_docs_capped(&mut docs, attrs, prefix, max_bytes);
+	w.write_all(&docs).unwrap();
+	if note.is_empty() { return; }
+	if !docs.is_empty() { writeln!(w, "{}///", prefix).unwrap(); }
+	w.write_all(note).unwrap();
 }
 
 /// If the object at the given path holds a concrete instantiation of a generic native type by
@@ -4106,6 +4174,38 @@ impl FieldConv {
 			other => other.clone(),
 		}
 	}
+	/// Whether a value of the mapped type holds a mapped object - alone, or inside an Option, a
+	/// list, a map, a tuple Record, a Result or a mirrored enum's fields. Such an object is
+	/// always a new wrapper around a clone of the native value it was converted from (and a
+	/// native value converted back from it is a clone of what the wrapper holds): a copy with
+	/// state of its own, where every other mapped value is a plain value in foreign languages.
+	/// Trait objects and the objects substituted for generic parameters do not count - those
+	/// are handles to the very thing the native value holds.
+	fn holds_object(&self) -> bool {
+		match self {
+			FieldConv::Obj(_, _)|FieldConv::TakeableObj(_)|FieldConv::SharedObj(_, _, _) => true,
+			FieldConv::MirrorEnum(path, _)|FieldConv::MirrorStruct(path) =>
+				OBJECT_HOLDING_MIRRORS.with(|mirrors| mirrors.borrow().contains(path)),
+			FieldConv::Opt(inner)|FieldConv::List(inner)|FieldConv::ListRef(inner)|FieldConv::DerefClone(_, inner)|FieldConv::ByRef(inner) => inner.holds_object(),
+			FieldConv::Map(k, v) => k.holds_object() || v.holds_object(),
+			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.holds_object()),
+			FieldConv::Result(ok, err, _) => ok.holds_object() || err.holds_object(),
+			_ => false,
+		}
+	}
+	/// Whether a value of the mapped type holds a mapped object (see holds_object) which was
+	/// cloned out of a reference the native value held: the elements of a `Vec<&T>`, reference
+	/// elements of a tuple, or the target of a guard.
+	fn holds_borrowed_object(&self) -> bool {
+		match self {
+			FieldConv::ListRef(inner)|FieldConv::DerefClone(_, inner)|FieldConv::ByRef(inner) => inner.holds_object(),
+			FieldConv::Opt(inner)|FieldConv::List(inner) => inner.holds_borrowed_object(),
+			FieldConv::Map(k, v) => k.holds_borrowed_object() || v.holds_borrowed_object(),
+			FieldConv::Tuple(elems, _) => elems.iter().any(|e| e.holds_borrowed_object()),
+			FieldConv::Result(ok, err, _) => ok.holds_borrowed_object() || err.holds_borrowed_object(),
+			_ => false,
+		}
+	}
 	/// Returns true if this conversion only maps in return positions (native to uniffi)
 	fn ret_only(&self) -> bool {
 		match self {
@@ -6226,6 +6326,17 @@ impl RetKind {
 			_ => None,
 		}
 	}
+	/// Whether the native function returns a reference (or references) to mapped objects, which
+	/// the mapped function hands out as copies (see FieldConv::holds_object): a method doing so
+	/// returns part of its object's state natively, and a copy of it here.
+	fn copies_objects_out(&self) -> bool {
+		match self {
+			RetKind::RefClone(conv)|RetKind::OptRef(conv)|RetKind::RefSlice(conv)|RetKind::Iter(conv, true) => conv.holds_object(),
+			RetKind::Owned(conv)|RetKind::Iter(conv, false) => conv.holds_borrowed_object(),
+			RetKind::ResultOk(inner, _) => inner.copies_objects_out(),
+			RetKind::Unit|RetKind::RefToOwned(_) => false,
+		}
+	}
 	/// An expression converting `expr` (the ok-path native return value, or a reference thereto
 	/// for RefClone) into the mapped type. Not used for Unit.
 	fn ok_conv_expr(&self, expr: &str) -> String {
@@ -6739,6 +6850,10 @@ fn write_enum_accessors(methods: &mut Vec<u8>, native_path: &str, variants: &syn
 			if used_names.contains(name) { return; }
 			if let Some(conv) = map_field_ty(&field.ty, resolver, crate_types, uniffi, true) {
 				writeln!(methods, "\t/// Returns the {} of a {}, or None for other variants", binding, var.ident).unwrap();
+				if conv.holds_object() {
+					writeln!(methods, "\t///").unwrap();
+					write_copy_out_docs(methods, "\t", path_ident(native_path), None);
+				}
 				writeln!(methods, "\tpub fn {}(&self) -> Option<{}> {{", name, conv.uniffi_ty()).unwrap();
 				writeln!(methods, "\t\tif let {}::{}{} = {}self.inner.read().unwrap() {{", native_path, var.ident, pattern, value_deref(uniffi.cow_objects.contains(native_path))).unwrap();
 				writeln!(methods, "\t\t\tSome({})", conv.conv_expr(binding)).unwrap();
@@ -6901,8 +7016,18 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 			note_unmapped(type_module, format!("{}.{}", type_ident, accessor), format!("field type `{}` has no mapping", src_str(&field.ty)));
 		}
 		if let Some(conv) = field_conv {
-			if !used_names.contains(&format!("get_{}", getter_name)) {
-				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
+			// A field holding a mapped object is read and written as a copy of it, which the
+			// accessors say (see write_copy_out_docs): the getter's result is not a handle into
+			// this object, nor does the object keep the one its setter is passed.
+			let has_getter = !used_names.contains(&format!("get_{}", getter_name));
+			let has_setter = !shared && !read_only && !conv.ret_only() && !used_names.contains(&format!("set_{}", getter_name));
+			if has_getter {
+				let mut note = Vec::new();
+				if conv.holds_object() {
+					let setter = format!("set_{}", getter_name);
+					write_copy_out_docs(&mut note, "\t", ident, if has_setter { Some(&setter) } else { None });
+				}
+				writeln_docs_with_note(methods, &field.attrs, "\t", 1000, &note);
 				writeln!(methods, "\tpub fn get_{}(&self) -> {} {{", getter_name, conv.uniffi_ty()).unwrap();
 				if shared {
 					writeln!(methods, "\t\tlet inner_val = &self.inner.{};", accessor).unwrap();
@@ -6915,8 +7040,10 @@ fn write_getters(methods: &mut Vec<u8>, native_path: &str, ident: &str, fields: 
 			}
 			// Value objects (held behind a lock) also get setters (for types mappable in both
 			// directions)
-			if !shared && !read_only && !conv.ret_only() && !used_names.contains(&format!("set_{}", getter_name)) {
-				writeln_docs_capped(methods, &field.attrs, "\t", 1000);
+			if has_setter {
+				let mut note = Vec::new();
+				if conv.holds_object() { write_copy_in_docs(&mut note, "\t", ident); }
+				writeln_docs_with_note(methods, &field.attrs, "\t", 1000, &note);
 				writeln!(methods, "\tpub fn set_{}(&self, val: {}) {{", getter_name, conv.uniffi_ty()).unwrap();
 				writeln!(methods, "\t\t{}.{} = {};", write_target, accessor, conv.from_conv_expr("val")).unwrap();
 				writeln!(methods, "\t}}").unwrap();
@@ -7633,7 +7760,12 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	}
 	if let Some(reason) = receiver_skip { return skip(reason.to_owned()); }
 
-	writeln_docs_capped(out, &m.attrs, "\t", 1500);
+	// A method returning a reference to a mapped object natively hands out a copy of it here
+	let mut copy_note = Vec::new();
+	if receiver != 0 && ret.copies_objects_out() {
+		write_copy_out_docs(&mut copy_note, "\t", path_ident(native_path), None);
+	}
+	writeln_docs_with_note(out, &m.attrs, "\t", 1500, &copy_note);
 	if in_place {
 		writeln!(out, "\t///").unwrap();
 		writeln!(out, "\t/// (Updates this object in place and returns it: calls may be chained, or made for their").unwrap();
@@ -8875,10 +9007,14 @@ fn write_as_ref_accessors(methods: &mut Vec<u8>, ident: &syn::Ident, native_path
 		}
 		if deref.is_some() {
 			writeln!(methods, "\t/// The `{}` which this {} dereferences to (the native type's `Deref`", src_str(target), ident).unwrap();
-			writeln!(methods, "\t/// implementation), returned as a copy.").unwrap();
+			writeln!(methods, "\t/// implementation).").unwrap();
 		} else {
 			writeln!(methods, "\t/// The `{}` which this {} can be borrowed as (the native type's", src_str(target), ident).unwrap();
-			writeln!(methods, "\t/// `AsRef<{}>` implementation), returned as a copy.", src_str(target)).unwrap();
+			writeln!(methods, "\t/// `AsRef<{}>` implementation).", src_str(target)).unwrap();
+		}
+		if ret.copies_objects_out() {
+			writeln!(methods, "\t///").unwrap();
+			write_copy_out_docs(methods, "\t", &format!("{}", ident), None);
 		}
 		writeln!(methods, "\tpub fn {}(&self) -> {} {{", name, ret.uniffi_ok_ty().expect("reference returns have a type")).unwrap();
 		let receiver_expr = write_self_ref(methods, "\t\t", &format!("{}", ident), native_path, shared, locked, held, view, uniffi);
@@ -11580,6 +11716,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 	claimed_fn_names_set.insert("ldk_version".to_owned());
 	claimed_fn_names_set.insert("ldk_uniffi_bindings_version".to_owned());
 	let claimed_fn_names = &mut claimed_fn_names_set;
+	decide_object_holding_mirrors(libast, uniffi);
 
 	for (module, astmod) in libast.modules.iter() {
 		let ASTModule { ref attrs, ref items, ref submods } = astmod;
