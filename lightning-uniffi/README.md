@@ -1321,7 +1321,16 @@ Smaller shape rules worth knowing when reading the generated API:
 
 What is not mapped, and why, is listed item by item in [`UNMAPPED.md`](UNMAPPED.md), which the
 generator writes alongside the sources on every run (so each regeneration's diff shows what
-became mapped or unmapped). In summary, as of LDK 0.3:
+became mapped or unmapped). The one thing skipped without being listed is what rust-lightning
+itself marks as "not exported to bindings users". Those markers were written for the C
+bindings; rust-lightning's bindings branch only keeps the ones whose reason holds for these
+bindings as well - `async` API, cover traits, the reader/writer plumbing behind
+serialization, type-state marker types, formatting helpers, and items which the bindings
+replace with something of their own (the byte newtypes which are custom types, maps with
+alternate accessors, the per-type signing function traits). Markers which only stated a
+limitation of the C bindings (move semantics, lifetimes, type aliases, vectors of
+references, particular enum shapes) are gone, so that what they hid is either mapped or
+listed in `UNMAPPED.md` with the actual reason. In summary, as of LDK 0.3:
 
  * Of the scoring API: `CombinedScorer::scorer`/`local_only_scorer` (references to a
    `ProbabilisticScorer`, which is not `Clone` and is a mapped object in its own right, living
@@ -1338,6 +1347,28 @@ became mapped or unmapped). In summary, as of LDK 0.3:
    `LSPS2ServiceHandler` types as a whole (whose every entry point is `async` or generic over
    the `async` `KVStore`): `LiquidityManagerSync` and the `LSPS{1,2}ServiceHandlerSync`
    wrappers it hands out are their mapped twins.
+ * Of the BOLT12 builders: the three `create_invoice_builder_from_*` methods of
+   `OffersMessageFlow`, which are generic over a closure (closures have no mapping) - and
+   with them the native `InvoiceBuilder`, which only they return, at two instantiations
+   (invoices are built through the `InvoiceWithExplicitSigningPubkeyBuilder` and
+   `InvoiceWithDerivedSigningPubkeyBuilder` which `respond_with`/`respond_using_derived_keys`
+   of `InvoiceRequest`, `VerifiedInvoiceRequest` and `Refund` return) - and the functions of
+   the native `OfferBuilder` and `RefundBuilder` written for the instantiation with explicit
+   metadata (`OfferBuilder::new`/`metadata`, `RefundBuilder::new`), which
+   `OfferWithExplicitMetadataBuilder` and `RefundMaybeWithDerivedMetadataBuilder` stand for.
+ * Of `lightning-invoice`: the BOLT11 `InvoiceBuilder` (six type-state parameters, every
+   setter returning another instantiation), `RawBolt11Invoice::sign` (generic over a signing
+   closure), what is typed in bech32's `Fe32`/`Hrp` (`RawBolt11Invoice::to_raw`/`from_raw`,
+   `TaggedField::tag`, `RawHrp::to_hrp`, the `RawTaggedField::UnknownSemantics` variant) and
+   the `tagged_fields`/`known_tagged_fields` iterators (`FilterMap`s; the fields themselves
+   are reachable as `raw_invoice.get_data().get_tagged_fields()`).
+ * `PeerManager::new_channel_only`/`new_routing_only` (written for instantiations other than
+   the one `PeerManager` is mapped at; `PeerManager.new` with an `IgnoringMessageHandler` or
+   `ErroringMessageHandler` in the unused slots does the same), the `network_graph`
+   accessors of `P2PGossipSync` and `RapidGossipSync` (which return a reference to a type
+   parameter) and the `ProbabilisticScoringFeeParameters::manual_node_penalties` map itself
+   (keyed by `NodeId` objects; it is edited through `set_manual_penalty`, `add_banned` and
+   friends).
  * `LiquidityManagerSync::new` (see the specialization rule above; pass `None` as
    `new_with_custom_time_provider`'s time provider instead) and
    `LiquidityManagerSync::lsps0_service_handler`, which returns a reference to a non-`Clone`
