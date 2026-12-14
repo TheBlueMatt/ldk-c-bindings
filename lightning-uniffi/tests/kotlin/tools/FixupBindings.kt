@@ -25,6 +25,9 @@
 // method named `finalize()` (which the garbage collector then calls). If a regenerated library
 // has any of them again this tool says which, where, and fails - the fix belongs in the generator.
 //
+// Finally it *hardens* three spots of uniffi's Kotlin glue through which ordinary Kotlin code
+// otherwise reaches undefined behaviour in native code (see hardenGlue at the end of this file).
+//
 // Usage: FixupBindingsKt <in.kt> <out.kt>
 
 import java.io.File
@@ -277,5 +280,132 @@ fun main(args: Array<String>) {
             else "moved ${moved.size} FFI functions into $libParts further JNA interfaces (${kept.count { funStart.containsMatchIn(it) }} stay)"))
     }
 
+    hardenGlue(lines)
+
     File(args[1]).writeText(lines.joinToString("\n", postfix = "\n"))
+}
+
+/** A shape the hardening below relies on is not there: stop, rather than ship unprotected bindings. */
+private fun glueChanged(what: String): Nothing {
+    System.err.println("FixupBindings: the generated Kotlin glue no longer has the shape this tool hardens: $what")
+    System.err.println("(a uniffi upgrade? Check whether uniffi now does this itself, and update or remove the rewrite in hardenGlue.)")
+    exitProcess(1)
+}
+
+// Three holes in uniffi 0.29.5's Kotlin glue through which ordinary Kotlin code reaches undefined
+// behaviour in native code. Each is closed by a rewrite of one fixed shape of generated text,
+// counted and cross-checked: if a shape is missing or occurs an unexpected number of times the
+// build fails, so that an upgrade of uniffi cannot silently drop the protection.
+//
+//  A. A destroyed object passed as an *argument*. A method called on a destroyed (`destroy()`ed,
+//     `close()`d, used after `use {}`) object throws IllegalStateException, because every method
+//     goes through `callWithPointer`, which checks the object's call counter. But an object passed
+//     to something else is lowered by `FfiConverterTypeX.lower`, which is
+//         return value.uniffiClonePointer()
+//     - a native call on the stored pointer with no check: native code increments the reference
+//     count of freed memory (observed: the call never returns; it may as well corrupt the heap).
+//     The rewrite lowers through `callWithPointer` as well:
+//         value.callWithPointer { it }
+//     which performs the same check (and throws the same exception), holds the object's call
+//     counter for the duration - so a concurrent `destroy()` is deferred exactly as for a method
+//     call - and hands back the same thing as before: a cloned (+1) pointer for native code to own.
+//
+//  B. The collector freeing an object while it is being passed. Nothing in the glue keeps a
+//     Kotlin wrapper reachable between reading its `pointer` field and native code cloning that
+//     pointer: if the wrapper's last use is being passed as an argument (`f(Foo(..))`, or a local
+//     never used again), the JIT may treat it as dead once the field is read, a collection may
+//     run, and uniffi's Cleaner thread may free the native object before the clone happens. That
+//     is the situation `java.lang.ref.Reference.reachabilityFence` exists for (see its
+//     documentation, and JLS 12.6.2 on optimizations which make objects unreachable early), and
+//     the rewrite uses it: `lower` fences `value` after the clone, and `callWithPointer` fences
+//     `this` in its `finally` (it reads `this.callCounter` there already, which in practice kept
+//     receivers alive, but a read of a final field is not a guarantee the JIT has to honour).
+//     Once native code has cloned the pointer it owns a reference of its own, so the wrapper is
+//     free to go from then on.
+//
+//  C. A `java.lang.Error` thrown by a Kotlin trait implementation. The callback glue is
+//         try { writeReturn(makeCall()) } catch (e: kotlin.Exception) { ...report to native code... }
+//     and an Error is not an Exception: `TODO()` (kotlin.NotImplementedError), a failed `assert`,
+//     StackOverflowError, OutOfMemoryError, NoClassDefFoundError... leave the callback through
+//     JNA, which logs them and returns to native code with the call status still "success" and no
+//     return value written (observed: a void callback silently "succeeds", an integer one returns
+//     0, one returning an object leaves native code with a null handle: SIGSEGV). The rewrite
+//     widens both catch clauses to `kotlin.Throwable`, so that these become what the bindings
+//     document for any unexpected exception: a panic inside the native call, surfacing as an
+//     InternalException to whoever made the outermost call. Describing the throwable for native
+//     code (`e.toString()`, lowered as a string) can itself fail after a stack overflow or when
+//     out of memory, so that is guarded: the failure status is set first, and the description
+//     falls back to an empty buffer.
+private fun hardenGlue(lines: MutableList<String>) {
+    val fence = "java.lang.ref.Reference.reachabilityFence"
+
+    // --- A + B: FfiConverterTypeX.lower
+    val lowerDecl = Regex("""^    override fun lower\(value: ([\w.]+)\): Pointer \{$""")
+    val objectClasses = lines.count { it == "    fun uniffiClonePointer(): Pointer {" }
+    var lowered = 0
+    var callbackLowers = 0
+    for (i in lines.indices) {
+        if (!lowerDecl.matches(lines[i])) continue
+        when (lines[i + 1]) {
+            "        return value.uniffiClonePointer()" -> {
+                if (lines[i + 2] != "    }") glueChanged("lower() at line ${i + 1} has more in it than a clone of the pointer")
+                lines[i + 1] = "        try { return value.callWithPointer { it } } finally { $fence(value) }"
+                lowered++
+            }
+            "        return Pointer(handleMap.insert(value))" -> callbackLowers++   // a Kotlin implementation: no native pointer involved
+            else -> glueChanged("lower() at line ${i + 1} is neither a pointer clone nor a handle-map insert: `${lines[i + 1].trim()}`")
+        }
+    }
+    if (lowered == 0 || lowered + callbackLowers != objectClasses)
+        glueChanged("$objectClasses classes hold a native pointer, but $lowered + $callbackLowers lower() functions were recognised")
+    if (lines.any { it.contains("value.uniffiClonePointer()") }) glueChanged("an unchecked `value.uniffiClonePointer()` is left")
+
+    // --- B: callWithPointer
+    var fenced = 0
+    for (i in lines.indices) {
+        if (lines[i] != "            return block(this.uniffiClonePointer())") continue
+        if (lines[i - 1] != "        try {" || lines[i + 1] != "        } finally {") glueChanged("callWithPointer's body at line ${i + 1}")
+        lines[i + 1] = "        } finally {\n            $fence(this)"
+        fenced++
+    }
+    val callWithPointers = lines.count { it == "    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {" }
+    if (fenced == 0 || fenced != callWithPointers || fenced != objectClasses)
+        glueChanged("$objectClasses classes hold a native pointer and $callWithPointers have a callWithPointer, of which $fenced were recognised")
+    // Whatever else clones the stored pointer would be another unchecked path.
+    val otherClones = lines.count { it.contains("uniffiClonePointer()") } - objectClasses - fenced
+    if (otherClones != 0) glueChanged("$otherClones use(s) of uniffiClonePointer() outside callWithPointer")
+
+    // --- C: the callback glue
+    val glueFns = lines.withIndex().filter { it.value.startsWith("internal inline fun") && it.value.contains("uniffiTraitInterfaceCall") }
+    val names = glueFns.map { Regex("""uniffiTraitInterfaceCall\w*""").find(it.value)!!.value }
+    if (names != listOf("uniffiTraitInterfaceCall", "uniffiTraitInterfaceCallWithError")) glueChanged("the callback glue functions are $names")
+    var widened = 0
+    var guarded = 0
+    for ((start, _) in glueFns) {
+        var end = start + 1
+        while (lines[end] != "}") end++
+        var catches = 0
+        for (i in start..end) {
+            if (lines[i].contains("catch")) {
+                if (lines[i] != "    } catch(e: kotlin.Exception) {") glueChanged("a catch clause of the callback glue at line ${i + 1}: `${lines[i].trim()}`")
+                lines[i] = "    } catch(e: kotlin.Throwable) {"
+                catches++; widened++
+            }
+            if (lines[i].trim() == "callStatus.error_buf = FfiConverterString.lower(e.toString())") {
+                lines[i] = lines[i].substringBefore("callStatus") +
+                    "callStatus.error_buf = try { FfiConverterString.lower(e.toString()) } catch (e2: kotlin.Throwable) { RustBuffer.ByValue() }"
+                guarded++
+            }
+        }
+        if (catches != 1) glueChanged("$catches catch clauses in the callback glue function at line ${start + 1}")
+        // The failure status must be set before anything which can fail again.
+        val codeAt = (start..end).first { lines[it].contains("callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR") }
+        if (!lines[codeAt + 1].contains("callStatus.error_buf = try {")) glueChanged("the unexpected-error branch at line ${codeAt + 1}")
+    }
+    if (widened != 2 || guarded != 2) glueChanged("$widened catch clauses widened, $guarded error descriptions guarded (2 and 2 expected)")
+    if (lines.any { it.contains("catch(e: kotlin.Exception)") }) glueChanged("a `catch(e: kotlin.Exception)` is left")
+
+    println("harden: $lowered object lower() functions now refuse destroyed objects and fence their argument ($callbackLowers callback-interface lowers need neither)")
+    println("harden: $fenced callWithPointer functions fence their receiver")
+    println("harden: $widened callback glue functions catch every Throwable ($guarded error descriptions guarded)")
 }
