@@ -207,6 +207,12 @@ impl RapidGossipSync {
 			Err(e) => Err(crate::lightning_rapid_gossip_sync::GraphSyncError::from_native(&e)),
 		}
 	}
+	/// Gets a reference to the underlying [`NetworkGraph`] which was provided in
+	/// [`RapidGossipSync::new`].
+	pub fn network_graph(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph> {
+		let mut ret = self.inner.network_graph();
+		std::sync::Arc::new(crate::lightning::routing::gossip::NetworkGraph { inner: std::sync::Arc::clone(ret) })
+	}
 	/// Returns whether a rapid gossip sync has completed at least once.
 	pub fn is_initial_sync_complete(&self) -> bool {
 		let mut ret = self.inner.is_initial_sync_complete();

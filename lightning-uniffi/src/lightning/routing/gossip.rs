@@ -521,6 +521,12 @@ impl P2PGossipSync {
 		let mut ret = <lightning::routing::gossip::P2PGossipSync<std::sync::Arc<lightning::routing::gossip::NetworkGraph<crate::lightning::util::logger::AnyLogger>>, crate::lightning::routing::utxo::AnyUtxoLookup, crate::lightning::util::logger::AnyLogger>>::new(std::sync::Arc::clone(&network_graph.inner), utxo_lookup.map(|inner_arg| Clone::clone(&*inner_arg)), Clone::clone(&*logger));
 		Self { inner: std::sync::Arc::new(ret) }
 	}
+	/// Gets a reference to the underlying [`NetworkGraph`] which was provided in
+	/// [`P2PGossipSync::new`].
+	pub fn network_graph(&self) -> std::sync::Arc<crate::lightning::routing::gossip::NetworkGraph> {
+		let mut ret = self.inner.network_graph();
+		std::sync::Arc::new(crate::lightning::routing::gossip::NetworkGraph { inner: std::sync::Arc::clone(ret) })
+	}
 	/// Gets a [`Future`] which will resolve the next time an async validation of gossip data
 	/// completes.
 	///
