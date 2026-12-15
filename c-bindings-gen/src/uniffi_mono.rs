@@ -40,6 +40,10 @@
 //! process-global context where the function's return type names it (`Offer::request_invoice<T:
 //! Signing>(.., &Secp256k1<T>) -> InvoiceRequestBuilder<'a, 'b, T>`): the global context is what
 //! the generated code passes for context arguments, so that is the instantiation it gets back.
+//! For the same reason, a function of an impl block written for every context type, which takes a
+//! context of that type, is left out of an instantiation whose context is of another type than
+//! the global one (`RefundBuilder<'a, SignOnly>` has no `deriving_signing_pubkey`, which is the
+//! constructor of `RefundBuilder<'a, All>`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -529,6 +533,31 @@ pub fn monomorphize(lib: &mut FullLibraryAST) {
 						}
 						let bound_tys: HashMap<String, syn::Type> = bound.iter().map(|(param, arg)| (param.clone(), type_at(arg, orig_crate))).collect();
 						let mut mono = i.clone();
+						// A function which is passed a secp256k1 context of the block's context
+						// parameter cannot be called at an instantiation whose context is not the
+						// global one's type, which is the only context there is to pass (see the
+						// module documentation): it is the function of the instantiation at that
+						// type, and left out of this one.
+						let foreign_ctx: HashSet<String> = secp_ctx_params(&i.generics, &resolver).into_iter()
+							.filter(|param| bound.get(param).map(|arg| arg != GLOBAL_SECP_CTX_TY).unwrap_or(false)).collect();
+						if !foreign_ctx.is_empty() {
+							mono.items.retain(|impl_item| if let syn::ImplItem::Method(m) = impl_item {
+								let mut sig = m.sig.clone();
+								let mut takes_ctx = false;
+								for inp in sig.inputs.iter_mut() {
+									if let syn::FnArg::Typed(arg) = inp {
+										visit_types_mut(&mut arg.ty, &mut |t| if let syn::Type::Path(p) = t {
+											if p.qself.is_none() && p.path.get_ident().map(|ident| foreign_ctx.contains(&format!("{}", ident))).unwrap_or(false) { takes_ctx = true; }
+										});
+									}
+								}
+								if takes_ctx {
+									eprintln!("note: `{}::{}` (in `{}`) is not exported: it takes a secp256k1 context of the type `{}` is instantiated at, while only the process-global context is ever passed [by rule: a function taking a secp256k1 context of the type its impl block is generic over exists on the instantiation at the global context's type only]",
+										names[&(path.clone(), inst.clone())], m.sig.ident, path.rsplitn(2, "::").nth(1).unwrap_or(""), names[&(path.clone(), inst.clone())]);
+								}
+								!takes_ctx
+							} else { true });
+						}
 						remove_type_params(&mut mono.generics, &bound.keys().cloned().collect());
 						let mut self_ty = (*i.self_ty).clone();
 						rename_self(&mut self_ty, &names[&(path.clone(), inst.clone())]);

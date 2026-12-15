@@ -7,14 +7,16 @@ bindings (which `c-bindings-gen` used to generate, and which language bindings u
 on) require. The C bindings are no longer generated on this branch, but the mapping below is
 often described by how it relates to theirs.
 
-Everything in `src` (except `version.rs`, which is stamped by `genbindings.sh`) and
-`UNMAPPED.md` is generated - do not edit it directly. Instead, edit
+Everything in `src` (except `version.rs`, which is stamped by `genbindings.sh`) is generated -
+do not edit it directly. Instead, edit
 `c-bindings-gen/src/uniffi_gen.rs` and re-run `genbindings.sh`.
 
 ## Status
 
-These bindings are being built up iteratively; what is not mapped (yet), and why, is listed in
-[`UNMAPPED.md`](UNMAPPED.md). Currently mapped:
+These bindings are being built up iteratively. What they leave out is decided upstream, by
+rust-lightning's "not exported to bindings users" markers, and generating them fails if
+anything else cannot be mapped: see [What is not exported](#what-is-not-exported). Currently
+mapped:
 
  * Exported non-generic structs (and enums which cannot be mapped as plain enums) as uniffi
    `Object`s wrapping the underlying native Rust type by value.
@@ -161,7 +163,7 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    `c-bindings-gen` exits with an error naming every such method (and `genbindings.sh` with
    it) before writing anything, rather than leave the method out or generate an object which a
    failing call would leave without a value. Upstream then derives `Clone` on the type, marks
-   the method as not exported to bindings (it is then listed in `UNMAPPED.md` as marked), or
+   the method as not exported to bindings, or
    gives it a `&mut self` form for bindings builds - which is what
    `OffersMessageFlow::with_async_payments_offers_cache` has, the flow not being `Clone`; LDK
    has no other such method. An object which views borrow from replaces its `Arc` with one of
@@ -249,8 +251,8 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    `OffersMessageFlow::with_async_payments_offers_cache` and gives
    `KVStoreSyncWrapper` its `set_a`. Objects which are shared (`NetworkGraph`,
    `ChannelManager`, ...) keep the `Arc`: any `&mut self` method of theirs, and any
-   builder-style method of one which is `Clone`, is listed in `UNMAPPED.md` (currently there
-   are none). Objects whose native value lives
+   builder-style method of one which is `Clone`, fails the generation unless it is marked as
+   not exported (currently there are none). Objects whose native value lives
    inside a lock wrapper - the scorers, `CombinedScorer` with its `merge`/`set_scores`
    included, see "Scorers and lock wrappers" below - are neither: the wrapper is what is
    shared, and its lock is what their `&mut self` methods take. Views (see the guard types below) take part like for any
@@ -457,8 +459,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    the foreign interface nor the handle, and every foreign implementation uses the native
    default, while a native implementation's override of it is still what native code
    reaches (where the method's native signature can be spelled out) - without affecting the
-   rest of the trait, and is listed in `UNMAPPED.md` with the reason, as is any default
-   function which cannot be generated. `bitcoin::Block` is a custom type (consensus encoding) for
+   rest of the trait. Such a method is to be marked as not exported upstream (the generation
+   fails otherwise, giving the reason), as is any default function which cannot be generated. `bitcoin::Block` is a custom type (consensus encoding) for
    `Listen::block_connected`.
 
  * **Typed errors**: `Result`-returning functions, methods and trait methods raise the native
@@ -649,7 +651,8 @@ optionally with the channel signers themselves implemented in the foreign langua
      the closure ends - returned references are cloned out, as everywhere - so a method
      returning another lifetime-bound struct is not mapped.
 
-   Methods which do not meet this are listed in `UNMAPPED.md` (LDK currently has none).
+   Methods which do not meet this fail the generation unless they are marked as not exported
+   (LDK currently has none).
 
    **Where a view's lifetimes come from.** Each lifetime with which a method returns a guard
    is traced through the method's signature. It must either be that of `&self` (elided or
@@ -760,8 +763,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    'b, T>`), returns the `All` instantiation, and a function taking a context of another
    concrete type cannot be called (`RefundBuilder<'a, SignOnly>` has the
    `deriving_signing_pubkey` of the block written for every `T`, which would take a
-   `&Secp256k1<SignOnly>`: it is listed in `UNMAPPED.md`, and is what `RefundBuilderAll`'s is
-   for). A generic struct which is (also) mentioned at the type parameters of whatever
+   `&Secp256k1<SignOnly>`: `RefundBuilderSignOnly` does not have it, by rule, and it is what
+   `RefundBuilderAll`'s is for). A generic struct which is (also) mentioned at the type parameters of whatever
    mentions it is not treated this way, but as described above.
 
    A guard is exported when it has methods to offer - of its own, or of a mapped object it
@@ -771,7 +774,7 @@ optionally with the channel signers themselves implemented in the foreign langua
    struct of public `Clone` fields; one held in an `Option` until consumed or inside a lock
    wrapper cannot be shared), which must take `&self`, or a constructor as described above.
    The same goes for an object a view borrows from as an argument. Guards and producers which do not
-   qualify are listed in `UNMAPPED.md` with the reason. Views carry the guard's own methods,
+   qualify fail the generation (which gives the reason) unless they are marked as not exported. Views carry the guard's own methods,
    and what the guard has through `Deref` (see the methods reached through `Deref` below);
    the guard's own methods returning another guard are not on the view. A view whose guard
    struct is `Clone` and has methods which change or consume it has `clone()` (see above).
@@ -828,8 +831,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    `x.try_into()` is `Y.try_from_x(x)`. (Hand-written `impl TryInto` blocks - LDK has one,
    from `Hostname` into dnssec-prover's `Name` - are not mapped, and neither are `TryFrom`
    impls for types of other crates: `TryFrom<NodeId> for PublicKey` is `NodeId.as_pubkey()`.)
-   A `TryFrom` impl which does not become a function is listed in `UNMAPPED.md` with the
-   reason: its source or `Error` type has no mapping, the impl is generic, the type has
+   A `TryFrom` impl which does not become a function is left out by rule (see "What is not
+   exported"), and noted in the generator's output with the reason: its source or `Error` type has no mapping, the impl is generic, the type has
    nothing to carry a conversion (a view, or a generic type), or the function's name is
    taken - by another method of the object (a native method, which wins as always, or an
    earlier conversion whose source maps to the same foreign type: `TryFrom<&str>` and
@@ -843,8 +846,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    `UnsignedPayerProof` (whose digest is otherwise unreachable, so this is what foreign
    `SignStaticInvoiceFn`/`SignPayerProofFn` implementations sign:
    `unsigned.as_tagged_hash().as_digest()`), and `as_bytes()` for the `AsRef<[u8]>` impls of
-   `Offer`, `Refund` and `PayerProof`. An accessor is not generated (and the impl is listed
-   in `UNMAPPED.md`) where its name is that of another method of the object
+   `Offer`, `Refund` and `PayerProof`. An accessor is not generated (the impl is left out by rule, and
+   noted in the generator's output) where its name is that of another method of the object
    (`CurrencyCode::as_bytes`, the native method winning as always) or of one of the object's
    `as_{trait}` methods, where the impl is reflexive (`AsRef<TaggedHash> for TaggedHash`), or
    where the type is a mirrored enum (which has no object).
@@ -859,7 +862,8 @@ optionally with the channel signers themselves implemented in the foreign langua
    one accessor (`as_string()` on `LSPS5AppName` and `LSPS5WebhookUrl`, which are `str`s
    either way). View objects carry the accessor of what their guard derefs to as well
    (`trusted_tx.as_commitment_transaction()`, `trusted_closing_tx.as_closing_transaction()`),
-   though none for `AsRef` impls. Not mapped, and listed in `UNMAPPED.md`: reflexive impls
+   though none for `AsRef` impls. Left out by rule, and noted in the generator's output:
+   reflexive impls
    (`Target = Self`, by which a type fills a `Deref`-bounded parameter itself:
    `DefaultTimeProvider`, `ChangeDestinationSourceSyncWrapper`), which have nothing to hand
    out; impls of generic types whose target is spelled with the impl's type parameters
@@ -899,8 +903,9 @@ optionally with the channel signers themselves implemented in the foreign langua
      `free`, an accessor, the name of an `as_{trait}` method - or of a method of one of the
      std prelude's traits (`clone`, `to_string`, `eq`, `cmp`, `max`, ...; tabulated in the
      generator), which a call may resolve to on the object before auto-deref applies. As
-     Rust itself would have reached the target's method in those cases, they are listed in
-     `UNMAPPED.md`, like inherited methods whose signature does not map.
+     Rust itself would have reached the target's method in those cases, they are noted in the
+     generator's output, like inherited methods whose signature does not map (neither fails
+     the generation: an inherited method is the target's, which the object hands out).
    - Chains resolve as they do in Rust: where the target itself derefs to a mapped object,
      that object's methods are passed on as well, a nearer target's methods shadowing a
      farther one's, and `&mut self` methods only for as long as every step implements
@@ -914,14 +919,14 @@ optionally with the channel signers themselves implemented in the foreign langua
      time it is called. As with any view, the result shows the value as it was when the
      view was created, and stays usable after the object it came from is gone. This takes a
      target which is `Clone` and a borrow-only view; lock-holding views and views of targets
-     which cannot be copied are listed in `UNMAPPED.md`.
+     which cannot be copied pass nothing on (which the generator's output notes).
    - View objects inherit by the same rule from what their guard derefs to
      (`trusted_tx.commitment_number()`, `trusted_closing_tx.to_holder_script()`), view
      producers included (`trusted_tx.verify(..)` returns a view of a copy, as above).
    - Targets which are not mapped objects - custom types, strings, byte slices - pass
      nothing on (they have no methods in the bindings; the accessor returns the value), nor
      do objects mapped through a type alias or as one instantiation of a generic struct,
-     whose methods are collected differently (listed in `UNMAPPED.md`).
+     whose methods are collected differently (noted in the generator's output).
 
    Currently this exports 7 methods of `CommitmentTransaction` on each of
    `HolderCommitmentTransaction` and `TrustedCommitmentTransaction`, 6 of `ClosingTransaction`
@@ -997,7 +1002,7 @@ optionally with the channel signers themselves implemented in the foreign langua
    non-generic structs or enums of the mapped crates; they may be ones LDK does not export
    to bindings (the signing strategies are not), as they only ever appear inside the native
    type's path and are never themselves exposed. A derived name which is already taken (the
-   namespace is flat) leaves that instantiation unmapped and listed in `UNMAPPED.md`.
+   namespace is flat) fails the generation.
    Instantiation objects are value objects like any other (the payer proof builders are
    `Clone`, so their builder-style setters update the builder in place, a failing
    `include_type` leaves it unchanged, and `build`/`build_and_sign` run on a copy, leaving it
@@ -1048,7 +1053,8 @@ optionally with the channel signers themselves implemented in the foreign langua
      `liquidity_manager.as_custom_message_handler()` fills `MessageHandler`'s custom message
      slot, and `BackgroundProcessor.start` takes the `LiquidityManagerSync` itself.
    - Inherent impl blocks written against a specialization of a generic type other than the
-     instantiation the object is mapped at are skipped (and listed in `UNMAPPED.md`), as
+     instantiation the object is mapped at are left out by rule (and noted in the generator's
+     output), as
      their functions do not exist on the mapped type: `LiquidityManagerSync::new` is only
      implemented for the `DefaultTimeProvider`, while the object takes any `TimeProvider`.
      `new_with_custom_time_provider` covers it: its `TimeProvider` slot is `Option`-al and
@@ -1158,13 +1164,13 @@ The calls made through a value object's handle take its lock like the object's o
 so the same care applies: a foreign callback reached from within such a call (a `Logger`, say)
 must not call a mutating method of that same object.
 
-What the rule cannot do is reported in `UNMAPPED.md`, never dropped silently:
+What the rule cannot do is noted in the generator's output, never dropped silently:
 
  * A native implementation whose trait has a `&mut self` method is only held by the enum if
    something can give exclusive access to it: the object's own lock, or the lock wrapper it
    lives in. A generic object sharing its native value in an `Arc`, and a mirrored enum's
    plain value, have neither, so they have no `as_{trait}()` for such a trait (there is no
-   instance in rust-lightning; listed as `Type as Trait`).
+   instance in rust-lightning; noted as `Type as Trait`).
  * Associated types: the enum binds each to the handle of the trait bounding it, while a
    native implementation binds it to a type of its own. Where that type is uninhabited
    (`IgnoringMessageHandler`'s custom message) nothing ever needs converting. Where it is a
@@ -1176,7 +1182,7 @@ What the rule cannot do is reported in `UNMAPPED.md`, never dropped silently:
    an `as_{trait}()`.
  * Methods which cannot be called from foreign code because an argument cannot be built from
    a foreign value (`ScoreLookUp::channel_penalty_msat`'s candidate, a one-way Record) are
-   not on the handle; native code holding the handle calls them all the same (listed as
+   not on the handle; native code holding the handle calls them all the same (noted as
    `AnyTrait::method`).
  * Traits with injected `eq`/`hash` methods (`SocketDescriptor`, which `PeerManager` keys its
    peers by) only have the `Foreign` variant: a native implementation could not answer them
@@ -1368,57 +1374,119 @@ Smaller shape rules worth knowing when reading the generated API:
    (`BackgroundProcessor::start`'s `S: Deref<Target = SC>, SC: WriteableScore`) resolves like
    a `Deref` target bounded by the same trait.
 
-What is not mapped, and why, is listed item by item in [`UNMAPPED.md`](UNMAPPED.md), which the
-generator writes alongside the sources on every run (so each regeneration's diff shows what
-became mapped or unmapped). The one thing skipped without being listed is what rust-lightning
-itself marks as "not exported to bindings users". Those markers were written for the C
-bindings; rust-lightning's bindings branch only keeps the ones whose reason holds for these
-bindings as well - `async` API, cover traits, the reader/writer plumbing behind
-serialization, type-state marker types, formatting helpers, and items which the bindings
-replace with something of their own (the byte newtypes which are custom types, maps with
-alternate accessors, the per-type signing function traits). Markers which only stated a
-limitation of the C bindings (move semantics, lifetimes, type aliases, vectors of
-references, particular enum shapes) are gone, so that what they hid is either mapped or
-listed in `UNMAPPED.md` with the actual reason. In summary, as of LDK 0.3:
+## What is not exported
+
+What these bindings leave out is decided in rust-lightning, not here. An item whose
+documentation says "This is not exported to bindings users" (usually followed by the reason) is
+left out - a type with everything implemented on it, an impl block with its functions, a
+function, method, field or trait method by itself (a marked variant of an enum which is an
+object is still reported by name: what it loses is its constructor). Every other public item has
+to map.
+If one does not, `c-bindings-gen` prints each such item with the reason it cannot be mapped,
+
+```
+error: `Sleeper::from_futures` (in `lightning::util::wakers`): its generic parameters `I: IntoIterator<Item = Future>` cannot be resolved
+```
+
+writes nothing (and removes what a previous run left in `src`), and exits with a failure, as
+does `genbindings.sh`. All offending items are listed in one run. The fix is then either a
+mapping rule in the generator or a change upstream: making the item mappable, or documenting
+that (and why) it is not exported. There is no separate list of unmapped items to maintain:
+rust-lightning's documentation is that list, and a build of these bindings is the check that
+it is complete.
+
+**Left out by rule.** A few kinds of public items are not exported although they are not
+marked, because they are not API of their own in bindings, or are reached another way. The
+first six are printed as `note:` lines by the generator on every run, with the rule:
+
+ * `async` functions and methods. Bindings have no executor to run them on, and rust-lightning
+   gives each a synchronous counterpart (`process_pending_events` for
+   `process_pending_events_async`, `FundingTemplate::splice_in_sync` for `splice_in`). The C
+   bindings generator skipped them the same way. Types which only serve `async` use are marked
+   upstream.
+ * `AsRef`, `Deref`, `TryFrom` and `FromStr` impls which cannot be offered as an accessor or a
+   constructor (see the sections on them above): reflexive impls (`AsRef<TaggedHash> for
+   TaggedHash`, `Deref<Target = Self>`), which would hand out the object itself; impls whose
+   accessor would be named like a method the object already has (`CurrencyCode::as_bytes`);
+   impls on types with no object to carry them, or whose source, target or error type has no
+   mapping (`NodeId::from_str`, whose error is hex-conservative's). These impls are
+   conveniences over API which is exported otherwise, and an impl block cannot sensibly be
+   documented as not exported upstream. The same goes for a type's impl of a mapped trait
+   where the type cannot be handed out as the trait's handle (`Type as Trait`).
+ * Impl blocks written for another instantiation of a generic type than the one its object is
+   mapped at (`LiquidityManagerSync::new`, which only exists with the `DefaultTimeProvider`):
+   their functions do not exist on the exported type. The C bindings generator skipped them
+   the same way.
+ * Functions of an impl block which is generic over a secp256k1 context type and which take a
+   context of that type, on an instantiation at another context type than the process-global
+   one's (`RefundBuilderSignOnly::deriving_signing_pubkey`): only the global context is ever
+   passed, so the function is that of the instantiation at its type (`RefundBuilderAll`).
+ * Methods an object only has through `Deref`, where they cannot be passed on (see "methods
+   reached through `Deref`" above): they are the target's methods, which the object hands out.
+ * A trait method on the trait's handle which foreign code cannot call because an argument
+   cannot be built from a foreign value (`ScoreLookUp::channel_penalty_msat`). The trait
+   method itself is exported: foreign implementations are called with it.
+ * Constants and statics. uniffi has no constants, and the generator does not export them as
+   functions (yet); the C bindings exported those of primitive type.
+ * Type aliases, other than those naming one instantiation of a generic struct (which are
+   that instantiation's object): an alias is another name for a type which is exported, or
+   not, under its own.
+ * The generic definition of a struct which is exported through its type aliases (`Features`,
+   `ForwardNode` as `PaymentForwardNode`), as in the C bindings.
+ * Types and traits which the bindings fold into something else: the guards and slot traits of
+   lock wrappers (`MultiThreadedScoreLockRead`, `WriteableScore`, see "Scorers and lock
+   wrappers"), and args structs which are collapsed into the arguments of the read function
+   taking them (`ChannelManagerReadArgs`).
+ * Impls of traits which are not mapped (`From`, `Iterator`, `Borrow`, ...). The standard
+   traits which bindings do express - `Clone`, `Debug`, `Display`, `Eq`, `Hash`,
+   `Default`, serialization - are described above.
+ * Enums without variants, which have no values.
+
+Everything else which cannot be mapped is an error.
+
+**What rust-lightning marks today because these bindings cannot map it** (next to what it
+marks for other reasons: internal API, cover traits, the reader/writer plumbing behind
+serialization, type-state marker types, formatting helpers, and items which bindings replace
+with something of their own). As of LDK 0.3:
 
  * Of the scoring API: `CombinedScorer::scorer`/`local_only_scorer` (references to a
    `ProbabilisticScorer`, which is not `Clone` and is a mapped object in its own right, living
    inside another object's lock - neither a clone nor a view of a reference can stand for
    it), `ScorerAccountingForInFlightHtlcs` (a borrowing adaptor generic over the scorer it
    wraps, without methods of its own for a view to offer; `DefaultRouter`'s own `find_route`
-   applies it), and the per-variant candidate structs behind `CandidateRouteHop` (reachable
-   only through the hop passed into a scorer, which arrives as a Record of its accessors).
- * Method generics bounded by `IntoIterator` (`Sleeper::from_futures`, which is
-   `Sleeper::new`) or by `AsRef` of a type without a tabulated owned form (`sign_message`,
-   over `T: AsRef<TaggedHash>`), and `NodeId::from_str` (see the typed errors above).
- * `async` API. Every such API has a synchronous twin which is mapped. In
-   `lightning-liquidity` this means the `LiquidityManager`, `LSPS1ServiceHandler` and
-   `LSPS2ServiceHandler` types as a whole (whose every entry point is `async` or generic over
-   the `async` `KVStore`): `LiquidityManagerSync` and the `LSPS{1,2}ServiceHandlerSync`
-   wrappers it hands out are their mapped twins.
- * Of the BOLT12 builders: the three `create_invoice_builder_from_*` methods of
-   `OffersMessageFlow`, which are generic over a closure (closures have no mapping; invoices
-   are built through the `respond_with`/`respond_using_derived_keys` methods of
-   `InvoiceRequest`, `VerifiedInvoiceRequest` and `Refund`), and
-   `RefundBuilderSignOnly::deriving_signing_pubkey` (see "one type per instantiation" above;
-   `RefundBuilderAll.deriving_signing_pubkey` is that constructor).
+   applies it), the per-variant candidate structs behind `CandidateRouteHop` (reachable
+   only through the hop passed into a scorer, which arrives as a Record of its accessors),
+   and the `ProbabilisticScoringFeeParameters::manual_node_penalties` map itself (keyed by
+   `NodeId` objects; it is edited through `set_manual_penalty`, `add_banned` and friends).
+ * `Sleeper::from_futures` (generic over an iterator; it is `Sleeper::new`) and
+   `sign_message` (generic over the message signed; each message type has its own signing
+   method).
+ * `async` types. In `lightning-liquidity` this means the `LiquidityManager`,
+   `LSPS1ServiceHandler` and `LSPS2ServiceHandler` types as a whole (whose every entry point
+   is `async` or generic over the `async` `KVStore`): `LiquidityManagerSync` and the
+   `LSPS{1,2}ServiceHandlerSync` wrappers it hands out are their mapped twins. Likewise
+   `AsyncFundingBuilder` and `FundingBuilder::with_coin_selection_source`, next to
+   `SyncFundingBuilder` and `with_coin_selection_source_sync`.
+ * The three `create_invoice_builder_from_*` methods of `OffersMessageFlow`, which are
+   generic over a closure (closures have no mapping; invoices are built through the
+   `respond_with`/`respond_using_derived_keys` methods of `InvoiceRequest`,
+   `VerifiedInvoiceRequest` and `Refund`).
  * Of `lightning-invoice`: the BOLT11 `InvoiceBuilder` (six type-state parameters, every
    setter returning another instantiation), `RawBolt11Invoice::sign` (generic over a signing
    closure), what is typed in bech32's `Fe32`/`Hrp` (`RawBolt11Invoice::to_raw`/`from_raw`,
-   `TaggedField::tag`, `RawHrp::to_hrp`, the `RawTaggedField::UnknownSemantics` variant) and
-   the `tagged_fields`/`known_tagged_fields` iterators (`FilterMap`s; the fields themselves
-   are reachable as `raw_invoice.get_data().get_tagged_fields()`).
+   `TaggedField::tag`, `RawHrp::to_hrp`, the `RawTaggedField::UnknownSemantics` variant),
+   the `Bolt11ParseError` variants carrying a standard library error (`ParseAmountError`,
+   `DescriptionDecodeError`) and the `tagged_fields`/`known_tagged_fields` iterators
+   (`FilterMap`s; the fields themselves are reachable as
+   `raw_invoice.get_data().get_tagged_fields()`).
  * `PeerManager::new_channel_only`/`new_routing_only` (written for instantiations other than
    the one `PeerManager` is mapped at; `PeerManager.new` with an `IgnoringMessageHandler` or
-   `ErroringMessageHandler` in the unused slots does the same), the `network_graph`
-   accessors of `P2PGossipSync` and `RapidGossipSync` (which return a reference to a type
-   parameter) and the `ProbabilisticScoringFeeParameters::manual_node_penalties` map itself
-   (keyed by `NodeId` objects; it is edited through `set_manual_penalty`, `add_banned` and
-   friends).
- * `LiquidityManagerSync::new` (see the specialization rule above; pass `None` as
-   `new_with_custom_time_provider`'s time provider instead) and
-   `LiquidityManagerSync::lsps0_service_handler`, which returns a reference to a non-`Clone`
-   object with no public API of its own (the LSPS0 service answers requests by itself).
+   `ErroringMessageHandler` in the unused slots does the same).
+ * In `lightning-liquidity`, `LiquidityManagerSync::lsps0_service_handler`, which returns a
+   reference to a non-`Clone` object with no public API of its own (the LSPS0 service answers
+   requests by itself), and the `chrono` timestamp inside `LSPSDateTime` (which has
+   `to_rfc3339`, `from_str` and friends).
+
 
 ## Object lifetimes and reference cycles
 
@@ -1622,8 +1690,8 @@ them.
    as a `{snake_case_object}_{constructor}` function returning the object, like the associated
    functions of mirrored enums: `bolt12_parse_error_from_decode_error(e)`,
    `bolt12_parse_error_invalid_semantics(e)`, `bolt11_parse_error_from_secp256k1_error(e)`
-   (the two parse errors are the only such objects today). If a function of that name exists
-   already the constructor is not exported, and listed in `UNMAPPED.md`.
+   (the two parse errors are the only such objects today). A function of that name which
+   exists already fails the generation.
 
 ## What the generator knows about the mapped code
 

@@ -9,8 +9,9 @@
 //! Converts a rust crate into a rust crate containing a number of uniffi-exported wrapper
 //! objects, using the AST and the crate-wide tables built in main.rs.
 //!
-//! In broad strokes (see lightning-uniffi/README.md for the full set of mapping rules, and the
-//! generated lightning-uniffi/UNMAPPED.md for what is not mapped), this maps:
+//! In broad strokes (see lightning-uniffi/README.md for the full set of mapping rules; what
+//! cannot be mapped is marked as not exported to bindings upstream, or fails the generation, see
+//! unmapped_errors), this maps:
 //!  * structs (and enums which are not mapped as plain uniffi enums) as uniffi `Object`s wrapping
 //!    the underlying native Rust type,
 //!  * enums where all variants have no fields as plain (mirrored) uniffi `Enum`s,
@@ -35,9 +36,9 @@ use crate::blocks::writeln_docs;
 thread_local! {
 	/// Why the mapping attempt in progress was abandoned, see [`skip`].
 	static SKIP_REASON: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
-	/// The public, exported API items which were not mapped, with the reason for each. These are
-	/// written out as `UNMAPPED.md` next to the generated sources, so that changes in what is
-	/// (not) mapped show up in the diff of each regeneration.
+	/// The public, exported API items which were not mapped, with the reason for each. Each of
+	/// them fails the generation (see unmapped_errors) unless a stated rule covers it (see
+	/// skipped_by_rule): what bindings leave out is what upstream marks as not exported.
 	static UNMAPPED: std::cell::RefCell<std::collections::BTreeMap<(String, String), String>> =
 		std::cell::RefCell::new(std::collections::BTreeMap::new());
 	/// Items which were mapped in some way after all (eg an arguments struct whose constructor's
@@ -477,6 +478,47 @@ fn skip<T>(reason: String) -> Option<T> {
 /// Takes the reason the last mapping attempt was abandoned for.
 fn take_skip_reason() -> String {
 	SKIP_REASON.with(|r| r.borrow_mut().take()).unwrap_or_else(|| "no mapping".to_owned())
+}
+
+/// Why a function which is not an ordinary Rust function is not mapped: `async` ones by rule
+/// (see skipped_by_rule), anything else for want of a mapping
+fn not_callable_reason(sig: &syn::Signature) -> String {
+	if sig.asyncness.is_some() { "is `async`".to_owned() } else { "is `unsafe`, `extern` or variadic".to_owned() }
+}
+
+/// The rule by which a public item which is not marked as not exported to bindings may be left
+/// unmapped without failing the generation, if one covers it. There are few, each for something
+/// which is not API in the bindings' sense or which bindings reach another way; anything else
+/// which cannot be mapped is an error (see unmapped_errors), to be mapped or marked upstream.
+fn skipped_by_rule(item: &str, reason: &str) -> Option<&'static str> {
+	if reason.contains("is `async`") {
+		// (as the C bindings generator did)
+		Some("`async` functions are not exported: bindings have no executor to run them on, and rust-lightning gives each a synchronous counterpart")
+	} else if item.contains(" as ") {
+		Some("trait impls are no items of their own: `AsRef`, `Deref`, `TryFrom` and `FromStr` impls are conveniences exported as accessors and constructors where one can be offered, and a type's impl of a mapped trait as the trait's handle where it can be used as one")
+	} else if reason.contains("which is not the instantiation") {
+		// (as the C bindings generator did)
+		Some("an impl block written for another instantiation of a generic type than the one exported does not exist on the exported type")
+	} else if reason.starts_with("(a method of") || item.contains("(the methods of") {
+		Some("a method an object only has through `Deref` is the target's method: what cannot be passed on is still reached through the target, which the object hands out")
+	} else if reason.contains("cannot be called on the handle from foreign code") {
+		Some("a trait's method is exported for implementations of the trait whether or not foreign code can also call it on the trait's handle")
+	} else { None }
+}
+
+/// The public items which could not be mapped, are not marked as not exported to bindings and
+/// are not covered by a rule (see skipped_by_rule), each as an error message. If there are any
+/// the generation fails: what bindings leave out is decided upstream, where the documentation
+/// of each such item says that (and why) it is not exported.
+pub fn unmapped_errors() -> Vec<String> {
+	// (What a rule covers is not an error, but not passed over in silence either)
+	UNMAPPED.with(|unmapped| for ((module, item), reason) in unmapped.borrow().iter() {
+		if let Some(rule) = skipped_by_rule(item, reason) {
+			eprintln!("note: `{}` (in `{}`) is not exported: {} [by rule: {}]", item, module, reason, rule);
+		}
+	});
+	UNMAPPED.with(|unmapped| unmapped.borrow().iter().filter(|((_, item), reason)| skipped_by_rule(item, reason).is_none())
+		.map(|((module, item), reason)| format!("`{}` (in `{}`): {}", item, module, reason)).collect())
 }
 
 /// Records a public API item (eg `Type::method`) of the given module as not mapped.
@@ -5455,7 +5497,7 @@ fn analyze_view_producer(m: &syn::ImplItemMethod, native_path: &str, self_native
 	if let syn::Visibility::Public(_) = m.vis {} else { return skip("is not public".to_owned()); }
 	if export_status(&m.attrs) != ExportStatus::Export { return skip("is not exported".to_owned()); }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() || m.sig.variadic.is_some() {
-		return skip("is `async` (or `unsafe`, `extern` or variadic)".to_owned());
+		return skip(not_callable_reason(&m.sig));
 	}
 	let mut merged_substs;
 	let param_substs = match secp_only_generics(&m.sig.generics, resolver) {
@@ -8124,8 +8166,8 @@ const BUILDER_STYLE_NEEDS_CLONE: &str = "is a builder-style method (it takes `se
 /// The builder-style methods of mapped types which are not `Clone`, each as an error message
 /// (see BUILDER_STYLE_NEEDS_CLONE): every exported inherent method taking `self` by value and
 /// returning `Self` (or a `Result` of it) of a type exported as an object - with its value
-/// held in whichever way - or as a view. Those marked as not exported to bindings are exempt,
-/// and listed as unmapped for that reason. This is checked on the crate as a whole, before
+/// held in whichever way - or as a view. Those marked as not exported to bindings are exempt.
+/// This is checked on the crate as a whole, before
 /// anything is written, so that every offender is reported at once and nothing is generated.
 pub fn builder_style_offenders<'a>(ast_storage: &'a FullLibraryAST, crate_types: &CrateTypes<'a>, uniffi: &UniffiTypes<'a>) -> Vec<String> {
 	let mut offenders = std::collections::BTreeSet::new();
@@ -8163,8 +8205,6 @@ pub fn builder_style_offenders<'a>(ast_storage: &'a FullLibraryAST, crate_types:
 					ExportStatus::Export => {
 						offenders.insert(format!("`{}::{}` (in `{}`) {}", self_ident, m.sig.ident, module, BUILDER_STYLE_NEEDS_CLONE));
 					},
-					ExportStatus::NoExport => note_unmapped(module, format!("{}::{}", self_ident, m.sig.ident),
-						format!("is marked as not exported to bindings (and {}, which could not be mapped)", BUILDER_STYLE_NEEDS_CLONE)),
 					_ => {},
 				}
 			}
@@ -9099,7 +9139,7 @@ fn write_view_ctor(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: &str
 	if let syn::Visibility::Public(_) = m.vis {} else { return None; }
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() || m.sig.variadic.is_some() {
-		return skip("is `async` (or `unsafe`, `extern` or variadic)".to_owned());
+		return skip(not_callable_reason(&m.sig));
 	}
 	let info = uniffi.views.get(native_path).expect("only mapped views have constructors");
 	let view_ident = path_ident(native_path);
@@ -9553,7 +9593,7 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 	if export_status(&m.attrs) != ExportStatus::Export { return None; }
 	if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
 			m.sig.variadic.is_some() {
-		return skip("is `async` (or `unsafe`, `extern` or variadic)".to_owned());
+		return skip(not_callable_reason(&m.sig));
 	}
 	// Methods may be generic over secp contexts (whose arguments are skipped entirely) or
 	// over Deref parameters which can be substituted like a generic type's (eg
@@ -10063,7 +10103,7 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	if export_status(&f.attrs) != ExportStatus::Export { return; }
 	if f.sig.asyncness.is_some() || f.sig.unsafety.is_some() || f.sig.abi.is_some() ||
 			f.sig.variadic.is_some() {
-		note_unmapped(module, format!("{}", f.sig.ident), "is `async` (or `unsafe`, `extern` or variadic)".to_owned());
+		note_unmapped(module, format!("{}", f.sig.ident), not_callable_reason(&f.sig));
 		return;
 	}
 	let name = format!("{}", f.sig.ident);
@@ -10894,6 +10934,10 @@ fn writeln_uniffi_object<W: Write>(w: &mut W, native_ident: &syn::Ident, attrs: 
 		}
 	}
 	let parse_err = if has_fromstr && plain && !used_names.contains("from_str") { fromstr_err_ret(&native_path, resolver, crate_types, uniffi) } else { None };
+	if has_fromstr && plain && !used_names.contains("from_str") && parse_err.is_none() {
+		let (module, type_ident) = split_type_path(&native_path);
+		note_unmapped(module, format!("{} as FromStr", type_ident), "its error type has no mapping".to_owned());
+	}
 	if let Some(parse_err) = parse_err {
 		writeln!(&mut methods, "\t/// Parse a {} from its string representation", ident).unwrap();
 		writeln!(&mut methods, "\t#[uniffi::constructor]").unwrap();
@@ -11331,7 +11375,7 @@ impl TryFromImpl {
 		TryFromImpl { src: src.clone(), spelled }
 	}
 
-	/// The name the impl of the type of the given name goes by in UNMAPPED.md
+	/// The name the impl of the type of the given name goes by where it is noted as not mapped
 	fn item(&self, ident: &str) -> String {
 		format!("{} as TryFrom<{}>", ident, src_str(&self.src))
 	}
@@ -11415,7 +11459,7 @@ fn try_from_error_paths(uniffi: &UniffiTypes) -> Vec<String> {
 /// A `TryFrom` impl whose source and error types map, ready to be written out as a function
 /// (see TryFromImpl)
 struct TryFromConv {
-	/// The name the impl goes by in UNMAPPED.md
+	/// The name the impl goes by where it is noted as not mapped
 	item: String,
 	/// The function's name within its type: `try_from_{x}`
 	name: String,
@@ -13725,6 +13769,10 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		}
 	}
 	let parse_err = if uniffi.fromstr_impls.contains_key(native_path) { fromstr_err_ret(native_path, resolver, crate_types, uniffi) } else { None };
+	if uniffi.fromstr_impls.contains_key(native_path) && parse_err.is_none() {
+		let (module, type_ident) = split_type_path(native_path);
+		note_unmapped(module, format!("{} as FromStr", type_ident), "its error type has no mapping".to_owned());
+	}
 	if let Some(parse_err) = parse_err {
 		let fn_name = format!("{}_from_str", name_snake);
 		if claimed_fn_names.insert(fn_name.clone()) {
@@ -13778,7 +13826,7 @@ fn write_enum_free_fns<W: Write>(w: &mut W, e: &syn::ItemEnum, native_path: &str
 		let method_item = format!("{}::{}", enum_ident, m.sig.ident);
 		if m.sig.asyncness.is_some() || m.sig.unsafety.is_some() || m.sig.abi.is_some() ||
 				m.sig.variadic.is_some() {
-			note_unmapped(enum_module, method_item, "is `async` (or `unsafe`, `extern` or variadic)".to_owned());
+			note_unmapped(enum_module, method_item, not_callable_reason(&m.sig));
 			continue;
 		}
 		let generics_str = match secp_only_generics(&m.sig.generics, resolver) {
@@ -14819,13 +14867,12 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 	// while the other modules are mapped)
 	write_custom_types_mod(uniffi, out_dir);
 	write_tuples_mod(uniffi, out_dir);
-	write_unmapped_report(libast, uniffi, out_dir);
+	note_unmapped_types(libast, crate_types, uniffi);
 }
 
-/// Writes `UNMAPPED.md` next to the generated sources: every public, exported API item which
-/// was not mapped, with the reason. It is checked in alongside the generated code so that each
-/// regeneration's diff shows what became (un)mapped.
-fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir: &str) {
+/// Records the public, exported types which were not mapped at all (see note_unmapped), and the
+/// trait impls no accessor or conversion could be written for.
+fn note_unmapped_types(libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes) {
 	// Methods and functions were recorded as their mappings were attempted, so only whole types
 	// which never got that far remain to be collected.
 	for (module, astmod) in libast.modules.iter() {
@@ -14851,6 +14898,10 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some() ||
 				uniffi.snapshots.borrow().contains(&path);
 			if mapped { continue; }
+			// A generic struct which is exported through type aliases of it (each an object of its
+			// own) is exported: the generic definition is no further item, by rule (as it was for
+			// the C bindings generator)
+			if crate_types.reverse_alias_map.get(&path).map(|aliases| aliases.iter().any(|(alias, _)| uniffi.objects.contains_key(alias))).unwrap_or(false) { continue; }
 			// The traits a mapped lock wrapper lends its value out through and the guards it does
 			// so with (see LockWrapper) are covered by the wrapper's object: it fills the
 			// parameters bounded by those traits, and the generated code takes and releases
@@ -14905,40 +14956,6 @@ fn write_unmapped_report(libast: &FullLibraryAST, uniffi: &UniffiTypes, out_dir:
 	});
 
 	note_unplaced_try_from_impls(uniffi);
-
-	let report_path = std::path::Path::new(out_dir).parent().expect("The uniffi output dir has a parent").join("UNMAPPED.md");
-	let mut out = std::fs::File::create(&report_path).expect("Unable to create UNMAPPED.md");
-	UNMAPPED.with(|unmapped| {
-		let unmapped = unmapped.borrow();
-		writeln!(out, "# Unmapped API").unwrap();
-		writeln!(out, "").unwrap();
-		writeln!(out, "The public LDK API which the uniffi bindings do not expose ({} items), and why. This file is", unmapped.len()).unwrap();
-		writeln!(out, "written by the bindings generator alongside the generated sources; do not edit it by hand.").unwrap();
-		writeln!(out, "").unwrap();
-		writeln!(out, "Not listed: API which LDK itself marks as not exported to bindings, and trait implementations (other").unwrap();
-		writeln!(out, "than `AsRef`/`Deref` and `TryFrom` implementations, which map as accessor methods and as fallible").unwrap();
-		writeln!(out, "constructors respectively, where one could not be mapped).").unwrap();
-		writeln!(out, "The methods of generic structs which are mapped as one object per concrete instantiation are listed").unwrap();
-		writeln!(out, "under those objects' names (the struct's name followed by those of the type arguments).").unwrap();
-		let covered: Vec<String> = uniffi.lock_wrappers.iter().filter(|(_, lw)| lw.active).map(|(wrapper_path, lw)| {
-			let names = |paths: &[String]| paths.iter().map(|path| format!("`{}`", path_ident(path))).collect::<Vec<_>>().join("/");
-			format!("`{}` is exported as `{}`, the handle of `{}` (which its parameter is bounded by). Its lock is\ninternal: its object fills every parameter bounded by {}, and its guards ({}) are\ntaken and released within each call.",
-				path_ident(wrapper_path), handle_ident(path_ident(&lw.bound)), path_ident(&lw.bound), names(&lw.slot_traits), names(&lw.guards))
-		}).collect();
-		for line in covered {
-			writeln!(out, "{}", line).unwrap();
-		}
-		let mut last_module = None;
-		for ((module, item), reason) in unmapped.iter() {
-			if last_module != Some(module) {
-				writeln!(out, "").unwrap();
-				writeln!(out, "## `{}`", module).unwrap();
-				writeln!(out, "").unwrap();
-				last_module = Some(module);
-			}
-			writeln!(out, "- `{}`: {}", item, reason).unwrap();
-		}
-	});
 }
 
 /// Writes the hand-specified items of the generated lib.rs: the mirrors of the unit and string

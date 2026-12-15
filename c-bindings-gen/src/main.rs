@@ -314,27 +314,41 @@ fn main() {
 
 	// ... finally, decide how everything is mapped and write the uniffi-exported crate.
 	let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
-	// (Not everything can be mapped, and what cannot is listed in UNMAPPED.md - except for what
-	// would be a trap for the callers of the API around it, which fails the generation instead,
-	// before anything is written)
-	fail_on(uniffi_gen::builder_style_offenders(&libast, &libtypes, &uniffi_types));
+	// (What cannot be mapped is marked as not exported to bindings upstream. Anything else which
+	// turns out not to be mappable fails the generation, with nothing left behind.)
+	fail_on(uniffi_gen::builder_style_offenders(&libast, &libtypes, &uniffi_types), BUILDER_STYLE_HELP, &args[1]);
 	uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &args[1]);
-	fail_on(uniffi_gen::builder_style_errors());
+	fail_on(uniffi_gen::builder_style_errors(), BUILDER_STYLE_HELP, &args[1]);
+	fail_on(uniffi_gen::unmapped_errors(), UNMAPPED_HELP, &args[1]);
 }
 
-/// Fails the generation - listing every one of the given errors, with what to do about them -
-/// if there are any
-fn fail_on(errors: Vec<String>) {
+const BUILDER_STYLE_HELP: &str = "Objects are shared handles in bindings, so a builder-style method is mapped by running it on
+a copy of the object's native value and storing the result back into the object, which takes
+the type being `Clone`. For each of the above, either derive `Clone` on the type or mark the
+method as not exported to bindings (\"This is not exported to bindings users as ...\" in its
+documentation).";
+
+const UNMAPPED_HELP: &str = "Each of the above is public API which cannot be mapped and is not marked as not exported to
+bindings. What bindings leave out is decided upstream: either make the item mappable, or say
+in its documentation that (and why) it is not exported (\"This is not exported to bindings
+users as ...\").";
+
+/// Fails the generation - listing every one of the given errors, with what to do about them,
+/// and removing whatever was written to the output directory - if there are any
+fn fail_on(errors: Vec<String>, help: &str, out_dir: &str) {
 	if errors.is_empty() { return; }
 	for error in errors.iter() {
 		eprintln!("error: {}", error);
 	}
 	eprintln!();
-	eprintln!("Objects are shared handles in bindings, so a builder-style method is mapped by running it on");
-	eprintln!("a copy of the object's native value and storing the result back into the object, which takes");
-	eprintln!("the type being `Clone`. For each of the above ({} in total), either derive `Clone` on the type", errors.len());
-	eprintln!("or mark the method as not exported to bindings (\"This is not exported to bindings users as ...\"");
-	eprintln!("in its documentation). No bindings were generated.");
+	eprintln!("{}", help);
+	eprintln!("{} error{} in total. No bindings were generated.", errors.len(), if errors.len() == 1 { "" } else { "s" });
+	if let Ok(entries) = std::fs::read_dir(out_dir) {
+		for entry in entries.flatten() {
+			let path = entry.path();
+			let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+		}
+	}
 	process::exit(1);
 }
 
@@ -387,5 +401,55 @@ pub mod lightning {{
 		// ... or the methods are marked as not exported to bindings
 		let marker = "/// This is not exported to bindings users as the builder cannot be copied.";
 		assert_eq!(offenders(&shape("MarkedBuilder", "", marker)), Vec::<String>::new());
+	}
+}
+
+#[cfg(test)]
+mod strict_tests {
+	use super::*;
+
+	/// Generates bindings for the given crate source (into a directory which is removed again)
+	/// and returns what could not be mapped without being marked or covered by a rule
+	fn unmapped(src: &str, name: &str) -> Vec<String> {
+		let mut libast = FullLibraryAST::load_lib(syn::parse_file(src).unwrap());
+		uniffi_mono::monomorphize(&mut libast);
+		let mut libtypes = CrateTypes::new(&libast);
+		walk_ast_first_pass(&libast, &mut libtypes);
+		walk_ast_second_pass(&libast, &libtypes);
+		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
+		let dir = std::env::temp_dir().join(format!("c-bindings-gen-test-{}-{}", process::id(), name)).join("src");
+		std::fs::create_dir_all(&dir).unwrap();
+		uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &format!("{}/", dir.display()));
+		std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+		uniffi_gen::unmapped_errors()
+	}
+
+	fn shape(method_docs: &str) -> String {
+		format!(r#"
+pub mod lightning {{
+	pub mod shapes {{
+		pub struct Holder {{ items: Vec<u32> }}
+		impl Holder {{
+			pub fn new() -> Self {{ Self {{ items: Vec::new() }} }}
+			pub fn len(&self) -> u32 {{ self.items.len() as u32 }}
+			{method_docs}
+			pub fn iter(&self) -> core::slice::Iter<'_, u32> {{ self.items.iter() }}
+			pub async fn wait(&self) -> u32 {{ 0 }}
+		}}
+		impl AsRef<Holder> for Holder {{ fn as_ref(&self) -> &Holder {{ self }} }}
+	}}
+}}"#, method_docs = method_docs)
+	}
+
+	#[test]
+	fn unmappable_items_fail_unless_marked() {
+		// (The registry of what could not be mapped is per thread: the passing case runs first)
+		let marker = "/// This is not exported to bindings users as iterators are not supported.";
+		assert_eq!(unmapped(&shape(marker), "marked"), Vec::<String>::new());
+		// A method whose return type has no mapping is an error, naming it and the reason; the
+		// `async` method and the reflexive `AsRef` impl next to it are left out by rule
+		let errors = unmapped(&shape(""), "unmarked");
+		assert_eq!(errors.len(), 1, "{:?}", errors);
+		assert!(errors[0].starts_with("`Holder::iter` (in `lightning::shapes`): return type `core::slice::Iter<'_, u32>`"), "{:?}", errors);
 	}
 }

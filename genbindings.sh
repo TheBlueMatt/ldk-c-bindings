@@ -4,8 +4,8 @@
 # builds it:
 #  * expands each mapped rust-lightning crate (with `--cfg=c_bindings`) into a single file,
 #    /tmp/crate-source.txt,
-#  * runs c-bindings-gen over it, which writes lightning-uniffi/src/ and
-#    lightning-uniffi/UNMAPPED.md,
+#  * runs c-bindings-gen over it, which writes lightning-uniffi/src/ (or fails, writing nothing,
+#    if a public item which is not marked as not exported to bindings cannot be mapped),
 #  * stamps lightning-uniffi/src/version.rs,
 #  * points lightning-uniffi/Cargo.toml's rust-lightning dependencies at the checkout, and
 #  * builds the lightning-uniffi crate.
