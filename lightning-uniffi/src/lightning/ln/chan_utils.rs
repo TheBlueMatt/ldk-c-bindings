@@ -2009,3 +2009,155 @@ pub fn get_commitment_transaction_number_obscure_factor(broadcaster_payment_base
 	let mut ret = lightning::ln::chan_utils::get_commitment_transaction_number_obscure_factor(&broadcaster_payment_basepoint, &countersignatory_payment_basepoint, outbound_from_broadcaster);
 	ret
 }
+
+/// The weight of a BIP141 witnessScript for a BOLT3's \"offered HTLC output\" on a commitment transaction, non-anchor and p2a anchor variant.
+///
+/// (The native constant `lightning::ln::chan_utils::OFFERED_HTLC_SCRIPT_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn offered_htlc_script_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::OFFERED_HTLC_SCRIPT_WEIGHT;
+	ret as u64
+}
+
+/// The weight of a BIP141 witnessScript for a BOLT3's \"offered HTLC output\" on a commitment transaction, keyed anchor variant.
+///
+/// (The native constant `lightning::ln::chan_utils::OFFERED_HTLC_SCRIPT_WEIGHT_KEYED_ANCHORS`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn offered_htlc_script_weight_keyed_anchors() -> u64 {
+	let mut ret = lightning::ln::chan_utils::OFFERED_HTLC_SCRIPT_WEIGHT_KEYED_ANCHORS;
+	ret as u64
+}
+
+/// The weight of a BIP141 witnessScript for a BOLT3's \"received HTLC output\" can vary in function of its CLTV argument value.
+/// We define a range that encompasses both its non-anchors and anchors variants.
+/// This is the maximum post-anchor value.
+///
+/// (The native constant `lightning::ln::chan_utils::MAX_ACCEPTED_HTLC_SCRIPT_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_accepted_htlc_script_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::MAX_ACCEPTED_HTLC_SCRIPT_WEIGHT;
+	ret as u64
+}
+
+/// The upper bound weight of an anchor input.
+///
+/// (The native constant `lightning::ln::chan_utils::ANCHOR_INPUT_WITNESS_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn anchor_input_witness_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::ANCHOR_INPUT_WITNESS_WEIGHT;
+	ret
+}
+
+/// The weight of an empty witness; used to spend a P2A output.
+///
+/// (The native constant `lightning::ln::chan_utils::EMPTY_WITNESS_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn empty_witness_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::EMPTY_WITNESS_WEIGHT;
+	ret
+}
+
+/// The maximum value of a P2A anchor.
+///
+/// (The native constant `lightning::ln::chan_utils::P2A_MAX_VALUE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn p2a_max_value() -> u64 {
+	let mut ret = lightning::ln::chan_utils::P2A_MAX_VALUE;
+	ret
+}
+
+/// The maximum weight of a TRUC transaction, see BIP431.
+///
+/// (The native constant `lightning::ln::chan_utils::TRUC_MAX_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn truc_max_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::TRUC_MAX_WEIGHT;
+	ret
+}
+
+/// The maximum weight of a TRUC transaction with an unconfirmed TRUC ancestor, see BIP431.
+///
+/// (The native constant `lightning::ln::chan_utils::TRUC_CHILD_MAX_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn truc_child_max_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::TRUC_CHILD_MAX_WEIGHT;
+	ret
+}
+
+/// The upper bound weight of an HTLC timeout input from a commitment transaction with keyed anchor outputs.
+///
+/// (The native constant `lightning::ln::chan_utils::HTLC_TIMEOUT_INPUT_KEYED_ANCHOR_WITNESS_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn htlc_timeout_input_keyed_anchor_witness_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::HTLC_TIMEOUT_INPUT_KEYED_ANCHOR_WITNESS_WEIGHT;
+	ret
+}
+
+/// The upper bound weight of an HTLC timeout input from a commitment transaction with a p2a anchor output.
+/// Note the corresponding outputs no longer have the 1 CSV lock.
+///
+/// (The native constant `lightning::ln::chan_utils::HTLC_TIMEOUT_INPUT_P2A_ANCHOR_WITNESS_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn htlc_timeout_input_p2a_anchor_witness_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::HTLC_TIMEOUT_INPUT_P2A_ANCHOR_WITNESS_WEIGHT;
+	ret
+}
+
+/// The upper bound weight of an HTLC success input from a commitment transaction with keyed anchor outputs.
+///
+/// (The native constant `lightning::ln::chan_utils::HTLC_SUCCESS_INPUT_KEYED_ANCHOR_WITNESS_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn htlc_success_input_keyed_anchor_witness_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::HTLC_SUCCESS_INPUT_KEYED_ANCHOR_WITNESS_WEIGHT;
+	ret
+}
+
+/// The upper bound weight of an HTLC success input from a commitment transaction with a p2a anchor output.
+/// Note the corresponding outputs no longer have the 1 CSV lock.
+///
+/// (The native constant `lightning::ln::chan_utils::HTLC_SUCCESS_INPUT_P2A_ANCHOR_WITNESS_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn htlc_success_input_p2a_anchor_witness_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::HTLC_SUCCESS_INPUT_P2A_ANCHOR_WITNESS_WEIGHT;
+	ret
+}
+
+/// The weight of a funding transaction input (2-of-2 P2WSH).
+///
+/// Unlike in the [spec], 72 WU is used for the max signature size since 73 WU signatures are
+/// non-standard.
+///
+/// Note: If you have the `grind_signatures` feature enabled, this will be at least 1 byte
+/// shorter.
+///
+/// [spec]: https://github.com/lightning/bolts/blob/master/03-transactions.md#expected-weight-of-the-commitment-transaction
+///
+/// (The native constant `lightning::ln::chan_utils::FUNDING_TRANSACTION_WITNESS_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn funding_transaction_witness_weight() -> u64 {
+	let mut ret = lightning::ln::chan_utils::FUNDING_TRANSACTION_WITNESS_WEIGHT;
+	ret
+}
+
+/// The maximum length of a script returned by get_revokeable_redeemscript.
+///
+/// (The native constant `lightning::ln::chan_utils::REVOKEABLE_REDEEMSCRIPT_MAX_LENGTH`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn revokeable_redeemscript_max_length() -> u64 {
+	let mut ret = lightning::ln::chan_utils::REVOKEABLE_REDEEMSCRIPT_MAX_LENGTH;
+	ret as u64
+}

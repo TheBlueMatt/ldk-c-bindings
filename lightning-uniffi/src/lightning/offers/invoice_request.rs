@@ -1512,3 +1512,23 @@ impl InvoiceRequestFields {
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
+
+/// Tag for the hash function used when signing an [`InvoiceRequest`]'s merkle root.
+///
+/// (The native constant `lightning::offers::invoice_request::SIGNATURE_TAG`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn invoice_request_signature_tag() -> String {
+	let mut ret = lightning::offers::invoice_request::SIGNATURE_TAG;
+	ret.to_owned()
+}
+
+/// The maximum number of characters included in [`InvoiceRequestFields::payer_note_truncated`].
+///
+/// (The native constant `lightning::offers::invoice_request::PAYER_NOTE_LIMIT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn payer_note_limit() -> u64 {
+	let mut ret = lightning::offers::invoice_request::PAYER_NOTE_LIMIT;
+	ret as u64
+}

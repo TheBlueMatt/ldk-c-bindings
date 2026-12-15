@@ -366,3 +366,13 @@ pub fn lsps_message_from_lsps2_message(value: crate::lightning_liquidity::lsps2:
 pub fn lsps_message_from_lsps1_message(value: crate::lightning_liquidity::lsps1::msgs::LSPS1Message) -> crate::lightning_liquidity::lsps0::ser::LSPSMessage {
 	crate::lightning_liquidity::lsps0::ser::LSPSMessage::from_native(&lightning_liquidity::lsps0::ser::LSPSMessage::from(value.into_native()))
 }
+
+/// The Lightning message type id for LSPS messages.
+///
+/// (The native constant `lightning_liquidity::lsps0::ser::LSPS_MESSAGE_TYPE_ID`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps_message_type_id() -> u16 {
+	let mut ret = lightning_liquidity::lsps0::ser::LSPS_MESSAGE_TYPE_ID;
+	ret
+}

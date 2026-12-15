@@ -102,3 +102,13 @@ pub fn liquidity_event_from_lsps5_client_event(value: crate::lightning_liquidity
 pub fn liquidity_event_from_lsps5_service_event(value: crate::lightning_liquidity::lsps5::event::LSPS5ServiceEvent) -> crate::lightning_liquidity::events::LiquidityEvent {
 	crate::lightning_liquidity::events::LiquidityEvent::from_native(&lightning_liquidity::events::LiquidityEvent::from(value.into_native()))
 }
+
+/// The maximum queue size we allow before starting to drop events.
+///
+/// (The native constant `lightning_liquidity::events::MAX_EVENT_QUEUE_SIZE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_event_queue_size() -> u64 {
+	let mut ret = lightning_liquidity::events::MAX_EVENT_QUEUE_SIZE;
+	ret as u64
+}

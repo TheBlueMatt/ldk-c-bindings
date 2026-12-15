@@ -737,3 +737,13 @@ impl AnySignPayerProofFn {
 		}
 	}
 }
+
+/// Human-readable prefix for payer proofs in bech32 encoding.
+///
+/// (The native constant `lightning::offers::payer_proof::PAYER_PROOF_HRP`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn payer_proof_hrp() -> String {
+	let mut ret = lightning::offers::payer_proof::PAYER_PROOF_HRP;
+	ret.to_owned()
+}

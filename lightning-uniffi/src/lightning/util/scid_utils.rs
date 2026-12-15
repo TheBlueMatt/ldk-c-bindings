@@ -80,3 +80,36 @@ pub fn scid_from_parts(block: u64, tx_index: u64, vout_index: u64) -> Result<u64
 		Err(e) => Err(crate::lightning::util::scid_utils::ShortChannelIdError::from_native(&e)),
 	}
 }
+
+/// Maximum block height that can be used in a `short_channel_id`. This
+/// value is based on the 3-bytes available for block height.
+///
+/// (The native constant `lightning::util::scid_utils::MAX_SCID_BLOCK`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_scid_block() -> u64 {
+	let mut ret = lightning::util::scid_utils::MAX_SCID_BLOCK;
+	ret
+}
+
+/// Maximum transaction index that can be used in a `short_channel_id`.
+/// This value is based on the 3-bytes available for tx index.
+///
+/// (The native constant `lightning::util::scid_utils::MAX_SCID_TX_INDEX`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_scid_tx_index() -> u64 {
+	let mut ret = lightning::util::scid_utils::MAX_SCID_TX_INDEX;
+	ret
+}
+
+/// Maximum vout index that can be used in a `short_channel_id`. This
+/// value is based on the 2-bytes available for the vout index.
+///
+/// (The native constant `lightning::util::scid_utils::MAX_SCID_VOUT_INDEX`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_scid_vout_index() -> u64 {
+	let mut ret = lightning::util::scid_utils::MAX_SCID_VOUT_INDEX;
+	ret
+}

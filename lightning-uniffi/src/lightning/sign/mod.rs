@@ -2750,3 +2750,19 @@ impl RandomBytes {
 		std::sync::Arc::new(crate::lightning::sign::AnyEntropySource { inner: crate::lightning::sign::EntropySourceImpl::RandomBytes(self) })
 	}
 }
+
+/// If a [`KeysManager`] is built with [`KeysManager::new`] with `v2_remote_key_derivation` set
+/// (and for all channels after they've been spliced), the script which we receive funds to on-chain
+/// when our counterparty force-closes a channel is one of this many possible derivation paths.
+///
+/// Keeping this limited allows for scanning the chain to find lost funds if our state is destroyed,
+/// while this being more than a handful provides some privacy by not constantly reusing the same
+/// scripts on-chain across channels.
+///
+/// (The native constant `lightning::sign::STATIC_PAYMENT_KEY_COUNT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn static_payment_key_count() -> u16 {
+	let mut ret = lightning::sign::STATIC_PAYMENT_KEY_COUNT;
+	ret
+}

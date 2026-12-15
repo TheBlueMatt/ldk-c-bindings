@@ -1256,3 +1256,13 @@ impl Bolt12Invoice {
 		}
 	}
 }
+
+/// Tag for the hash function used when signing a [`Bolt12Invoice`]'s merkle root.
+///
+/// (The native constant `lightning::offers::invoice::SIGNATURE_TAG`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn invoice_signature_tag() -> String {
+	let mut ret = lightning::offers::invoice::SIGNATURE_TAG;
+	ret.to_owned()
+}

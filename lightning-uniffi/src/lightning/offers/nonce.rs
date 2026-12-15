@@ -79,3 +79,13 @@ impl Nonce {
 		}
 	}
 }
+
+/// Number of bytes in the nonce.
+///
+/// (The native constant `lightning::offers::nonce::Nonce::LENGTH`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn nonce_length() -> u64 {
+	let mut ret = <lightning::offers::nonce::Nonce>::LENGTH;
+	ret as u64
+}

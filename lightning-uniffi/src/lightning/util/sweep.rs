@@ -392,3 +392,13 @@ pub fn output_sweeper_sync_read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::light
 		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
+
+/// The number of blocks we wait before we prune the tracked spendable outputs.
+///
+/// (The native constant `lightning::util::sweep::PRUNE_DELAY_BLOCKS`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn prune_delay_blocks() -> u32 {
+	let mut ret = lightning::util::sweep::PRUNE_DELAY_BLOCKS;
+	ret
+}

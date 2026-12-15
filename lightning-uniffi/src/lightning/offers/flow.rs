@@ -667,3 +667,14 @@ impl HeldHtlcReplyPath {
 		}
 	}
 }
+
+/// The maximum size of a received [`StaticInvoice`] before we'll fail verification in
+/// [`OffersMessageFlow::verify_serve_static_invoice_message].
+///
+/// (The native constant `lightning::offers::flow::MAX_STATIC_INVOICE_SIZE_BYTES`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_static_invoice_size_bytes() -> u64 {
+	let mut ret = lightning::offers::flow::MAX_STATIC_INVOICE_SIZE_BYTES;
+	ret as u64
+}

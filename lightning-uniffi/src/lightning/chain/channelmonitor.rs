@@ -1037,3 +1037,55 @@ pub fn channel_monitor_read(ser: Vec<u8>, arg_a: std::sync::Arc<crate::lightning
 		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
+
+/// Number of blocks we wait on seeing a HTLC output being solved before we fail corresponding
+/// inbound HTLCs. This prevents us from failing backwards and then getting a reorg resulting in us
+/// losing money.
+///
+/// Note that this is a library-wide security assumption. If a reorg deeper than this number of
+/// blocks occurs, counterparties may be able to steal funds or claims made by and balances exposed
+/// by a  [`ChannelMonitor`] may be incorrect.
+///
+/// (The native constant `lightning::chain::channelmonitor::ANTI_REORG_DELAY`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn anti_reorg_delay() -> u32 {
+	let mut ret = lightning::chain::channelmonitor::ANTI_REORG_DELAY;
+	ret
+}
+
+/// Number of blocks we wait before assuming a [`ChannelMonitor`] to be fully resolved and
+/// considering it be safely archived.
+///
+/// (The native constant `lightning::chain::channelmonitor::ARCHIVAL_DELAY_BLOCKS`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn archival_delay_blocks() -> u32 {
+	let mut ret = lightning::chain::channelmonitor::ARCHIVAL_DELAY_BLOCKS;
+	ret
+}
+
+/// Number of blocks before confirmation at which we fail back an un-relayed HTLC or at which we
+/// refuse to accept a new HTLC.
+///
+/// This is used for a few separate purposes:
+/// 1) if we've received an MPP HTLC to us and it expires within this many blocks and we are
+///    waiting on additional parts (or waiting on the preimage for any HTLC from the user), we will
+///    fail this HTLC,
+/// 2) if we receive an HTLC within this many blocks of its expiry (plus one to avoid a race
+///    condition with the above), we will fail this HTLC without telling the user we received it,
+///
+/// (1) is all about protecting us - we need enough time to update the channel state before we hit
+/// CLTV_CLAIM_BUFFER, at which point we'd go on chain to claim the HTLC with the preimage.
+///
+/// (2) is the same, but with an additional buffer to avoid accepting an HTLC which is immediately
+/// in a race condition between the user connecting a block (which would fail it) and the user
+/// providing us the preimage (which would claim it).
+///
+/// (The native constant `lightning::chain::channelmonitor::HTLC_FAIL_BACK_BUFFER`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn htlc_fail_back_buffer() -> u32 {
+	let mut ret = lightning::chain::channelmonitor::HTLC_FAIL_BACK_BUFFER;
+	ret
+}

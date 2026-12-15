@@ -1811,3 +1811,44 @@ pub fn build_route_from_hops(our_node_pubkey: bitcoin::secp256k1::PublicKey, hop
 		Err(e) => Err(crate::StrError::Str { msg: e.to_owned() }),
 	}
 }
+
+/// The number of dummy hops included in [`BlindedPaymentPath`]s created by [`DefaultRouter`].
+///
+/// (The native constant `lightning::routing::router::DEFAULT_PAYMENT_DUMMY_HOPS`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn default_payment_dummy_hops() -> u64 {
+	let mut ret = lightning::routing::router::DEFAULT_PAYMENT_DUMMY_HOPS;
+	ret as u64
+}
+
+/// Maximum total CTLV difference we allow for a full payment path.
+///
+/// (The native constant `lightning::routing::router::DEFAULT_MAX_TOTAL_CLTV_EXPIRY_DELTA`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn default_max_total_cltv_expiry_delta() -> u32 {
+	let mut ret = lightning::routing::router::DEFAULT_MAX_TOTAL_CLTV_EXPIRY_DELTA;
+	ret
+}
+
+/// Maximum number of paths we allow an (MPP) payment to have.
+///
+/// (The native constant `lightning::routing::router::DEFAULT_MAX_PATH_COUNT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn default_max_path_count() -> u8 {
+	let mut ret = lightning::routing::router::DEFAULT_MAX_PATH_COUNT;
+	ret
+}
+
+/// Estimated maximum number of hops that can be included in a payment path. May be inaccurate if
+/// payment metadata, custom TLVs, or blinded paths are included in the payment.
+///
+/// (The native constant `lightning::routing::router::MAX_PATH_LENGTH_ESTIMATE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_path_length_estimate() -> u8 {
+	let mut ret = lightning::routing::router::MAX_PATH_LENGTH_ESTIMATE;
+	ret
+}

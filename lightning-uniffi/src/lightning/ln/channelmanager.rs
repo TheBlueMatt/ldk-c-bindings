@@ -3038,3 +3038,45 @@ pub fn channel_manager_read(ser: Vec<u8>, entropy_source: std::sync::Arc<crate::
 		Err(e) => Err(crate::lightning::ln::msgs::DecodeError::from_native(&e)),
 	}
 }
+
+/// The amount of time in blocks we require our counterparty wait to claim their money (ie time
+/// between when we, or our watchtower, must check for them having broadcast a theft transaction).
+///
+/// This can be increased (but not decreased) through [`ChannelHandshakeConfig::our_to_self_delay`]
+///
+/// [`ChannelHandshakeConfig::our_to_self_delay`]: crate::util::config::ChannelHandshakeConfig::our_to_self_delay
+///
+/// (The native constant `lightning::ln::channelmanager::BREAKDOWN_TIMEOUT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn breakdown_timeout() -> u16 {
+	let mut ret = lightning::ln::channelmanager::BREAKDOWN_TIMEOUT;
+	ret
+}
+
+/// The minimum number of blocks between an inbound HTLC's CLTV and the corresponding outbound
+/// HTLC's CLTV. The current default represents roughly eight hours of blocks at six blocks/hour.
+///
+/// This can be increased (but not decreased) through [`ChannelConfig::cltv_expiry_delta`]
+///
+/// [`ChannelConfig::cltv_expiry_delta`]: crate::util::config::ChannelConfig::cltv_expiry_delta
+///
+/// (The native constant `lightning::ln::channelmanager::MIN_CLTV_EXPIRY_DELTA`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn min_cltv_expiry_delta() -> u16 {
+	let mut ret = lightning::ln::channelmanager::MIN_CLTV_EXPIRY_DELTA;
+	ret
+}
+
+/// Minimum CLTV difference between the current block height and received inbound payments.
+/// Invoices generated for payment to us must set their `min_final_cltv_expiry_delta` field to at least
+/// this value.
+///
+/// (The native constant `lightning::ln::channelmanager::MIN_FINAL_CLTV_EXPIRY_DELTA`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn min_final_cltv_expiry_delta() -> u16 {
+	let mut ret = lightning::ln::channelmanager::MIN_FINAL_CLTV_EXPIRY_DELTA;
+	ret
+}

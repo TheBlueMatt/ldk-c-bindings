@@ -779,3 +779,25 @@ impl AnyFeeEstimator {
 		ret
 	}
 }
+
+/// Minimum relay fee as required by bitcoin network mempool policy.
+///
+/// (The native constant `lightning::chain::chaininterface::INCREMENTAL_RELAY_FEE_SAT_PER_1000_WEIGHT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn incremental_relay_fee_sat_per_1000_weight() -> u64 {
+	let mut ret = lightning::chain::chaininterface::INCREMENTAL_RELAY_FEE_SAT_PER_1000_WEIGHT;
+	ret
+}
+
+/// Minimum feerate that takes a sane approach to bitcoind weight-to-vbytes rounding.
+/// See the following Core Lightning commit for an explanation:
+/// <https://github.com/ElementsProject/lightning/commit/2e687b9b352c9092b5e8bd4a688916ac50b44af0>
+///
+/// (The native constant `lightning::chain::chaininterface::FEERATE_FLOOR_SATS_PER_KW`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn feerate_floor_sats_per_kw() -> u32 {
+	let mut ret = lightning::chain::chaininterface::FEERATE_FLOOR_SATS_PER_KW;
+	ret
+}

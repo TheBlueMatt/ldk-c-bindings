@@ -770,3 +770,23 @@ impl AnySignStaticInvoiceFn {
 		}
 	}
 }
+
+/// Static invoices default to expiring after 2 weeks.
+///
+/// (The native constant `lightning::offers::static_invoice::DEFAULT_RELATIVE_EXPIRY`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn default_relative_expiry() -> std::time::Duration {
+	let mut ret = lightning::offers::static_invoice::DEFAULT_RELATIVE_EXPIRY;
+	ret
+}
+
+/// Tag for the hash function used when signing a [`StaticInvoice`]'s merkle root.
+///
+/// (The native constant `lightning::offers::static_invoice::SIGNATURE_TAG`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn static_invoice_signature_tag() -> String {
+	let mut ret = lightning::offers::static_invoice::SIGNATURE_TAG;
+	ret.to_owned()
+}

@@ -207,3 +207,43 @@ impl LSPS5ServiceHandler {
 		drop(freed);
 	}
 }
+
+/// Minimum number of days to retain webhooks after a client's last channel is closed.
+///
+/// (The native constant `lightning_liquidity::lsps5::service::MIN_WEBHOOK_RETENTION_DAYS`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn min_webhook_retention_days() -> std::time::Duration {
+	let mut ret = lightning_liquidity::lsps5::service::MIN_WEBHOOK_RETENTION_DAYS;
+	ret
+}
+
+/// Interval for pruning stale webhooks.
+///
+/// (The native constant `lightning_liquidity::lsps5::service::PRUNE_STALE_WEBHOOKS_INTERVAL_DAYS`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn prune_stale_webhooks_interval_days() -> std::time::Duration {
+	let mut ret = lightning_liquidity::lsps5::service::PRUNE_STALE_WEBHOOKS_INTERVAL_DAYS;
+	ret
+}
+
+/// Default maximum number of webhooks allowed per client.
+///
+/// (The native constant `lightning_liquidity::lsps5::service::DEFAULT_MAX_WEBHOOKS_PER_CLIENT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn default_max_webhooks_per_client() -> u32 {
+	let mut ret = lightning_liquidity::lsps5::service::DEFAULT_MAX_WEBHOOKS_PER_CLIENT;
+	ret
+}
+
+/// Default notification cooldown time in minutes.
+///
+/// (The native constant `lightning_liquidity::lsps5::service::NOTIFICATION_COOLDOWN_TIME`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn notification_cooldown_time() -> std::time::Duration {
+	let mut ret = lightning_liquidity::lsps5::service::NOTIFICATION_COOLDOWN_TIME;
+	ret
+}

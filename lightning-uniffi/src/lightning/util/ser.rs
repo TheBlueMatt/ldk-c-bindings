@@ -207,3 +207,13 @@ impl Hostname {
 		ret.clone()
 	}
 }
+
+/// serialization buffer size
+///
+/// (The native constant `lightning::util::ser::MAX_BUF_SIZE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_buf_size() -> u64 {
+	let mut ret = lightning::util::ser::MAX_BUF_SIZE;
+	ret as u64
+}

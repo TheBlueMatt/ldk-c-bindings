@@ -63,3 +63,13 @@ impl LSPS5Validator {
 		}
 	}
 }
+
+/// Maximum number of recent signatures to track for replay attack prevention.
+///
+/// (The native constant `lightning_liquidity::lsps5::validator::MAX_RECENT_SIGNATURES`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_recent_signatures() -> u64 {
+	let mut ret = lightning_liquidity::lsps5::validator::MAX_RECENT_SIGNATURES;
+	ret as u64
+}

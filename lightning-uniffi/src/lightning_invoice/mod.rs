@@ -2222,3 +2222,59 @@ impl std::error::Error for SignOrCreationError {}
 pub fn sign_or_creation_error_to_str(obj: crate::lightning_invoice::SignOrCreationError) -> String {
 	format!("{}", obj.into_native())
 }
+
+/// The maximum timestamp as [`Duration::as_secs`] since the Unix epoch allowed by [`BOLT 11`].
+///
+/// [BOLT 11]: https://github.com/lightning/bolts/blob/master/11-payment-encoding.md
+///
+/// (The native constant `lightning_invoice::MAX_TIMESTAMP`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_timestamp() -> u64 {
+	let mut ret = lightning_invoice::MAX_TIMESTAMP;
+	ret
+}
+
+/// Default expiry time as defined by [BOLT 11].
+///
+/// [BOLT 11]: https://github.com/lightning/bolts/blob/master/11-payment-encoding.md
+///
+/// (The native constant `lightning_invoice::DEFAULT_EXPIRY_TIME`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn default_expiry_time() -> u64 {
+	let mut ret = lightning_invoice::DEFAULT_EXPIRY_TIME;
+	ret
+}
+
+/// Default minimum final CLTV expiry as defined by [BOLT 11].
+///
+/// Note that this is *not* the same value as rust-lightning's minimum CLTV expiry.
+///
+/// [BOLT 11]: https://github.com/lightning/bolts/blob/master/11-payment-encoding.md
+///
+/// (The native constant `lightning_invoice::DEFAULT_MIN_FINAL_CLTV_EXPIRY_DELTA`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn default_min_final_cltv_expiry_delta() -> u64 {
+	let mut ret = lightning_invoice::DEFAULT_MIN_FINAL_CLTV_EXPIRY_DELTA;
+	ret
+}
+
+/// lightning-invoice will reject BOLT11 invoices that are longer than 7089 bytes.
+///
+/// ### Rationale
+///
+/// This value matches LND's implementation, which was chosen to be \"the max number
+/// of bytes that can fit in a QR code\". LND's rationale is technically incorrect
+/// as QR codes actually have a max capacity of 7089 _numeric_ characters and only
+/// support up to 4296 all-uppercase alphanumeric characters. However, ecosystem-wide
+/// consistency is more important.
+///
+/// (The native constant `lightning_invoice::MAX_LENGTH`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_length() -> u64 {
+	let mut ret = lightning_invoice::MAX_LENGTH;
+	ret as u64
+}

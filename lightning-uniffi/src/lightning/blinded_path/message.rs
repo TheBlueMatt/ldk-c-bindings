@@ -802,3 +802,15 @@ impl DNSResolverContext {
 		std::sync::Arc::new(Self { inner: std::sync::RwLock::new(native_copy) })
 	}
 }
+
+/// The maximum number of dummy hops that can be added to a blinded path.
+/// This is to prevent paths from becoming too long and potentially causing
+/// issues with message processing or routing.
+///
+/// (The native constant `lightning::blinded_path::message::MAX_DUMMY_HOPS_COUNT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_dummy_hops_count() -> u64 {
+	let mut ret = lightning::blinded_path::message::MAX_DUMMY_HOPS_COUNT;
+	ret as u64
+}

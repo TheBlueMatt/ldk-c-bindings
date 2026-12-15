@@ -1489,3 +1489,241 @@ impl UpdateName {
 		ret.to_owned()
 	}
 }
+
+/// The alphabet of characters allowed for namespaces and keys.
+///
+/// (The native constant `lightning::util::persist::KVSTORE_NAMESPACE_KEY_ALPHABET`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn kvstore_namespace_key_alphabet() -> String {
+	let mut ret = lightning::util::persist::KVSTORE_NAMESPACE_KEY_ALPHABET;
+	ret.to_owned()
+}
+
+/// The maximum number of characters namespaces and keys may have.
+///
+/// (The native constant `lightning::util::persist::KVSTORE_NAMESPACE_KEY_MAX_LEN`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn kvstore_namespace_key_max_len() -> u64 {
+	let mut ret = lightning::util::persist::KVSTORE_NAMESPACE_KEY_MAX_LEN;
+	ret as u64
+}
+
+/// The primary namespace under which the [`ChannelManager`] will be persisted.
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+///
+/// (The native constant `lightning::util::persist::CHANNEL_MANAGER_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn channel_manager_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::CHANNEL_MANAGER_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The secondary namespace under which the [`ChannelManager`] will be persisted.
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+///
+/// (The native constant `lightning::util::persist::CHANNEL_MANAGER_PERSISTENCE_SECONDARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn channel_manager_persistence_secondary_namespace() -> String {
+	let mut ret = lightning::util::persist::CHANNEL_MANAGER_PERSISTENCE_SECONDARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The key under which the [`ChannelManager`] will be persisted.
+///
+/// [`ChannelManager`]: crate::ln::channelmanager::ChannelManager
+///
+/// (The native constant `lightning::util::persist::CHANNEL_MANAGER_PERSISTENCE_KEY`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn channel_manager_persistence_key() -> String {
+	let mut ret = lightning::util::persist::CHANNEL_MANAGER_PERSISTENCE_KEY;
+	ret.to_owned()
+}
+
+/// The primary namespace under which [`ChannelMonitor`]s will be persisted.
+///
+/// (The native constant `lightning::util::persist::CHANNEL_MONITOR_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn channel_monitor_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::CHANNEL_MONITOR_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The secondary namespace under which [`ChannelMonitor`]s will be persisted.
+///
+/// (The native constant `lightning::util::persist::CHANNEL_MONITOR_PERSISTENCE_SECONDARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn channel_monitor_persistence_secondary_namespace() -> String {
+	let mut ret = lightning::util::persist::CHANNEL_MONITOR_PERSISTENCE_SECONDARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The primary namespace under which [`ChannelMonitorUpdate`]s will be persisted.
+///
+/// (The native constant `lightning::util::persist::CHANNEL_MONITOR_UPDATE_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn channel_monitor_update_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::CHANNEL_MONITOR_UPDATE_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The primary namespace under which archived [`ChannelMonitorUpdate`]s will be persisted.
+///
+/// (The native constant `lightning::util::persist::ARCHIVED_CHANNEL_MONITOR_UPDATE_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn archived_channel_monitor_update_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::ARCHIVED_CHANNEL_MONITOR_UPDATE_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The primary namespace under which archived [`ChannelMonitor`]s will be persisted.
+///
+/// (The native constant `lightning::util::persist::ARCHIVED_CHANNEL_MONITOR_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn archived_channel_monitor_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::ARCHIVED_CHANNEL_MONITOR_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The secondary namespace under which archived [`ChannelMonitor`]s will be persisted.
+///
+/// (The native constant `lightning::util::persist::ARCHIVED_CHANNEL_MONITOR_PERSISTENCE_SECONDARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn archived_channel_monitor_persistence_secondary_namespace() -> String {
+	let mut ret = lightning::util::persist::ARCHIVED_CHANNEL_MONITOR_PERSISTENCE_SECONDARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The primary namespace under which the [`NetworkGraph`] will be persisted.
+///
+/// [`NetworkGraph`]: crate::routing::gossip::NetworkGraph
+///
+/// (The native constant `lightning::util::persist::NETWORK_GRAPH_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn network_graph_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::NETWORK_GRAPH_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The secondary namespace under which the [`NetworkGraph`] will be persisted.
+///
+/// [`NetworkGraph`]: crate::routing::gossip::NetworkGraph
+///
+/// (The native constant `lightning::util::persist::NETWORK_GRAPH_PERSISTENCE_SECONDARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn network_graph_persistence_secondary_namespace() -> String {
+	let mut ret = lightning::util::persist::NETWORK_GRAPH_PERSISTENCE_SECONDARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The key under which the [`NetworkGraph`] will be persisted.
+///
+/// [`NetworkGraph`]: crate::routing::gossip::NetworkGraph
+///
+/// (The native constant `lightning::util::persist::NETWORK_GRAPH_PERSISTENCE_KEY`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn network_graph_persistence_key() -> String {
+	let mut ret = lightning::util::persist::NETWORK_GRAPH_PERSISTENCE_KEY;
+	ret.to_owned()
+}
+
+/// The primary namespace under which the [`WriteableScore`] will be persisted.
+///
+/// [`WriteableScore`]: crate::routing::scoring::WriteableScore
+///
+/// (The native constant `lightning::util::persist::SCORER_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn scorer_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::SCORER_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The secondary namespace under which the [`WriteableScore`] will be persisted.
+///
+/// [`WriteableScore`]: crate::routing::scoring::WriteableScore
+///
+/// (The native constant `lightning::util::persist::SCORER_PERSISTENCE_SECONDARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn scorer_persistence_secondary_namespace() -> String {
+	let mut ret = lightning::util::persist::SCORER_PERSISTENCE_SECONDARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The key under which the [`WriteableScore`] will be persisted.
+///
+/// [`WriteableScore`]: crate::routing::scoring::WriteableScore
+///
+/// (The native constant `lightning::util::persist::SCORER_PERSISTENCE_KEY`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn scorer_persistence_key() -> String {
+	let mut ret = lightning::util::persist::SCORER_PERSISTENCE_KEY;
+	ret.to_owned()
+}
+
+/// The primary namespace under which [`OutputSweeper`] state will be persisted.
+///
+/// [`OutputSweeper`]: crate::util::sweep::OutputSweeper
+///
+/// (The native constant `lightning::util::persist::OUTPUT_SWEEPER_PERSISTENCE_PRIMARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn output_sweeper_persistence_primary_namespace() -> String {
+	let mut ret = lightning::util::persist::OUTPUT_SWEEPER_PERSISTENCE_PRIMARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The secondary namespace under which [`OutputSweeper`] state will be persisted.
+///
+/// [`OutputSweeper`]: crate::util::sweep::OutputSweeper
+///
+/// (The native constant `lightning::util::persist::OUTPUT_SWEEPER_PERSISTENCE_SECONDARY_NAMESPACE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn output_sweeper_persistence_secondary_namespace() -> String {
+	let mut ret = lightning::util::persist::OUTPUT_SWEEPER_PERSISTENCE_SECONDARY_NAMESPACE;
+	ret.to_owned()
+}
+
+/// The secondary namespace under which [`OutputSweeper`] state will be persisted.
+/// The key under which [`OutputSweeper`] state will be persisted.
+///
+/// [`OutputSweeper`]: crate::util::sweep::OutputSweeper
+///
+/// (The native constant `lightning::util::persist::OUTPUT_SWEEPER_PERSISTENCE_KEY`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn output_sweeper_persistence_key() -> String {
+	let mut ret = lightning::util::persist::OUTPUT_SWEEPER_PERSISTENCE_KEY;
+	ret.to_owned()
+}
+
+/// A sentinel value to be prepended to monitors persisted by the [`MonitorUpdatingPersister`].
+///
+/// This serves to prevent someone from accidentally loading such monitors (which may need
+/// updates applied to be current) with another implementation.
+///
+/// (The native constant `lightning::util::persist::MONITOR_UPDATING_PERSISTER_PREPEND_SENTINEL`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn monitor_updating_persister_prepend_sentinel() -> Vec<u8> {
+	let mut ret = lightning::util::persist::MONITOR_UPDATING_PERSISTER_PREPEND_SENTINEL;
+	ret.iter().map(|inner_val| *inner_val).collect()
+}

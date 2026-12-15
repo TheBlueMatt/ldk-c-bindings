@@ -1716,3 +1716,18 @@ impl CombinedScorer {
 		std::sync::Arc::new(crate::lightning::routing::scoring::AnyScoreUpdate { inner: crate::lightning::routing::scoring::ScoreUpdateImpl::CombinedScorer(self) })
 	}
 }
+
+/// The minimum probability we will use when scoring a channel where we believe success may be
+/// possible, even if its unlikely.
+///
+/// Allowing the probability to go arbitrarily low results in penalties which grow unnecessarily
+/// huge for small changes in probability (as penalties are based on the `log10` of the
+/// probability).
+///
+/// (The native constant `lightning::routing::scoring::PROB_LOWER_BOUND`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn prob_lower_bound() -> f64 {
+	let mut ret = lightning::routing::scoring::PROB_LOWER_BOUND;
+	ret
+}

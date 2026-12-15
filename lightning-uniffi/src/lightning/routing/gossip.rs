@@ -1433,3 +1433,40 @@ impl NodeInfo {
 		ret
 	}
 }
+
+/// The presumed channel capacity denominated in millisatoshi for [`EffectiveCapacity::Unknown`] to
+/// use when making routing decisions.
+///
+/// (The native constant `lightning::routing::gossip::UNKNOWN_CHANNEL_CAPACITY_MSAT`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn unknown_channel_capacity_msat() -> u64 {
+	let mut ret = lightning::routing::gossip::UNKNOWN_CHANNEL_CAPACITY_MSAT;
+	ret
+}
+
+/// In Jan, 2026 there were about 54K channels.
+///
+/// We over-allocate by a bit because ~15% more is better than the double we get if we're slightly
+/// too low.
+///
+/// (The native constant `lightning::routing::gossip::CHAN_COUNT_ESTIMATE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn chan_count_estimate() -> u64 {
+	let mut ret = lightning::routing::gossip::CHAN_COUNT_ESTIMATE;
+	ret as u64
+}
+
+/// In Jan, 2026 there were about 17K nodes
+///
+/// We over-allocate by a bit because 15% more is better than the double we get if we're slightly
+/// too low.
+///
+/// (The native constant `lightning::routing::gossip::NODE_COUNT_ESTIMATE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn node_count_estimate() -> u64 {
+	let mut ret = lightning::routing::gossip::NODE_COUNT_ESTIMATE;
+	ret as u64
+}

@@ -1004,3 +1004,113 @@ pub fn lsps5_message_try_from_lsps_message(value: crate::lightning_liquidity::ls
 		Err(()) => Err(crate::UnitError::Unit),
 	}
 }
+
+/// Maximum allowed length for an `app_name` (in bytes).
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::MAX_APP_NAME_LENGTH`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_app_name_length() -> u64 {
+	let mut ret = lightning_liquidity::lsps5::msgs::MAX_APP_NAME_LENGTH;
+	ret as u64
+}
+
+/// Maximum allowed length for a webhook URL (in characters).
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::MAX_WEBHOOK_URL_LENGTH`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn max_webhook_url_length() -> u64 {
+	let mut ret = lightning_liquidity::lsps5::msgs::MAX_WEBHOOK_URL_LENGTH;
+	ret as u64
+}
+
+/// Either the app name or the webhook URL is too long.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_TOO_LONG_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_too_long_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_TOO_LONG_ERROR_CODE;
+	ret
+}
+
+/// The provided URL could not be parsed.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_URL_PARSE_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_url_parse_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_URL_PARSE_ERROR_CODE;
+	ret
+}
+
+/// The provided URL is not HTTPS.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_UNSUPPORTED_PROTOCOL_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_unsupported_protocol_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_UNSUPPORTED_PROTOCOL_ERROR_CODE;
+	ret
+}
+
+/// The client has too many webhooks registered.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_TOO_MANY_WEBHOOKS_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_too_many_webhooks_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_TOO_MANY_WEBHOOKS_ERROR_CODE;
+	ret
+}
+
+/// The app name was not found.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_APP_NAME_NOT_FOUND_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_app_name_not_found_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_APP_NAME_NOT_FOUND_ERROR_CODE;
+	ret
+}
+
+/// An unknown error occurred.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_UNKNOWN_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_unknown_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_UNKNOWN_ERROR_CODE;
+	ret
+}
+
+/// An error occurred during serialization of LSPS5 webhook notification.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_SERIALIZATION_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_serialization_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_SERIALIZATION_ERROR_CODE;
+	ret
+}
+
+/// A notification was sent too frequently.
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_SLOW_DOWN_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_slow_down_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_SLOW_DOWN_ERROR_CODE;
+	ret
+}
+
+/// A request was rejected because the client has no prior activity with the LSP (no open channel and no active LSPS1 or LSPS2 flow). The client should first open a channel
+///
+/// (The native constant `lightning_liquidity::lsps5::msgs::LSPS5_NO_PRIOR_ACTIVITY_ERROR_CODE`, exported as a function returning its
+/// value.)
+#[uniffi::export]
+pub fn lsps5_no_prior_activity_error_code() -> i32 {
+	let mut ret = lightning_liquidity::lsps5::msgs::LSPS5_NO_PRIOR_ACTIVITY_ERROR_CODE;
+	ret
+}
