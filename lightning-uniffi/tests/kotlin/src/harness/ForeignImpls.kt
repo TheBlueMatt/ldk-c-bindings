@@ -236,8 +236,7 @@ class WrappedChannelSigner(private val inner: AnyEcdsaChannelSigner, private val
 /**
  * A `Router` written in Kotlin which inspects the network graph (like the old test's router) and
  * then asks LDK's `DefaultRouter`. (The old test called the free-standing `find_route` with a
- * Java `ScoreLookUp`; neither is mapped - see UNMAPPED.md `lightning::routing::router::find_route`
- * and `lightning::routing::scoring::ScoreLookUp`.) With `free` set it is that old router to the
+ * Java `ScoreLookUp`.) With `free` set it is that old router to the
  * letter: it calls the free-standing `findRoute` itself, with a scorer handle of its choosing.
  */
 class ForeignRouter(
