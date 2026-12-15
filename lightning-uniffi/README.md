@@ -179,6 +179,39 @@ mapped:
    mappable (including `&T` arguments, `&[T]` slices, and `Result`s - see the typed errors
    below). Associated functions returning `Self` are exported as named constructors. Where a native method's name conflicts with a synthesized
    method, the native method wins.
+ * **Constants** are exported as functions without arguments which return the constant's
+   value, as uniffi has no constants: `MIN_FINAL_CLTV_EXPIRY_DELTA` is
+   `min_final_cltv_expiry_delta()` (`minFinalCltvExpiryDelta()` in Kotlin). This covers every
+   public `const` (and `static`) of the exported modules whose type maps as a return value -
+   integers, floats, `bool`s, `&'static str`s (as strings), `&[u8]`s and byte arrays (as
+   bytes), `Duration`s and any mapped value type - and the public associated constants of
+   exported types. A constant which a module publicly re-exports from a private module of its
+   own is that module's constant (`lightning_liquidity::events::MAX_EVENT_QUEUE_SIZE`). The
+   documentation of each function gives the native constant's path. The naming rule, in
+   full:
+   - A module-level constant is named like itself, in snake case. An associated constant is
+     prefixed with the exported name of its type, as the associated functions of enums are:
+     `Nonce::LENGTH` is `nonce_length()`. (The constant of an impl block of a generic type is
+     exported once for each exported instantiation or alias which the block applies to,
+     under that object's name.)
+   - Functions share one flat namespace. Where such a name is not unique - several constants
+     would get it, or another exported function has it - *every* constant which would get it
+     is prefixed with the last segment of the path of its module: the `SIGNATURE_TAG`s of
+     `lightning::offers::invoice`, `::invoice_request` and `::static_invoice` are
+     `invoice_signature_tag()`, `invoice_request_signature_tag()` and
+     `static_invoice_signature_tag()`. Names which still clash get one more segment at a
+     time. No name depends on which constant the generator comes across first (other
+     functions are never renamed for a constant's sake).
+   - A constant left without a unique name once its whole path is spelled out fails the
+     generation.
+
+   A constant whose type has no mapping fails the generation unless it is marked as not
+   exported, like any other item, as do a `static mut` and an associated constant of an
+   exported trait (which has no value but in each implementation; rust-lightning's are all
+   in traits which are not public - the wire message types, the feature bit masks). LDK has
+   none of the three today. The constants of a type which is marked as not exported are left
+   out with the type, also where bindings have a form of their own for it
+   (`PaymentId::LENGTH`; a `PaymentId` is 32 bytes).
  * Traits whose methods are all mappable (and whose supertraits are limited to
    Send/Sync/Clone/Debug) are mapped the same way, every one of them (see "Traits: handles
    and dispatch enums" below for the whole rule and what it costs). For a trait `Trait`:
@@ -1426,8 +1459,6 @@ first six are printed as `note:` lines by the generator on every run, with the r
  * A trait method on the trait's handle which foreign code cannot call because an argument
    cannot be built from a foreign value (`ScoreLookUp::channel_penalty_msat`). The trait
    method itself is exported: foreign implementations are called with it.
- * Constants and statics. uniffi has no constants, and the generator does not export them as
-   functions (yet); the C bindings exported those of primitive type.
  * Type aliases, other than those naming one instantiation of a generic struct (which are
    that instantiation's object): an alias is another name for a type which is exported, or
    not, under its own.

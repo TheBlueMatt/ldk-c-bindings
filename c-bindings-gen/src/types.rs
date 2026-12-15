@@ -516,7 +516,7 @@ pub struct FullLibraryAST {
 /// Collects the names a use tree imports from the private module `priv_mod` of the current
 /// module, if it is of the form `[self::]priv_mod::{Name, ..}` (returning false for anything
 /// else).
-fn reexported_names(tree: &syn::UseTree, priv_mod: &syn::Ident, names: &mut Vec<String>) -> bool {
+pub fn reexported_names(tree: &syn::UseTree, priv_mod: &syn::Ident, names: &mut Vec<String>) -> bool {
 	fn leaves(tree: &syn::UseTree, names: &mut Vec<String>) -> bool {
 		match tree {
 			syn::UseTree::Name(n) => { names.push(format!("{}", n.ident)); true },

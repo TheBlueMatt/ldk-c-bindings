@@ -424,6 +424,87 @@ mod strict_tests {
 		uniffi_gen::unmapped_errors()
 	}
 
+	/// Generates bindings for the given crate source and returns the generated sources (of all
+	/// modules, one after the other) next to what could not be mapped
+	fn generated(src: &str, name: &str) -> (String, Vec<String>) {
+		let mut libast = FullLibraryAST::load_lib(syn::parse_file(src).unwrap());
+		uniffi_mono::monomorphize(&mut libast);
+		let mut libtypes = CrateTypes::new(&libast);
+		walk_ast_first_pass(&libast, &mut libtypes);
+		walk_ast_second_pass(&libast, &libtypes);
+		let uniffi_types = uniffi_gen::walk_ast_uniffi(&libast, &libtypes);
+		let dir = std::env::temp_dir().join(format!("c-bindings-gen-test-{}-{}", process::id(), name)).join("src");
+		std::fs::create_dir_all(&dir).unwrap();
+		uniffi_gen::write_uniffi_crate(&libast, &libtypes, &uniffi_types, &format!("{}/", dir.display()));
+		fn read(dir: &std::path::Path, res: &mut String) {
+			let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path()).collect();
+			entries.sort();
+			for path in entries {
+				if path.is_dir() { read(&path, res); } else { res.push_str(&std::fs::read_to_string(&path).unwrap()); }
+			}
+		}
+		let mut sources = String::new();
+		read(&dir, &mut sources);
+		std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+		(sources, uniffi_gen::unmapped_errors())
+	}
+
+	#[test]
+	fn constants_are_exported_as_functions() {
+		let src = |extra: &str| format!(r#"
+pub mod lightning {{
+	pub mod shapes {{
+		/// How many there are
+		pub const COUNT: u32 = 3;
+		pub const NAME: &'static str = "shapes";
+		pub const TAG: &[u8] = b"tag";
+		pub const TAGGED: u8 = 1;
+		/// This is not exported to bindings users as it is internal.
+		pub const HIDDEN: u8 = 1;
+		pub(crate) const INTERNAL: u8 = 1;
+		pub static LIMIT: u64 = 7;
+		pub struct Id(pub [u8; 4]);
+		impl Id {{
+			pub const LENGTH: usize = 4;
+			const PRIVATE: usize = 4;
+			pub fn new() -> Self {{ Self([0; 4]) }}
+		}}
+		pub fn tagged() -> u8 {{ 0 }}
+		{extra}
+	}}
+	pub mod other {{
+		pub const NAME: &'static str = "other";
+	}}
+}}"#, extra = extra);
+		let (sources, errors) = generated(&src(""), "consts");
+		assert_eq!(errors, Vec::<String>::new());
+		for expected in [
+			"/// How many there are\n///\n/// (The native constant `lightning::shapes::COUNT`, exported as a function returning its\n/// value.)\n#[uniffi::export]\npub fn count() -> u32 {\n\tlet mut ret = lightning::shapes::COUNT;\n\tret\n}",
+			// (the same name in two modules: both are prefixed)
+			"pub fn shapes_name() -> String {\n\tlet mut ret = lightning::shapes::NAME;",
+			"pub fn other_name() -> String {\n\tlet mut ret = lightning::other::NAME;",
+			"pub fn tag() -> Vec<u8> {",
+			// (the name of another function: the constant is prefixed)
+			"pub fn tagged() -> u8 {\n\tlet mut ret = lightning::shapes::tagged();",
+			"pub fn shapes_tagged() -> u8 {\n\tlet mut ret = lightning::shapes::TAGGED;",
+			"pub fn limit() -> u64 {\n\tlet mut ret = &lightning::shapes::LIMIT;",
+			"pub fn id_length() -> u64 {\n\tlet mut ret = <lightning::shapes::Id>::LENGTH;",
+		] {
+			assert!(sources.contains(expected), "{} is missing in:\n{}", expected, sources);
+		}
+		for unexpected in ["fn hidden", "fn internal", "fn id_private", "fn name()"] {
+			assert!(!sources.contains(unexpected), "{}", unexpected);
+		}
+
+		// A constant of a type which no function can return is an error, unless it is marked
+		let unmappable = "pub const RANGE: core::ops::Range<u32> = 0..4;";
+		let (_, errors) = generated(&src(&format!("/// This is not exported to bindings users as ranges are not mapped.\n{}", unmappable)), "consts-marked");
+		assert_eq!(errors, Vec::<String>::new());
+		let (_, errors) = generated(&src(unmappable), "consts-unmappable");
+		assert_eq!(errors.len(), 1, "{:?}", errors);
+		assert!(errors[0].starts_with("`RANGE` (in `lightning::shapes`): its type `core::ops::Range<u32>` has no mapping"), "{:?}", errors);
+	}
+
 	fn shape(method_docs: &str) -> String {
 		format!(r#"
 pub mod lightning {{

@@ -10222,14 +10222,15 @@ fn write_free_fn<W: Write>(w: &mut W, f: &syn::ItemFn, module: &str, resolver: &
 	writeln!(w, "}}").unwrap();
 }
 
-/// Collects the methods of a generic impl block on a generic struct with exported type aliases
-/// (eg `impl<T: sealed::DataLossProtect> Features<T>`, possibly inside a private submodule like
-/// Features' `mod sealed`) into each alias (InitFeatures = Features<InitContext>) whose
-/// arguments implement the impl's bounds. `module` is the (public) module the aliases live in;
-/// `resolver` resolves paths in the impl's scope.
-fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: &str, resolver: &ImportResolver, alias_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, impl_methods: &mut HashMap<String, Vec<(&'a syn::ImplItemMethod, HashMap<String, ParamSubst>)>>) {
-	if !where_clause_trivial(&i.generics) { return; }
-	let aliases = match crate_types.reverse_alias_map.get(resolved) { Some(aliases) => aliases, None => return };
+/// The exported type aliases of a generic struct (InitFeatures = Features<InitContext>) whose
+/// arguments implement the bounds of the given generic impl block on that struct (eg
+/// `impl<T: sealed::DataLossProtect> Features<T>`, possibly inside a private submodule like
+/// Features' `mod sealed`). `module` is the (public) module the aliases live in; `resolver`
+/// resolves paths in the impl's scope.
+fn aliases_meeting_impl_bounds(i: &syn::ItemImpl, resolved: &str, module: &str, resolver: &ImportResolver, alias_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Vec<String> {
+	let mut res = Vec::new();
+	if !where_clause_trivial(&i.generics) { return res; }
+	let aliases = match crate_types.reverse_alias_map.get(resolved) { Some(aliases) => aliases, None => return res };
 	'aliases: for (alias_resolved, arguments) in aliases.iter() {
 		if !uniffi.objects.contains_key(alias_resolved) { continue; }
 		// Only aliases in the same module as the impl (as the arguments
@@ -10276,6 +10277,15 @@ fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: 
 				}
 			}
 		}
+		res.push(alias_resolved.clone());
+	}
+	res
+}
+
+/// Collects the methods of a generic impl block on a generic struct with exported type aliases
+/// into each alias whose arguments implement the impl's bounds (see aliases_meeting_impl_bounds).
+fn collect_alias_impl_methods<'a>(i: &'a syn::ItemImpl, resolved: &str, module: &str, resolver: &ImportResolver, alias_resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, impl_methods: &mut HashMap<String, Vec<(&'a syn::ImplItemMethod, HashMap<String, ParamSubst>)>>) {
+	for alias_resolved in aliases_meeting_impl_bounds(i, resolved, module, resolver, alias_resolver, crate_types, uniffi).iter() {
 		for impl_item in i.items.iter() {
 			if let syn::ImplItem::Method(m) = impl_item {
 				// A method returning the impl's own type spelled out rather than as `Self`
@@ -14503,6 +14513,330 @@ uniffi::custom_type!(ClaimId, Vec<u8>, {{
 	out.flush().unwrap();
 }
 
+/// A public constant (or static) which is exported as a function returning its value (uniffi has
+/// no constants), collected while its module is written and written out by write_const_fns once
+/// the names of all other exported functions are known.
+struct ConstFn {
+	/// The module declaring it
+	module: String,
+	/// The generated file which that module is written to
+	file: String,
+	/// The exported name of the type it is an associated constant of, if it is one
+	owner: Option<String>,
+	/// Its name
+	ident: String,
+	/// Its documentation
+	docs: Vec<u8>,
+	/// The function it is exported as, from its argument list on
+	body: Vec<u8>,
+}
+
+impl ConstFn {
+	/// What the constant goes by in notes and errors
+	fn item(&self) -> String {
+		match &self.owner {
+			Some(owner) => format!("{}::{}", owner, self.ident),
+			None => self.ident.clone(),
+		}
+	}
+}
+
+/// The names of the functions which the given constants - each the module declaring it, the
+/// exported name of the type it is an associated constant of (if it is one) and its name - are
+/// exported as, given the names of all other exported functions (uniffi functions share one flat
+/// namespace). This is the whole naming rule for constants:
+///
+///  * A module-level constant is named like itself, in snake case: `MIN_CLTV_EXPIRY_DELTA` is
+///    `min_cltv_expiry_delta()`. An associated constant is prefixed with its type's name, like
+///    the associated functions of enums are: `Nonce::LENGTH` is `nonce_length()`.
+///  * Where that name is not unique - several constants would get it, or another exported
+///    function has it - every constant which would get it is prefixed with the last segment of
+///    the path of its module: the `SIGNATURE_TAG`s of `offers::invoice`, `offers::invoice_request`
+///    and `offers::static_invoice` are `invoice_signature_tag()`,
+///    `invoice_request_signature_tag()` and `static_invoice_signature_tag()`. A name is never
+///    decided by which constant comes first.
+///  * Names which are still not unique are prefixed with one more segment at a time. A constant
+///    left without a unique name once its whole path is spelled out is an error.
+///
+/// Names which are keywords are escaped as for any other function.
+fn const_fn_names(consts: &[(&str, Option<&str>, &str)], claimed: &HashSet<String>) -> Vec<Result<String, String>> {
+	let name_at = |(module, owner, ident): &(&str, Option<&str>, &str), level: usize| -> String {
+		let segments: Vec<&str> = module.split("::").collect();
+		let mut parts: Vec<String> = segments[segments.len() - level..].iter().map(|segment| (*segment).to_owned()).collect();
+		if let Some(owner) = owner { parts.push(snake_case(owner)); }
+		// (Constants are conventionally named in capitals, which snake_case would take for an
+		// acronym to keep together either way)
+		parts.push(if ident.chars().any(|c| c.is_lowercase()) { snake_case(ident) } else { ident.to_lowercase() });
+		keyword_safe(parts.join("_"))
+	};
+	let mut levels = vec![0usize; consts.len()];
+	loop {
+		let names: Vec<String> = consts.iter().zip(levels.iter()).map(|(c, level)| name_at(c, *level)).collect();
+		let mut uses: HashMap<&str, usize> = HashMap::new();
+		for name in names.iter() { *uses.entry(&name[..]).or_insert(0) += 1; }
+		let clashing: Vec<bool> = names.iter().map(|name| uses[&name[..]] > 1 || claimed.contains(name)).collect();
+		let mut extended = false;
+		for (idx, clashes) in clashing.iter().enumerate() {
+			if *clashes && levels[idx] < consts[idx].0.split("::").count() {
+				levels[idx] += 1;
+				extended = true;
+			}
+		}
+		if !extended {
+			return names.into_iter().zip(clashing.into_iter()).map(|(name, clashes)| if clashes {
+				Err(format!("no unique name can be made for the function it would be exported as: `{}` is taken, as are the shorter names", name))
+			} else { Ok(name) }).collect();
+		}
+	}
+}
+
+/// Maps a constant (or, with `by_ref`, a static of a type which is not a reference) of the given
+/// type as a function returning its value, like the return value of a function is mapped. A
+/// constant whose type has no such mapping is noted as not mapped.
+fn map_const_fn(module: &str, file: &str, owner: Option<&str>, ident: &syn::Ident, attrs: &[syn::Attribute], ty: &syn::Type, native_expr: String, by_ref: bool, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Option<ConstFn> {
+	let mut res = ConstFn { module: module.to_owned(), file: file.to_owned(), owner: owner.map(|owner| owner.to_owned()), ident: format!("{}", ident), docs: Vec::new(), body: Vec::new() };
+	let (ret_ty, expr): (syn::Type, String) = if by_ref { (syn::parse_quote!(&#ty), format!("&{}", native_expr)) } else { (ty.clone(), native_expr) };
+	let ret = match map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, false) {
+		Some(RetKind::Unit)|None => {
+			note_unmapped(module, res.item(), format!("its type `{}` has no mapping as the return value of the function a constant is exported as", src_str(ty)));
+			return None;
+		},
+		Some(ret) => ret,
+	};
+	let note = format!("/// (The native constant `{}::{}`, exported as a function returning its\n/// value.)\n", module, res.item());
+	writeln_docs_with_note(&mut res.docs, attrs, "", 1500, note.as_bytes());
+	writeln!(res.body, "() -> {} {{", ret.uniffi_ok_ty().expect("constants of the unit type are not mapped")).unwrap();
+	writeln!(res.body, "\tlet mut ret = {};", expr).unwrap();
+	ret.write_ret_conv(&mut res.body, "\t", None);
+	writeln!(res.body, "}}").unwrap();
+	Some(res)
+}
+
+/// The exported objects which the associated constants of the given inherent impl block (of the
+/// type at the given path) belong to, each with the native type to read them from: the type
+/// itself, the instantiation a generic type is mapped at, each instantiation of a generic type
+/// mapped per instantiation which the block applies to, or each exported alias of a generic type
+/// whose arguments meet the block's bounds. Err(None) if the type is not exported at all, and
+/// Err with the reason if the block applies to nothing which is.
+fn const_owners(i: &syn::ItemImpl, resolved: &str, module: &str, items: &[syn::Item], libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes) -> Result<Vec<(String, String)>, Option<String>> {
+	// (A type which bindings have a form of their own for - the byte newtypes which are custom
+	// types, say - is still not exported where it is marked as such)
+	let (type_module, type_ident) = split_type_path(resolved);
+	let type_marked = libast.modules.get(type_module).map(|astmod| astmod.items.iter().any(|item| match item {
+		syn::Item::Struct(s) => s.ident == type_ident && export_status(&s.attrs) != ExportStatus::Export,
+		syn::Item::Enum(e) => e.ident == type_ident && export_status(&e.attrs) != ExportStatus::Export,
+		_ => false,
+	})).unwrap_or(false);
+	let other_instantiation = || Some(format!("is implemented for `{}`, which is not the instantiation of any exported object", src_str(&*i.self_ty)));
+	// (A struct standing for one instantiation of a generic struct, see FullLibraryAST::monomorphs,
+	// is that instantiation natively; its lifetimes are left to be inferred)
+	let native_ty = || match libast.monomorphs.get(resolved) {
+		Some((struct_path, args)) => format!("{}<{}>", struct_path, args.join(", ")),
+		None => resolved.to_owned(),
+	};
+	let type_params = i.generics.params.iter().any(|param| !matches!(param, syn::GenericParam::Lifetime(_)));
+	if let Some(instantiations) = uniffi.instantiations.get(resolved) {
+		let mut owners = Vec::new();
+		for (args, obj_path) in instantiations.iter() {
+			if !instantiation_impls(items, resolved, args, resolver, crate_types).iter().any(|(applying, _)| core::ptr::eq(*applying, i)) { continue; }
+			if let (Some((_, ident)), Some(native_ty)) = (uniffi.objects.get(obj_path), value_inst_ty(obj_path)) {
+				owners.push((format!("{}", ident), native_ty));
+			}
+		}
+		return if owners.is_empty() { Err(other_instantiation()) } else { Ok(owners) };
+	}
+	if type_params && crate_types.reverse_alias_map.contains_key(resolved) {
+		let owners: Vec<(String, String)> = aliases_meeting_impl_bounds(i, resolved, module, resolver, resolver, crate_types, uniffi).into_iter()
+			.map(|alias| (path_ident(&alias).to_owned(), alias)).collect();
+		return if owners.is_empty() { Err(other_instantiation()) } else { Ok(owners) };
+	}
+	if let Some((instantiation, ident)) = uniffi.objects.get(resolved) {
+		if let Some(instantiation) = instantiation {
+			if let Some(specialization) = impl_specialization_mismatch(i, instantiation, resolver) {
+				return Err(Some(format!("is only implemented for `{}`, which is not the instantiation the object is mapped at", specialization)));
+			}
+		}
+		return Ok(vec![(format!("{}", ident), instantiation.clone().unwrap_or_else(native_ty))]);
+	}
+	if !type_is_mapped(resolved, uniffi) || type_marked { return Err(None); }
+	if type_params { return Err(Some("its type is generic, and is not exported as an object of one instantiation which the constant could be read from".to_owned())); }
+	Ok(vec![(path_ident(resolved).to_owned(), native_ty())])
+}
+
+/// Collects the public constants and statics of a module, and the public associated constants
+/// of the inherent impl blocks in it, each mapped as a function returning its value (see
+/// ConstFn). What is marked as not exported to bindings is left out like anything else, as are
+/// the constants of types which are not exported. A constant which the module publicly
+/// re-exports from a private module of its own is the module's constant, too (where the private
+/// module's items were not moved into the module to begin with, see hoist_private_reexports).
+fn collect_const_fns(module: &str, file: &str, items: &[syn::Item], libast: &FullLibraryAST, resolver: &ImportResolver, crate_types: &CrateTypes, uniffi: &UniffiTypes, const_fns: &mut Vec<ConstFn>) {
+	let exported = |vis: &syn::Visibility, attrs: &[syn::Attribute]| matches!(vis, syn::Visibility::Public(_)) && export_status(attrs) == ExportStatus::Export;
+	for item in items.iter() {
+		match item {
+			syn::Item::Const(c) if exported(&c.vis, &c.attrs) => {
+				const_fns.extend(map_const_fn(module, file, None, &c.ident, &c.attrs, &c.ty, format!("{}::{}", module, c.ident), false, resolver, crate_types, uniffi));
+			},
+			syn::Item::Static(s) if exported(&s.vis, &s.attrs) => {
+				if s.mutability.is_some() {
+					note_unmapped(module, format!("{}", s.ident), "is a mutable static, which has no value which could be returned without `unsafe`".to_owned());
+					continue;
+				}
+				let by_ref = !matches!(&*s.ty, syn::Type::Reference(_));
+				const_fns.extend(map_const_fn(module, file, None, &s.ident, &s.attrs, &s.ty, format!("{}::{}", module, s.ident), by_ref, resolver, crate_types, uniffi));
+			},
+			syn::Item::Impl(i) if i.trait_.is_none() && export_status(&i.attrs) == ExportStatus::Export => {
+				let consts: Vec<&syn::ImplItemConst> = i.items.iter().filter_map(|impl_item| match impl_item {
+					syn::ImplItem::Const(c) if exported(&c.vis, &c.attrs) => Some(c),
+					_ => None,
+				}).collect();
+				if consts.is_empty() { continue; }
+				let resolved = match &*i.self_ty {
+					syn::Type::Path(p) if p.qself.is_none() => match resolver.maybe_resolve_path(&p.path) {
+						Some(resolved) => resolved,
+						None => continue,
+					},
+					_ => continue,
+				};
+				match const_owners(i, &resolved, module, items, libast, resolver, crate_types, uniffi) {
+					Ok(owners) => for (owner, native_ty) in owners.iter() {
+						for c in consts.iter() {
+							// (An impl block of a struct mapped per instantiation may be seen
+							// once on the generic struct and once per instantiation)
+							if const_fns.iter().any(|seen| seen.module == module && seen.owner.as_deref() == Some(&owner[..]) && c.ident == seen.ident[..]) { continue; }
+							let ty = subst_self(&c.ty, native_ty);
+							const_fns.extend(map_const_fn(module, file, Some(owner), &c.ident, &c.attrs, &ty, format!("<{}>::{}", native_ty, c.ident), false, resolver, crate_types, uniffi));
+						}
+					},
+					Err(Some(reason)) => for c in consts.iter() {
+						note_unmapped(module, format!("{}::{}", path_ident(&resolved), c.ident), reason.clone());
+					},
+					Err(None) => {},
+				}
+			},
+			syn::Item::Trait(t) if exported(&t.vis, &t.attrs) && uniffi.traits.contains_key(&format!("{}::{}", module, t.ident)) => {
+				for trait_item in t.items.iter() {
+					if let syn::TraitItem::Const(c) = trait_item {
+						if export_status(&c.attrs) != ExportStatus::Export { continue; }
+						note_unmapped(module, format!("{}::{}", t.ident, c.ident),
+							"is an associated constant of a trait: it has no value but in each implementation, and a foreign implementation cannot define one".to_owned());
+					}
+				}
+			},
+			_ => {},
+		}
+	}
+	for item in items.iter() {
+		let m = if let syn::Item::Mod(m) = item { m } else { continue; };
+		if matches!(m.vis, syn::Visibility::Public(_)) || export_status(&m.attrs) != ExportStatus::Export { continue; }
+		let priv_items = match &m.content { Some((_, priv_items)) => priv_items, None => continue };
+		let mut names = Vec::new();
+		for use_item in items.iter() {
+			if let syn::Item::Use(u) = use_item {
+				if !exported(&u.vis, &u.attrs) || u.leading_colon.is_some() { continue; }
+				let mut these = Vec::new();
+				if reexported_names(&u.tree, &m.ident, &mut these) { names.extend(these); }
+			}
+		}
+		if names.is_empty() { continue; }
+		let use_items: Vec<&syn::Item> = priv_items.iter().filter(|item| matches!(item, syn::Item::Use(_))).collect();
+		let priv_path = format!("{}::{}", module, m.ident);
+		let priv_resolver = ImportResolver::from_borrowed_items(module.splitn(2, "::").next().unwrap(), libast, &priv_path, &use_items);
+		for priv_item in priv_items.iter() {
+			match priv_item {
+				syn::Item::Const(c) if exported(&c.vis, &c.attrs) && names.iter().any(|name| c.ident == name) => {
+					const_fns.extend(map_const_fn(module, file, None, &c.ident, &c.attrs, &c.ty, format!("{}::{}", module, c.ident), false, &priv_resolver, crate_types, uniffi));
+				},
+				syn::Item::Static(s) if exported(&s.vis, &s.attrs) && s.mutability.is_none() && names.iter().any(|name| s.ident == name) => {
+					let by_ref = !matches!(&*s.ty, syn::Type::Reference(_));
+					const_fns.extend(map_const_fn(module, file, None, &s.ident, &s.attrs, &s.ty, format!("{}::{}", module, s.ident), by_ref, &priv_resolver, crate_types, uniffi));
+				},
+				_ => {},
+			}
+		}
+	}
+}
+
+/// Writes out the functions which constants are exported as, each into the file of the module
+/// declaring the constant. This happens after everything else is written, as a constant's name
+/// depends on the names of all other exported functions (see const_fn_names).
+fn write_const_fns(const_fns: &[ConstFn], claimed_fn_names: &mut HashSet<String>) {
+	let keys: Vec<(&str, Option<&str>, &str)> = const_fns.iter().map(|c| (&c.module[..], c.owner.as_deref(), &c.ident[..])).collect();
+	let names = const_fn_names(&keys, claimed_fn_names);
+	for (c, name) in const_fns.iter().zip(names.into_iter()) {
+		let name = match name {
+			Ok(name) => name,
+			Err(reason) => {
+				note_unmapped(&c.module, c.item(), reason);
+				continue;
+			},
+		};
+		claimed_fn_names.insert(name.clone());
+		eprintln!("Exporting the constant {}::{} as the function {}", c.module, c.item(), name);
+		let mut out = std::fs::OpenOptions::new().append(true).open(&c.file).expect("Unable to reopen src file");
+		writeln!(out, "").unwrap();
+		out.write_all(&c.docs).unwrap();
+		writeln!(out, "#[uniffi::export]").unwrap();
+		write!(out, "pub fn {}", name).unwrap();
+		out.write_all(&c.body).unwrap();
+		out.flush().unwrap();
+	}
+}
+
+#[cfg(test)]
+mod const_name_tests {
+	use super::*;
+
+	fn names(consts: &[(&str, Option<&str>, &str)], claimed: &[&str]) -> Vec<Result<String, String>> {
+		const_fn_names(consts, &claimed.iter().map(|name| (*name).to_owned()).collect())
+	}
+	fn ok(names: &[&str]) -> Vec<Result<String, String>> {
+		names.iter().map(|name| Ok((*name).to_owned())).collect()
+	}
+
+	#[test]
+	fn constants_are_named_after_themselves() {
+		assert_eq!(names(&[("lightning::ln::channelmanager", None, "MIN_FINAL_CLTV_EXPIRY_DELTA"), ("lightning::offers::nonce", Some("Nonce"), "LENGTH"),
+			("lightning::ln", Some("HTLCDescriptor"), "MaxWeight"), ("lightning::ln", None, "TYPE")], &[]),
+			ok(&["min_final_cltv_expiry_delta", "nonce_length", "htlc_descriptor_max_weight", "type_"]));
+	}
+
+	#[test]
+	fn clashing_constants_are_all_prefixed_with_their_module() {
+		let consts = [("lightning::offers::invoice", None, "SIGNATURE_TAG"), ("lightning::offers::invoice_request", None, "SIGNATURE_TAG"),
+			("lightning::offers::static_invoice", None, "SIGNATURE_TAG"), ("lightning::offers::offer", None, "OTHER")];
+		let expected = ok(&["invoice_signature_tag", "invoice_request_signature_tag", "static_invoice_signature_tag", "other"]);
+		assert_eq!(names(&consts, &[]), expected);
+		// (whichever comes first)
+		let reversed: Vec<_> = consts.iter().rev().cloned().collect();
+		assert_eq!(names(&reversed, &[]), expected.into_iter().rev().collect::<Vec<_>>());
+		// An associated constant keeps its type's name behind the module's
+		assert_eq!(names(&[("a::x", Some("Id"), "LENGTH"), ("a::y", Some("Id"), "LENGTH")], &[]), ok(&["x_id_length", "y_id_length"]));
+	}
+
+	#[test]
+	fn a_constant_makes_way_for_another_function() {
+		assert_eq!(names(&[("lightning::util::wakers", None, "SLEEP"), ("lightning::util::ser", None, "MAX_BUF_SIZE")], &["sleep"]),
+			ok(&["wakers_sleep", "max_buf_size"]));
+		// (also where it was prefixed for another constant's sake)
+		assert_eq!(names(&[("a::x", None, "TAG"), ("a::y", None, "TAG")], &["x_tag"]), ok(&["a_x_tag", "y_tag"]));
+	}
+
+	#[test]
+	fn further_segments_are_added_while_names_clash() {
+		assert_eq!(names(&[("a::one::tags", None, "TAG"), ("a::two::tags", None, "TAG"), ("b::tags", None, "TAG")], &[]),
+			ok(&["one_tags_tag", "two_tags_tag", "b_tags_tag"]));
+		// A constant whose prefixed name is that of another constant takes that one along
+		assert_eq!(names(&[("a::x", None, "TAG"), ("a::y", None, "TAG"), ("a::z", None, "X_TAG")], &[]), ok(&["a_x_tag", "y_tag", "z_x_tag"]));
+	}
+
+	#[test]
+	fn a_constant_without_a_unique_name_is_an_error() {
+		let res = names(&[("a", None, "TAG"), ("b", None, "OTHER")], &["tag", "a_tag"]);
+		assert!(res[0].as_ref().unwrap_err().contains("`a_tag` is taken"), "{:?}", res);
+		assert_eq!(res[1], Ok("other".to_owned()));
+	}
+}
+
 /// Writes out the uniffi crate's source, mirroring the module structure of the original
 /// crate(s).
 pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi: &UniffiTypes, out_dir: &str) {
@@ -14523,6 +14857,8 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 	claimed_fn_names_set.insert("ldk_version".to_owned());
 	claimed_fn_names_set.insert("ldk_uniffi_bindings_version".to_owned());
 	let claimed_fn_names = &mut claimed_fn_names_set;
+	// (Constants are written once every other function has its name, see write_const_fns)
+	let mut const_fns: Vec<ConstFn> = Vec::new();
 	decide_object_holding_mirrors(libast, uniffi);
 
 	for (module, astmod) in libast.modules.iter() {
@@ -14538,7 +14874,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 		create_dir_recursive((&new_file_path.as_ref() as &std::path::Path).parent().unwrap());
 
 		let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true)
-			.open(new_file_path).expect("Unable to open new src file");
+			.open(&new_file_path).expect("Unable to open new src file");
 
 		writeln!(out, "// This file is Copyright its original authors, visible in version control").unwrap();
 		writeln!(out, "// history and in the source files from which this was generated.").unwrap();
@@ -14580,6 +14916,7 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 		if module != "" {
 			let orig_crate = module.splitn(2, "::").next().unwrap();
 			let resolver = ImportResolver::new(orig_crate, libast, module, items);
+			collect_const_fns(module, &new_file_path, items, libast, &resolver, crate_types, uniffi, &mut const_fns);
 
 			// First collect the inherent methods of all mapped types in this module, so they can
 			// be written into the type's export block when we get to it. For impl blocks on
@@ -14863,11 +15200,27 @@ pub fn write_uniffi_crate(libast: &FullLibraryAST, crate_types: &CrateTypes, uni
 		out.flush().unwrap();
 	}
 
+	write_const_fns(&const_fns, claimed_fn_names);
+
 	// (The custom types and tuples modules are written last, as their registries fill lazily
 	// while the other modules are mapped)
 	write_custom_types_mod(uniffi, out_dir);
 	write_tuples_mod(uniffi, out_dir);
 	note_unmapped_types(libast, crate_types, uniffi);
+}
+
+/// Whether the struct, enum or trait at the given path is mapped, in whichever form.
+fn type_is_mapped(path: &str, uniffi: &UniffiTypes) -> bool {
+	uniffi.objects.contains_key(path) || uniffi.unit_enums.contains_key(path) ||
+		uniffi.mirror_enums.contains(path) || uniffi.traits.contains_key(path) ||
+		uniffi.unit_structs.contains_key(path) || uniffi.mirror_structs.contains_key(path) ||
+		uniffi.value_fields.contains_key(path) || uniffi.generic_enums.contains_key(path) ||
+		uniffi.guard_derefs.contains_key(path) || uniffi.views.contains_key(path) ||
+		uniffi.instantiations.contains_key(path) ||
+		// (Lifetime-bound structs with a Display impl are returned as their string form)
+		(uniffi.lifetime_structs.contains(path) && uniffi.std_impls.get(path).map(|traits| traits.contains("Display")).unwrap_or(false)) ||
+		well_known_custom_type(path).is_some() || well_known_tabulated_enum(path).is_some() ||
+		uniffi.snapshots.borrow().contains(path)
 }
 
 /// Records the public, exported types which were not mapped at all (see note_unmapped), and the
@@ -14887,17 +15240,7 @@ fn note_unmapped_types(libast: &FullLibraryAST, crate_types: &CrateTypes, uniffi
 			if export_status(attrs) != ExportStatus::Export { continue; }
 			if let syn::Item::Enum(e) = item { if e.variants.is_empty() { continue; } }
 			let path = format!("{}::{}", module, ident);
-			let mapped = uniffi.objects.contains_key(&path) || uniffi.unit_enums.contains_key(&path) ||
-				uniffi.mirror_enums.contains(&path) || uniffi.traits.contains_key(&path) ||
-				uniffi.unit_structs.contains_key(&path) || uniffi.mirror_structs.contains_key(&path) ||
-				uniffi.value_fields.contains_key(&path) || uniffi.generic_enums.contains_key(&path) ||
-				uniffi.guard_derefs.contains_key(&path) || uniffi.views.contains_key(&path) ||
-				uniffi.instantiations.contains_key(&path) ||
-				// (Lifetime-bound structs with a Display impl are returned as their string form)
-				(uniffi.lifetime_structs.contains(&path) && uniffi.std_impls.get(&path).map(|traits| traits.contains("Display")).unwrap_or(false)) ||
-				well_known_custom_type(&path).is_some() || well_known_tabulated_enum(&path).is_some() ||
-				uniffi.snapshots.borrow().contains(&path);
-			if mapped { continue; }
+			if type_is_mapped(&path, uniffi) { continue; }
 			// A generic struct which is exported through type aliases of it (each an object of its
 			// own) is exported: the generic definition is no further item, by rule (as it was for
 			// the C bindings generator)
