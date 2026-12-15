@@ -9690,7 +9690,17 @@ fn write_native_method(out: &mut Vec<u8>, m: &syn::ImplItemMethod, native_path: 
 		},
 		syn::ReturnType::Type(_, ty) => {
 			let ret_ty = subst_self(&ty, self_native_ty);
-			match map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, true) {
+			// A value typed as one of the type's parameters is returned as what that parameter
+			// is substituted with (eg the shared object a `G: Deref<Target = NetworkGraph<L>>`
+			// is), just as a field typed as the parameter is (see FieldConv::ParamObj)
+			let mapped = map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, true).or_else(|| {
+				let substs = param_substs.iter().filter(|(_, subst)| !subst.is_unit()).map(|(param, subst)| (param.clone(), subst.clone())).collect();
+				let outer = uniffi.current_param_substs.replace(substs);
+				let ret = map_ret_ty_intern(&ret_ty, resolver, crate_types, uniffi, true);
+				*uniffi.current_param_substs.borrow_mut() = outer;
+				ret
+			});
+			match mapped {
 				Some(ret) => ret,
 				None => return skip(format!("return type `{}` has no mapping", src_str(&**ty))),
 			}

@@ -233,6 +233,10 @@ These bindings are being built up iteratively; what is not mapped (yet), and why
    parameters get getters returning what was substituted (the handle or shared object),
    and where every field is public and mappable there is a `new` constructor taking each
    (`KVStoreSyncWrapper(store)`, `.get_a()`). Objects which are shared have no setters.
+   A method returning a value typed as one of the parameters (or a reference to one) returns
+   what was substituted in the same way: `P2PGossipSync::network_graph` and
+   `RapidGossipSync::network_graph` (`&G`, where `G: Deref<Target = NetworkGraph<L>>`) return
+   the `NetworkGraph` object the sync was built with - the graph itself, not a copy.
  * The `Arc` is what rules out anything requiring exclusive access to a generic object's
    native value: `&mut self` methods, builder-style methods updating the object in place,
    and field setters. But only an object which is actually handed to other native objects
